@@ -28,7 +28,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
 | Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |
-| Changer d'arme | Tab / A (Q en AZERTY) / 1 à 6 | RB / LB | pastille de l'arme |
+| Changer d'arme | Tab / A en AZERTY (Q en QWERTY) / 1 à 6 | RB / LB | pastille de l'arme |
 | Menu | Échap | Start | ☰ |
 
 ## Organisation du code
