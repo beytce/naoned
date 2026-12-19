@@ -1,0 +1,41 @@
+class_name CameraRig
+extends Camera3D
+## Caméra qui suit le joueur, vue du dessus inclinée, avec un peu d'avance dans la direction du mouvement.
+
+const PITCH := deg_to_rad(54.0)
+
+var focus := Vector2.ZERO
+var _dist := 31.0
+var _lead := Vector2.ZERO
+
+
+func _init() -> void:
+	name = "Camera"
+	near = 1.0
+	far = 200.0
+	fov = 34.0
+
+
+func snap(p: Vector2) -> void:
+	focus = p
+	_lead = Vector2.ZERO
+
+
+## mode : "foot", "car" ou "inside". vel : vitesse au sol (pour regarder un peu devant).
+func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: float) -> void:
+	var size := get_viewport().get_visible_rect().size
+	var portrait := size.x < size.y
+	# Téléphone en portrait : champ plus large et caméra plus haute pour voir assez de rue.
+	fov = 46.0 if portrait else 34.0
+	var lead := 0.55 if mode == "car" else (0.0 if mode == "inside" else 0.35)
+	_lead = _lead.lerp(vel * lead, 1.0 - exp(-3.0 * delta))
+	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
+	var wanted := (38.0 + vel.length() * 0.6) if mode == "car" else (22.0 if mode == "inside" else 31.0)
+	if portrait:
+		wanted *= 1.55
+	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
+	var s := shake * 0.35
+	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
+	var f := focus + o
+	position = Vector3(f.x, sin(PITCH) * _dist, f.y + cos(PITCH) * _dist)
+	look_at(Vector3(f.x, 0.8, f.y), Vector3.UP)

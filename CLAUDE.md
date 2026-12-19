@@ -1,6 +1,6 @@
 # Port-Mirabelle
 
-Jeu en monde ouvert navigateur (PC + mobile), vue du dessus légèrement inclinée, style diorama/jouet pastel (formes douces, figurines, ombres douces, effet maquette). Monde mignon, gameplay adulte façon GTA. Tout est original, dessiné en code : aucun asset ni nom repris d'un jeu existant.
+Jeu en monde ouvert (Godot 4.5, GDScript ; cible : stores iPhone/Android/PC, jouable à la manette ; version navigateur pour les essais), vue du dessus légèrement inclinée, style diorama/jouet pastel (formes douces, figurines, ombres douces, effet maquette). Monde mignon, gameplay adulte façon GTA. Tout est original, dessiné en code : aucun asset ni nom repris d'un jeu existant.
 
 ## Le porteur
 Product owner, ne code pas : il playteste, donne son retour, décide. Lui expliquer simplement, sans jargon. Les décisions de game design lui appartiennent : poser la question avec des options et une recommandation. Langue : français, tutoiement.
@@ -9,10 +9,11 @@ Product owner, ne code pas : il playteste, donne son retour, décide. Lui expliq
 - Étapes jouables : chaque étape finit par quelque chose à tester dans le navigateur (build publié + instructions de test).
 - Un système à la fois, **jamais deux gros systèmes sans son feu vert**. Fin d'étape : comment tester, ce qui est fait, ce qui ne l'est pas, étape suivante proposée.
 - Code modulaire : carte, joueur, PNJ, véhicules, police, missions, sauvegarde séparés (voir README).
-- La carte est en données (`src/world/zones/`), jamais codée en dur ailleurs. `npm test` valide la cohérence d'une zone.
-- La logique (`entities/`, `physics/`, `world/`) n'importe pas three.js ; l'affichage (`render/`) lit l'état.
+- La carte est en données (`data/zones/`), jamais codée en dur ailleurs. Les tests valident la cohérence d'une zone.
+- La logique (`scripts/world/`, `scripts/entities/`) ne dépend pas de l'affichage ; l'affichage (`scripts/render/`) lit l'état.
+- Clavier, manette et tactile dès le départ ; menus navigables à la manette.
 - Fluide sur mobile : décor fusionné en un seul maillage, aucun asset lourd, qualité auto qui baisse si le téléphone peine.
-- Sauvegarde versionnée (`src/save/save.ts`) : un changement de format doit relire les anciennes parties.
+- Sauvegarde versionnée (`scripts/save/save_manager.gd`) : un changement de format doit relire les anciennes parties.
 - Langue du code : anglais pour les identifiants, commentaires et interface en français.
 
 ## Décisions de game design (validées)
@@ -24,7 +25,8 @@ Product owner, ne code pas : il playteste, donne son retour, décide. Lui expliq
 Port-Mirabelle, ville côtière couleur dragée, pourrie derrière la vitrine. Quartiers : Vieux-Carillon (départ), les Quais (mafia des Chapeaux-Melon), Zone Biscuit (gang des Lapins), Plage des Guimauves, Hauts-Pralines (riches, mairie). Fil rouge : le projet « Mirabelle Nouvelle » du maire qui veut raser le Vieux-Carillon ; histoire = réseau de personnages et de réputations, jamais imposée.
 
 ## Feuille de route
-1. ✅ Prototype : place du Carillon, déplacement, collisions, caméra, PNJ qui réagissent, supérette Chez Nougat, la Bulle, sauvegarde.
+0. Passage de three.js à Godot 4 (objectif stores + manette), validé par le porteur.
+1. ✅ Prototype (refait dans Godot) : place du Carillon, déplacement, collisions, caméra, PNJ qui réagissent, supérette Chez Nougat, la Bulle, sauvegarde.
 2. Conduite et vol de voitures (circulation, voler une voiture occupée, dégâts).
 3. Combat (poings, batte, arme ; santé ; peur, fuite, riposte).
 4. Police et niveau de recherche.
@@ -32,4 +34,5 @@ Port-Mirabelle, ville côtière couleur dragée, pourrie derrière la vitrine. Q
 Puis : histoire, autres quartiers, jour/nuit, logement, gangs.
 
 ## Commandes
-`npm run dev`, `npm test`, `npm run typecheck`, `npm run build`. Essais navigateur : `?debug` expose `window.game`.
+`godot --headless -s tests/run_tests.gd` (tests), `tools/export_web.sh` (version navigateur dans `build/web`, publiée sur l'artefact), `?q=0|1|2` fixe la qualité dans le navigateur.
+Pièges connus : en mode Compatibility (WebGL), convertir soi-même les couleurs de sommets en linéaire (`srgb_to_linear`) et ne pas réduire `scaling_3d_scale`. Le .wasm dépasse 32 Mo : l'export le compresse en .gz, décompressé par `web/shell.html`.

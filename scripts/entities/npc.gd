@@ -1,0 +1,97 @@
+class_name Npc
+extends CharacterBody3D
+## Un passant : il marche sur les trottoirs et réagit à ce que fait le joueur.
+
+const LAYER := 8
+const RADIUS := 0.32
+
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED }
+
+const SKINS := ["#ffe0c7", "#f6c8a4", "#e0a77e", "#b97c55", "#8a5638", "#ffd9b8"]
+const SHIRTS := ["#ff9fb2", "#8fd6c9", "#b9a4f0", "#ffd27a", "#9fc8ff", "#ffb38a", "#c6e88f", "#f7a6e0"]
+const PANTS := ["#5b6b9a", "#7a6c8f", "#4f8a8b", "#a07a5a", "#6e7f99", "#8d6a9f"]
+const HAIRS := ["#4a3326", "#2d2430", "#c98b4a", "#f2d38a", "#8a4b3a", "#d7d0e0", "#5a3d66"]
+const STYLES := ["short", "bun", "cap", "beret", "long"]
+
+var state := State.WALK
+var timer := 0.0
+## Chemin : point visé et point d'où l'on vient.
+var target := ""
+var prev := ""
+var walk_speed := 1.2
+var facing := 0.0
+var vel2 := Vector2.ZERO
+var bubble_text := ""
+var bubble_time := 0.0
+var bump_count := 0
+var bump_cooldown := 0.0
+var say_cooldown := 0.0
+var threat := Vector2.ZERO
+## 0 = debout, 1 = à terre (animation de chute).
+var fall := 0.0
+var person_name := "Passant"
+var look := {}
+var rng := RandomNumberGenerator.new()
+var model: CharacterModel
+
+
+func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fixed_look := {}) -> void:
+	rng.seed = seed_value * 7919 + 13
+	person_name = who
+	name = "Passant_%d" % seed_value
+	target = target_id
+	walk_speed = 1.1 + rng.randf() * 0.5
+	look = fixed_look if not fixed_look.is_empty() else {
+		"skin": _pick(SKINS), "shirt": _pick(SHIRTS), "pants": _pick(PANTS), "hair": _pick(HAIRS),
+		"hair_style": _pick(STYLES), "scale": 0.9 + rng.randf() * 0.2,
+	}
+	motion_mode = MOTION_MODE_FLOATING
+	collision_layer = LAYER
+	collision_mask = 1 | Vehicle.LAYER | LAYER
+	var shape := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = RADIUS
+	cap.height = 1.5
+	shape.shape = cap
+	shape.position.y = 0.75
+	add_child(shape)
+	position = Vector3(p.x, 0, p.y)
+	model = CharacterModel.new(look)
+	add_child(model)
+
+
+func _pick(list: Array) -> Variant:
+	return list[rng.randi() % list.size()]
+
+
+var pos2: Vector2:
+	get: return Vector2(position.x, position.z)
+	set(v): position = Vector3(v.x, 0, v.y)
+
+
+func pick_line(lines: Array) -> String:
+	return lines[rng.randi() % lines.size()]
+
+
+func say(text: String, seconds := 2.2, force := false) -> void:
+	if not force and say_cooldown > 0:
+		return
+	bubble_text = text
+	bubble_time = seconds
+	say_cooldown = 1.2
+
+
+func busy() -> bool:
+	return state == State.FLEE or state == State.KNOCKED
+
+
+## Avance en glissant contre les obstacles. Renvoie la normale du choc (ZERO si rien).
+func step_move(delta: float) -> Vector2:
+	velocity = Vector3(vel2.x, 0, vel2.y)
+	move_and_slide()
+	position.y = 0
+	var n := Vector2.ZERO
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i).get_normal()
+		n += Vector2(c.x, c.z)
+	return n

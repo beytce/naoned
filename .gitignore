@@ -1,4 +1,4 @@
-node_modules
-dist
-*.log
+.godot/
+build/
+export_credentials.cfg
 .DS_Store

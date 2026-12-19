@@ -1,48 +1,57 @@
 # Port-Mirabelle
 
-Jeu en monde ouvert dans le navigateur, vue du dessus inclinée, style maquette pastel. Un monde mignon, un gameplay adulte.
+Jeu en monde ouvert, vue du dessus inclinée, style maquette pastel. Un monde mignon, un gameplay adulte.
+Fait avec **Godot 4.5** (moteur libre) : objectif stores (iPhone, Android, PC) et manette ; une version navigateur sert aux essais.
 
 ## Lancer le jeu
 
+Installer [Godot 4.5](https://godotengine.org/download) (version standard, pas .NET), puis :
+
 ```bash
-npm install
-npm run dev      # puis ouvrir l'adresse affichée (aussi accessible depuis un téléphone sur le même réseau)
-npm test         # tests (collisions, carte, voiture, sauvegarde)
-npm run build    # version publiable dans dist/
+godot --path . --editor                 # ouvrir le projet dans l'éditeur (F5 pour jouer)
+godot --path .                          # jouer directement
+godot --headless -s tests/run_tests.gd  # tests (carte, collisions, voiture, sauvegarde)
+tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
 ```
+
+Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
+`?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
 
 ## Commandes
 
-| | Clavier | Tactile |
-|---|---|---|
-| Marcher | ZQSD / WASD / flèches | joystick (pouce gauche, n'importe où) |
-| Courir | Maj | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, parler) | E | gros bouton rond |
-| Frein à main / klaxon | Espace / H | boutons qui apparaissent en voiture |
-| Menu | Échap | ☰ |
+| | Clavier | Manette | Tactile |
+|---|---|---|---|
+| Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
+| Courir | Maj | B | pousser le joystick jusqu'au bord |
+| Action (monter, descendre, parler) | E | A | gros bouton rond |
+| Accélérer / freiner | haut / bas | RT / LT | joystick |
+| Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
+| Menu | Échap | Start | ☰ |
 
 ## Organisation du code
 
 | Dossier | Rôle |
 |---|---|
-| `src/world/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
-| `src/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs). |
-| `src/physics/` | Collisions en 2D vue de dessus. |
-| `src/entities/` | Joueur, passants (PNJ), véhicules : la logique, sans affichage. |
-| `src/render/` | Affichage 3D (three.js) : décor, figurines, voiture, caméra, effet maquette. |
-| `src/ui/` | Interface : bulles, messages, commandes tactiles, menu. |
-| `src/save/` | Sauvegarde locale versionnée. |
-| `src/game/` | Le chef d'orchestre qui relie tout. |
+| `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
+| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs). |
+| `scripts/entities/` | Joueur, passants (PNJ), véhicules : la logique de jeu. |
+| `scripts/render/` | Affichage : décor fusionné, figurines, voiture, caméra, effet maquette. |
+| `scripts/ui/` | Interface : bulles, messages, commandes tactiles, menu. |
+| `scripts/save/` | Sauvegarde locale versionnée. |
+| `scripts/core/` | Commandes (clavier, manette, tactile). |
+| `scripts/game/` | Le chef d'orchestre qui relie tout. |
+| `tests/` | Tests automatiques. |
+| `web/`, `tools/` | Page de chargement navigateur et script d'export. |
 
 À venir dans leurs propres dossiers : `combat/`, `police/`, `economy/`, `missions/`.
 
 ## Ajouter quelque chose à la carte
 
-Tout se passe dans `src/world/zones/carillon.ts` (x vers l'est, y vers le sud, en mètres) :
+Tout se passe dans `data/zones/carillon.gd` (x vers l'est, y vers le sud, en mètres) :
 
 - **une maison** : une ligne dans `buildings` (position, taille, hauteur, couleur, type de toit, côté de la porte) ;
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;
 - **une voiture** : une ligne dans `vehicles` ;
-- **un trajet de passants** : des points dans `walk.nodes`, des liaisons dans `walk.links` (`=` à la fin dessine un passage piéton).
+- **un trajet de passants** : des points dans `walk_nodes`, des liaisons dans `walk_links` (`=` à la fin dessine un passage piéton).
 
-`npm test` vérifie ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés.
+Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés.

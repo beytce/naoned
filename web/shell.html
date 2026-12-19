@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="claude:search" content="Port-Mirabelle est un prototype de jeu en monde ouvert, vu du dessus en légère inclinaison comme une maquette. On se promène sur une place pastel, on entre dans une supérette, on parle aux passants et on conduit une petite voiture ronde. Style diorama jouet, commandes clavier, manette et tactiles.">
+<meta name="theme-color" content="#ffe6de">
+<style>
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #ffe6de; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; color: #3f3557; }
+#canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+#canvas:focus { outline: none; }
+#status {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: radial-gradient(circle at 50% 40%, #fff4e8, #ffd9cf 55%, #f6b8c4); visibility: hidden;
+}
+#status h1 { margin: 0; font-size: clamp(38px, 9vw, 68px); line-height: 1.05; font-weight: 800; letter-spacing: -0.5px; }
+#status p { margin: 0; font-size: 18px; opacity: .75; }
+#status-bar { width: min(320px, 70vw); height: 14px; border-radius: 99px; background: #fffaf3; overflow: hidden; box-shadow: 0 3px 0 rgba(63,53,87,.15); }
+#status-fill { height: 100%; width: 0; background: #ff8f7a; border-radius: 99px; transition: width .2s; }
+#status-notice { max-width: 80vw; text-align: center; font-size: 16px; display: none; background: #fffaf3; padding: 12px 16px; border-radius: 14px; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Ton navigateur ne sait pas afficher ce jeu.</canvas>
+<noscript>Il faut activer JavaScript pour jouer.</noscript>
+<div id="status">
+  <h1>Port-Mirabelle</h1>
+  <p id="status-text">Chargement de la ville…</p>
+  <div id="status-bar"><div id="status-fill"></div></div>
+  <div id="status-notice"></div>
+</div>
+
+<script>
+// Le moteur (.wasm) et les données du jeu (.pck) sont livrés compressés (.gz) :
+// le navigateur les décompresse à la volée. Téléchargement ~4 fois plus léger.
+(function () {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : input.url;
+    if (/\.(wasm|pck)(\?|$)/.test(url) && 'DecompressionStream' in window) {
+      return realFetch(url.replace(/\.(wasm|pck)(\?|$)/, '.$1.gz$2'), init).then(function (r) {
+        if (!r.ok) return realFetch(input, init);
+        const body = r.body.pipeThrough(new DecompressionStream('gzip'));
+        const type = url.indexOf('.wasm') >= 0 ? 'application/wasm' : 'application/octet-stream';
+        return new Response(body, { status: 200, headers: { 'Content-Type': type } });
+      });
+    }
+    return realFetch(input, init);
+  };
+}());
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+(function () {
+  const status = document.getElementById('status');
+  const fill = document.getElementById('status-fill');
+  const notice = document.getElementById('status-notice');
+  status.style.visibility = 'visible';
+  function fail(err) {
+    console.error(err);
+    notice.textContent = 'Le jeu n’a pas pu démarrer : ' + (err && err.message ? err.message : err);
+    notice.style.display = 'block';
+  }
+  const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+  if (missing.length) {
+    fail('ce navigateur ne gère pas : ' + missing.join(', '));
+    return;
+  }
+  engine.startGame({
+    onProgress: function (current, total) {
+      if (current > 0 && total > 0) fill.style.width = Math.min(100, (current / total) * 100) + '%';
+    },
+  }).then(function () { status.remove(); }, fail);
+}());
+</script>
+</body>
+</html>

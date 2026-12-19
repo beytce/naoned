@@ -1,0 +1,129 @@
+class_name Vehicle
+extends CharacterBody3D
+## Véhicule : conduite arcade avec un peu d'inertie. Collisions par le moteur physique.
+
+const LAYER := 4
+
+## Réglages de la Bulle (d'autres modèles viendront à l'étape 2).
+const SPEC := {
+	"max_speed": 15.0, "max_reverse": 5.0, "accel": 8.0, "brake": 20.0, "reverse_accel": 6.0,
+	"turn_rate": 2.3, "length": 3.0, "width": 1.7,
+}
+
+var id: String
+var color: Color
+## Cap en radians : 0 = est, PI/2 = sud.
+var heading := 0.0
+## Vitesse signée le long du cap (m/s).
+var speed := 0.0
+## Braquage lissé (-1…1), glisse au frein à main, force du dernier choc (pour la caméra).
+var steer := 0.0
+var slip := 0.0
+var impact := 0.0
+var occupied := false
+var model: VehicleModel
+
+
+func _init(def: Dictionary) -> void:
+	id = def.id
+	color = Color(def.color)
+	heading = deg_to_rad(def.heading)
+	name = "Vehicule_" + id
+	motion_mode = MOTION_MODE_FLOATING
+	collision_layer = LAYER
+	collision_mask = 1
+	safe_margin = 0.02
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(SPEC.length, 1.5, SPEC.width)
+	shape.shape = box
+	shape.position.y = 0.75
+	add_child(shape)
+	position = Vector3(def.x, 0, def.y)
+	rotation.y = -heading
+	model = VehicleModel.new(color)
+	add_child(model)
+
+
+var pos2: Vector2:
+	get: return Vector2(position.x, position.z)
+
+var forward: Vector2:
+	get: return Vector2(cos(heading), sin(heading))
+
+
+func place(p: Vector2, h: float) -> void:
+	position = Vector3(p.x, 0, p.y)
+	heading = h
+	rotation.y = -h
+	speed = 0.0
+
+
+## controls : {throttle: -1…1, steer: -1…1, handbrake: bool}, ou {} quand personne ne conduit.
+func drive(delta: float, controls: Dictionary) -> void:
+	var driven := not controls.is_empty()
+	var throttle: float = controls.get("throttle", 0.0)
+	var steer_in: float = controls.get("steer", 0.0)
+	var handbrake: bool = controls.get("handbrake", true) if driven else true
+
+	if throttle > 0.05:
+		if speed < -0.2:
+			speed += SPEC.brake * throttle * delta
+		else:
+			speed += SPEC.accel * throttle * (1.0 - speed / SPEC.max_speed * 0.6) * delta
+	elif throttle < -0.05:
+		if speed > 0.2:
+			speed += SPEC.brake * throttle * delta
+		else:
+			speed += SPEC.reverse_accel * throttle * delta
+	else:
+		var drag := 2.5 + absf(speed) * 0.08
+		speed -= signf(speed) * minf(absf(speed), drag * delta)
+	if handbrake:
+		speed -= signf(speed) * minf(absf(speed), (9.0 if driven else 30.0) * delta)
+	speed = clampf(speed, -SPEC.max_reverse, SPEC.max_speed)
+
+	# On ne tourne qu'en roulant, un peu moins vite à grande vitesse.
+	steer += (steer_in - steer) * minf(1.0, delta * 8.0)
+	var grip := clampf(absf(speed) / 3.5, 0, 1) * (1.0 - absf(speed) / SPEC.max_speed * 0.35)
+	var boost := 1.6 if handbrake and driven else 1.0
+	heading = wrapf(heading + steer * SPEC.turn_rate * grip * signf(speed) * boost * delta, -PI, PI)
+	var target_slip := steer * 0.35 if handbrake and driven and absf(speed) > 4 else 0.0
+	slip += (target_slip - slip) * minf(1.0, delta * 6.0)
+	rotation.y = -heading
+
+	velocity = Vector3(forward.x, 0, forward.y) * speed
+	move_and_slide()
+	position.y = 0
+	_bounce()
+	impact = maxf(0.0, impact - delta * 3.0)
+
+
+## Réponse au choc : on retire la vitesse qui rentre dans l'obstacle, avec un petit rebond.
+func _bounce() -> void:
+	var n := Vector2.ZERO
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		n += Vector2(c.get_normal().x, c.get_normal().z)
+	if n.length() < 0.01:
+		return
+	n = n.normalized()
+	var v := forward * speed
+	var vn := v.dot(n)
+	if vn < 0:
+		var strength := -vn
+		var r := v - n * vn * 1.25
+		speed = r.dot(forward) * 0.8
+		if strength > 2:
+			impact = minf(1.0, strength / 12.0)
+
+
+## Côté conducteur (gauche) : vecteur unitaire.
+func left_side() -> Vector2:
+	return Vector2(forward.y, -forward.x)
+
+
+## Deux cercles (avant, arrière) pour les contacts avec les passants.
+func contact_circles() -> Array[Vector2]:
+	var h := SPEC.length / 2.0 - SPEC.width / 2.0 + 0.1
+	return [pos2 + forward * h, pos2 - forward * h]

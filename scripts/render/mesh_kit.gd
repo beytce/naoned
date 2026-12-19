@@ -1,0 +1,256 @@
+class_name MeshKit
+extends RefCounted
+## Boîte à outils de modelage : formes douces et arrondies, couleur par sommet,
+## fusionnées en un seul maillage (tout le décor fixe se dessine en un appel : fluide sur mobile).
+
+var _verts := PackedVector3Array()
+var _normals := PackedVector3Array()
+var _colors := PackedColorArray()
+var _indices := PackedInt32Array()
+
+static var _cache := {}
+
+
+## Ajoute une forme (tableaux de maillage) déplacée par xf, d'une couleur.
+func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	var base := _verts.size()
+	var nb := xf.basis.inverse().transposed()
+	# Couleurs stockées déjà converties en linéaire : le drapeau « sRGB » du matériau
+	# n'est pas appliqué de la même façon partout (WebGL), on ne s'y fie pas.
+	var lin := color.srgb_to_linear()
+	for i in v.size():
+		_verts.append(xf * v[i])
+		_normals.append((nb * n[i]).normalized())
+		_colors.append(lin)
+	if idx == null or (idx as PackedInt32Array).is_empty():
+		for i in v.size():
+			_indices.append(base + i)
+	else:
+		for i: int in idx:
+			_indices.append(base + i)
+
+
+## Boîte arrondie posée : (x, z) centre, y0 = bas de la boîte.
+func box(x: float, y0: float, z: float, w: float, h: float, d: float, color: Variant, radius := 0.0, ry := 0.0) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, ry), Vector3(x, y0 + h / 2.0, z))
+	add_arrays(rounded_box(w, h, d, radius), xf, _c(color))
+
+
+func shape(arrays: Array, pos: Vector3, color: Variant, rot := Vector3.ZERO, scale := Vector3.ONE) -> void:
+	var b := Basis.from_euler(rot).scaled_local(scale) if scale != Vector3.ONE else Basis.from_euler(rot)
+	add_arrays(arrays, Transform3D(b, pos), _c(color))
+
+
+func cylinder(x: float, y0: float, z: float, r_top: float, r_bottom: float, h: float, color: Variant, seg := 14) -> void:
+	shape(cylinder_arrays(r_top, r_bottom, h, seg), Vector3(x, y0 + h / 2.0, z), color)
+
+
+func sphere(x: float, y: float, z: float, r: float, color: Variant, sy := 1.0, seg := 12) -> void:
+	shape(sphere_arrays(r, seg), Vector3(x, y, z), color, Vector3.ZERO, Vector3(1, sy, 1))
+
+
+func is_empty() -> bool:
+	return _verts.is_empty()
+
+
+func build() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _verts
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+static func _c(color: Variant) -> Color:
+	return color if color is Color else Color(color)
+
+
+# ———————————————————————— Formes (mises en cache) ————————————————————————
+
+static func cylinder_arrays(r_top: float, r_bottom: float, h: float, seg := 14) -> Array:
+	var key := "cyl:%s:%s:%s:%s" % [r_top, r_bottom, h, seg]
+	if not _cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = r_top
+		m.bottom_radius = r_bottom
+		m.height = h
+		m.radial_segments = seg
+		m.rings = 1
+		_cache[key] = m.get_mesh_arrays()
+	return _cache[key]
+
+
+static func sphere_arrays(r: float, seg := 12) -> Array:
+	var key := "sph:%s:%s" % [r, seg]
+	if not _cache.has(key):
+		var m := SphereMesh.new()
+		m.radius = r
+		m.height = r * 2
+		m.radial_segments = seg
+		m.rings = maxi(4, seg / 2)
+		_cache[key] = m.get_mesh_arrays()
+	return _cache[key]
+
+
+## Toit à quatre pans : pyramide à base rectangulaire, posée à y = 0.
+static func hip_arrays(w: float, d: float, h: float) -> Array:
+	var key := "hip:%s:%s:%s" % [w, d, h]
+	if not _cache.has(key):
+		var top := Vector3(0, h, 0)
+		var c := [Vector3(-w / 2, 0, -d / 2), Vector3(w / 2, 0, -d / 2), Vector3(w / 2, 0, d / 2), Vector3(-w / 2, 0, d / 2)]
+		var tris := []
+		for i in 4:
+			tris.append([c[i], c[(i + 1) % 4], top])
+		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return _cache[key]
+
+
+## Toit à deux pentes : faîte le long de X, posé à y = 0.
+static func gable_arrays(length: float, width: float, h: float) -> Array:
+	var key := "gable:%s:%s:%s" % [length, width, h]
+	if not _cache.has(key):
+		var l := length / 2
+		var wd := width / 2
+		var a := Vector3(-l, 0, -wd)
+		var b := Vector3(l, 0, -wd)
+		var c := Vector3(l, 0, wd)
+		var d := Vector3(-l, 0, wd)
+		var e := Vector3(-l, h, 0)
+		var f := Vector3(l, h, 0)
+		var tris := [[a, b, f], [a, f, e], [d, e, f], [d, f, c], [a, e, d], [b, c, f]]
+		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return _cache[key]
+
+
+## Triangles à facettes ; l'ordre des sommets est corrigé pour que la face regarde vers l'extérieur.
+static func _flat_triangles(tris: Array, center: Vector3) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for t in tris:
+		var p0: Vector3 = t[0]
+		var p1: Vector3 = t[1]
+		var p2: Vector3 = t[2]
+		var normal := (p1 - p0).cross(p2 - p0).normalized()
+		var outward := ((p0 + p1 + p2) / 3.0 - center)
+		if normal.dot(outward) < 0:
+			normal = -normal
+		else:
+			var tmp := p1
+			p1 = p2
+			p2 = tmp
+		# Godot : faces avant dans le sens horaire vues de l'extérieur.
+		v.append_array([p0, p1, p2])
+		n.append_array([normal, normal, normal])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = n
+	return arrays
+
+
+## Boîte aux coins arrondis (rayon r), centrée sur l'origine.
+static func rounded_box(w: float, h: float, d: float, radius := 0.12, seg := 2) -> Array:
+	var r := minf(radius, minf(w, minf(h, d)) / 2.0 - 0.001)
+	var key := "rb:%.3f:%.3f:%.3f:%.3f:%d" % [w, h, d, r, seg]
+	if _cache.has(key):
+		return _cache[key]
+	var half := Vector3(w, h, d) / 2.0
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	if r <= 0.005:
+		var bm := BoxMesh.new()
+		bm.size = Vector3(w, h, d)
+		arrays = bm.get_mesh_arrays()
+		_cache[key] = arrays
+		return arrays
+	var inner := half - Vector3(r, r, r)
+	# Coordonnées le long d'un axe : serrées près des bords pour bien arrondir.
+	var axis_coords := func(hf: float, inn: float) -> PackedFloat32Array:
+		var out := PackedFloat32Array()
+		for k in range(seg, -1, -1):
+			out.append(-(inn + (hf - inn) * sin(PI / 2.0 * k / seg)))
+		for k in range(0, seg + 1):
+			out.append(inn + (hf - inn) * sin(PI / 2.0 * k / seg))
+		return out
+	var cx: PackedFloat32Array = axis_coords.call(half.x, inner.x)
+	var cy: PackedFloat32Array = axis_coords.call(half.y, inner.y)
+	var cz: PackedFloat32Array = axis_coords.call(half.z, inner.z)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	# Six faces : (axe normal, signe, coordonnées u, coordonnées v)
+	var faces := [
+		[0, 1.0, cy, cz], [0, -1.0, cy, cz],
+		[1, 1.0, cx, cz], [1, -1.0, cx, cz],
+		[2, 1.0, cx, cy], [2, -1.0, cx, cy],
+	]
+	for f in faces:
+		var ax: int = f[0]
+		var sgn: float = f[1]
+		var us: PackedFloat32Array = f[2]
+		var vs: PackedFloat32Array = f[3]
+		var base := verts.size()
+		for i in us.size():
+			for j in vs.size():
+				var p := Vector3.ZERO
+				p[ax] = sgn * half[ax]
+				var ua: int = [1, 0, 0][ax]
+				var va: int = [2, 2, 1][ax]
+				p[ua] = us[i]
+				p[va] = vs[j]
+				var q := p.clamp(-inner, inner)
+				var dir := (p - q).normalized()
+				verts.append(q + dir * r)
+				normals.append(dir)
+		var nv := vs.size()
+		var outward := Vector3.ZERO
+		outward[ax] = sgn
+		for i in us.size() - 1:
+			for j in nv - 1:
+				var a := base + i * nv + j
+				var b := a + nv
+				var c := b + 1
+				var e := a + 1
+				for tri in [[a, b, c], [a, c, e]]:
+					var t0: int = tri[0]
+					var t1: int = tri[1]
+					var t2: int = tri[2]
+					var cr := (verts[t1] - verts[t0]).cross(verts[t2] - verts[t0])
+					if cr.dot(outward) > 0:
+						indices.append_array([t0, t2, t1])
+					else:
+						indices.append_array([t0, t1, t2])
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	_cache[key] = arrays
+	return arrays
+
+
+## Maillage autonome (pour les objets animés : personnages, voiture).
+static func mesh_from(arrays: Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return m
+
+
+static var _materials := {}
+
+
+## Matériau mat partagé par couleur.
+static func mat(color: Variant) -> StandardMaterial3D:
+	var key := str(color)
+	if not _materials.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = _c(color)
+		m.roughness = 0.9
+		m.metallic_specular = 0.2
+		_materials[key] = m
+	return _materials[key]

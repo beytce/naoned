@@ -1,0 +1,406 @@
+extends Node3D
+## Chef d'orchestre : relie la carte, les entités, l'affichage, l'interface et la sauvegarde.
+
+const ZONE := preload("res://data/zones/carillon.gd").ZONE
+const TILT_SHIFT := preload("res://scripts/render/tilt_shift.gdshader")
+const CURB := WorldBuilder.CURB
+const ENTER_RANGE := 2.6
+
+var world: ZoneWorld
+var player: Player
+var vehicles: Array[Vehicle] = []
+var npcs: NpcManager
+var camera: CameraRig
+var hud: Hud
+var touch: TouchControls
+var menu: PauseMenu
+var saves := SaveManager.new()
+var sound := Sound.new()
+
+var _decor: WorldBuilder
+var _sun: DirectionalLight3D
+var _tilt: ColorRect
+var _interior = null
+var _horn_bubble := 0.0
+var _save_timer := 0.0
+var _time := 0.0
+var _quality_auto := true
+var _quality := 2
+var _perf := {"warm": 2.0, "t": 0.0, "frames": 0}
+
+
+func _ready() -> void:
+	Controls.setup()
+	world = ZoneWorld.new(ZONE)
+	_scale_ui()
+	get_tree().root.size_changed.connect(_scale_ui)
+
+	_setup_environment()
+	_decor = WorldBuilder.new(world)
+	add_child(_decor.build())
+	world.build_physics(self)
+
+	player = Player.new()
+	add_child(player)
+	for def in ZONE.vehicles:
+		var v := Vehicle.new(def)
+		vehicles.append(v)
+		add_child(v)
+	npcs = NpcManager.new(world)
+	add_child(npcs)
+	camera = CameraRig.new()
+	add_child(camera)
+	add_child(sound)
+
+	# Effet maquette (couche sous l'interface)
+	var post := CanvasLayer.new()
+	post.layer = 0
+	add_child(post)
+	_tilt = ColorRect.new()
+	_tilt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_tilt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = TILT_SHIFT
+	_tilt.material = m
+	post.add_child(_tilt)
+
+	hud = Hud.new()
+	hud.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(hud)
+	touch = TouchControls.new()
+	hud.add_child(touch)
+	menu = PauseMenu.new()
+	add_child(menu)
+	menu.resumed.connect(_close_menu)
+	menu.open_requested.connect(_open_menu)
+	menu.restart_confirmed.connect(_restart)
+	menu.quality_chosen.connect(_on_quality)
+	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
+
+	var restored := saves.load_game()
+	_reset_positions()
+	if not restored.is_empty() and restored.zone == ZONE.id:
+		_apply_save(restored)
+	camera.snap(player.pos2)
+	camera.current = true
+	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.city, ZONE.name], 3.0)
+	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
+		_set_quality(1)
+		Controls.last_device = "touch"
+	# Essais navigateur : ?q=0, ?q=1 ou ?q=2 fixe la qualité (désactive l'auto).
+	if OS.has_feature("web"):
+		var q = JavaScriptBridge.eval("new URLSearchParams(location.search).get('q')")
+		if q is String and q.is_valid_int():
+			_quality_auto = false
+			_set_quality(clampi(int(q), 0, 2))
+
+
+## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
+func _scale_ui() -> void:
+	var s := Vector2(get_tree().root.size)
+	get_tree().root.content_scale_factor = clampf(minf(s.x, s.y) / 560.0, 1.0, 4.0)
+
+
+func _setup_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Palette.SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#f4eefb")
+	env.ambient_light_energy = 0.74
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.fog_enabled = true
+	env.fog_light_color = Color("#d9ecf6")
+	env.fog_density = 0.0025
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	_sun = DirectionalLight3D.new()
+	_sun.light_color = Color("#fff0dc")
+	_sun.light_energy = 0.5
+	_sun.shadow_enabled = true
+	_sun.shadow_bias = 0.04
+	_sun.shadow_normal_bias = 1.0
+	_sun.shadow_blur = 1.5
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 70.0
+	# Soleil du sud-ouest, haut dans le ciel : les ombres tombent vers le nord-est, derrière les objets.
+	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(200), 0)
+	add_child(_sun)
+
+
+func _input(event: InputEvent) -> void:
+	Controls.note_event(event)
+
+
+# ————————————————————————— Logique —————————————————————————
+
+func _physics_process(delta: float) -> void:
+	if menu.is_open:
+		return
+	_time += delta
+	if Controls.just("action"):
+		_do_action()
+	var horn := false
+	if Controls.just("horn") and player.vehicle:
+		horn = true
+		_horn_bubble = 1.0
+		sound.honk()
+
+	var move := Controls.move()
+	for v in vehicles:
+		var controls := {}
+		if player.vehicle == v:
+			controls = {"throttle": Controls.throttle(), "steer": move.x, "handbrake": Controls.handbrake()}
+		v.drive(delta, controls)
+	player.walk(delta, move, Controls.running())
+	npcs.update(delta, player, vehicles, horn)
+
+	var inside = null if player.vehicle else world.interior_at(player.pos2)
+	if inside != _interior:
+		_interior = inside
+		if inside:
+			hud.toast(inside.def.name, 2.0)
+			var keeper := npcs.keeper_of(inside)
+			if keeper:
+				keeper.say(inside.def.keeper.greeting, 2.5, true)
+	_horn_bubble = maxf(0.0, _horn_bubble - delta)
+
+	_save_timer += delta
+	if _save_timer > 4.0:
+		_save_timer = 0.0
+		_save()
+
+
+func _nearest_free_vehicle() -> Vehicle:
+	var best: Vehicle = null
+	var bd := ENTER_RANGE
+	for v in vehicles:
+		if v.occupied:
+			continue
+		var d := v.pos2.distance_to(player.pos2)
+		if d < bd:
+			bd = d
+			best = v
+	return best
+
+
+## Ce que ferait le bouton d'action maintenant : [libellé court, phrase] ou [].
+func _context() -> Array:
+	if player.vehicle:
+		return ["Descendre", "Descendre de la Bulle"]
+	if _nearest_free_vehicle():
+		return ["Monter", "Monter dans la Bulle"]
+	var n := npcs.nearest_talkable(player.pos2)
+	if n:
+		return ["Parler", "Parler à " + n.person_name if n.state == Npc.State.FIXED else "Parler"]
+	return []
+
+
+func _do_action() -> void:
+	if player.vehicle:
+		_exit_vehicle()
+		return
+	var v := _nearest_free_vehicle()
+	if v:
+		player.vehicle = v
+		v.occupied = true
+		player.collision_layer = 0
+		player.collision_mask = 0
+		return
+	var n := npcs.nearest_talkable(player.pos2)
+	if n:
+		npcs.talk_to(n, player.pos2)
+
+
+func _exit_vehicle() -> void:
+	var v := player.vehicle
+	var left := v.left_side()
+	var spots := [v.pos2 + left * 1.7, v.pos2 - left * 1.7, v.pos2 + v.forward * 2.6, v.pos2 - v.forward * 2.6]
+	var free: Vector2 = spots[0]
+	for s in spots:
+		if not world.blocked(s, 0.4):
+			free = s
+			break
+	player.vehicle = null
+	v.occupied = false
+	player.pos2 = free
+	player.facing = (free - v.pos2).angle()
+	player.collision_layer = Player.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER
+
+
+func _ground_at(p: Vector2) -> float:
+	return CURB if world.is_sidewalk(p) else 0.0
+
+
+# ————————————————————————— Affichage —————————————————————————
+
+func _process(delta: float) -> void:
+	var car := player.vehicle
+	player.model.visible = car == null
+	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
+	if not menu.is_open:
+		player.model.animate(player.speed(), delta)
+	for n in npcs.npcs:
+		n.model.position.y = _ground_at(n.pos2) + 0.05
+	for v in vehicles:
+		v.model.sync(v, delta)
+		v.model.position.y = lerpf(v.model.position.y, _ground_at(v.pos2), minf(1.0, delta * 12))
+
+	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
+	for iv in _decor.interiors:
+		var target := 0.0 if _interior != null and _interior == iv.interior else 1.0
+		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
+		for m: StandardMaterial3D in iv.mats:
+			m.albedo_color.a = iv.opacity
+		var label: Label3D = iv.fade.get_meta("label", null)
+		if label:
+			label.modulate.a = iv.opacity
+		iv.fade.visible = iv.opacity > 0.03
+
+	if _decor.water:
+		_decor.water.position.y = -0.55 + sin(_time * 1.2) * 0.04
+
+	var vel := car.forward * car.speed if car else player.vel2
+	var mode := "car" if car else ("inside" if _interior != null else "foot")
+	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta)
+
+	# Interface
+	var ctx := [] if menu.is_open else _context()
+	var prompt := ""
+	if not ctx.is_empty() and Controls.last_device != "touch":
+		prompt = ("(A) " if Controls.last_device == "gamepad" else "E · ") + ctx[1]
+	hud.set_prompt(prompt)
+	touch.action_label = ctx[0] if not ctx.is_empty() else ""
+	touch.driving = car != null
+	_update_help()
+	hud.begin_bubbles()
+	for n in npcs.npcs:
+		if n.bubble_text == "":
+			continue
+		var h := (1.0 if n.fall > 0.5 else 1.75) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
+		hud.bubble(camera, n.position + Vector3(0, h, 0), n.bubble_text, n.bubble_text.ends_with("!"))
+	if car and _horn_bubble > 0:
+		hud.bubble(camera, car.position + Vector3(0, 2.6, 0), "Tuut tuut !", true)
+	hud.end_bubbles()
+	_auto_quality(delta)
+
+
+func _update_help() -> void:
+	match Controls.last_device:
+		"touch":
+			hud.set_help("")
+		"gamepad":
+			hud.set_help("Stick gauche : marcher / diriger · B : courir · A : action\nEn voiture : RT accélérer · LT freiner · X frein à main · Y klaxon · Start : menu")
+		_:
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
+
+
+# ————————————————————————— Qualité graphique —————————————————————————
+
+func _on_quality(level: int) -> void:
+	_quality_auto = level < 0
+	if level >= 0:
+		_set_quality(level)
+
+
+func _set_quality(level: int) -> void:
+	_quality = level
+	_tilt.visible = level > 0
+	(_tilt.material as ShaderMaterial).set_shader_parameter("strength", 1.0 if level == 2 else 0.75)
+	# Pas de rendu en résolution réduite : en mode Compatibility il délave les couleurs.
+	RenderingServer.directional_shadow_atlas_set_size(2048 if level == 2 else 1024, true)
+	_sun.shadow_blur = 1.5 if level > 0 else 0.5
+
+
+## Baisse la qualité si l'appareil peine (jamais l'inverse en cours de partie).
+func _auto_quality(delta: float) -> void:
+	if not _quality_auto or _quality == 0 or menu.is_open:
+		return
+	if _perf.warm > 0:
+		_perf.warm -= delta
+		return
+	_perf.t += delta
+	_perf.frames += 1
+	if _perf.t >= 2.0:
+		var fps: float = _perf.frames / _perf.t
+		_perf.t = 0.0
+		_perf.frames = 0
+		if fps < 40:
+			_set_quality(_quality - 1)
+			_perf.warm = 1.5
+
+
+# ————————————————————————— Menu et sauvegarde —————————————————————————
+
+func _open_menu() -> void:
+	menu.open()
+	get_tree().paused = true
+
+
+func _close_menu() -> void:
+	menu.close()
+	get_tree().paused = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if player:
+			_save()
+
+
+func snapshot() -> Dictionary:
+	var list := []
+	for v in vehicles:
+		list.append({"id": v.id, "x": v.pos2.x, "y": v.pos2.y, "heading": v.heading})
+	return {
+		"zone": ZONE.id,
+		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing},
+		"driving": player.vehicle.id if player.vehicle else "",
+		"vehicles": list,
+	}
+
+
+func _save() -> void:
+	saves.write(snapshot())
+
+
+func _apply_save(s: Dictionary) -> void:
+	for sv in s.vehicles:
+		for v in vehicles:
+			if v.id == sv.id:
+				v.place(Vector2(sv.x, sv.y), sv.heading)
+	player.pos2 = Vector2(s.player.x, s.player.y)
+	player.facing = s.player.facing
+	for v in vehicles:
+		if v.id == s.driving:
+			player.vehicle = v
+			v.occupied = true
+			player.collision_layer = 0
+			player.collision_mask = 0
+
+
+func _reset_positions() -> void:
+	if player.vehicle:
+		player.vehicle.occupied = false
+	player.vehicle = null
+	player.collision_layer = Player.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER
+	player.pos2 = Vector2(ZONE.spawn.x, ZONE.spawn.y)
+	player.facing = deg_to_rad(ZONE.spawn.facing)
+	player.vel2 = Vector2.ZERO
+	for v in vehicles:
+		for def in ZONE.vehicles:
+			if def.id == v.id:
+				v.place(Vector2(def.x, def.y), deg_to_rad(def.heading))
+
+
+## Nouvelle partie : tout revient au point de départ, la sauvegarde est effacée.
+func _restart() -> void:
+	saves.clear()
+	_reset_positions()
+	camera.snap(player.pos2)
+	_save_timer = 0.0
+	_close_menu()
+	hud.toast("%s · %s" % [ZONE.city, ZONE.name], 3.0)

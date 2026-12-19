@@ -1,0 +1,391 @@
+class_name WorldBuilder
+extends RefCounted
+## Construit le décor 3D d'une zone à partir de ses données.
+
+const CURB := 0.15
+const C := preload("res://scripts/render/palette.gd")
+
+var _kit := MeshKit.new()
+var _rng := RandomNumberGenerator.new()
+var _world: ZoneWorld
+var root := Node3D.new()
+var water: MeshInstance3D
+## Intérieurs : {interior, fade: Node3D, mats: Array[StandardMaterial3D], opacity: float}
+var interiors: Array[Dictionary] = []
+
+
+func _init(world: ZoneWorld) -> void:
+	_world = world
+	_rng.seed = 42
+	root.name = "Decor"
+
+
+static func static_material() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = false
+	m.roughness = 0.9
+	m.metallic_specular = 0.2
+	return m
+
+
+func build() -> Node3D:
+	var z := _world.zone
+	var W: float = z.width
+	var H: float = z.height
+	# Le plateau : la maquette posée sur la table.
+	var pad := 4.0
+	_kit.box(W / 2, -3, H / 2, W + pad * 2, 3, H + pad * 2, C.BOARD_EDGE, 0.8)
+	_kit.box(W / 2, -0.05, H / 2, W + pad * 2 - 0.4, 0.05, H + pad * 2 - 0.4, C.ASPHALT)
+
+	# Pointillés au milieu des rues
+	for r in z.roads:
+		if r.dir == "h":
+			var x: float = r.x + 1
+			while x < r.x + r.w - 1:
+				_kit.box(x + 0.75, 0, r.y + r.h / 2.0, 1.5, 0.02, 0.18, C.MARKING)
+				x += 3
+		else:
+			var y: float = r.y + 1
+			while y < r.y + r.h - 1:
+				_kit.box(r.x + r.w / 2.0, 0, y + 0.75, 0.18, 0.02, 1.5, C.MARKING)
+				y += 3
+	# Passages piétons : bandes là où le chemin traverse la chaussée
+	for pair in _world.crossings:
+		var a: Vector2 = pair[0]
+		var b: Vector2 = pair[1]
+		var ang := (b - a).angle()
+		var d := 0.3
+		while d < a.distance_to(b):
+			var p := a + Vector2.from_angle(ang) * d
+			if not _world.is_sidewalk(p):
+				_kit.box(p.x, 0, p.y, 0.4, 0.02, 2.4, C.MARKING, 0.0, -ang)
+			d += 0.75
+
+	for g in z.ground:
+		_ground(g)
+	for b in z.buildings:
+		_building(b)
+	for p in z.props:
+		_prop(p)
+	for it in _world.interiors:
+		interiors.append(_interior(it))
+
+	var mesh := MeshInstance3D.new()
+	mesh.name = "DecorFixe"
+	mesh.mesh = _kit.build()
+	mesh.material_override = static_material()
+	root.add_child(mesh)
+	return root
+
+
+func _ground(g: Dictionary) -> void:
+	var cx: float = g.x + g.w / 2.0
+	var cz: float = g.y + g.h / 2.0
+	if g.kind == "water":
+		_kit.box(cx, -2.9, cz, g.w, 2.2, g.h, C.WATER_DEEP)
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(g.w, g.h)
+		water = MeshInstance3D.new()
+		water.mesh = plane
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(C.WATER, 0.92)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.roughness = 0.3
+		water.material_override = m
+		water.position = Vector3(cx, -0.55, cz)
+		root.add_child(water)
+		# Mur du quai et garde-corps le long du bord nord
+		_kit.box(cx, -0.9, g.y + 0.25, g.w, 0.9 + CURB, 0.5, C.QUAY_WALL)
+		var x: float = g.x + 1
+		while x < g.x + g.w:
+			_kit.cylinder(x, CURB, g.y - 0.15, 0.06, 0.06, 0.9, C.RAILING, 6)
+			x += 2
+		_kit.box(cx, CURB + 0.85, g.y - 0.15, g.w - 1, 0.1, 0.12, C.RAILING, 0.04)
+		return
+	var color: Color = C.PLAZA if g.kind == "plaza" else C.SIDEWALK
+	_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
+	_kit.box(cx, CURB - 0.02, cz, g.w - 0.3, 0.03, g.h - 0.3, color)
+	if g.kind == "plaza":
+		# Dallage clair en rosace
+		_kit.cylinder(cx, CURB, cz, 6.5, 6.5, 0.02, C.PLAZA_TILE, 32)
+		for i in 4:
+			var a := i * PI / 2
+			var len: float = g.w / 2.0 - 6.5
+			_kit.box(cx + cos(a) * (g.w / 2.0 + 6.5) / 2, CURB + 0.0, cz + sin(a) * (g.h / 2.0 + 6.5) / 2,
+				1.6, 0.025, len, C.PLAZA_TILE, 0.0, -a + PI / 2)
+
+
+static func shade(c: Variant, k: float) -> Color:
+	var col: Color = c if c is Color else Color(c)
+	return Color.from_hsv(col.h, col.s, clampf(col.v * k, 0, 1))
+
+
+## Fenêtres et porte sur une façade.
+func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
+	var horizontal := side == "n" or side == "s"
+	var length: float = b.w if horizontal else b.h
+	var pos := func(t: float, dz: float) -> Array:
+		match side:
+			"s": return [b.x + t, b.y + b.h + dz, 0.0]
+			"n": return [b.x + t, b.y - dz, PI]
+			"e": return [b.x + b.w + dz, b.y + t, PI / 2]
+			_: return [b.x - dz, b.y + t, -PI / 2]
+	var floors := maxi(1, floori((b.height - 0.8) / 2.6))
+	var cols := maxi(1, floori((length - 1) / 2.4))
+	var step := length / cols
+	var door_col := floori(cols / 2.0) if door else -1
+	var out := 0.06
+	for f in floors:
+		for c in cols:
+			var t := step * (c + 0.5)
+			if f == 0 and c == door_col:
+				var p: Array = pos.call(t, out)
+				_kit.shape(MeshKit.rounded_box(1.25, 2.25, 0.16, 0.06), Vector3(p[0], CURB + 1.12, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
+				p = pos.call(t, out + 0.05)
+				_kit.shape(MeshKit.rounded_box(1.0, 2.0, 0.14, 0.08), Vector3(p[0], CURB + 1.05, p[1]), C.DOOR, Vector3(0, p[2], 0))
+				p = pos.call(t, out + 0.45)
+				_kit.shape(MeshKit.rounded_box(1.7, 0.14, 0.9, 0.06), Vector3(p[0], CURB + 2.45, p[1]), accent, Vector3(0, p[2], 0))
+				continue
+			var y := CURB + 1.5 + f * 2.6
+			if y + 0.7 > b.height:
+				continue
+			var p: Array = pos.call(t, out)
+			_kit.shape(MeshKit.rounded_box(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
+			p = pos.call(t, out + 0.05)
+			_kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			if (c + f) % 3 == 1:
+				p = pos.call(t, out + 0.18)
+				_kit.shape(MeshKit.rounded_box(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
+				_kit.shape(MeshKit.rounded_box(0.9, 0.18, 0.26, 0.08, 1), Vector3(p[0], y - 0.52, p[1]), accent, Vector3(0, p[2], 0))
+
+
+func _building(b: Dictionary) -> void:
+	var cx: float = b.x + b.w / 2.0
+	var cz: float = b.y + b.h / 2.0
+	var color := Color(b.color)
+	var roof_color := Color(b.roof_color)
+	_kit.box(cx, 0, cz, b.w + 0.2, 0.6, b.h + 0.2, shade(color, 0.88), 0.12)
+	_kit.box(cx, 0.1, cz, b.w, b.height - 0.1, b.h, color, 0.28)
+	for side in ["n", "s", "e", "w"]:
+		_facade(b, side, b.get("door", "") == side, roof_color)
+	var top: float = b.height
+	var over := 0.35
+	match b.roof:
+		"gable":
+			var along_x: bool = b.w >= b.h
+			var length: float = (b.w if along_x else b.h) + over * 2
+			var width: float = (b.h if along_x else b.w) + over * 2
+			var h := minf(3.2, width * 0.42)
+			_kit.shape(MeshKit.gable_arrays(length, width, h), Vector3(cx, top, cz), roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			if _rng.randf() < 0.6:
+				_kit.box(cx + (b.w * 0.25 if along_x else 0.0), top + h * 0.3, cz + (0.0 if along_x else b.h * 0.25), 0.7, 1.4, 0.7, shade(color, 0.8), 0.1)
+		"hip":
+			var h := minf(3.4, minf(b.w, b.h) * 0.45)
+			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, h), Vector3(cx, top, cz), roof_color)
+		_:
+			_kit.box(cx, top - 0.05, cz, b.w + 0.3, 0.35, b.h + 0.3, roof_color, 0.12)
+			_kit.box(cx, top + 0.3, cz, b.w - 0.6, 0.05, b.h - 0.6, shade(roof_color, 1.12))
+			_kit.box(cx + b.w * 0.2, top + 0.3, cz - b.h * 0.15, 1.6, 1.0, 1.2, C.STONE, 0.15)
+			_kit.cylinder(cx - b.w * 0.22, top + 0.3, cz + b.h * 0.1, 0.6, 0.6, 1.4, shade(roof_color, 0.9), 12)
+
+
+func _tree(x: float, z: float) -> void:
+	var s := 0.9 + _rng.randf() * 0.3
+	_kit.cylinder(x, CURB, z, 0.18 * s, 0.26 * s, 2.0 * s, C.TRUNK, 8)
+	var g1: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
+	var g2: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
+	_kit.sphere(x, 2.6 * s, z, 1.25 * s, g1, 0.9, 14)
+	_kit.sphere(x + 0.6 * s, 2.3 * s, z + 0.3 * s, 0.85 * s, g2, 0.9, 12)
+	_kit.sphere(x - 0.5 * s, 2.4 * s, z - 0.35 * s, 0.8 * s, g2, 0.9, 12)
+	_kit.sphere(x - 0.1 * s, 3.4 * s, z + 0.1 * s, 0.75 * s, g1, 0.9, 12)
+
+
+func _prop(p: Dictionary) -> void:
+	var ry := -deg_to_rad(p.get("rot", 0.0))
+	var px: float = p.x
+	var pz: float = p.y
+	# Position d'un point exprimé dans le repère de l'objet.
+	var local := func(lx: float, lz: float) -> Vector3:
+		return Vector3(px + lx * cos(ry) + lz * sin(ry), 0, pz - lx * sin(ry) + lz * cos(ry))
+	var rot := Vector3(0, ry, 0)
+	var accent := Color(p.get("color", C.CORAL))
+	match p.type:
+		"tree":
+			_tree(px, pz)
+		"lamp":
+			_kit.cylinder(px, CURB, pz, 0.22, 0.26, 0.3, C.METAL, 10)
+			_kit.cylinder(px, CURB, pz, 0.07, 0.09, 3.6, C.METAL, 8)
+			_kit.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
+			_kit.cylinder(px, CURB + 3.95, pz, 0.05, 0.36, 0.22, C.METAL, 10)
+		"bench":
+			for lx in [-0.75, 0.75]:
+				var l: Vector3 = local.call(lx, 0.0)
+				_kit.shape(MeshKit.rounded_box(0.12, 0.45, 0.5, 0.03, 1), l + Vector3(0, CURB + 0.22, 0), C.METAL, rot)
+			_kit.shape(MeshKit.rounded_box(1.8, 0.1, 0.55, 0.04), local.call(0.0, 0.0) + Vector3(0, CURB + 0.48, 0), C.WOOD, rot)
+			_kit.shape(MeshKit.rounded_box(1.8, 0.45, 0.08, 0.04), local.call(0.0, -0.27) + Vector3(0, CURB + 0.8, 0), C.WOOD, rot)
+		"fountain":
+			var r: float = p.get("size", 3.0)
+			_kit.cylinder(px, CURB, pz, r, r + 0.15, 0.6, C.STONE, 32)
+			_kit.cylinder(px, CURB + 0.6, pz, r - 0.25, r - 0.25, 0.02, C.WATER, 32)
+			_kit.cylinder(px, CURB, pz, 0.45, 0.6, 1.8, C.STONE, 16)
+			_kit.cylinder(px, CURB + 1.8, pz, 1.1, 0.4, 0.35, C.STONE, 20)
+			_kit.sphere(px, CURB + 2.35, pz, 0.45, C.WATER, 1.3, 14)
+			_kit.sphere(px, CURB + 2.9, pz, 0.22, C.WHITE, 1, 10)
+		"flowerbed":
+			var r: float = p.get("size", 1.0)
+			_kit.cylinder(px, CURB, pz, r, r, 0.4, C.STONE, 18)
+			_kit.cylinder(px, CURB + 0.4, pz, r - 0.12, r - 0.12, 0.04, Color("#a3876c"), 18)
+			for i in 7:
+				var a := i / 7.0 * TAU + _rng.randf()
+				var d := _rng.randf() * (r - 0.35)
+				_kit.sphere(px + cos(a) * d, CURB + 0.62, pz + sin(a) * d, 0.22, accent if i % 2 else C.LEAVES[1], 1, 8)
+		"stall":
+			for c in [[-1.1, -0.7], [1.1, -0.7], [-1.1, 0.7], [1.1, 0.7]]:
+				var l: Vector3 = local.call(c[0], c[1])
+				_kit.cylinder(l.x, CURB, l.z, 0.05, 0.05, 2.2, C.WOOD_DARK, 6)
+			_kit.shape(MeshKit.rounded_box(2.4, 0.7, 1.4, 0.08), local.call(0.0, 0.0) + Vector3(0, CURB + 0.6, 0), C.WOOD, rot)
+			for i in 6:
+				_kit.shape(MeshKit.rounded_box(0.4, 0.12, 1.8, 0.05, 1), local.call(-1.0 + i * 0.4, 0.0) + Vector3(0, CURB + 2.25, 0), C.WHITE if i % 2 else accent, rot)
+			var fruits := [Color("#ff8a7a"), Color("#ffd25e"), Color("#9ad97e"), Color("#ffa95e")]
+			for i in 8:
+				var l: Vector3 = local.call(-0.9 + (i % 4) * 0.6, -0.3 if i < 4 else 0.3)
+				_kit.sphere(l.x, CURB + 1.08, l.z, 0.17, fruits[_rng.randi() % 4], 1, 8)
+		"bus_stop":
+			_kit.shape(MeshKit.rounded_box(3, 2.1, 0.12, 0.05, 1), local.call(0.0, -0.35) + Vector3(0, CURB + 1.15, 0), C.GLASS, rot)
+			_kit.shape(MeshKit.rounded_box(3.3, 0.14, 1.3, 0.06), local.call(0.0, 0.1) + Vector3(0, CURB + 2.3, 0), C.METAL, rot)
+			for lx in [-1.5, 1.5]:
+				var l: Vector3 = local.call(lx, -0.35)
+				_kit.cylinder(l.x, CURB, l.z, 0.06, 0.06, 2.3, C.METAL, 6)
+			_kit.shape(MeshKit.rounded_box(2.2, 0.1, 0.4, 0.04), local.call(0.0, -0.12) + Vector3(0, CURB + 0.5, 0), C.WOOD, rot)
+			var s: Vector3 = local.call(1.9, 0.2)
+			_kit.cylinder(s.x, CURB, s.z, 0.05, 0.05, 2.6, C.METAL, 6)
+			_kit.shape(MeshKit.cylinder_arrays(0.4, 0.4, 0.08, 16), s + Vector3(0, CURB + 2.7, 0), Color("#ffd25e"), Vector3(PI / 2, ry, 0))
+		"barrier":
+			var size: float = p.get("size", 4.0)
+			var n := maxi(2, roundi(size / 0.8))
+			for i in n:
+				var l: Vector3 = local.call(-size / 2 + (i + 0.5) * (size / n), 0.0)
+				_kit.shape(MeshKit.rounded_box(size / n - 0.02, 0.35, 0.12, 0.04, 1), l + Vector3(0, 0.75, 0), C.WHITE if i % 2 else C.CORAL, rot)
+			for lx in [-size / 2 + 0.2, size / 2 - 0.2, 0.0]:
+				_kit.shape(MeshKit.rounded_box(0.12, 1.0, 0.5, 0.04, 1), local.call(lx, 0.0) + Vector3(0, 0.5, 0), C.METAL, rot)
+		"bollard":
+			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
+			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)
+		"kiosk":
+			var r: float = p.get("size", 1.2)
+			_kit.cylinder(px, CURB, pz, r, r, 2.2, accent, 16)
+			_kit.cylinder(px, CURB + 2.2, pz, 0.2, r + 0.35, 0.9, C.WHITE, 16)
+			_kit.sphere(px, CURB + 3.15, pz, 0.18, C.CORAL, 1, 8)
+
+
+func _interior(it: Dictionary) -> Dictionary:
+	var d: Dictionary = it.def
+	var fade := Node3D.new()
+	fade.name = "Facade_" + d.id
+	root.add_child(fade)
+	var mats: Array[StandardMaterial3D] = []
+	var fade_mat := func(color: Color) -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = color
+		m.roughness = 0.9
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		mats.append(m)
+		return m
+	var wall_color := Color(d.color)
+	var roof_color := Color(d.roof_color)
+	var front_mat: StandardMaterial3D = fade_mat.call(wall_color)
+	var inner: Rect2 = it.inner
+
+	# Sol à carreaux
+	var x := inner.position.x
+	while x < inner.end.x - 0.01:
+		var y := inner.position.y
+		while y < inner.end.y - 0.01:
+			var w := minf(1.0, inner.end.x - x)
+			var h := minf(1.0, inner.end.y - y)
+			var odd := (roundi(x - inner.position.x) + roundi(y - inner.position.y)) % 2
+			_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#f3e9ff") if odd else Color("#fffaf3"))
+			y += 1.0
+		x += 1.0
+	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#d8cbe6"), 0.1)
+
+	# Murs : la façade côté porte s'efface ; les autres restent (maison de poupée).
+	for wall in it.walls:
+		var r: Rect2 = wall.rect
+		if wall.side == d.door.side:
+			var m := MeshInstance3D.new()
+			m.mesh = MeshKit.mesh_from(MeshKit.rounded_box(r.size.x, d.height, r.size.y, 0.08))
+			m.material_override = front_mat
+			m.position = Vector3(r.get_center().x, d.height / 2.0, r.get_center().y)
+			fade.add_child(m)
+		else:
+			_kit.box(r.get_center().x, 0, r.get_center().y, r.size.x, d.height, r.size.y, wall_color, 0.08)
+
+	var door_side: String = d.door.side
+	var horizontal := door_side == "n" or door_side == "s"
+	var door_out: Vector2 = it.door_outside
+	var wall_y: float = d.y + d.h - ZoneWorld.WALL / 2 if door_side == "s" else (d.y + ZoneWorld.WALL / 2 if door_side == "n" else door_out.y)
+	var wall_x: float = d.x + d.w - ZoneWorld.WALL / 2 if door_side == "e" else (d.x + ZoneWorld.WALL / 2 if door_side == "w" else door_out.x)
+	# Linteau au-dessus de la porte
+	var lintel := MeshInstance3D.new()
+	lintel.mesh = MeshKit.mesh_from(MeshKit.rounded_box(d.door.width + 0.2 if horizontal else ZoneWorld.WALL, d.height - 2.4, ZoneWorld.WALL if horizontal else d.door.width + 0.2, 0.05))
+	lintel.material_override = front_mat
+	lintel.position = Vector3(wall_x, 2.4 + (d.height - 2.4) / 2, wall_y)
+	fade.add_child(lintel)
+	# Store rayé
+	var out := 1.0 if door_side == "s" else (-1.0 if door_side == "n" else 0.0)
+	var stripe_white: StandardMaterial3D = fade_mat.call(C.WHITE)
+	var stripe_color: StandardMaterial3D = fade_mat.call(roof_color)
+	var stripe := MeshKit.mesh_from(MeshKit.rounded_box(0.5, 0.12, 1.2, 0.04, 1))
+	for i in 7:
+		var m := MeshInstance3D.new()
+		m.mesh = stripe
+		m.material_override = stripe_white if i % 2 else stripe_color
+		m.position = Vector3(door_out.x - 1.5 + i * 0.5, 2.75, wall_y + out * 0.6)
+		m.rotation.x = out * 0.25
+		fade.add_child(m)
+	# Enseigne
+	if d.has("sign"):
+		var plate := MeshInstance3D.new()
+		plate.mesh = MeshKit.mesh_from(MeshKit.rounded_box(5.2, 0.95, 0.12, 0.3))
+		plate.material_override = stripe_color
+		plate.position = Vector3(door_out.x, d.height - 0.6, wall_y + out * 0.2)
+		fade.add_child(plate)
+		var label := Label3D.new()
+		label.text = d.sign
+		label.font_size = 96
+		label.pixel_size = 0.006
+		label.modulate = C.WHITE
+		label.outline_size = 0
+		label.position = Vector3(door_out.x, d.height - 0.6, wall_y + out * 0.28)
+		if out < 0:
+			label.rotation.y = PI
+		fade.add_child(label)
+		fade.set_meta("label", label)
+	# Toit plat avec rebord
+	var roof := MeshInstance3D.new()
+	roof.mesh = MeshKit.mesh_from(MeshKit.rounded_box(d.w + 0.4, 0.35, d.h + 0.4, 0.12))
+	roof.material_override = stripe_color
+	roof.position = Vector3(d.x + d.w / 2.0, d.height + 0.17, d.y + d.h / 2.0)
+	fade.add_child(roof)
+
+	# Mobilier
+	var stock := [Color("#ff9fb2"), Color("#ffd27a"), Color("#8fd6c9"), Color("#b9a4f0"), Color("#9fc8ff")]
+	for f in d.furniture:
+		var fx: float = f.x + f.w / 2.0
+		var fz: float = f.y + f.h / 2.0
+		match f.kind:
+			"shelf":
+				_kit.box(fx, CURB, fz, f.w, 1.7, f.h, C.WOOD, 0.06)
+				for level in 3:
+					for k in floori(f.h / 0.5):
+						_kit.box(fx, CURB + 0.25 + level * 0.52, f.y + 0.25 + k * 0.5, f.w + 0.12, 0.34, 0.38, stock[(k + level * 2) % 5], 0.05)
+			"fridge":
+				_kit.box(fx, CURB, fz, f.w, 2.1, f.h, C.WHITE, 0.1)
+				_kit.box(fx - f.w / 2.0 - 0.02, CURB + 0.2, fz, 0.06, 1.7, f.h - 0.4, C.GLASS, 0.03)
+			_:
+				_kit.box(fx, CURB, fz, f.w, 1.0, f.h, Color("#ffb3a7"), 0.1)
+				_kit.box(fx, CURB + 1.0, fz, f.w + 0.1, 0.08, f.h + 0.1, C.WHITE, 0.04)
+				_kit.box(fx + f.w * 0.3, CURB + 1.08, fz, 0.6, 0.35, 0.45, C.METAL, 0.06)
+	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0}
