@@ -16,7 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
-`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "restart")` pour les essais automatiques (état dans `window.pmState`).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -27,12 +27,15 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | Action (monter, descendre, voler une voiture, parler) | E | A | gros bouton rond |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
+| Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |
+| Changer d'arme | Tab / A (Q en AZERTY) / 1 à 6 | RB / LB | pastille de l'arme |
 | Menu | Échap | Start | ☰ |
 
 ## Organisation du code
 
 | Dossier | Rôle |
 |---|---|
+| `data/weapons.gd`, `data/rules.gd` | Armes (prix, dégâts, portée) et réglages (santé, argent de départ, frais d'hôpital). |
 | `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation). |
 | `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation : la logique de jeu. |

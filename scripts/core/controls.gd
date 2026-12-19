@@ -1,6 +1,7 @@
 class_name Controls
 ## Commandes du jeu : clavier (QWERTY et AZERTY), manette, et tactile (écrit par TouchControls).
-## Une seule source pour toute la logique : move, run, action, horn, handbrake, menu, throttle.
+## Une seule source pour toute la logique : move, run, action, horn, handbrake, menu, throttle,
+## attack (à pied), weapon_next / weapon_prev et weapon_1…6.
 
 const DEADZONE := 0.18
 
@@ -8,6 +9,7 @@ const DEADZONE := 0.18
 static var touch_stick := Vector2.ZERO
 static var touch_active := false
 static var touch_handbrake := false
+static var touch_attack := false
 static var _pressed := {}
 ## Dernier appareil utilisé : "keyboard", "gamepad" ou "touch" (pour les aides à l'écran).
 static var last_device := "keyboard"
@@ -19,7 +21,13 @@ static func setup() -> void:
 	_action("move_up", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
 	_action("move_down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
 	_action("run", [KEY_SHIFT], [JOY_BUTTON_B], [])
-	_action("action", [KEY_E, KEY_ENTER, KEY_F], [JOY_BUTTON_A], [])
+	_action("action", [KEY_E, KEY_ENTER], [JOY_BUTTON_A], [])
+	# À pied : Espace / F ou X / gâchette droite pour frapper ou tirer.
+	_action("attack", [KEY_SPACE, KEY_F], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
+	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
+	for i in 6:
+		_action("weapon_%d" % (i + 1), [KEY_1 + i], [], [])
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
@@ -68,6 +76,11 @@ static func running() -> bool:
 	if touch_active:
 		return touch_stick.length() > 0.9
 	return Input.is_action_pressed("run")
+
+
+## Attaque tenue (les armes tirent en continu tant qu'on appuie).
+static func attacking() -> bool:
+	return touch_attack or Input.is_action_pressed("attack")
 
 
 static func handbrake() -> bool:

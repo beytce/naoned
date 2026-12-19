@@ -4,7 +4,10 @@ extends RefCounted
 ## Un changement de format doit savoir relire les anciennes parties : on garde "version".
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
-const VERSION := 2
+## 3 : santé, argent, armes et munitions du joueur.
+const VERSION := 3
+const RULES := preload("res://data/rules.gd")
+const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const DEFAULT_PATH := "user://save.json"
 
 var path: String
@@ -53,9 +56,30 @@ static func parse(text: String) -> Dictionary:
 		"version": VERSION,
 		"saved_at": float(data.get("saved_at", 0)),
 		"zone": data.zone,
-		"player": {"x": float(p.x), "y": float(p.y), "facing": float(p.facing)},
+		"player": _player(p),
 		"driving": driving,
 		"vehicles": vehicles,
+	}
+
+
+## Le joueur, avec des valeurs par défaut pour ce que les anciennes versions ne savaient pas.
+static func _player(p: Dictionary) -> Dictionary:
+	var weapons: Array = ["fists"]
+	if p.get("weapons") is Array:
+		for w in p.weapons:
+			if w is String and WEAPONS.has(w) and not weapons.has(w):
+				weapons.append(w)
+	var ammo := {}
+	if p.get("ammo") is Dictionary:
+		for k in p.ammo:
+			if WEAPONS.has(k) and (p.ammo[k] is float or p.ammo[k] is int):
+				ammo[k] = maxi(0, int(p.ammo[k]))
+	var weapon: String = p.weapon if p.get("weapon") is String and weapons.has(p.weapon) else "fists"
+	return {
+		"x": float(p.x), "y": float(p.y), "facing": float(p.facing),
+		"money": maxi(0, int(p.money)) if _nums(p, ["money"]) else RULES.START_MONEY,
+		"health": clampf(float(p.health), 1.0, RULES.PLAYER_HEALTH) if _nums(p, ["health"]) else RULES.PLAYER_HEALTH,
+		"weapons": weapons, "ammo": ammo, "weapon": weapon,
 	}
 
 
@@ -76,7 +100,8 @@ func load_game() -> Dictionary:
 	return parse(f.get_as_text())
 
 
-## data : {zone, player: {x, y, facing}, driving, vehicles: [{id, kind, name, color, x, y, heading, health}]}
+## data : {zone, player: {x, y, facing, money, health, weapons, ammo, weapon}, driving,
+## vehicles: [{id, kind, name, color, x, y, heading, health}]}
 func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION

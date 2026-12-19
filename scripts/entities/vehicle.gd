@@ -83,6 +83,14 @@ func damage(strength: float) -> void:
 	last_hit = maxf(last_hit, strength)
 
 
+## Touchée par une balle.
+func shot(damage: float) -> void:
+	if wrecked:
+		return
+	health = maxf(0.0, health - damage)
+	last_hit = maxf(last_hit, 3.5)
+
+
 func say(text: String, seconds := 2.0) -> void:
 	bubble_text = text
 	bubble_time = seconds

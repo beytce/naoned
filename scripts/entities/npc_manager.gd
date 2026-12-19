@@ -1,6 +1,10 @@
 class_name NpcManager
 extends Node3D
 ## Les passants de la zone : ils marchent sur les trottoirs et réagissent au joueur.
+## Blessés, ils fuient ou rendent les coups (les plus courageux) ; morts, la figurine tombe
+## et s'efface, et un autre habitant arrive plus tard, loin du regard du joueur.
+
+const RULES := preload("res://data/rules.gd")
 
 const LINES := {
 	"talk": [
@@ -23,6 +27,11 @@ const LINES := {
 	"robbed": ["Au voleur !", "Ma voiture !", "Rends-moi ça !", "Hé ! C'est à moi !"],
 	"witness": ["Au voleur !", "Il vole une voiture !", "Appelez la police !", "Mon dieu !"],
 	"wreck": ["Ma voiture !", "Elle est fichue…", "Tu vas me payer ça !"],
+	"hurt": ["Aïe !", "Arrête !", "Au secours !", "Mais t'es malade !"],
+	"fight": ["Tu vas voir !", "Viens là !", "Tu l'auras cherché !", "Je vais t'apprendre !"],
+	"brawl": ["Une bagarre !", "Arrêtez !", "Appelez la police !", "Oh là là !"],
+	"gunfire": ["Il est armé !", "Sauve qui peut !", "Couchez-vous !", "Aaah !"],
+	"giveup": ["Pff… T'as de la chance.", "La prochaine fois…", "C'est ça, file !"],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -35,10 +44,15 @@ const KEEPER_LOOK := {
 	"hair_style": "cap", "scale": 1.0,
 }
 
-## Les passants ajoutés en cours de partie (conducteurs descendus) ont un numéro à partir d'ici.
+## Les passants ajoutés en cours de partie ont un numéro à partir d'ici.
 const EXTRA_ID := 1000
 ## Au-delà de cette distance du joueur, un passant ajouté disparaît (hors de l'écran).
 const CULL_DISTANCE := 34.0
+## Un nouveau passant n'arrive qu'à cette distance du joueur.
+const SPAWN_AWAY := 26.0
+## Mort : temps à terre, puis temps pour s'effacer.
+const BODY_TIME := 4.0
+const FADE_TIME := 2.0
 
 var world: ZoneWorld
 var npcs: Array[Npc] = []
@@ -64,9 +78,13 @@ func _init(w: ZoneWorld) -> void:
 		if not def.has("keeper"):
 			continue
 		var k: Dictionary = def.keeper
-		var keeper := Npc.new(900, Vector2(k.x, k.y), "", k.name, KEEPER_LOOK)
+		var look: Dictionary = k.get("look", KEEPER_LOOK)
+		var keeper := Npc.new(900 + npcs.size(), Vector2(k.x, k.y), "", k.name, look)
 		keeper.state = Npc.State.FIXED
-		keeper.facing = PI / 2
+		if def.has("shop"):
+			keeper.set_meta("shop", def.shop)
+			keeper.set_meta("shop_name", def.name)
+		keeper.facing = deg_to_rad(k.get("facing", 90))
 		keeper.collision_layer = 0
 		keeper.collision_mask = 0
 		npcs.append(keeper)
@@ -106,9 +124,14 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.say(n.pick_line(LINES.talk), 3.2, true)
 
 
-func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> void:
+## Renvoie les coups portés au joueur ce tour-ci : [{npc}].
+func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> Array:
 	var car: Vehicle = player.vehicle
-	for n in npcs:
+	var events := []
+	for n: Npc in npcs.duplicate():
+		if n.state == Npc.State.DEAD:
+			_update_body(n, delta)
+			continue
 		if n.bubble_time > 0:
 			n.bubble_time -= delta
 			if n.bubble_time <= 0:
@@ -122,12 +145,44 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.model.animate(0, delta)
 			continue
 		_perceive(n, car, horn)
-		_think(n, delta)
-		_move(n, delta)
+		_think(n, delta, player)
+		_move(n, delta, player)
 		_contacts(n, player, vehicles)
+		if n.state == Npc.State.FIGHT:
+			_fight(n, delta, player, events)
 		n.model.rotation.y = -n.facing
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
 		n.model.animate(speed, delta, n.fall, 1.0 if n.state == Npc.State.TALK else 0.0)
+	return events
+
+
+## Mort : la figurine glisse un peu, reste à terre, puis s'efface et disparaît.
+func _update_body(n: Npc, delta: float) -> void:
+	n.dead_time += delta
+	n.fall = minf(1.0, n.fall + delta * 5.0)
+	n.vel2 *= exp(-6.0 * delta)
+	n.position += Vector3(n.vel2.x, 0, n.vel2.y) * delta
+	n.model.animate(0, delta, n.fall)
+	if n.dead_time > BODY_TIME:
+		n.model.set_alpha(clampf(1.0 - (n.dead_time - BODY_TIME) / FADE_TIME, 0, 1))
+	if n.dead_time > BODY_TIME + FADE_TIME:
+		npcs.erase(n)
+		n.queue_free()
+
+
+## Se battre contre le joueur : s'approcher, frapper, abandonner s'il s'éloigne ou monte en voiture.
+func _fight(n: Npc, delta: float, player: Player, events: Array) -> void:
+	n.punch_cooldown = maxf(0.0, n.punch_cooldown - delta)
+	var d := n.pos2.distance_to(player.pos2)
+	if player.vehicle or d > 14.0 or n.timer <= 0 or not player.alive:
+		n.say(n.pick_line(LINES.giveup), 2.0, true)
+		n.provoked = false
+		_flee(n, player.pos2, [], 2.0)
+		return
+	if d < 1.05 and n.punch_cooldown <= 0:
+		n.punch_cooldown = RULES.NPC_PUNCH_COOLDOWN
+		n.model.attack("melee")
+		events.append({"npc": n})
 
 
 ## Un conducteur descend (ou est sorti) de sa voiture et s'enfuit en criant.
@@ -135,8 +190,10 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 func add_driver(p: Vector2, look: Dictionary, threat: Vector2, lines: Array, pulled: bool) -> Npc:
 	_next_extra += 1
 	var n := Npc.new(_next_extra, p, "", "Conducteur", look)
+	n.extra = true
 	n.facing = (p - threat).angle()
 	n.threat = threat
+	n.provoked = pulled
 	if pulled:
 		n.state = Npc.State.KNOCKED
 		n.timer = 0.8
@@ -152,7 +209,7 @@ func add_driver(p: Vector2, look: Dictionary, threat: Vector2, lines: Array, pul
 ## Les passants qui voient la scène prennent peur.
 func alarm(at: Vector2, radius: float, lines: Array) -> void:
 	for n in npcs:
-		if n.state == Npc.State.FIXED or n.id_number() >= EXTRA_ID:
+		if n.state == Npc.State.FIXED:
 			continue
 		if n.pos2.distance_to(at) < radius and not n.busy():
 			_flee(n, at, lines, 3.0)
@@ -160,14 +217,75 @@ func alarm(at: Vector2, radius: float, lines: Array) -> void:
 
 ## Retire les passants ajoutés partis loin du joueur (ils ont quitté le quartier).
 func cull(player_pos: Vector2) -> void:
-	for n in npcs.duplicate():
-		if n.id_number() >= EXTRA_ID and not n.busy() and n.pos2.distance_to(player_pos) > CULL_DISTANCE:
+	_replenish(player_pos)
+	for n: Npc in npcs.duplicate():
+		if n.extra and not n.busy() and n.pos2.distance_to(player_pos) > CULL_DISTANCE:
 			npcs.erase(n)
 			n.queue_free()
 
 
+## Un passant prend un coup. from : d'où vient le coup. by_player : c'est le joueur qui frappe.
+func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_player := true) -> void:
+	if not n.alive or n.state == Npc.State.FIXED:
+		return
+	n.health -= damage
+	n.threat = from
+	if by_player:
+		n.provoked = true
+	if n.health <= 0:
+		_die(n, from)
+		return
+	if stun > 0 or knock:
+		n.state = Npc.State.KNOCKED
+		n.timer = stun if stun > 0 else 1.2
+		n.vel2 = (n.pos2 - from).normalized() * (1.0 if stun > 0 else 3.5)
+		n.say(n.pick_line(LINES.hurt), 1.5, true)
+		return
+	n.vel2 = (n.pos2 - from).normalized() * 2.0
+	_react(n, from)
+
+
+## Après un coup : les courageux se battent, les autres s'enfuient.
+func _react(n: Npc, from: Vector2) -> void:
+	if n.brave and n.provoked and n.health > RULES.NPC_HEALTH * 0.35:
+		if n.state != Npc.State.FIGHT:
+			n.say(n.pick_line(LINES.fight), 1.8, true)
+		n.state = Npc.State.FIGHT
+		n.timer = 20.0
+	else:
+		_flee(n, from, LINES.hurt, 5.0)
+
+
+func _die(n: Npc, from: Vector2) -> void:
+	n.state = Npc.State.DEAD
+	n.health = 0
+	n.dead_time = 0.0
+	n.bubble_text = ""
+	n.vel2 = (n.pos2 - from).normalized() * 3.0
+	n.collision_layer = 0
+	n.collision_mask = 0
+
+
+## Un nouveau passant arrive sur un chemin loin du joueur (pour garder la rue vivante).
+func _replenish(player_pos: Vector2) -> void:
+	var regular := npcs.filter(func(n): return not n.extra and n.state != Npc.State.FIXED)
+	if regular.size() >= int(world.zone.npc_count):
+		return
+	var ids: Array = world.nodes.keys()
+	for k in 8:
+		var node: Dictionary = world.nodes[ids[randi() % ids.size()]]
+		if node.pos.distance_to(player_pos) < SPAWN_AWAY:
+			continue
+		_next_extra += 1
+		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()])
+		n.prev = node.id
+		npcs.append(n)
+		add_child(n)
+		return
+
+
 func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
-	if n.state != Npc.State.FLEE:
+	if n.state != Npc.State.FLEE and not lines.is_empty():
 		n.say(n.pick_line(lines), 1.8, true)
 	n.state = Npc.State.FLEE
 	n.timer = seconds
@@ -175,7 +293,7 @@ func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
 
 
 func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
-	if n.state == Npc.State.KNOCKED or car == null:
+	if n.state == Npc.State.KNOCKED or n.state == Npc.State.FIGHT or car == null:
 		return
 	var rel := n.pos2 - car.pos2
 	var d := rel.length()
@@ -203,7 +321,7 @@ func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
 			_flee(n, car.pos2, LINES.flee, 4.0)
 
 
-func _think(n: Npc, delta: float) -> void:
+func _think(n: Npc, delta: float, player: Player) -> void:
 	n.timer -= delta
 	match n.state:
 		Npc.State.IDLE, Npc.State.STARTLED, Npc.State.TALK:
@@ -212,7 +330,11 @@ func _think(n: Npc, delta: float) -> void:
 		Npc.State.KNOCKED:
 			n.fall = minf(1.0, n.fall + delta * 6.0)
 			if n.timer <= 0:
-				_flee(n, n.threat, LINES.angry, 3.0)
+				n.fall = 0.99
+				if n.provoked and n.brave and player.vehicle == null:
+					_react(n, player.pos2)
+				else:
+					_flee(n, n.threat, LINES.angry, 3.0)
 		Npc.State.FLEE:
 			if n.timer <= 0:
 				# Retour au trottoir le plus proche.
@@ -234,10 +356,15 @@ func _think(n: Npc, delta: float) -> void:
 		n.fall = maxf(0.0, n.fall - delta * 2.5)
 
 
-func _move(n: Npc, delta: float) -> void:
+func _move(n: Npc, delta: float, player: Player) -> void:
 	var want := Vector2.ZERO
 	var speed := 0.0
-	if n.state == Npc.State.WALK:
+	if n.state == Npc.State.FIGHT:
+		var to := player.pos2 - n.pos2
+		want = to.normalized()
+		speed = 3.4 if to.length() > 0.85 else 0.0
+		n.facing = rotate_toward(n.facing, want.angle(), 12.0 * delta)
+	elif n.state == Npc.State.WALK:
 		var t: Dictionary = world.nodes.get(n.target, {})
 		if not t.is_empty():
 			want = (t.pos - n.pos2).normalized()
@@ -274,15 +401,20 @@ func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
 			var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
 			n.pos2 = n.pos2 + nrm * (m - d.length())
 			if n.state != Npc.State.KNOCKED and speed > 3:
-				n.state = Npc.State.KNOCKED
-				n.timer = 1.6
-				n.threat = v.pos2
 				var push := clampf(speed, 4, 9)
-				n.vel2 = nrm * push * 0.6 + v.forward * signf(v.speed) * push * 0.5
-				n.say(n.pick_line(LINES.knocked), 1.6, true)
+				var fling := nrm * push * 0.6 + v.forward * signf(v.speed) * push * 0.5
+				var by_player := v == player.vehicle
+				# Renversé : plus la voiture va vite, plus c'est grave.
+				hurt(n, (speed - 3.0) * RULES.RUN_OVER_DAMAGE, v.pos2, true, 0.0, by_player)
+				if n.state == Npc.State.KNOCKED:
+					n.timer = 1.6
+					n.say(n.pick_line(LINES.knocked), 1.6, true)
+				n.vel2 = fling
 				v.speed *= 0.85
+				if not n.alive:
+					return
 	# Le joueur à pied qui bouscule
-	if player.vehicle or n.state == Npc.State.KNOCKED:
+	if player.vehicle or n.state == Npc.State.KNOCKED or n.state == Npc.State.FIGHT or not player.alive:
 		return
 	var d := n.pos2 - player.pos2
 	var m := Player.RADIUS + Npc.RADIUS

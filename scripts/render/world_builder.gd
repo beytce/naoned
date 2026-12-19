@@ -381,6 +381,16 @@ func _interior(it: Dictionary) -> Dictionary:
 				for level in 3:
 					for k in floori(f.h / 0.5):
 						_kit.box(fx, CURB + 0.25 + level * 0.52, f.y + 0.25 + k * 0.5, f.w + 0.12, 0.34, 0.38, stock[(k + level * 2) % 5], 0.05)
+			"rack":
+				# Présentoir mural : panneau de bois, armes en silhouette.
+				_kit.box(fx, CURB, fz, f.w, 2.0, f.h, C.WOOD_DARK, 0.05)
+				var k := 0.0
+				var tones := [Color("#5d5672"), Color("#7a7190"), Color("#b88462")]
+				while k < f.h - 0.6:
+					var len := 0.5 + fmod(k * 1.7, 0.5)
+					for level in 2:
+						_kit.box(fx, CURB + 0.6 + level * 0.7, f.y + 0.4 + k + len / 2.0, f.w + 0.1, 0.12, len, tones[int(k * 3 + level) % 3], 0.04)
+					k += 0.9
 			"fridge":
 				_kit.box(fx, CURB, fz, f.w, 2.1, f.h, C.WHITE, 0.1)
 				_kit.box(fx - f.w / 2.0 - 0.02, CURB + 0.2, fz, 0.06, 1.7, f.h - 0.4, C.GLASS, 0.03)

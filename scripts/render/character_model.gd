@@ -13,6 +13,14 @@ var arm_l := Node3D.new()
 var arm_r := Node3D.new()
 var phase := randf() * 10.0
 var _xray := false
+## Arme tenue dans la main droite (identifiant de data/weapons.gd).
+var weapon := "fists"
+var _held: Node3D
+## Animation de coup : 1 → 0 après une attaque. aim : bras tendu (arme à feu) tant que > 0.
+var swing := 0.0
+var aim := 0.0
+var _swing_kind := "melee"
+var _alpha := 1.0
 
 static var _meshes := {}
 static var _mats := {}
@@ -140,6 +148,62 @@ static func _cylinder(r: float, h: float) -> Mesh:
 	return _meshes[key]
 
 
+## Change l'objet tenu en main.
+func set_weapon(id: String) -> void:
+	if id == weapon and _held != null:
+		return
+	weapon = id
+	if _held:
+		_held.queue_free()
+	_held = Node3D.new()
+	_held.position = Vector3(0, -0.3, 0)
+	arm_r.add_child(_held)
+	match id:
+		"bat":
+			var b := _part(_held, _capsule(0.045, 0.62), "#d9a77c", Vector3(0, -0.3, 0))
+			b.scale = Vector3(1, 1, 1)
+			_part(_held, _capsule(0.07, 0.3), "#c48e63", Vector3(0, -0.6, 0))
+		"knife":
+			var blade := _part(_held, _capsule(0.025, 0.2), "#dfe3ee", Vector3(0.0, -0.2, 0))
+			blade.scale = Vector3(1, 1, 0.5)
+			_part(_held, _capsule(0.035, 0.06), "#5a4a6a", Vector3(0, -0.05, 0))
+		"taser":
+			var t := _part(_held, _capsule(0.06, 0.12), "#ffd84a", Vector3(0.08, -0.04, 0))
+			t.rotation.z = PI / 2
+		"pistol":
+			var g := _part(_held, _capsule(0.045, 0.16), "#4a4560", Vector3(0.1, -0.02, 0))
+			g.rotation.z = PI / 2
+		"shotgun":
+			var g := _part(_held, _capsule(0.05, 0.62), "#4a4560", Vector3(0.3, -0.02, 0))
+			g.rotation.z = PI / 2
+			var stock := _part(_held, _capsule(0.07, 0.16), "#b88462", Vector3(-0.06, -0.04, 0))
+			stock.rotation.z = PI / 2
+
+
+## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
+func attack(kind: String) -> void:
+	_swing_kind = kind
+	if kind == "melee":
+		swing = 1.0
+	else:
+		aim = 0.7
+
+
+## Opacité (0 → 1) : pour faire disparaître doucement une figurine.
+func set_alpha(a: float) -> void:
+	if is_equal_approx(a, _alpha):
+		return
+	_alpha = a
+	_fade_children(self, 1.0 - a)
+
+
+func _fade_children(n: Node, t: float) -> void:
+	for c in n.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).transparency = t
+		_fade_children(c, t)
+
+
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
 func animate(speed: float, delta: float, fall := 0.0, wave := 0.0) -> void:
 	var moving := minf(1.0, speed / 2.0)
@@ -154,3 +218,16 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0) -> void:
 	body.rotation.z = -0.08 * minf(1.0, speed / 6.0)
 	pivot.rotation.z = fall * PI / 2.1
 	pivot.position.y = fall * 0.15
+	# Coups et visée par-dessus la marche
+	if swing > 0:
+		swing = maxf(0.0, swing - delta * 4.0)
+		# Bras levé en arrière puis abattu vers l'avant.
+		var t := 1.0 - swing
+		arm_r.rotation.z = lerpf(-1.2, 1.9, minf(1.0, t * 1.6))
+		arm_r.rotation.x = -0.5 * swing
+	elif aim > 0:
+		aim = maxf(0.0, aim - delta)
+		arm_r.rotation.z = PI / 2
+		arm_r.rotation.x = 0.0
+	elif weapon in ["pistol", "shotgun", "taser"]:
+		arm_r.rotation.z = 0.5 + s * 0.3

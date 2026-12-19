@@ -1,0 +1,178 @@
+class_name ShopMenu
+extends CanvasLayer
+## Boutique de l'armurerie : acheter une arme ou des munitions.
+## Navigable à la manette (croix + A), au clavier et au toucher, comme le menu pause.
+
+signal closed
+signal buy(id: String, ammo: bool)
+
+const C := preload("res://scripts/render/palette.gd")
+const W := preload("res://data/weapons.gd")
+
+var is_open := false
+var _title: Label
+var _money: Label
+var _rows: VBoxContainer
+var _scroll: ScrollContainer
+var _close: Button
+
+
+func _init() -> void:
+	name = "Boutique"
+	layer = 3
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+
+
+func _ready() -> void:
+	var shade := ColorRect.new()
+	shade.color = Color(C.INK, 0.35)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", Hud.round_box(C.PAPER, 24, 20))
+	center.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.custom_minimum_size.x = 420
+	card.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	_title = _label("", 26, C.INK)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_title)
+	_money = _label("", 20, C.TEAL.darkened(0.25))
+	head.add_child(_money)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_scroll)
+	_rows = VBoxContainer.new()
+	_rows.add_theme_constant_override("separation", 8)
+	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_rows)
+	_close = _button("Fermer", Color.WHITE, C.INK)
+	_close.pressed.connect(func(): closed.emit())
+	box.add_child(_close)
+
+
+func open(shop_name: String, player: Player) -> void:
+	is_open = true
+	visible = true
+	_title.text = shop_name
+	refresh(player)
+	var first := _first_enabled()
+	(first if first else _close).grab_focus()
+
+
+func close() -> void:
+	is_open = false
+	visible = false
+
+
+## Remet la liste à jour (après un achat).
+func refresh(player: Player) -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	var focus_key: String = focused.get_meta("key", "") if focused else ""
+	_money.text = "%d €" % player.money
+	for c in _rows.get_children():
+		c.queue_free()
+	var view := get_viewport().get_visible_rect().size / get_tree().root.content_scale_factor
+	_scroll.custom_minimum_size.y = clampf(view.y - 190, 160, 430)
+	var refocus: Button = null
+	var after_focus := false
+	var next_enabled: Button = null
+	for id: String in W.ORDER:
+		var w: Dictionary = W.WEAPONS[id]
+		if w.price <= 0:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_rows.add_child(row)
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.add_theme_constant_override("separation", 0)
+		row.add_child(text)
+		text.add_child(_label(w.name, 18, C.INK))
+		var about := _label(w.get("about", ""), 13, Color(C.INK, 0.65))
+		text.add_child(about)
+		var b: Button
+		if not player.owns(id):
+			b = _button("Acheter · %d €" % w.price, C.ACCENT, Color.WHITE)
+			b.disabled = player.money < w.price
+			b.pressed.connect(func(): buy.emit(id, false))
+			b.set_meta("key", id)
+		elif w.kind == "gun":
+			b = _button("+%d balles · %d €  (%d)" % [w.ammo_pack, w.ammo_price, player.ammo.get(id, 0)], C.TEAL, Color.WHITE)
+			b.disabled = player.money < w.ammo_price
+			b.pressed.connect(func(): buy.emit(id, true))
+			b.set_meta("key", id + ":ammo")
+		else:
+			b = _button("Acheté", Color("#efe7f5"), Color(C.INK, 0.6))
+			b.disabled = true
+		b.custom_minimum_size.x = 190
+		row.add_child(b)
+		var key: String = b.get_meta("key", "")
+		if key != "" and (key == focus_key or key == focus_key + ":ammo"):
+			refocus = b
+		if after_focus and next_enabled == null and not b.disabled:
+			next_enabled = b
+		if id == focus_key:
+			after_focus = true
+	if refocus == null and focus_key != "":
+		# L'article qu'on vient d'acheter n'est plus achetable : on passe au suivant.
+		refocus = next_enabled if next_enabled else _first_enabled_in(_rows)
+	if refocus:
+		refocus.call_deferred("grab_focus")
+	elif focus_key != "":
+		_close.call_deferred("grab_focus")
+
+
+func _first_enabled() -> Button:
+	return _first_enabled_in(_rows)
+
+
+func _first_enabled_in(rows: Node) -> Button:
+	for row in rows.get_children():
+		if row.is_queued_for_deletion():
+			continue
+		for c in row.get_children():
+			if c is Button and not c.disabled:
+				return c
+	return null
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _button(text: String, bg: Color, fg: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 46
+	b.add_theme_font_size_override("font_size", 15)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(state, fg)
+	b.add_theme_color_override("font_disabled_color", Color(fg, 0.55))
+	var normal := Hud.round_box(bg, 14)
+	var off := Hud.round_box(bg.lerp(Color("#e6e0ec"), 0.6), 14)
+	var focus := Hud.round_box(bg, 14)
+	focus.border_color = C.INK if bg == C.ACCENT else C.ACCENT
+	focus.set_border_width_all(3)
+	for state in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(state, normal)
+	b.add_theme_stylebox_override("disabled", off)
+	b.add_theme_stylebox_override("focus", focus)
+	return b
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("menu")):
+		closed.emit()
+		get_viewport().set_input_as_handled()

@@ -2,6 +2,8 @@ extends Node3D
 ## Chef d'orchestre : relie la carte, les entités, l'affichage, l'interface et la sauvegarde.
 
 const ZONE := preload("res://data/zones/carillon.gd").ZONE
+const RULES := preload("res://data/rules.gd")
+const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const TILT_SHIFT := preload("res://scripts/render/tilt_shift.gdshader")
 const CURB := WorldBuilder.CURB
 const ENTER_RANGE := 2.6
@@ -15,6 +17,9 @@ var player: Player
 var vehicles: Array[Vehicle] = []
 var npcs: NpcManager
 var traffic: Traffic
+var combat: Combat
+var effects: Effects
+var shop: ShopMenu
 var camera: CameraRig
 var hud: Hud
 var touch: TouchControls
@@ -56,6 +61,9 @@ func _ready() -> void:
 	add_child(npcs)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
+	combat = Combat.new(world)
+	effects = Effects.new()
+	add_child(effects)
 	camera = CameraRig.new()
 	add_child(camera)
 	add_child(sound)
@@ -83,6 +91,10 @@ func _ready() -> void:
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
 	menu.quality_chosen.connect(_on_quality)
+	shop = ShopMenu.new()
+	add_child(shop)
+	shop.closed.connect(_close_shop)
+	shop.buy.connect(_buy)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
 
 	var restored := saves.load_game()
@@ -131,6 +143,13 @@ func _debug_command(args: Array) -> void:
 			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
 		"act":
 			_do_action()
+		"face":
+			player.facing = deg_to_rad(float(parts[1]))
+		"hurt":
+			player.hurt(float(parts[1]))
+		"give":
+			player.give_weapon(parts[1], 24)
+			player.weapon = parts[1]
 		"restart":
 			_restart()
 			return
@@ -139,7 +158,11 @@ func _debug_command(args: Array) -> void:
 		cars.append({"id": v.id, "kind": v.kind, "x": v.pos2.x, "y": v.pos2.y, "speed": v.speed,
 			"health": v.health, "driver": not v.driver.is_empty()})
 	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle else "",
-		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars}
+		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
+		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
+		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
+		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
+		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
 	JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
 
 
@@ -184,11 +207,16 @@ func _input(event: InputEvent) -> void:
 # ————————————————————————— Logique —————————————————————————
 
 func _physics_process(delta: float) -> void:
-	if menu.is_open:
+	if menu.is_open or shop.is_open:
 		return
 	_time += delta
-	if Controls.just("action"):
+	player.recover(delta)
+	if not player.alive:
+		_knocked_out(delta)
+	elif Controls.just("action"):
 		_do_action()
+	if player.alive and player.vehicle == null:
+		_weapons_input()
 	var horn := false
 	if Controls.just("horn") and player.vehicle:
 		horn = true
@@ -213,7 +241,13 @@ func _physics_process(delta: float) -> void:
 			controls = v.ai_controls
 		v.drive(delta, controls)
 	player.walk(delta, move, Controls.running())
-	npcs.update(delta, player, vehicles, horn)
+	for e in npcs.update(delta, player, vehicles, horn):
+		# Un passant frappe le joueur.
+		player.hurt(RULES.NPC_PUNCH)
+		hud.flash_hurt()
+		sound.play("punch", -10.0)
+		effects.star(player.pos2)
+		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -244,6 +278,119 @@ func _physics_process(delta: float) -> void:
 	if _save_timer > 4.0:
 		_save_timer = 0.0
 		_save()
+
+
+# ————————————————————————— Combat —————————————————————————
+
+func _weapons_input() -> void:
+	var before := player.weapon
+	if Controls.just("weapon_next"):
+		player.cycle_weapon(1)
+	if Controls.just("weapon_prev"):
+		player.cycle_weapon(-1)
+	for i in 6:
+		if Controls.just("weapon_%d" % (i + 1)):
+			var id: String = preload("res://data/weapons.gd").ORDER[i]
+			if player.owns(id):
+				player.weapon = id
+	if player.weapon != before:
+		hud.toast(_weapon_text(), 1.2)
+	if Controls.attacking() and player.attack_cooldown <= 0:
+		_attack()
+
+
+func _weapon_text() -> String:
+	var w: Dictionary = WEAPONS[player.weapon]
+	if w.kind == "gun":
+		return "%s · %d" % [w.name, player.ammo.get(player.weapon, 0)]
+	return w.name
+
+
+func _attack() -> void:
+	var id := player.weapon
+	var w: Dictionary = WEAPONS[id]
+	player.attack_cooldown = w.cooldown
+	if w.kind == "gun":
+		if int(player.ammo.get(id, 0)) <= 0:
+			hud.toast("Plus de munitions : l'armurerie en vend.", 1.5)
+			return
+		player.ammo[id] = int(player.ammo[id]) - 1
+	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles)
+	player.facing = res.facing
+	player.model.rotation.y = -player.facing
+	player.model.attack(w.kind)
+	match w.kind:
+		"gun":
+			sound.play(id, -6.0)
+			effects.muzzle(player.pos2 + Vector2.from_angle(player.facing) * 0.6)
+			for t in res.traces:
+				effects.tracer(t[0], t[1])
+				effects.puff(t[1])
+			npcs.alarm(player.pos2, 22.0, NpcManager.LINES.gunfire)
+		"stun":
+			sound.play("taser")
+			for t in res.traces:
+				effects.zap(t[0], t[1])
+		_:
+			if not res.hits.is_empty():
+				sound.play("punch")
+				effects.star(res.hits[0].point)
+				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
+	for h in res.hits:
+		if h.npc:
+			npcs.hurt(h.npc, h.damage, player.pos2, w.get("knock", false), w.get("stun", 0.0))
+		elif h.vehicle:
+			(h.vehicle as Vehicle).shot(h.damage)
+
+
+## K.-O. : la figurine tombe, fondu au blanc, réveil au dispensaire (frais payés sur l'argent).
+func _knocked_out(delta: float) -> void:
+	player.down_time += delta
+	if player.down_time > 1.6:
+		hud.blackout(true)
+	if player.down_time > 3.4:
+		var h: Dictionary = ZONE.hospital
+		var fee := int(floor(player.money * RULES.HOSPITAL_FEE))
+		player.money -= fee
+		player.health = RULES.PLAYER_HEALTH
+		player.down_time = -1.0
+		player.since_hurt = 99.0
+		player.pos2 = Vector2(h.x, h.y)
+		player.facing = deg_to_rad(h.facing)
+		player.vel2 = Vector2.ZERO
+		camera.snap(player.pos2)
+		hud.blackout(false)
+		hud.toast("Réveil au %s. Frais : %d €" % [h.name, fee], 4.0)
+		_save()
+
+
+# ————————————————————————— Boutique —————————————————————————
+
+func _open_shop(keeper: Npc) -> void:
+	keeper.facing = (player.pos2 - keeper.pos2).angle()
+	shop.open(keeper.get_meta("shop_name"), player)
+	get_tree().paused = true
+
+
+func _close_shop() -> void:
+	shop.close()
+	get_tree().paused = false
+
+
+func _buy(id: String, ammo: bool) -> void:
+	var w: Dictionary = WEAPONS[id]
+	var price: int = w.ammo_price if ammo else w.price
+	if player.money < price:
+		return
+	player.money -= price
+	if ammo:
+		player.ammo[id] = int(player.ammo.get(id, 0)) + int(w.ammo_pack)
+	else:
+		player.give_weapon(id, int(w.get("ammo_start", 0)))
+		player.weapon = id
+	sound.play("buy")
+	shop.refresh(player)
+	_save()
 
 
 func _nearest_free_vehicle() -> Vehicle:
@@ -284,6 +431,8 @@ func _context() -> Array:
 		return ["Voler", "Voler la voiture"]
 	var n := npcs.nearest_talkable(player.pos2)
 	if n:
+		if n.has_meta("shop"):
+			return ["Acheter", "Acheter chez " + n.person_name]
 		return ["Parler", "Parler à " + n.person_name if n.state == Npc.State.FIXED else "Parler"]
 	return []
 
@@ -306,7 +455,9 @@ func _do_action() -> void:
 		_enter(j)
 		return
 	var n := npcs.nearest_talkable(player.pos2)
-	if n:
+	if n and n.has_meta("shop"):
+		_open_shop(n)
+	elif n:
 		npcs.talk_to(n, player.pos2)
 
 
@@ -361,8 +512,9 @@ func _process(delta: float) -> void:
 	var car := player.vehicle
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
-	if not menu.is_open:
-		player.model.animate(player.speed(), delta)
+	player.model.set_weapon(player.weapon)
+	if not menu.is_open and not shop.is_open:
+		player.model.animate(player.speed(), delta, 0.0 if player.alive else minf(1.0, player.down_time * 4.0))
 	for n in npcs.npcs:
 		n.model.position.y = _ground_at(n.pos2) + 0.05
 	for v in vehicles:
@@ -389,7 +541,7 @@ func _process(delta: float) -> void:
 	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta)
 
 	# Interface
-	var ctx := [] if menu.is_open else _context()
+	var ctx := [] if (menu.is_open or shop.is_open or not player.alive) else _context()
 	var prompt := ""
 	if not ctx.is_empty() and Controls.last_device != "touch":
 		prompt = ("(A) " if Controls.last_device == "gamepad" else "E · ") + ctx[1]
@@ -409,6 +561,8 @@ func _process(delta: float) -> void:
 		if v.bubble_text != "":
 			hud.bubble(camera, v.position + Vector3(0, 2.6, 0), v.bubble_text, true)
 	hud.end_bubbles()
+	hud.set_stats(player.health, player.money, _weapon_text())
+	touch.weapon_label = WEAPONS[player.weapon].name
 	if car:
 		hud.set_status("En panne" if car.wrecked else "État de la voiture : %d %%" % ceili(car.health), car.health < Vehicle.SMOKE_AT)
 	else:
@@ -421,9 +575,9 @@ func _update_help() -> void:
 		"touch":
 			hud.set_help("")
 		"gamepad":
-			hud.set_help("Stick gauche : marcher / diriger · B : courir · A : action\nEn voiture : RT accélérer · LT freiner · X frein à main · Y klaxon · Start : menu")
+			hud.set_help("Stick gauche : marcher / diriger · B : courir · A : action · X ou RT : frapper / tirer · LB / RB : arme\nEn voiture : RT accélérer · LT freiner · X frein à main · Y klaxon · Start : menu")
 		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -464,6 +618,8 @@ func _auto_quality(delta: float) -> void:
 # ————————————————————————— Menu et sauvegarde —————————————————————————
 
 func _open_menu() -> void:
+	if shop.is_open:
+		return
 	menu.open()
 	get_tree().paused = true
 
@@ -489,7 +645,9 @@ func snapshot() -> Dictionary:
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health})
 	return {
 		"zone": ZONE.id,
-		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing},
+		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
+			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
+			"ammo": player.ammo, "weapon": player.weapon},
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
 	}
@@ -513,6 +671,11 @@ func _apply_save(s: Dictionary) -> void:
 			found.health = sv.health
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
+	player.money = s.player.money
+	player.health = s.player.health
+	player.weapons = s.player.weapons
+	player.ammo = s.player.ammo
+	player.weapon = s.player.weapon
 	for v in vehicles:
 		if v.id == s.driving:
 			_enter(v, false)

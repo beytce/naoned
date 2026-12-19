@@ -28,7 +28,7 @@ Port-Mirabelle, ville côtière couleur dragée, pourrie derrière la vitrine. Q
 0. Passage de three.js à Godot 4 (objectif stores + manette), validé par le porteur.
 1. ✅ Prototype (refait dans Godot) : place du Carillon, déplacement, collisions, caméra, PNJ qui réagissent, supérette Chez Nougat, la Bulle, sauvegarde.
 2. 🧪 Conduite et vol de voitures (circulation, voler une voiture occupée, dégâts) — livrée, en attente de validation. Code de la route respecté (décision du porteur) ; le conducteur volé s'enfuit (il riposte à l'étape 3) ; panne sans explosion.
-3. Combat (poings, batte, arme ; santé ; peur, fuite, riposte).
+3. 🧪 Combat (santé, porte-monnaie, armurerie) — livrée, en attente de validation. Armes achetées chez un armurier (Armurerie Poivre, Vieux-Carillon). 1 500 € au départ pendant les essais (ramené à presque rien à l'étape 5). 6 armes maintenant : poings, batte 40, couteau 60, taser 150, pistolet 400, fusil à pompe 900 (balles 40/50 €). Plus tard : clé à molette 30, bombe au poivre 50, fumigène 80, revolver 650, pistolet-mitrailleur 1400, fusil de précision 2500. Choix par défaut : marchands invulnérables, santé qui remonte seule, réveil au Dispensaire du Port avec 20 % de frais, passants courageux (30 %) qui rendent les coups.
 4. Police et niveau de recherche.
 5. Argent et activités illégales.
 Puis : histoire, autres quartiers, jour/nuit, logement, gangs.

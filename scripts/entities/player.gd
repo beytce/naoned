@@ -2,6 +2,9 @@ class_name Player
 extends CharacterBody3D
 ## Le joueur à pied. Quand il conduit, c'est le véhicule qui bouge et le joueur suit.
 
+const RULES := preload("res://data/rules.gd")
+const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
+
 const LAYER := 2
 const RADIUS := 0.35
 const WALK := 3.2
@@ -17,6 +20,58 @@ var facing := 0.0
 var vehicle: Vehicle = null
 var model: CharacterModel
 var vel2 := Vector2.ZERO
+
+var health := RULES.PLAYER_HEALTH
+var money := RULES.START_MONEY
+## Armes possédées (identifiants) et munitions par arme à feu.
+var weapons: Array = ["fists"]
+var ammo := {}
+var weapon := "fists"
+var attack_cooldown := 0.0
+## Temps depuis le dernier coup reçu (pour la santé qui remonte).
+var since_hurt := 99.0
+## K.-O. : temps écoulé depuis la chute (le joueur se réveille au dispensaire).
+var down_time := -1.0
+
+var alive: bool:
+	get: return down_time < 0
+
+
+func owns(id: String) -> bool:
+	return weapons.has(id)
+
+
+## Ajoute une arme (et ses munitions de départ).
+func give_weapon(id: String, start_ammo := 0) -> void:
+	if not owns(id):
+		weapons.append(id)
+		weapons.sort_custom(func(a, b): return WEAPON_ORDER.find(a) < WEAPON_ORDER.find(b))
+	if start_ammo > 0:
+		ammo[id] = int(ammo.get(id, 0)) + start_ammo
+
+
+## Arme suivante (step = 1) ou précédente (step = -1) parmi celles possédées.
+func cycle_weapon(step: int) -> void:
+	var i := weapons.find(weapon)
+	weapon = weapons[posmod(i + step, weapons.size())]
+
+
+func hurt(damage: float) -> void:
+	if not alive:
+		return
+	health = maxf(0.0, health - damage)
+	since_hurt = 0.0
+	if health <= 0:
+		down_time = 0.0
+		vel2 = Vector2.ZERO
+
+
+## Santé qui remonte doucement quand on ne prend plus de coups.
+func recover(delta: float) -> void:
+	since_hurt += delta
+	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	if alive and since_hurt > RULES.REGEN_DELAY:
+		health = minf(RULES.PLAYER_HEALTH, health + RULES.REGEN_PER_SECOND * delta)
 
 
 func _init() -> void:
@@ -50,6 +105,8 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		facing = vehicle.heading
 		vel2 = Vector2.ZERO
 		return
+	if not alive:
+		move = Vector2.ZERO
 	var target := move * (RUN if run else WALK)
 	vel2 = vel2.lerp(target, 1.0 - exp(-14.0 * delta))
 	if move.length() > 0.1:

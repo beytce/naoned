@@ -12,6 +12,14 @@ var _prompt_label: Label
 var _help: Label
 var _status: PanelContainer
 var _status_label: Label
+var _stats: PanelContainer
+var _health: ProgressBar
+var _money: Label
+var _weapon: Label
+var _hurt: ColorRect
+var _hurt_flash := 0.0
+var _blackout: ColorRect
+var _blackout_target := 0.0
 var _bubbles := Control.new()
 var _pool: Array[PanelContainer] = []
 var _used := 0
@@ -43,10 +51,53 @@ func _ready() -> void:
 	root.add_child(_prompt)
 	_prompt.visible = false
 
-	# État de la voiture conduite, en haut à gauche.
+	# Rougeur sur les bords quand on prend un coup, et fondu au blanc quand on est K.-O.
+	_hurt = ColorRect.new()
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vignette := ShaderMaterial.new()
+	vignette.shader = Shader.new()
+	vignette.shader.code = """shader_type canvas_item;
+uniform float amount = 0.0;
+void fragment() {
+	float d = length(UV - 0.5) * 1.6;
+	COLOR = vec4(0.85, 0.2, 0.3, smoothstep(0.45, 1.0, d) * amount);
+}"""
+	_hurt.material = vignette
+	root.add_child(_hurt)
+	_blackout = ColorRect.new()
+	_blackout.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_blackout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blackout.color = Color(C.PAPER, 0.0)
+	root.add_child(_blackout)
+
+	# Santé, argent, arme : en haut à gauche.
+	_stats = pill(Color(C.PAPER, 0.94))
+	_stats.position = Vector2(14, 14)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_stats.add_child(row)
+	_health = ProgressBar.new()
+	_health.show_percentage = false
+	_health.custom_minimum_size = Vector2(84, 14)
+	_health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("#eadff0")
+	bg.set_corner_radius_all(7)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color("#ff7a8a")
+	fill.set_corner_radius_all(7)
+	_health.add_theme_stylebox_override("background", bg)
+	_health.add_theme_stylebox_override("fill", fill)
+	row.add_child(_health)
+	_money = _label(row, 16, C.INK)
+	_weapon = _label(row, 15, Color(C.INK, 0.75))
+	root.add_child(_stats)
+
+	# État de la voiture conduite, sous la ligne précédente.
 	_status = pill(C.PAPER)
 	_status_label = _label(_status, 15, C.INK)
-	_status.position = Vector2(14, 14)
+	_status.position = Vector2(14, 62)
 	_status.visible = false
 	root.add_child(_status)
 
@@ -133,6 +184,26 @@ func set_status(text: String, alert := false) -> void:
 	_status_label.add_theme_color_override("font_color", Color("#d4475a") if alert else C.INK)
 
 
+## Santé (0 → 100), argent, arme tenue (et munitions).
+func set_stats(health: float, money: int, weapon: String) -> void:
+	_health.value = health
+	var m := "%d €" % money
+	if _money.text != m:
+		_money.text = m
+	if _weapon.text != weapon:
+		_weapon.text = weapon
+	_stats.reset_size()
+
+
+func flash_hurt() -> void:
+	_hurt_flash = 1.0
+
+
+## Fondu au blanc (1) ou retour à l'image (0).
+func blackout(on: bool) -> void:
+	_blackout_target = 1.0 if on else 0.0
+
+
 func set_help(text: String) -> void:
 	_help.text = text
 	var box: Control = _help.get_meta("box")
@@ -142,10 +213,15 @@ func set_help(text: String) -> void:
 
 func _process(delta: float) -> void:
 	var view := _bubbles.size
+	_hurt_flash = maxf(0.0, _hurt_flash - delta * 1.8)
+	(_hurt.material as ShaderMaterial).set_shader_parameter("amount", _hurt_flash)
+	_blackout.color.a = move_toward(_blackout.color.a, _blackout_target, delta * 1.2)
 	_toast_time -= delta
 	_toast.modulate.a = move_toward(_toast.modulate.a, 1.0 if _toast_time > 0 else 0.0, delta * 4)
 	_toast.reset_size()
-	var top := 70.0 if view.x < 600 else 16.0
+	# Sous le bandeau santé/argent s'il risque de le chevaucher.
+	var free := (view.x - _toast.size.x) / 2 > _stats.position.x + _stats.size.x + 8
+	var top := 16.0 if free else _stats.position.y + _stats.size.y + 10
 	_toast.position = Vector2((view.x - _toast.size.x) / 2, top)
 	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, view.y - _prompt.size.y - 26)
 

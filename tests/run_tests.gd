@@ -32,6 +32,8 @@ func _run() -> void:
 	_test_lanes()
 	print("Circulation (conduite des habitants)")
 	await _test_traffic()
+	print("Combat")
+	await _test_combat()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -56,12 +58,21 @@ func _test_zone() -> void:
 	check(seen.size() == w.nodes.size(), "tous les chemins sont reliés (%d/%d)" % [seen.size(), w.nodes.size()])
 	for v in ZONE.vehicles:
 		check(not w.blocked(Vector2(v.x, v.y), 0.9), "véhicule %s garé dans un endroit libre" % v.id)
-	var it: Dictionary = w.interiors[0]
-	var door: Vector2 = it.door_outside
-	var inside := Vector2(door.x, (it.inner as Rect2).end.y - 0.8)
-	check(w.clear_path(door, inside, Player.RADIUS), "on entre dans la supérette à pied")
-	check(w.interior_at(inside) == it, "à l'intérieur, on est bien chez Nougat")
-	check(not w.clear_path(door, Vector2(door.x, (it.inner as Rect2).end.y - 1.2), 0.95), "la voiture ne passe pas par la porte")
+	for it: Dictionary in w.interiors:
+		var door: Vector2 = it.door_outside
+		var inner: Rect2 = it.inner
+		var north: bool = it.def.door.side == "n"
+		var inside := Vector2(door.x, inner.position.y + 0.8 if north else inner.end.y - 0.8)
+		check(w.clear_path(door, inside, Player.RADIUS), "on entre à pied : %s" % it.def.name)
+		check(w.interior_at(inside) == it, "à l'intérieur : %s" % it.def.name)
+		var deeper := Vector2(door.x, inner.position.y + 1.2 if north else inner.end.y - 1.2)
+		check(not w.clear_path(door, deeper, 0.95), "la voiture ne passe pas la porte : %s" % it.def.name)
+		var k: Dictionary = it.def.keeper
+		check(inner.has_point(Vector2(k.x, k.y)), "le marchand est dans sa boutique : %s" % it.def.name)
+		# On peut s'approcher du marchand à portée de parole (comptoir entre les deux).
+		check(Vector2(k.x, k.y).distance_to(inside) < 6.0, "marchand pas trop loin de la porte : %s" % it.def.name)
+	var h := Vector2(ZONE.hospital.x, ZONE.hospital.y)
+	check(not w.blocked(h, Player.RADIUS) and w.is_sidewalk(h), "le dispensaire (réveil) est sur un trottoir libre")
 	check(w.is_sidewalk(Vector2(40, 40)) and not w.is_sidewalk(Vector2(24, 24)), "trottoir et chaussée bien distingués")
 
 
@@ -87,6 +98,14 @@ func _test_save() -> void:
 	v1.driving = "bulle"
 	old = SaveManager.parse(JSON.stringify(v1))
 	check(old.vehicles.size() == 1 and old.vehicles[0].health == 100.0, "partie de l'étape 1 au volant : on garde la Bulle")
+	s.write({"zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1.0, "y": 2.0, "facing": 0.0, "money": 321, "health": 55.0, "weapons": ["fists", "pistol", "inconnue"], "ammo": {"pistol": 7}, "weapon": "pistol"}})
+	back = s.load_game()
+	check(back.player.money == 321 and back.player.health == 55.0 and back.player.weapon == "pistol", "relit l'argent, la santé et l'arme tenue")
+	check(back.player.weapons == ["fists", "pistol"] and back.player.ammo.pistol == 7, "relit les armes (et ignore une arme inconnue)")
+	var v2 := {"version": 2, "zone": "carillon", "player": {"x": 1, "y": 2, "facing": 0}, "driving": "", "vehicles": []}
+	var older := SaveManager.parse(JSON.stringify(v2))
+	check(older.player.money == preload("res://data/rules.gd").START_MONEY and older.player.weapons == ["fists"], "partie de l'étape 2 : argent de départ et poings")
 	s.clear()
 	check(s.load_game().is_empty(), "efface la partie")
 
@@ -296,4 +315,91 @@ func _test_traffic() -> void:
 	var passed := traffic.lanes.ahead(lane, ws, traffic.lanes.project(lane, car.pos2).s)
 	check(passed > 5.0 and passed < traffic.lanes.length(lane) - 5.0, "contourne une voiture abandonnée (%.0f m après)" % passed)
 	check(car.health == Vehicle.MAX_HEALTH and wreck.health == Vehicle.MAX_HEALTH, "sans la toucher")
+	scene.queue_free()
+
+
+func _test_combat() -> void:
+	var W = preload("res://data/weapons.gd")
+	for id in W.ORDER:
+		var w: Dictionary = W.WEAPONS[id]
+		check(w.has_all(["name", "kind", "price", "damage", "range", "arc", "cooldown"]), "arme complète : %s" % id)
+		if w.kind == "gun":
+			check(w.has_all(["ammo_start", "ammo_pack", "ammo_price"]), "munitions définies : %s" % id)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var combat := Combat.new(world)
+	var a := Npc.new(1, Vector2(40, 33), "")
+	var b := Npc.new(2, Vector2(36, 30), "")
+	scene.add_child(a)
+	scene.add_child(b)
+	var list: Array = [a, b]
+	# Visée : devant soi oui, derrière non.
+	check(combat.auto_target(Vector2(40, 30.5), PI / 2, W.WEAPONS.pistol, list) == a, "vise le passant devant soi")
+	check(combat.auto_target(Vector2(40, 30.5), -PI / 2, W.WEAPONS.pistol, list) == null, "ne vise pas derrière soi")
+	check(combat.auto_target(Vector2(40, 30.5), PI / 2, W.WEAPONS.fists, list) == null, "les poings ne portent pas à 2,5 m")
+	# Une balle s'arrête au premier mur (la supérette est au nord de la rue).
+	var hit := combat.trace(Vector2(36, 22), Vector2(0, -1), 22.0, [], [])
+	check(hit.end.y > 17.0 and hit.end.y < 18.5, "la balle s'arrête sur le mur (y = %.1f)" % hit.end.y)
+	check(combat.auto_target(Vector2(36, 22), -PI / 2, W.WEAPONS.pistol, [Npc.new(3, Vector2(36, 12), "")]) == null, "on ne vise pas à travers un mur")
+	# Deux balles de pistolet : le passant tombe et ne se relève pas.
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var target: Npc = npcs.npcs[0]
+	target.brave = false
+	target.pos2 = Vector2(40, 34)
+	var from := Vector2(40, 31)
+	for k in 2:
+		var res := combat.strike(from, PI / 2, "pistol", [target], [])
+		check(res.hits.size() == 1 and res.hits[0].npc == target, "le tir %d touche" % (k + 1))
+		for h in res.hits:
+			npcs.hurt(h.npc, h.damage, from)
+	check(not target.alive, "deux balles : le passant meurt")
+	check(combat.auto_target(from, PI / 2, W.WEAPONS.pistol, [target]) == null, "on ne vise plus un corps")
+	# Le corps s'efface puis disparaît.
+	var player := Player.new()
+	scene.add_child(player)
+	player.pos2 = Vector2(70, 62)
+	for i in int((NpcManager.BODY_TIME + NpcManager.FADE_TIME + 0.5) * 30):
+		npcs.update(1.0 / 30, player, [], false)
+	check(not npcs.npcs.has(target), "le corps s'efface et disparaît")
+	npcs.cull(player.pos2)
+	check(npcs.npcs.filter(func(n): return n.state != Npc.State.FIXED).size() == ZONE.npc_count, "un nouveau passant arrive")
+	# Un passant peureux fuit, un courageux se bat et frappe le joueur.
+	var shy: Npc = npcs.npcs[1]
+	shy.brave = false
+	npcs.hurt(shy, 9, shy.pos2 + Vector2(1, 0))
+	check(shy.state == Npc.State.FLEE, "un passant peureux s'enfuit")
+	var tough: Npc = npcs.npcs[2]
+	tough.brave = true
+	player.pos2 = tough.pos2 + Vector2(2.5, 0)
+	npcs.hurt(tough, 9, player.pos2)
+	check(tough.state == Npc.State.FIGHT, "un passant courageux rend les coups")
+	var punches := 0
+	for i in 120:
+		await physics_frame
+		punches += npcs.update(1.0 / 60, player, [], false).filter(func(e): return e.npc == tough).size()
+	check(punches >= 1, "il s'approche et frappe (%d coups)" % punches)
+	player.pos2 = tough.pos2 + Vector2(20, 0)
+	for i in 10:
+		npcs.update(1.0 / 60, player, [], false)
+	check(tough.state != Npc.State.FIGHT, "il abandonne quand le joueur s'éloigne")
+	# Taser : immobilise sans blesser.
+	var calm: Npc = npcs.npcs[3]
+	var before := calm.health
+	var zap := combat.strike(calm.pos2 + Vector2(-4, 0), 0.0, "taser", [calm], [])
+	for h in zap.hits:
+		npcs.hurt(h.npc, h.damage, calm.pos2 + Vector2(-4, 0), false, W.WEAPONS.taser.stun)
+	check(calm.state == Npc.State.KNOCKED and calm.health == before, "le taser immobilise sans blesser")
+	# Le joueur : coups, K.-O., armes.
+	player.hurt(150)
+	check(not player.alive, "le joueur peut être mis K.-O.")
+	var p2 := Player.new()
+	p2.give_weapon("shotgun", 8)
+	p2.give_weapon("bat")
+	check(p2.weapons == ["fists", "bat", "shotgun"] and p2.ammo.shotgun == 8, "armes rangées dans l'ordre, munitions fournies")
+	p2.cycle_weapon(-1)
+	check(p2.weapon == "shotgun", "changer d'arme fait le tour")
+	p2.free()
 	scene.queue_free()

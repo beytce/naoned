@@ -5,7 +5,9 @@ extends CharacterBody3D
 const LAYER := 8
 const RADIUS := 0.32
 
-enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED }
+const RULES := preload("res://data/rules.gd")
+
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD }
 
 const SKINS := ["#ffe0c7", "#f6c8a4", "#e0a77e", "#b97c55", "#8a5638", "#ffd9b8"]
 const SHIRTS := ["#ff9fb2", "#8fd6c9", "#b9a4f0", "#ffd27a", "#9fc8ff", "#ffb38a", "#c6e88f", "#f7a6e0"]
@@ -30,6 +32,16 @@ var threat := Vector2.ZERO
 ## 0 = debout, 1 = à terre (animation de chute).
 var fall := 0.0
 var person_name := "Passant"
+var health := RULES.NPC_HEALTH
+## Rend les coups au lieu de fuir.
+var brave := false
+## S'en est pris au joueur (ou l'inverse) : se défend ou fuit en le voyant.
+var provoked := false
+## Ajouté en cours de partie (conducteur descendu) : disparaît une fois loin du joueur.
+var extra := false
+var punch_cooldown := 0.0
+## Temps passé à terre une fois mort (la figurine s'efface ensuite).
+var dead_time := 0.0
 var _id := 0
 var look := {}
 var rng := RandomNumberGenerator.new()
@@ -44,6 +56,7 @@ func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fix
 	target = target_id
 	walk_speed = 1.1 + rng.randf() * 0.5
 	look = fixed_look if not fixed_look.is_empty() else random_look(rng)
+	brave = rng.randf() < RULES.BRAVE_SHARE
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
 	collision_mask = 1 | Vehicle.LAYER | LAYER
@@ -90,7 +103,11 @@ func say(text: String, seconds := 2.2, force := false) -> void:
 
 
 func busy() -> bool:
-	return state == State.FLEE or state == State.KNOCKED
+	return state in [State.FLEE, State.KNOCKED, State.FIGHT, State.DEAD]
+
+
+var alive: bool:
+	get: return state != State.DEAD
 
 
 ## Avance en glissant contre les obstacles. Renvoie la normale du choc (ZERO si rien).

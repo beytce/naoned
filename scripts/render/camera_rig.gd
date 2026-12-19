@@ -6,6 +6,7 @@ const PITCH := deg_to_rad(54.0)
 
 var focus := Vector2.ZERO
 var _dist := 31.0
+var _pitch := PITCH
 var _lead := Vector2.ZERO
 
 
@@ -34,8 +35,10 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	if portrait:
 		wanted *= 1.55
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
+	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
+	_pitch = lerpf(_pitch, deg_to_rad(74.0) if mode == "inside" else PITCH, 1.0 - exp(-3.0 * delta))
 	var s := shake * 0.35
 	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
 	var f := focus + o
-	position = Vector3(f.x, sin(PITCH) * _dist, f.y + cos(PITCH) * _dist)
+	position = Vector3(f.x, sin(_pitch) * _dist, f.y + cos(_pitch) * _dist)
 	look_at(Vector3(f.x, 0.8, f.y), Vector3.UP)

@@ -54,7 +54,7 @@ const ZONE := {
 		{"id": "ne2", "x": 71, "y": 7.5, "w": 8.5, "h": 10, "height": 8, "color": "#b8ead3", "roof": "gable", "roof_color": "#5fb3a8", "door": "s"},
 		{"id": "ne3", "x": 62.5, "y": 0.5, "w": 17, "h": 6.5, "height": 10, "color": "#f9b9c6", "roof": "flat", "roof_color": "#e9897d"},
 		# Pâté ouest
-		{"id": "wm1", "x": 0.5, "y": 30.5, "w": 17, "h": 8, "height": 7, "color": "#fde9a6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
+		{"id": "wm1", "x": 0.5, "y": 30.5, "w": 5.5, "h": 8, "height": 7, "color": "#fde9a6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
 		{"id": "wm2", "x": 0.5, "y": 39.5, "w": 8, "h": 10, "height": 9, "color": "#d3c2f2", "roof": "hip", "roof_color": "#a98bd6", "door": "s"},
 		{"id": "wm3", "x": 9, "y": 39.5, "w": 8.5, "h": 10, "height": 6, "color": "#bfe0f7", "roof": "gable", "roof_color": "#7fb2dc", "door": "e"},
 		# Pâté est
@@ -82,7 +82,30 @@ const ZONE := {
 			],
 			"keeper": {"x": 36.4, "y": 13.7, "name": "Monsieur Nougat", "greeting": "Bienvenue chez Nougat !"},
 		},
+		{
+			"id": "poivre",
+			"name": "Armurerie Poivre",
+			"sign": "ARMURERIE",
+			"x": 6.5, "y": 30.5, "w": 11, "h": 8,
+			"height": 4.2,
+			"color": "#f1e4f7",
+			"roof_color": "#8a7fb0",
+			"door": {"side": "n", "at": 0.5, "width": 1.6},
+			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
+			"shop": "weapons",
+			"furniture": [
+				{"kind": "rack", "x": 7, "y": 31.2, "w": 0.7, "h": 6.2},
+				{"kind": "rack", "x": 16.3, "y": 31.2, "w": 0.7, "h": 6.2},
+				{"kind": "counter", "x": 9.5, "y": 34.6, "w": 5, "h": 0.8},
+			],
+			# facing : direction du regard en degrés (-90 = vers le nord, vers la porte).
+			"keeper": {"x": 12, "y": 36.3, "facing": -90, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
+				"look": {"skin": "#e0a77e", "shirt": "#6f6a8f", "pants": "#4f4866", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.05}},
+		},
 	],
+
+	# Où l'on se réveille après avoir été mis K.-O.
+	"hospital": {"x": 40, "y": 63, "facing": -90, "name": "Dispensaire du Port"},
 
 	# Décor. rot : orientation en degrés (0 = face au sud). size : rayon ou largeur selon le type.
 	"props": [
