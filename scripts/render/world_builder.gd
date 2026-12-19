@@ -35,7 +35,7 @@ func build() -> Node3D:
 	var H: float = z.height
 	# Le plateau : la maquette posée sur la table.
 	var pad := 4.0
-	_kit.box(W / 2, -3, H / 2, W + pad * 2, 3, H + pad * 2, C.BOARD_EDGE, 0.8)
+	_kit.box(W / 2, -3.1, H / 2, W + pad * 2, 3, H + pad * 2, C.BOARD_EDGE, 0.8)  # sous la chaussée, pas au même niveau
 	_kit.box(W / 2, -0.05, H / 2, W + pad * 2 - 0.4, 0.05, H + pad * 2 - 0.4, C.ASPHALT)
 
 	# Pointillés au milieu des rues

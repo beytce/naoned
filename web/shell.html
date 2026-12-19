@@ -34,14 +34,15 @@ $GODOT_HEAD_INCLUDE
 </div>
 
 <script>
-// Le moteur (.wasm) et les données du jeu (.pck) sont livrés compressés (.gz) :
-// le navigateur les décompresse à la volée. Téléchargement ~4 fois plus léger.
+// Le moteur (.wasm) et les données du jeu (.pck) sont livrés compressés (gzip, sous les noms
+// index.engine-gz.wasm et index.data-gz.wasm) : le navigateur les décompresse à la volée.
+// Téléchargement ~4 fois plus léger.
 (function () {
   const realFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : input.url;
     if (/\.(wasm|pck)(\?|$)/.test(url) && 'DecompressionStream' in window) {
-      return realFetch(url.replace(/\.(wasm|pck)(\?|$)/, '.$1.gz$2'), init).then(function (r) {
+      return realFetch(url.replace(/\.(wasm|pck)(\?|$)/, function (m, ext, q) { return '.' + (ext === 'wasm' ? 'engine' : 'data') + '-gz.wasm' + q; }), init).then(function (r) {
         if (!r.ok) return realFetch(input, init);
         const body = r.body.pipeThrough(new DecompressionStream('gzip'));
         const type = url.indexOf('.wasm') >= 0 ? 'application/wasm' : 'application/octet-stream';

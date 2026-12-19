@@ -6,8 +6,8 @@ GODOT="${GODOT:-godot}"
 rm -rf build/web && mkdir -p build/web
 "$GODOT" --headless --import >/dev/null 2>&1 || true
 "$GODOT" --headless --export-release "Web" build/web/index.html
-for f in build/web/index.wasm build/web/index.pck; do
-  gzip -9 -n -c "$f" > "$f.gz"
-  rm "$f"
-done
+# Noms en .wasm : la page en ligne n'accepte pas l'extension .gz (voir web/shell.html).
+gzip -9 -n -c build/web/index.wasm > build/web/index.engine-gz.wasm
+gzip -9 -n -c build/web/index.pck > build/web/index.data-gz.wasm
+rm build/web/index.wasm build/web/index.pck
 ls -la build/web
