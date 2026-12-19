@@ -5,11 +5,16 @@ const ZONE := preload("res://data/zones/carillon.gd").ZONE
 const TILT_SHIFT := preload("res://scripts/render/tilt_shift.gdshader")
 const CURB := WorldBuilder.CURB
 const ENTER_RANGE := 2.6
+## On peut sortir un conducteur de sa voiture si elle roule moins vite que ça (m/s).
+const JACK_SPEED := 4.0
+## Voitures abandonnées gardées au plus (les plus lointaines disparaissent hors de la vue).
+const MAX_EXTRA := 4
 
 var world: ZoneWorld
 var player: Player
 var vehicles: Array[Vehicle] = []
 var npcs: NpcManager
+var traffic: Traffic
 var camera: CameraRig
 var hud: Hud
 var touch: TouchControls
@@ -27,6 +32,9 @@ var _time := 0.0
 var _quality_auto := true
 var _quality := 2
 var _perf := {"warm": 2.0, "t": 0.0, "frames": 0}
+var _upkeep := 0.0
+var _wreck_told: Vehicle = null
+var _debug_cb: JavaScriptObject
 
 
 func _ready() -> void:
@@ -43,11 +51,11 @@ func _ready() -> void:
 	player = Player.new()
 	add_child(player)
 	for def in ZONE.vehicles:
-		var v := Vehicle.new(def)
-		vehicles.append(v)
-		add_child(v)
+		_add_vehicle(def)
 	npcs = NpcManager.new(world)
 	add_child(npcs)
+	traffic = Traffic.new(world, _add_vehicle)
+	add_child(traffic)
 	camera = CameraRig.new()
 	add_child(camera)
 	add_child(sound)
@@ -81,6 +89,8 @@ func _ready() -> void:
 	_reset_positions()
 	if not restored.is_empty() and restored.zone == ZONE.id:
 		_apply_save(restored)
+	traffic.reserve_ids(vehicles.map(func(v): return v.id))
+	traffic.fill(vehicles, player.pos2, true)
 	camera.snap(player.pos2)
 	camera.current = true
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.city, ZONE.name], 3.0)
@@ -93,6 +103,44 @@ func _ready() -> void:
 		if q is String and q.is_valid_int():
 			_quality_auto = false
 			_set_quality(clampi(int(q), 0, 2))
+		# Essais automatiques : ?debug expose window.pmDebug("tp x y" | "act" | "state" | "restart").
+		if JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')"):
+			_debug_cb = JavaScriptBridge.create_callback(_debug_command)
+			JavaScriptBridge.get_interface("window").pmDebug = _debug_cb
+
+
+func _add_vehicle(def: Dictionary) -> Vehicle:
+	var v := Vehicle.new(def)
+	vehicles.append(v)
+	add_child(v)
+	return v
+
+
+func _remove_vehicle(v: Vehicle) -> void:
+	vehicles.erase(v)
+	v.queue_free()
+
+
+## Commandes d'essai (navigateur, ?debug). L'état est écrit dans window.pmState (JSON).
+func _debug_command(args: Array) -> void:
+	var parts := str(args[0]).split(" ", false)
+	match parts[0]:
+		"tp":
+			if player.vehicle:
+				_exit_vehicle()
+			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
+		"act":
+			_do_action()
+		"restart":
+			_restart()
+			return
+	var cars := []
+	for v in vehicles:
+		cars.append({"id": v.id, "kind": v.kind, "x": v.pos2.x, "y": v.pos2.y, "speed": v.speed,
+			"health": v.health, "driver": not v.driver.is_empty()})
+	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle else "",
+		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars}
+	JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
 
 
 ## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
@@ -147,14 +195,40 @@ func _physics_process(delta: float) -> void:
 		_horn_bubble = 1.0
 		sound.honk()
 
+	# La circulation décide, puis toutes les voitures roulent avec la même physique.
+	for e in traffic.update(delta, player, vehicles, npcs.npcs):
+		var ev: Vehicle = e.v
+		if e.kind == "honk" and ev.pos2.distance_to(player.pos2) < 25:
+			sound.honk()
+		elif e.kind == "wreck":
+			# En panne : le conducteur descend et s'en va, furieux.
+			npcs.add_driver(_door_spot(ev), ev.driver, ev.pos2, NpcManager.LINES.wreck, false)
+			traffic.release(ev)
 	var move := Controls.move()
 	for v in vehicles:
 		var controls := {}
 		if player.vehicle == v:
 			controls = {"throttle": Controls.throttle(), "steer": move.x, "handbrake": Controls.handbrake()}
+		elif not v.driver.is_empty():
+			controls = v.ai_controls
 		v.drive(delta, controls)
 	player.walk(delta, move, Controls.running())
 	npcs.update(delta, player, vehicles, horn)
+	var car := player.vehicle
+	if car and car.wrecked and _wreck_told != car:
+		_wreck_told = car
+		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
+	if car:
+		car.last_hit = 0.0
+
+	# Entretien, une fois par seconde : nouveaux habitants hors de la vue, passants partis, épaves en trop.
+	_upkeep += delta
+	if _upkeep > 1.0:
+		_upkeep = 0.0
+		traffic.fill(vehicles, player.pos2)
+		traffic.unstick(player.pos2, vehicles)
+		npcs.cull(player.pos2)
+		_trim_extras()
 
 	var inside = null if player.vehicle else world.interior_at(player.pos2)
 	if inside != _interior:
@@ -176,7 +250,21 @@ func _nearest_free_vehicle() -> Vehicle:
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
 	for v in vehicles:
-		if v.occupied:
+		if v.occupied or v.wrecked or not v.driver.is_empty():
+			continue
+		var d := v.pos2.distance_to(player.pos2)
+		if d < bd:
+			bd = d
+			best = v
+	return best
+
+
+## Une voiture conduite par un habitant, assez lente et assez proche pour en sortir le conducteur.
+func _nearest_jackable() -> Vehicle:
+	var best: Vehicle = null
+	var bd := ENTER_RANGE
+	for v in vehicles:
+		if v.driver.is_empty() or absf(v.speed) > JACK_SPEED:
 			continue
 		var d := v.pos2.distance_to(player.pos2)
 		if d < bd:
@@ -188,9 +276,12 @@ func _nearest_free_vehicle() -> Vehicle:
 ## Ce que ferait le bouton d'action maintenant : [libellé court, phrase] ou [].
 func _context() -> Array:
 	if player.vehicle:
-		return ["Descendre", "Descendre de la Bulle"]
-	if _nearest_free_vehicle():
-		return ["Monter", "Monter dans la Bulle"]
+		return ["Descendre", "Descendre de " + player.vehicle.label]
+	var free := _nearest_free_vehicle()
+	if free:
+		return ["Monter", "Monter dans " + free.label]
+	if _nearest_jackable():
+		return ["Voler", "Voler la voiture"]
 	var n := npcs.nearest_talkable(player.pos2)
 	if n:
 		return ["Parler", "Parler à " + n.person_name if n.state == Npc.State.FIXED else "Parler"]
@@ -203,31 +294,61 @@ func _do_action() -> void:
 		return
 	var v := _nearest_free_vehicle()
 	if v:
-		player.vehicle = v
-		v.occupied = true
-		player.collision_layer = 0
-		player.collision_mask = 0
+		_enter(v)
+		return
+	var j := _nearest_jackable()
+	if j:
+		# On ouvre la portière et on sort le conducteur : il tombe, puis s'enfuit en criant.
+		j.speed = 0.0
+		npcs.add_driver(_door_spot(j), j.driver, player.pos2, NpcManager.LINES.robbed, true)
+		npcs.alarm(j.pos2, 14.0, NpcManager.LINES.witness)
+		traffic.release(j)
+		_enter(j)
 		return
 	var n := npcs.nearest_talkable(player.pos2)
 	if n:
 		npcs.talk_to(n, player.pos2)
 
 
-func _exit_vehicle() -> void:
-	var v := player.vehicle
+func _enter(v: Vehicle, save_now := true) -> void:
+	player.vehicle = v
+	v.occupied = true
+	player.collision_layer = 0
+	player.collision_mask = 0
+	if save_now:
+		_save()
+
+
+## Où descendre d'une voiture : côté conducteur si possible.
+func _door_spot(v: Vehicle) -> Vector2:
 	var left := v.left_side()
 	var spots := [v.pos2 + left * 1.7, v.pos2 - left * 1.7, v.pos2 + v.forward * 2.6, v.pos2 - v.forward * 2.6]
-	var free: Vector2 = spots[0]
-	for s in spots:
+	for s: Vector2 in spots:
 		if not world.blocked(s, 0.4):
-			free = s
-			break
+			return s
+	return spots[0]
+
+
+## Garde peu de voitures abandonnées : les plus lointaines, hors de la vue, disparaissent.
+func _trim_extras() -> void:
+	var extras := vehicles.filter(func(v): return v.kind == "extra" and v != player.vehicle)
+	if extras.size() <= MAX_EXTRA:
+		return
+	extras.sort_custom(func(a, b): return a.pos2.distance_to(player.pos2) > b.pos2.distance_to(player.pos2))
+	if extras[0].pos2.distance_to(player.pos2) > Traffic.SPAWN_AWAY:
+		_remove_vehicle(extras[0])
+
+
+func _exit_vehicle() -> void:
+	var v := player.vehicle
+	var free := _door_spot(v)
 	player.vehicle = null
 	v.occupied = false
 	player.pos2 = free
 	player.facing = (free - v.pos2).angle()
 	player.collision_layer = Player.LAYER
 	player.collision_mask = 1 | Vehicle.LAYER
+	_save()
 
 
 func _ground_at(p: Vector2) -> float:
@@ -245,6 +366,7 @@ func _process(delta: float) -> void:
 	for n in npcs.npcs:
 		n.model.position.y = _ground_at(n.pos2) + 0.05
 	for v in vehicles:
+		v.model.set_driver(v.driver if not v.driver.is_empty() else (Player.LOOK if v == car else {}))
 		v.model.sync(v, delta)
 		v.model.position.y = lerpf(v.model.position.y, _ground_at(v.pos2), minf(1.0, delta * 12))
 
@@ -283,7 +405,14 @@ func _process(delta: float) -> void:
 		hud.bubble(camera, n.position + Vector3(0, h, 0), n.bubble_text, n.bubble_text.ends_with("!"))
 	if car and _horn_bubble > 0:
 		hud.bubble(camera, car.position + Vector3(0, 2.6, 0), "Tuut tuut !", true)
+	for v in vehicles:
+		if v.bubble_text != "":
+			hud.bubble(camera, v.position + Vector3(0, 2.6, 0), v.bubble_text, true)
 	hud.end_bubbles()
+	if car:
+		hud.set_status("En panne" if car.wrecked else "État de la voiture : %d %%" % ceili(car.health), car.health < Vehicle.SMOKE_AT)
+	else:
+		hud.set_status("")
 	_auto_quality(delta)
 
 
@@ -353,7 +482,11 @@ func _notification(what: int) -> void:
 func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
-		list.append({"id": v.id, "x": v.pos2.x, "y": v.pos2.y, "heading": v.heading})
+		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
+		if v.kind == "traffic":
+			continue
+		list.append({"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
+			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health})
 	return {
 		"zone": ZONE.id,
 		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing},
@@ -368,17 +501,21 @@ func _save() -> void:
 
 func _apply_save(s: Dictionary) -> void:
 	for sv in s.vehicles:
+		var found: Vehicle = null
 		for v in vehicles:
 			if v.id == sv.id:
-				v.place(Vector2(sv.x, sv.y), sv.heading)
+				found = v
+		if found == null and sv.kind == "extra":
+			found = _add_vehicle({"id": sv.id, "name": sv.name, "kind": "extra", "color": sv.color,
+				"x": sv.x, "y": sv.y, "heading": rad_to_deg(sv.heading)})
+		if found:
+			found.place(Vector2(sv.x, sv.y), sv.heading)
+			found.health = sv.health
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
 	for v in vehicles:
 		if v.id == s.driving:
-			player.vehicle = v
-			v.occupied = true
-			player.collision_layer = 0
-			player.collision_mask = 0
+			_enter(v, false)
 
 
 func _reset_positions() -> void:
@@ -396,11 +533,9 @@ func _reset_positions() -> void:
 				v.place(Vector2(def.x, def.y), deg_to_rad(def.heading))
 
 
-## Nouvelle partie : tout revient au point de départ, la sauvegarde est effacée.
+## Nouvelle partie : la sauvegarde est effacée et la ville repart de zéro.
 func _restart() -> void:
 	saves.clear()
-	_reset_positions()
-	camera.snap(player.pos2)
-	_save_timer = 0.0
-	_close_menu()
-	hud.toast("%s · %s" % [ZONE.city, ZONE.name], 3.0)
+	get_tree().paused = false
+	set_physics_process(false)
+	get_tree().reload_current_scene()

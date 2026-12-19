@@ -4,14 +4,32 @@ extends CharacterBody3D
 
 const LAYER := 4
 
-## Réglages de la Bulle (d'autres modèles viendront à l'étape 2).
+## Réglages de la citadine (le seul modèle pour l'instant).
 const SPEC := {
 	"max_speed": 15.0, "max_reverse": 5.0, "accel": 8.0, "brake": 20.0, "reverse_accel": 6.0,
 	"turn_rate": 2.3, "length": 3.0, "width": 1.7,
 }
 
+const MAX_HEALTH := 100.0
+## En dessous, le moteur fume.
+const SMOKE_AT := 45.0
+
 var id: String
+## Nom dans les phrases : « la Bulle », « la voiture ».
+var label := "la voiture"
 var color: Color
+## "zone" (garée dans les données), "traffic" (conduite par un habitant), "extra" (volée puis laissée).
+var kind := "zone"
+## État : 100 = neuve, 0 = en panne (épave).
+var health := MAX_HEALTH
+## Apparence du conducteur (habitant) ; vide = personne au volant, ou le joueur.
+var driver := {}
+## Commandes calculées par la circulation pour ce tour.
+var ai_controls := {}
+var bubble_text := ""
+var bubble_time := 0.0
+## Dernier choc subi (force, m/s), lu puis remis à zéro par la circulation.
+var last_hit := 0.0
 ## Cap en radians : 0 = est, PI/2 = sud.
 var heading := 0.0
 ## Vitesse signée le long du cap (m/s).
@@ -26,12 +44,14 @@ var model: VehicleModel
 
 func _init(def: Dictionary) -> void:
 	id = def.id
+	label = def.get("name", "la voiture")
+	kind = def.get("kind", "zone")
 	color = Color(def.color)
 	heading = deg_to_rad(def.heading)
 	name = "Vehicule_" + id
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
-	collision_mask = 1
+	collision_mask = 1 | LAYER
 	safe_margin = 0.02
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -51,6 +71,22 @@ var pos2: Vector2:
 var forward: Vector2:
 	get: return Vector2(cos(heading), sin(heading))
 
+var wrecked: bool:
+	get: return health <= 0.0
+
+
+## Choc de force strength (m/s de vitesse perdue contre l'obstacle).
+func damage(strength: float) -> void:
+	if strength <= 2.0 or wrecked:
+		return
+	health = maxf(0.0, health - (strength - 2.0) * 6.0)
+	last_hit = maxf(last_hit, strength)
+
+
+func say(text: String, seconds := 2.0) -> void:
+	bubble_text = text
+	bubble_time = seconds
+
 
 func place(p: Vector2, h: float) -> void:
 	position = Vector3(p.x, 0, p.y)
@@ -61,6 +97,8 @@ func place(p: Vector2, h: float) -> void:
 
 ## controls : {throttle: -1…1, steer: -1…1, handbrake: bool}, ou {} quand personne ne conduit.
 func drive(delta: float, controls: Dictionary) -> void:
+	if wrecked:
+		controls = {}
 	var driven := not controls.is_empty()
 	var throttle: float = controls.get("throttle", 0.0)
 	var steer_in: float = controls.get("steer", 0.0)
@@ -97,14 +135,21 @@ func drive(delta: float, controls: Dictionary) -> void:
 	position.y = 0
 	_bounce()
 	impact = maxf(0.0, impact - delta * 3.0)
+	if bubble_time > 0:
+		bubble_time -= delta
+		if bubble_time <= 0:
+			bubble_text = ""
 
 
 ## Réponse au choc : on retire la vitesse qui rentre dans l'obstacle, avec un petit rebond.
 func _bounce() -> void:
 	var n := Vector2.ZERO
+	var other: Vehicle = null
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		n += Vector2(c.get_normal().x, c.get_normal().z)
+		if c.get_collider() is Vehicle:
+			other = c.get_collider()
 	if n.length() < 0.01:
 		return
 	n = n.normalized()
@@ -116,6 +161,9 @@ func _bounce() -> void:
 		speed = r.dot(forward) * 0.8
 		if strength > 2:
 			impact = minf(1.0, strength / 12.0)
+		damage(strength)
+		if other:
+			other.damage(strength)
 
 
 ## Côté conducteur (gauche) : vecteur unitaire.

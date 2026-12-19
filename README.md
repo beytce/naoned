@@ -16,6 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -23,7 +24,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|---|---|
 | Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
 | Courir | Maj | B | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, parler) | E | A | gros bouton rond |
+| Action (monter, descendre, voler une voiture, parler) | E | A | gros bouton rond |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
 | Menu | Échap | Start | ☰ |
@@ -33,8 +34,8 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | Dossier | Rôle |
 |---|---|
 | `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
-| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs). |
-| `scripts/entities/` | Joueur, passants (PNJ), véhicules : la logique de jeu. |
+| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation). |
+| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation : la logique de jeu. |
 | `scripts/render/` | Affichage : décor fusionné, figurines, voiture, caméra, effet maquette. |
 | `scripts/ui/` | Interface : bulles, messages, commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |
@@ -51,7 +52,8 @@ Tout se passe dans `data/zones/carillon.gd` (x vers l'est, y vers le sud, en mè
 
 - **une maison** : une ligne dans `buildings` (position, taille, hauteur, couleur, type de toit, côté de la porte) ;
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;
-- **une voiture** : une ligne dans `vehicles` ;
+- **une voiture garée** : une ligne dans `vehicles` (de préférence hors des voies de circulation) ;
+- **la circulation** : `traffic` donne le tour des rues (`ring`), le nombre de voitures, leurs vitesses et leurs couleurs ;
 - **un trajet de passants** : des points dans `walk_nodes`, des liaisons dans `walk_links` (`=` à la fin dessine un passage piéton).
 
-Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés.
+Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés, voies de circulation dégagées, voitures garées hors des voies.

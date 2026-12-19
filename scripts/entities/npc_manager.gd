@@ -20,6 +20,9 @@ const LINES := {
 	"flee": ["Aaah !", "Au secours !", "Sauve qui peut !", "Au fou !", "Il roule sur le trottoir !"],
 	"knocked": ["Aïe !", "Ouille !", "Mon dos !"],
 	"horn": ["Oh, ça va !", "Du calme !", "On a entendu !"],
+	"robbed": ["Au voleur !", "Ma voiture !", "Rends-moi ça !", "Hé ! C'est à moi !"],
+	"witness": ["Au voleur !", "Il vole une voiture !", "Appelez la police !", "Mon dieu !"],
+	"wreck": ["Ma voiture !", "Elle est fichue…", "Tu vas me payer ça !"],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -32,8 +35,14 @@ const KEEPER_LOOK := {
 	"hair_style": "cap", "scale": 1.0,
 }
 
+## Les passants ajoutés en cours de partie (conducteurs descendus) ont un numéro à partir d'ici.
+const EXTRA_ID := 1000
+## Au-delà de cette distance du joueur, un passant ajouté disparaît (hors de l'écran).
+const CULL_DISTANCE := 34.0
+
 var world: ZoneWorld
 var npcs: Array[Npc] = []
+var _next_extra := EXTRA_ID
 
 
 func _init(w: ZoneWorld) -> void:
@@ -119,6 +128,42 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		n.model.rotation.y = -n.facing
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
 		n.model.animate(speed, delta, n.fall, 1.0 if n.state == Npc.State.TALK else 0.0)
+
+
+## Un conducteur descend (ou est sorti) de sa voiture et s'enfuit en criant.
+## pulled : tiré dehors par le joueur (il tombe d'abord).
+func add_driver(p: Vector2, look: Dictionary, threat: Vector2, lines: Array, pulled: bool) -> Npc:
+	_next_extra += 1
+	var n := Npc.new(_next_extra, p, "", "Conducteur", look)
+	n.facing = (p - threat).angle()
+	n.threat = threat
+	if pulled:
+		n.state = Npc.State.KNOCKED
+		n.timer = 0.8
+		n.vel2 = (p - threat).normalized() * 3.0
+		n.say(n.pick_line(lines), 2.0, true)
+	else:
+		_flee(n, threat, lines, 4.0)
+	npcs.append(n)
+	add_child(n)
+	return n
+
+
+## Les passants qui voient la scène prennent peur.
+func alarm(at: Vector2, radius: float, lines: Array) -> void:
+	for n in npcs:
+		if n.state == Npc.State.FIXED or n.id_number() >= EXTRA_ID:
+			continue
+		if n.pos2.distance_to(at) < radius and not n.busy():
+			_flee(n, at, lines, 3.0)
+
+
+## Retire les passants ajoutés partis loin du joueur (ils ont quitté le quartier).
+func cull(player_pos: Vector2) -> void:
+	for n in npcs.duplicate():
+		if n.id_number() >= EXTRA_ID and not n.busy() and n.pos2.distance_to(player_pos) > CULL_DISTANCE:
+			npcs.erase(n)
+			n.queue_free()
 
 
 func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:

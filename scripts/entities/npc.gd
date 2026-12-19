@@ -30,6 +30,7 @@ var threat := Vector2.ZERO
 ## 0 = debout, 1 = à terre (animation de chute).
 var fall := 0.0
 var person_name := "Passant"
+var _id := 0
 var look := {}
 var rng := RandomNumberGenerator.new()
 var model: CharacterModel
@@ -37,14 +38,12 @@ var model: CharacterModel
 
 func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fixed_look := {}) -> void:
 	rng.seed = seed_value * 7919 + 13
+	_id = seed_value
 	person_name = who
 	name = "Passant_%d" % seed_value
 	target = target_id
 	walk_speed = 1.1 + rng.randf() * 0.5
-	look = fixed_look if not fixed_look.is_empty() else {
-		"skin": _pick(SKINS), "shirt": _pick(SHIRTS), "pants": _pick(PANTS), "hair": _pick(HAIRS),
-		"hair_style": _pick(STYLES), "scale": 0.9 + rng.randf() * 0.2,
-	}
+	look = fixed_look if not fixed_look.is_empty() else random_look(rng)
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
 	collision_mask = 1 | Vehicle.LAYER | LAYER
@@ -60,13 +59,22 @@ func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fix
 	add_child(model)
 
 
-func _pick(list: Array) -> Variant:
-	return list[rng.randi() % list.size()]
+## Apparence tirée au hasard (passants, conducteurs).
+static func random_look(r: RandomNumberGenerator) -> Dictionary:
+	var pick := func(list: Array): return list[r.randi() % list.size()]
+	return {
+		"skin": pick.call(SKINS), "shirt": pick.call(SHIRTS), "pants": pick.call(PANTS), "hair": pick.call(HAIRS),
+		"hair_style": pick.call(STYLES), "scale": 0.9 + r.randf() * 0.2,
+	}
 
 
 var pos2: Vector2:
 	get: return Vector2(position.x, position.z)
 	set(v): position = Vector3(v.x, 0, v.y)
+
+
+func id_number() -> int:
+	return _id
 
 
 func pick_line(lines: Array) -> String:

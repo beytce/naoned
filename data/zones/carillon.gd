@@ -125,9 +125,23 @@ const ZONE := {
 	],
 
 	# Véhicules garés. heading en degrés : 0 = vers l'est, 90 = vers le sud.
+	# Garés dans les bouts de rue fermés par les chantiers, là où la circulation ne passe pas.
 	"vehicles": [
-		{"id": "bulle", "model": "bulle", "x": 44, "y": 26.3, "heading": 0, "color": "#ffd66e"},
+		{"id": "bulle", "name": "la Bulle", "x": 57.6, "y": 12, "heading": -90, "color": "#ffd66e"},
+		{"id": "menthe", "name": "la voiture", "x": 11, "y": 21.6, "heading": 180, "color": "#9fe0cf"},
 	],
+
+	# Circulation : les voitures tournent autour de la place, dans les deux sens, en roulant à droite.
+	# ring : le milieu des rues, dans l'ordre (sens des aiguilles d'une montre vu de dessus).
+	# Vitesses en m/s (8 m/s ≈ 30 km/h).
+	"traffic": {
+		"ring": [[24, 24], [56, 24], [56, 56], [24, 56]],
+		"lane_offset": 2.0,
+		"cars": 5,
+		"cruise": 8.0,
+		"corner": 4.5,
+		"colors": ["#ff9fb2", "#9fc8ff", "#c6e88f", "#ffb38a", "#b9a4f0", "#8fd6c9", "#f7a6e0", "#fff0a0"],
+	},
 
 	# Chemins des passants : des points, et les liaisons entre eux.
 	# Une liaison finie par " =" dessine un passage piéton.

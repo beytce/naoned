@@ -3,7 +3,8 @@ extends RefCounted
 ## Sauvegarde locale versionnée (un fichier JSON ; dans le navigateur, Godot le range dans IndexedDB).
 ## Un changement de format doit savoir relire les anciennes parties : on garde "version".
 
-const VERSION := 1
+## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
+const VERSION := 2
 const DEFAULT_PATH := "user://save.json"
 
 var path: String
@@ -23,23 +24,37 @@ static func parse(text: String) -> Dictionary:
 	var data = json.data
 	if not data is Dictionary:
 		return {}
-	if int(data.get("version", -1)) != VERSION or not data.get("zone") is String:
+	var version := int(data.get("version", -1))
+	if version < 1 or version > VERSION or not data.get("zone") is String:
 		return {}
 	var p = data.get("player")
 	if not p is Dictionary or not _nums(p, ["x", "y", "facing"]):
 		return {}
 	if not data.get("vehicles") is Array:
 		return {}
+	var driving: String = data.driving if data.get("driving") is String else ""
 	var vehicles: Array = []
 	for v in data.vehicles:
-		if v is Dictionary and v.get("id") is String and _nums(v, ["x", "y", "heading"]):
-			vehicles.append(v)
+		if not (v is Dictionary and v.get("id") is String and _nums(v, ["x", "y", "heading"])):
+			continue
+		# Version 1 : la Bulle a changé de place (la rue est maintenant à la circulation).
+		# On ne garde sa position que si le joueur était au volant.
+		if version == 1 and v.id != driving:
+			continue
+		var kind: String = v.kind if v.get("kind") in ["zone", "extra"] else "zone"
+		vehicles.append({
+			"id": v.id, "kind": kind,
+			"name": v.name if v.get("name") is String else "la voiture",
+			"color": v.color if v.get("color") is String and Color.html_is_valid(v.color) else "#ffd66e",
+			"x": float(v.x), "y": float(v.y), "heading": float(v.heading),
+			"health": clampf(float(v.health), 0.0, 100.0) if _nums(v, ["health"]) else 100.0,
+		})
 	return {
 		"version": VERSION,
 		"saved_at": float(data.get("saved_at", 0)),
 		"zone": data.zone,
 		"player": {"x": float(p.x), "y": float(p.y), "facing": float(p.facing)},
-		"driving": data.driving if data.get("driving") is String else "",
+		"driving": driving,
 		"vehicles": vehicles,
 	}
 
@@ -61,7 +76,7 @@ func load_game() -> Dictionary:
 	return parse(f.get_as_text())
 
 
-## data : {zone, player: {x, y, facing}, driving, vehicles: [{id, x, y, heading}]}
+## data : {zone, player: {x, y, facing}, driving, vehicles: [{id, kind, name, color, x, y, heading, health}]}
 func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION

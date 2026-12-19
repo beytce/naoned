@@ -27,12 +27,12 @@ Port-Mirabelle, ville côtière couleur dragée, pourrie derrière la vitrine. Q
 ## Feuille de route
 0. Passage de three.js à Godot 4 (objectif stores + manette), validé par le porteur.
 1. ✅ Prototype (refait dans Godot) : place du Carillon, déplacement, collisions, caméra, PNJ qui réagissent, supérette Chez Nougat, la Bulle, sauvegarde.
-2. Conduite et vol de voitures (circulation, voler une voiture occupée, dégâts).
+2. 🧪 Conduite et vol de voitures (circulation, voler une voiture occupée, dégâts) — livrée, en attente de validation. Code de la route respecté (décision du porteur) ; le conducteur volé s'enfuit (il riposte à l'étape 3) ; panne sans explosion.
 3. Combat (poings, batte, arme ; santé ; peur, fuite, riposte).
 4. Police et niveau de recherche.
 5. Argent et activités illégales.
 Puis : histoire, autres quartiers, jour/nuit, logement, gangs.
 
 ## Commandes
-`godot --headless -s tests/run_tests.gd` (tests), `tools/export_web.sh` (version navigateur dans `build/web`, publiée sur l'artefact), `?q=0|1|2` fixe la qualité dans le navigateur.
+`godot --headless -s tests/run_tests.gd` (tests), `tools/export_web.sh` (version navigateur dans `build/web`, publiée sur l'artefact), `?q=0|1|2` fixe la qualité dans le navigateur, `?debug` expose `window.pmDebug`.
 Pièges connus : en mode Compatibility (WebGL), convertir soi-même les couleurs de sommets en linéaire (`srgb_to_linear`) et ne pas réduire `scaling_3d_scale`. Le .wasm dépasse 32 Mo : l'export le compresse en .gz, décompressé par `web/shell.html`.

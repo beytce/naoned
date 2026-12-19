@@ -1,0 +1,117 @@
+class_name TrafficLanes
+extends RefCounted
+## Voies de circulation tirées des données de la zone (« traffic ») : des boucles fermées,
+## une par sens, décalées à droite du milieu de la rue (on roule à droite).
+## Ne dépend pas de l'affichage : uniquement de la géométrie, pour les conducteurs et les tests.
+
+## Une voie : {points: Array[Vector2], cum: Array[float] (distance au début de chaque point),
+## length: float, crossings: Array[{index, s, point}]}.
+var lanes: Array[Dictionary] = []
+
+
+func _init(traffic: Dictionary, crossings: Array) -> void:
+	var ring: Array[Vector2] = []
+	for p in traffic.ring:
+		ring.append(Vector2(p[0], p[1]))
+	var offset: float = traffic.get("lane_offset", 2.0)
+	var reversed := ring.duplicate()
+	reversed.reverse()
+	for path in [ring, reversed]:
+		lanes.append(_make_lane(_offset_loop(path, offset), crossings))
+
+
+## Décale une boucle vers la droite du sens de marche (coins en onglet).
+static func _offset_loop(path: Array, d: float) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var n := path.size()
+	for i in n:
+		var prev: Vector2 = path[(i - 1 + n) % n]
+		var cur: Vector2 = path[i]
+		var next: Vector2 = path[(i + 1) % n]
+		var r_in := _right((cur - prev).normalized())
+		var r_out := _right((next - cur).normalized())
+		var miter := (r_in + r_out) / (1.0 + r_in.dot(r_out))
+		out.append(cur + miter * d)
+	return out
+
+
+## Droite du sens de marche (vue de dessus, y vers le sud).
+static func _right(dir: Vector2) -> Vector2:
+	return Vector2(-dir.y, dir.x)
+
+
+func _make_lane(points: Array[Vector2], crossings: Array) -> Dictionary:
+	var cum: Array[float] = []
+	var total := 0.0
+	for i in points.size():
+		cum.append(total)
+		total += points[i].distance_to(points[(i + 1) % points.size()])
+	var lane := {"points": points, "cum": cum, "length": total, "crossings": []}
+	# Où la voie coupe chaque passage piéton.
+	for ci in crossings.size():
+		var a: Vector2 = crossings[ci][0]
+		var b: Vector2 = crossings[ci][1]
+		for i in points.size():
+			var p: Vector2 = points[i]
+			var q: Vector2 = points[(i + 1) % points.size()]
+			var hit = Geometry2D.segment_intersects_segment(p, q, a, b)
+			if hit != null:
+				lane.crossings.append({"index": ci, "s": cum[i] + p.distance_to(hit), "point": hit})
+	return lane
+
+
+func length(lane: int) -> float:
+	return lanes[lane].length
+
+
+## Position sur la voie : {s (distance le long de la voie), lat (écart, positif à droite), dir}.
+func project(lane: int, p: Vector2) -> Dictionary:
+	var L: Dictionary = lanes[lane]
+	var pts: Array = L.points
+	var best := INF
+	var out := {}
+	for i in pts.size():
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % pts.size()]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var c := a + ab * t
+		var d := p.distance_squared_to(c)
+		if d < best:
+			best = d
+			var dir := ab.normalized()
+			out = {"s": L.cum[i] + ab.length() * t, "lat": (p - c).dot(_right(dir)), "dir": dir}
+	return out
+
+
+## Point de la voie à la distance s (la boucle se referme).
+func point_at(lane: int, s: float) -> Vector2:
+	var L: Dictionary = lanes[lane]
+	s = fposmod(s, L.length)
+	var pts: Array = L.points
+	for i in pts.size():
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % pts.size()]
+		var seg := a.distance_to(b)
+		if s <= L.cum[i] + seg:
+			return a.lerp(b, (s - L.cum[i]) / seg)
+	return pts[0]
+
+
+## Sens de marche à la distance s.
+func dir_at(lane: int, s: float) -> Vector2:
+	return (point_at(lane, s + 0.5) - point_at(lane, s - 0.5)).normalized()
+
+
+## Distance jusqu'au prochain virage, devant s.
+func to_next_corner(lane: int, s: float) -> float:
+	var L: Dictionary = lanes[lane]
+	var best := INF
+	for c in L.cum:
+		best = minf(best, fposmod(c - s, L.length))
+	return best
+
+
+## Distance de a vers b en avançant sur la boucle (toujours ≥ 0).
+func ahead(lane: int, from_s: float, to_s: float) -> float:
+	return fposmod(to_s - from_s, lanes[lane].length)

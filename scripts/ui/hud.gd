@@ -10,9 +10,12 @@ var _toast_time := 0.0
 var _prompt: PanelContainer
 var _prompt_label: Label
 var _help: Label
+var _status: PanelContainer
+var _status_label: Label
 var _bubbles := Control.new()
 var _pool: Array[PanelContainer] = []
 var _used := 0
+var _bubble_styles := {}
 var menu_button: Button
 
 
@@ -39,6 +42,13 @@ func _ready() -> void:
 	_prompt_label = _label(_prompt, 17, C.PAPER)
 	root.add_child(_prompt)
 	_prompt.visible = false
+
+	# État de la voiture conduite, en haut à gauche.
+	_status = pill(C.PAPER)
+	_status_label = _label(_status, 15, C.INK)
+	_status.position = Vector2(14, 14)
+	_status.visible = false
+	root.add_child(_status)
 
 	_help = Label.new()
 	_help.add_theme_font_size_override("font_size", 13)
@@ -113,6 +123,16 @@ func set_prompt(text: String) -> void:
 		_prompt.reset_size()
 
 
+func set_status(text: String, alert := false) -> void:
+	_status.visible = text != ""
+	if text == "":
+		return
+	if _status_label.text != text:
+		_status_label.text = text
+		_status.reset_size()
+	_status_label.add_theme_color_override("font_color", Color("#d4475a") if alert else C.INK)
+
+
 func set_help(text: String) -> void:
 	_help.text = text
 	var box: Control = _help.get_meta("box")
@@ -164,8 +184,12 @@ func bubble(camera: Camera3D, world_pos: Vector3, text: String, shout: bool) -> 
 		var width := minf(220.0, label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 4)
 		label.custom_minimum_size.x = width
 		b.reset_size()
-	b.add_theme_stylebox_override("panel", round_box(Color("#fff1a8") if shout else C.PAPER, 16, 8))
+	if not _bubble_styles.has(shout):
+		_bubble_styles[shout] = round_box(Color("#fff1a8") if shout else C.PAPER, 16, 8)
+	b.add_theme_stylebox_override("panel", _bubble_styles[shout])
 	b.visible = true
+	# Recalcul à chaque image : une bulle neuve n'a sa vraie hauteur qu'une fois sa largeur connue.
+	b.reset_size()
 	b.position = screen - Vector2(b.size.x / 2, b.size.y + 6)
 
 

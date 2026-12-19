@@ -14,6 +14,8 @@ var colliders: Array[Dictionary] = []
 var nodes := {}
 ## Passages piétons : paires de Vector2.
 var crossings: Array = []
+## Passage piéton d'une liaison : "a|b" (et "b|a") → indice dans crossings.
+var crossing_links := {}
 ## Intérieurs : {def, inner: Rect2, walls: Array[{rect: Rect2, side}], door_outside: Vector2}.
 var interiors: Array[Dictionary] = []
 var _walkable: Array[Rect2] = []
@@ -55,6 +57,8 @@ func _init(zone_def: Dictionary) -> void:
 		nodes[parts[0]].links.append(parts[1])
 		nodes[parts[1]].links.append(parts[0])
 		if parts.size() > 2 and parts[2] == "=":
+			crossing_links[parts[0] + "|" + parts[1]] = crossings.size()
+			crossing_links[parts[1] + "|" + parts[0]] = crossings.size()
 			crossings.append([nodes[parts[0]].pos, nodes[parts[1]].pos])
 
 
@@ -144,6 +148,11 @@ func is_sidewalk(p: Vector2) -> bool:
 		if r.has_point(p):
 			return true
 	return false
+
+
+## Indice du passage piéton entre deux points de chemin, ou -1.
+func crossing_between(a: String, b: String) -> int:
+	return crossing_links.get(a + "|" + b, -1)
 
 
 func interior_at(p: Vector2) -> Variant:
