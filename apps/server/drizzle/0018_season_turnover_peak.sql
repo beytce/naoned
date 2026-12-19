@@ -1,1 +1,0 @@
-ALTER TABLE "season_results" ADD COLUMN "turnover_peak" bigint;

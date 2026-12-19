@@ -1,1 +1,0 @@
-ALTER TABLE "company_members" ADD COLUMN "role" text;
