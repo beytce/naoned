@@ -1,0 +1,50 @@
+extends RefCounted
+## Modèles de véhicules : taille, conduite, nom dans les phrases.
+## Les deux-roues (vélo, trottinette) se louent aux stations en libre-service.
+
+const STYLES := {
+	"citadine": {"label": "la voiture", "max_speed": 15.0, "max_reverse": 5.0, "accel": 8.0, "brake": 20.0,
+		"reverse_accel": 6.0, "turn_rate": 2.3, "length": 3.0, "width": 1.7},
+	"police": {"label": "la voiture de police", "max_speed": 15.0, "max_reverse": 5.0, "accel": 8.0, "brake": 20.0,
+		"reverse_accel": 6.0, "turn_rate": 2.3, "length": 3.0, "width": 1.7},
+	"berline": {"label": "la berline", "max_speed": 17.0, "max_reverse": 5.0, "accel": 8.5, "brake": 20.0,
+		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 3.6, "width": 1.75},
+	"taxi": {"label": "le taxi", "max_speed": 16.0, "max_reverse": 5.0, "accel": 8.5, "brake": 20.0,
+		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 3.6, "width": 1.75, "color": "#ffd45e"},
+	"camionnette": {"label": "la camionnette", "max_speed": 12.5, "max_reverse": 4.0, "accel": 6.0, "brake": 17.0,
+		"reverse_accel": 5.0, "turn_rate": 1.9, "length": 3.9, "width": 1.9},
+	"pickup": {"label": "le pick-up", "max_speed": 15.5, "max_reverse": 5.0, "accel": 7.5, "brake": 19.0,
+		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 3.8, "width": 1.85},
+	"velo": {"label": "le vélo", "max_speed": 8.5, "max_reverse": 1.5, "accel": 5.0, "brake": 14.0,
+		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.7, "width": 0.6, "two_wheels": true},
+	"trottinette": {"label": "la trottinette", "max_speed": 10.0, "max_reverse": 1.5, "accel": 6.5, "brake": 14.0,
+		"reverse_accel": 2.0, "turn_rate": 3.4, "length": 1.2, "width": 0.5, "two_wheels": true},
+}
+
+## Mélange de la circulation (poids), si le quartier n'en donne pas.
+const TRAFFIC_MIX := {"citadine": 4, "berline": 3, "taxi": 1, "camionnette": 1, "pickup": 1}
+
+## Libre-service : prix d'une location (€) et couleur de la flotte.
+const RENTAL := {
+	"velo": {"price": 1, "color": "#7ccfb9", "brand": "Vélo'Mirabelle"},
+	"trottinette": {"price": 2, "color": "#ff8fa8", "brand": "Zou !"},
+}
+## Une station se remplit de nouveau quand le joueur est à plus de cette distance (m).
+const REFILL_AWAY := 30.0
+
+
+static func spec(style: String) -> Dictionary:
+	return STYLES.get(style, STYLES.citadine)
+
+
+## Tire un modèle selon des poids {style: poids}.
+static func pick(mix: Dictionary, rng: RandomNumberGenerator) -> String:
+	var total := 0.0
+	for k in mix:
+		total += float(mix[k])
+	var r := rng.randf() * total
+	for k in mix:
+		r -= float(mix[k])
+		if r <= 0.0:
+			return k
+	return mix.keys()[0]

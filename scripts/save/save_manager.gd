@@ -6,6 +6,7 @@ extends RefCounted
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
 const VERSION := 7
+const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const DEFAULT_PATH := "user://save.json"
@@ -51,8 +52,9 @@ static func parse(text: String) -> Dictionary:
 			"color": v.color if v.get("color") is String and Color.html_is_valid(v.color) else "#ffd66e",
 			"x": float(v.x), "y": float(v.y), "heading": float(v.heading),
 			"health": clampf(float(v.health), 0.0, 100.0) if _nums(v, ["health"]) else 100.0,
-			# Voiture de police volée (champ facultatif : les anciennes parties ne l'ont pas).
-			"style": "police" if v.get("style") == "police" else "",
+			# Modèle (police, berline, vélo…) : champ facultatif, les anciennes parties ne l'ont pas
+			# (elles n'avaient que des citadines et des voitures de police).
+			"style": v.style if v.get("style") is String and VEHICLES.STYLES.has(v.style) else "",
 		})
 	return {
 		"version": VERSION,

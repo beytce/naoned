@@ -50,6 +50,8 @@ func _run() -> void:
 	_test_daynight()
 	print("Les Quais")
 	_test_quais()
+	print("Véhicules et libre-service")
+	_test_rides()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -848,3 +850,57 @@ func _test_quais() -> void:
 	check(ZONE.interiors.any(func(it): return it.id == "sardine" and it.has("robbery")), "la poissonnerie se braque")
 	p.free()
 	npcs.free()
+
+
+func _test_rides() -> void:
+	const VEHICLES := preload("res://data/vehicles.gd")
+	var w := ZoneWorld.new(ZONE)
+	# Modèles : chaque véhicule a sa taille et sa conduite.
+	var van := Vehicle.new({"id": "tv", "style": "camionnette", "color": "#ffffff", "x": 40, "y": 24, "heading": 0})
+	var bike := Vehicle.new({"id": "tb", "style": "velo", "color": "#7ccfb9", "x": 40, "y": 24, "heading": 0})
+	var odd := Vehicle.new({"id": "tx", "style": "soucoupe", "color": "#ffffff", "x": 40, "y": 24, "heading": 0})
+	check(van.label == "la camionnette" and van.spec.length > Vehicle.SPEC.length, "la camionnette est plus longue que la citadine")
+	check(bike.two_wheels and bike.spec.max_speed < Vehicle.SPEC.max_speed, "le vélo est un deux-roues, plus lent")
+	check(odd.style == "citadine", "un modèle inconnu redevient une citadine")
+	check(bike.of_label() == "du vélo" and van.of_label() == "de la camionnette", "« Descendre du vélo », « de la camionnette »")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var seen := {}
+	for i in 200:
+		seen[VEHICLES.pick(VEHICLES.TRAFFIC_MIX, rng)] = true
+	check(seen.size() == VEHICLES.TRAFFIC_MIX.size(), "la circulation mélange %d modèles" % seen.size())
+	check(ZONE.traffic.mixes.size() == ZONE.traffic.rings.size(), "chaque boucle de circulation a son mélange")
+	# Stations : places libres, sur le trottoir, remplies au chargement, louées contre quelques euros.
+	check(ZONE.rentals.size() >= 4, "des stations de vélos et de trottinettes dans la ville")
+	for st in ZONE.rentals:
+		for sl in Rentals.slots(st):
+			var p := Vector2(sl.x, sl.y)
+			check(w.is_sidewalk(p) and not w.blocked(p, 0.3), "place %s libre sur le trottoir" % sl.id)
+	var made: Array[Vehicle] = []
+	var r := Rentals.new(ZONE.rentals, func(def): var v := Vehicle.new(def); made.append(v); return v)
+	r.refill(made, Vector2(40, 30), true)
+	var total := 0
+	for st in ZONE.rentals:
+		total += int(st.count)
+	check(made.size() == total, "toutes les places sont remplies au départ (%d)" % made.size())
+	var first: Vehicle = made[0]
+	var price := r.price(first)
+	check(first.kind == "rental" and price >= 1, "louer coûte %d €" % price)
+	var old_id := first.id
+	r.rent(first)
+	check(first.kind == "extra" and first.id != old_id and r.price(first) == 0, "une fois loué, il est à nous jusqu'à ce qu'on le laisse")
+	var st0: Dictionary = ZONE.rentals[0]
+	r.refill(made, Vector2(st0.x, st0.y))
+	check(made.size() == total, "pas de nouveau vélo sous les yeux du joueur")
+	r.refill(made, Vector2(st0.x + 200, st0.y))
+	check(made.size() == total + 1, "la place vide se remplit quand le joueur est loin")
+	var chop := ChopShop.new(ZONE)
+	check(chop.refusal(first, 0) != "", "le garagiste ne rachète pas les deux-roues")
+	# Sauvegarde : le modèle est gardé.
+	var saved := SaveManager.parse(JSON.stringify({"version": 7, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
+		"vehicles": [{"id": "x1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "trottinette"}]}))
+	check(not saved.is_empty() and saved.vehicles[0].style == "trottinette", "la sauvegarde garde le modèle (trottinette)")
+	for v in made:
+		v.free()
+	for v in [van, bike, odd]:
+		v.free()

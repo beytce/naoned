@@ -580,7 +580,7 @@ func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
 			continue
 		for c in v.contact_circles():
 			var d := n.pos2 - c
-			var m := Vehicle.SPEC.width / 2.0 + 0.1 + Npc.RADIUS
+			var m: float = v.spec.width / 2.0 + 0.1 + Npc.RADIUS
 			if d.length() >= m:
 				continue
 			var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT

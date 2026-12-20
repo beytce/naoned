@@ -35,10 +35,10 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 | Dossier | Rôle |
 |---|---|
-| `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps). |
+| `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd`, `data/vehicles.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps), modèles de véhicules (taille, vitesse, mélange de la circulation, prix des locations). |
 | `data/zones/`, `data/city.gd` | **La carte, en données** : un quartier = un fichier (rues, maisons, objets, chemins des passants, gang) ; `city.gd` assemble les quartiers en une seule ville. |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). |
-| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`) : la logique de jeu. |
+| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`), vélos et trottinettes en libre-service (`rentals.gd`) : la logique de jeu. |
 | `scripts/render/` | Affichage : décor fusionné avec un seul matériau (`decor.gdshader` : motifs pavés, herbe, toits, ombre au pied des murs, fenêtres allumées), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture, caméra, effet maquette et étalonnage (`tilt_shift.gdshader`). |
 | `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |

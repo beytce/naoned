@@ -44,6 +44,8 @@ func price(v: Vehicle) -> int:
 ## Pourquoi le garagiste refuse ("" s'il accepte). ordered : c'est la voiture qu'il a commandée
 ## (il la prend même si l'atelier est plein).
 func refusal(v: Vehicle, stars: int, ordered := false) -> String:
+	if v.two_wheels:
+		return "Un deux-roues de location ? Ça ne vaut rien, rapporte-le à sa borne."
 	if v.kind == "zone":
 		return "Celle-là, tout le quartier la connaît. Je n'y touche pas."
 	if stars > 0:

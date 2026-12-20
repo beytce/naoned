@@ -11,7 +11,7 @@ const DISTRICTS := [
 ]
 
 ## Listes mises bout à bout d'un quartier à l'autre.
-const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs"]
+const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals"]
 
 static var MAP: Dictionary = build()
 
@@ -23,6 +23,7 @@ static func build() -> Dictionary:
 	city.name = "Port-Mirabelle"
 	city.districts = []
 	var rings := []
+	var mixes := []
 	var cars := 0
 	var npc_count := 0
 	city.jobs = {"contacts": [], "drops": []}
@@ -43,6 +44,7 @@ static func build() -> Dictionary:
 		var t: Dictionary = z.get("traffic", {})
 		if t.has("ring"):
 			rings.append(t.ring)
+			mixes.append(t.get("mix", {}))
 			cars += int(t.get("cars", 0))
 		npc_count += int(z.get("npc_count", 0))
 		var j: Dictionary = z.get("jobs", {})
@@ -51,6 +53,8 @@ static func build() -> Dictionary:
 	city.width = width
 	city.height = height
 	city.traffic.rings = rings
+	# Mélange de modèles de chaque boucle (vide = mélange par défaut, data/vehicles.gd).
+	city.traffic.mixes = mixes
 	city.traffic.erase("ring")
 	city.traffic.cars = cars
 	city.npc_count = npc_count

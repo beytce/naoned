@@ -74,6 +74,8 @@ func build() -> Node3D:
 		_building(b)
 	for p in z.props:
 		_prop(p)
+	for st in z.get("rentals", []):
+		_station(st)
 	for it in _world.interiors:
 		interiors.append(_interior(it))
 	if z.has("chop_shop"):
@@ -339,6 +341,28 @@ func _tree(x: float, z: float) -> void:
 		_kit.sphere(x + cos(a) * r, (2.35 + _rng.randf() * 0.6) * s, z + sin(a) * r, (0.6 + _rng.randf() * 0.25) * s, g2 if k % 2 else g1, 0.85, 10)
 	_kit.sphere(x - 0.1 * s, 3.55 * s, z + 0.1 * s, 0.8 * s, shade(g1, 1.08), 0.85, 12)
 	_kit.pattern = P.plain
+
+
+## Station de libre-service : bande au sol, arceau par place, borne à la couleur de la flotte.
+func _station(st: Dictionary) -> void:
+	const VEHICLES := preload("res://data/vehicles.gd")
+	var a := deg_to_rad(float(st.get("rot", 0.0)))
+	var axis := Vector2(cos(a), sin(a))
+	var n := int(st.get("count", 4))
+	var half := (n - 1) / 2.0 * Rentals.SPACING
+	var color := Color(VEHICLES.RENTAL[st.kind].color)
+	var c := Vector2(st.x, st.y)
+	var y0 := CURB if _world.is_sidewalk(c) else 0.0
+	_kit.box(c.x, y0, c.y, half * 2.0 + 0.9, 0.03, 1.9, Color("#8d8499"), 0.1, -a)
+	for s in Rentals.slots(st):
+		var p := Vector2(s.x, s.y) + Vector2.from_angle(a + PI / 2.0) * 0.62
+		_kit.box(p.x, y0, p.y, 0.06, 0.6, 0.5, C.METAL, 0.03, -a)
+	# La borne, au bout de la rangée.
+	var t := c + axis * (half + 0.75)
+	_kit.box(t.x, y0, t.y, 0.32, 1.55, 0.22, color, 0.08, -a)
+	_kit.glow = 0.7
+	_kit.box(t.x, y0 + 1.0, t.y, 0.34, 0.4, 0.18, C.WHITE, 0.04, -a)
+	_kit.glow = 0.0
 
 
 func _prop(p: Dictionary) -> void:

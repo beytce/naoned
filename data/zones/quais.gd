@@ -146,12 +146,18 @@ const ZONE := {
 
 	# Garée dans le bout de rue fermé du sud-ouest.
 	"vehicles": [
-		{"id": "camionnette", "name": "la camionnette", "x": 89, "y": 54.2, "heading": 0, "color": "#c9d3e6"},
+		{"id": "camionnette", "name": "la camionnette", "x": 89, "y": 54.2, "heading": 0, "color": "#c9d3e6", "style": "camionnette"},
 	],
 
 	# Circulation : une boucle autour du marché aux poissons.
-	"traffic": {"ring": [[104, 24], [136, 24], [136, 56], [104, 56]], "cars": 4},
+	"traffic": {"ring": [[104, 24], [136, 24], [136, 56], [104, 56]], "cars": 4,
+		# Plus d'utilitaires sur le port.
+		"mix": {"citadine": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 3}},
 
+	"rentals": [
+		{"id": "k_velo", "kind": "velo", "x": 84, "y": 64.6, "rot": 0, "count": 4},
+		{"id": "k_trott", "kind": "trottinette", "x": 150, "y": 64.4, "rot": 0, "count": 3},
+	],
 	"walk_nodes": {
 		"k_nw_a": [98.75, 2], "k_nw_c": [98.75, 18.75],
 		"k_nm_a": [109.25, 2], "k_nm_b": [109.25, 18.75], "k_nm_door": [120, 18.75], "k_nm_c": [130.75, 18.75], "k_nm_d": [130.75, 2],

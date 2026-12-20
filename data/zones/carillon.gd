@@ -220,6 +220,11 @@ const ZONE := {
 
 	# Chemins des passants : des points, et les liaisons entre eux.
 	# Une liaison finie par " =" dessine un passage piéton.
+	# Libre-service : vélos (Vélo'Mirabelle) et trottinettes (Zou !). rot : sens de la rangée (0 = est).
+	"rentals": [
+		{"id": "c_velo", "kind": "velo", "x": 33, "y": 64.6, "rot": 0, "count": 4},
+		{"id": "c_trott", "kind": "trottinette", "x": 47, "y": 64.6, "rot": 0, "count": 3},
+	],
 	"walk_nodes": {
 		"nw_a": [18.75, 2], "nw_c": [18.75, 18.75], "nw_b": [2, 18.75],
 		"nm_a": [29.25, 2], "nm_b": [29.25, 18.75], "nm_door": [40, 18.75], "nm_c": [50.75, 18.75], "nm_d": [50.75, 2],

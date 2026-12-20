@@ -4,11 +4,9 @@ extends CharacterBody3D
 
 const LAYER := 4
 
-## Réglages de la citadine (le seul modèle pour l'instant).
-const SPEC := {
-	"max_speed": 15.0, "max_reverse": 5.0, "accel": 8.0, "brake": 20.0, "reverse_accel": 6.0,
-	"turn_rate": 2.3, "length": 3.0, "width": 1.7,
-}
+const VEHICLES := preload("res://data/vehicles.gd")
+## Réglages de la citadine (le modèle par défaut) ; chaque véhicule a les siens dans spec.
+const SPEC: Dictionary = VEHICLES.STYLES.citadine
 
 const MAX_HEALTH := 100.0
 ## En dessous, le moteur fume.
@@ -43,6 +41,9 @@ var occupied := false
 var police := false
 var siren := false
 var model: VehicleModel
+## Modèle (data/vehicles.gd) et ses réglages.
+var style := "citadine"
+var spec: Dictionary = SPEC
 
 
 func _init(def: Dictionary) -> void:
@@ -56,16 +57,21 @@ func _init(def: Dictionary) -> void:
 	collision_layer = LAYER
 	collision_mask = 1 | LAYER
 	safe_margin = 0.02
+	style = def.get("style", "citadine")
+	if not VEHICLES.STYLES.has(style) or style == "":
+		style = "citadine"
+	spec = VEHICLES.spec(style)
+	label = def.get("name", spec.label)
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(SPEC.length, 1.5, SPEC.width)
+	box.size = Vector3(spec.length, 1.2 if two_wheels else 1.5, spec.width)
 	shape.shape = box
 	shape.position.y = 0.75
 	add_child(shape)
 	position = Vector3(def.x, 0, def.y)
 	rotation.y = -heading
-	police = def.get("style", "") == "police"
-	model = VehicleModel.new(color, police)
+	police = style == "police"
+	model = VehicleModel.new(color, style)
 	add_child(model)
 
 
@@ -77,6 +83,17 @@ var forward: Vector2:
 
 var wrecked: bool:
 	get: return health <= 0.0
+
+## Vélo ou trottinette.
+var two_wheels: bool:
+	get: return spec.get("two_wheels", false)
+
+
+## « du vélo », « de la voiture » : pour « Descendre … ».
+func of_label() -> String:
+	if label.begins_with("le "):
+		return "du " + label.substr(3)
+	return "de " + label
 
 
 ## Choc de force strength (m/s de vitesse perdue contre l'obstacle).
@@ -118,26 +135,26 @@ func drive(delta: float, controls: Dictionary) -> void:
 
 	if throttle > 0.05:
 		if speed < -0.2:
-			speed += SPEC.brake * throttle * delta
+			speed += spec.brake * throttle * delta
 		else:
-			speed += SPEC.accel * throttle * (1.0 - speed / SPEC.max_speed * 0.6) * delta
+			speed += spec.accel * throttle * (1.0 - speed / spec.max_speed * 0.6) * delta
 	elif throttle < -0.05:
 		if speed > 0.2:
-			speed += SPEC.brake * throttle * delta
+			speed += spec.brake * throttle * delta
 		else:
-			speed += SPEC.reverse_accel * throttle * delta
+			speed += spec.reverse_accel * throttle * delta
 	else:
 		var drag := 2.5 + absf(speed) * 0.08
 		speed -= signf(speed) * minf(absf(speed), drag * delta)
 	if handbrake:
 		speed -= signf(speed) * minf(absf(speed), (9.0 if driven else 30.0) * delta)
-	speed = clampf(speed, -SPEC.max_reverse, SPEC.max_speed)
+	speed = clampf(speed, -spec.max_reverse, spec.max_speed)
 
 	# On ne tourne qu'en roulant, un peu moins vite à grande vitesse.
 	steer += (steer_in - steer) * minf(1.0, delta * 8.0)
-	var grip := clampf(absf(speed) / 3.5, 0, 1) * (1.0 - absf(speed) / SPEC.max_speed * 0.35)
+	var grip: float = clampf(absf(speed) / 3.5, 0, 1) * (1.0 - absf(speed) / spec.max_speed * 0.35)
 	var boost := 1.6 if handbrake and driven else 1.0
-	heading = wrapf(heading + steer * SPEC.turn_rate * grip * signf(speed) * boost * delta, -PI, PI)
+	heading = wrapf(heading + steer * spec.turn_rate * grip * signf(speed) * boost * delta, -PI, PI)
 	var target_slip := steer * 0.35 if handbrake and driven and absf(speed) > 4 else 0.0
 	slip += (target_slip - slip) * minf(1.0, delta * 6.0)
 	rotation.y = -heading
@@ -185,5 +202,5 @@ func left_side() -> Vector2:
 
 ## Deux cercles (avant, arrière) pour les contacts avec les passants.
 func contact_circles() -> Array[Vector2]:
-	var h := SPEC.length / 2.0 - SPEC.width / 2.0 + 0.1
+	var h: float = spec.length / 2.0 - spec.width / 2.0 + 0.1
 	return [pos2 + forward * h, pos2 - forward * h]

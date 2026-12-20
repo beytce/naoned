@@ -6,6 +6,7 @@ extends Node
 ## et contournent une voiture arrêtée quand la voie d'en face est libre.
 ## Les voitures sont de vrais véhicules (même conduite que le joueur) : seules les commandes viennent d'ici.
 
+const VEHICLES := preload("res://data/vehicles.gd")
 const LINES := {
 	"horn": ["Tuut !", "Avance !", "Pousse-toi !", "On n'a pas toute la journée !"],
 	"crash": ["Hé ! Ma carrosserie !", "Non mais ça va pas ?!", "Tu l'as fait exprès ?!", "Mon pare-chocs !"],
@@ -86,10 +87,14 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		if not _room_at(p, vehicles, 9.0) or world.blocked(p, 1.0):
 			continue
 		var colors: Array = cfg.get("colors", ["#ff9fb2"])
+		# Deux voies par boucle ; chaque boucle (quartier) a son mélange de modèles.
+		var mixes: Array = cfg.get("mixes", [])
+		var mix: Dictionary = mixes[lane / 2] if lane / 2 < mixes.size() else cfg.get("mix", {})
+		var style := VEHICLES.pick(mix if not mix.is_empty() else VEHICLES.TRAFFIC_MIX, rng)
 		var def := {
-			"id": "t%d" % _next_id, "name": "la voiture", "kind": "traffic",
+			"id": "t%d" % _next_id, "kind": "traffic", "style": style,
 			"x": p.x, "y": p.y, "heading": rad_to_deg(lanes.dir_at(lane, s).angle()),
-			"color": colors[rng.randi() % colors.size()],
+			"color": VEHICLES.spec(style).get("color", colors[rng.randi() % colors.size()]),
 		}
 		_next_id += 1
 		var v: Vehicle = spawn_vehicle.call(def)
@@ -246,7 +251,7 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Vehicle], npcs: Array[Npc]) -> Dictionary:
 	var v: Vehicle = d.v
 	var lane: int = d.lane
-	var half_len := Vehicle.SPEC.length / 2.0
+	var half_len: float = v.spec.length / 2.0
 	var best := {"dist": INF, "player": false, "vehicle": null}
 	var consider := func(p: Vector2, r: float, width: float, is_player: bool, veh: Vehicle) -> void:
 		var q := lanes.project(lane, p)
@@ -259,14 +264,15 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			best.dist = dist
 			best.player = is_player
 			best.vehicle = veh
-	var car_w := Vehicle.SPEC.width / 2.0
+	var car_w: float = v.spec.width / 2.0
 	for o in vehicles:
 		if o == v or o == d.overtake:
 			continue
-		var f := o.forward * (half_len - car_w)
+		var o_w: float = o.spec.width / 2.0
+		var f: Vector2 = o.forward * (o.spec.length / 2.0 - o_w)
 		var is_player := o == player.vehicle
-		consider.call(o.pos2 + f, car_w, car_w * 2.0 + 0.25, is_player, o)
-		consider.call(o.pos2 - f, car_w, car_w * 2.0 + 0.25, is_player, o)
+		consider.call(o.pos2 + f, o_w, car_w + o_w + 0.25, is_player, o)
+		consider.call(o.pos2 - f, o_w, car_w + o_w + 0.25, is_player, o)
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
 	for n in npcs:

@@ -17,6 +17,7 @@ const MAX_EXTRA := 4
 var world: ZoneWorld
 var player: Player
 var vehicles: Array[Vehicle] = []
+var rentals: Rentals
 var npcs: NpcManager
 var traffic: Traffic
 var police: Police
@@ -81,6 +82,7 @@ func _ready() -> void:
 		_add_vehicle(def)
 	npcs = NpcManager.new(world)
 	add_child(npcs)
+	rentals = Rentals.new(ZONE.get("rentals", []), _add_vehicle)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
 	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
@@ -130,6 +132,7 @@ func _ready() -> void:
 		_apply_save(restored)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	traffic.fill(vehicles, player.pos2, true)
+	rentals.refill(vehicles, player.pos2, true)
 	camera.snap(player.pos2)
 	camera.current = true
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
@@ -190,6 +193,10 @@ func _debug_command(args: Array) -> void:
 			jobs.waits.clear()
 		"time":
 			clock.hour = fposmod(float(parts[1]), 24.0)
+		"spawn":
+			# « spawn berline 40 24 » : pose un véhicule (essais).
+			_add_vehicle({"id": "d%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#ffb38a",
+				"x": float(parts[2]), "y": float(parts[3]), "heading": 0.0})
 		"restart":
 			_restart()
 			return
@@ -331,6 +338,7 @@ func _physics_process(delta: float) -> void:
 	if _upkeep > 1.0:
 		_upkeep = 0.0
 		traffic.fill(vehicles, player.pos2)
+		rentals.refill(vehicles, player.pos2)
 		var gone := traffic.thin(player.pos2)
 		if gone:
 			_remove_vehicle(gone)
@@ -629,6 +637,7 @@ func _daytime() -> void:
 		# Gégé reste au garage (il achète à toute heure) ; Basile ne sort qu'à ses heures.
 		if who and not who.has_meta("garage"):
 			npcs.set_present(who, jobs.on_duty(c) or jobs.active.get("contact", "") == c)
+	VehicleModel.set_night(clock.darkness() > 0.4)
 	var night := 1 if clock.is_night() else 0
 	if night == _night_was:
 		return
@@ -764,10 +773,12 @@ func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
 	if player.vehicle:
-		return ["Descendre", "Descendre de " + player.vehicle.label]
+		return ["Descendre", "Descendre " + player.vehicle.of_label()]
 	var free := _nearest_free_vehicle()
+	if free and free.kind == "rental":
+		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
 	if free:
-		return ["Monter", "Monter dans " + free.label]
+		return ["Monter", ("Monter sur " if free.two_wheels else "Monter dans ") + free.label]
 	if _nearest_jackable():
 		return ["Voler", "Voler la voiture"]
 	if not robbery.active.is_empty():
@@ -792,6 +803,16 @@ func _do_action() -> void:
 		_exit_vehicle()
 		return
 	var v := _nearest_free_vehicle()
+	if v and v.kind == "rental":
+		var cost := rentals.price(v)
+		if player.money < cost:
+			hud.toast("Il te faut %d € pour louer %s." % [cost, v.label])
+			return
+		player.money -= cost
+		rentals.rent(v)
+		sound.play("buy")
+		_enter(v)
+		return
 	if v:
 		_enter(v)
 		return
@@ -838,7 +859,9 @@ func _enter(v: Vehicle, save_now := true) -> void:
 ## Où descendre d'une voiture : côté conducteur si possible.
 func _door_spot(v: Vehicle) -> Vector2:
 	var left := v.left_side()
-	var spots := [v.pos2 + left * 1.7, v.pos2 - left * 1.7, v.pos2 + v.forward * 2.6, v.pos2 - v.forward * 2.6]
+	var side: float = v.spec.width / 2.0 + 0.85
+	var ends: float = v.spec.length / 2.0 + 1.1
+	var spots := [v.pos2 + left * side, v.pos2 - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
 	for s: Vector2 in spots:
 		if not world.blocked(s, 0.4):
 			return s
@@ -947,7 +970,7 @@ func _process(delta: float) -> void:
 	elif not jobs.active.is_empty() and not (car and car.health < Vehicle.SMOKE_AT):
 		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
 	elif car:
-		hud.set_status("En panne" if car.wrecked else "État de la voiture : %d %%" % ceili(car.health), car.health < Vehicle.SMOKE_AT)
+		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
 	else:
 		hud.set_status("")
 	hud.set_wanted(police.stars, police.stars > 0 and not police.seen)
@@ -1031,12 +1054,12 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind == "traffic" or v.kind == "police":
+		if v.kind == "traffic" or v.kind == "police" or v.kind == "rental":
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
-		if v.police:
-			entry.style = "police"
+		if v.style != "citadine":
+			entry.style = v.style
 		list.append(entry)
 	return {
 		"zone": ZONE.id,
