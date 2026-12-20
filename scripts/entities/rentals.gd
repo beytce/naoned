@@ -48,6 +48,39 @@ func refill(vehicles: Array, player_pos: Vector2, initial := false) -> void:
 				"x": s.x, "y": s.y, "heading": s.heading})
 
 
+## Rendre un deux-roues : posé à moins de DOCK_RANGE d'une place libre d'une station de sa sorte,
+## il s'y range (debout, sur l'arceau) et redevient un véhicule de la station. Renvoie la place, ou {}.
+const DOCK_RANGE := 1.6
+
+
+func dock(v: Vehicle, vehicles: Array) -> Dictionary:
+	var best := {}
+	var best_d := DOCK_RANGE
+	for st in stations:
+		if st.kind != v.style:
+			continue
+		for s in slots(st):
+			var p := Vector2(s.x, s.y)
+			var d := p.distance_to(v.pos2)
+			if d >= best_d:
+				continue
+			var free := true
+			for o in vehicles:
+				if o != v and (o.id == s.id or o.pos2.distance_to(p) < 0.5):
+					free = false
+					break
+			if free:
+				best = s
+				best_d = d
+	if best.is_empty():
+		return {}
+	v.place(Vector2(best.x, best.y), deg_to_rad(best.heading))
+	v.id = best.id
+	v.kind = "rental"
+	v.fallen = false
+	return best
+
+
 ## Prix de la location (0 si ce n'est pas un véhicule de station).
 func price(v: Vehicle) -> int:
 	if v.kind != "rental":

@@ -9,6 +9,7 @@ var body := Node3D.new()
 var front_wheels: Array[Node3D] = []
 var wheels: Array[MeshInstance3D] = []
 var _spin := 0.0
+var _fall := 0.0
 var _color: Color
 ## Pièces de carrosserie (couleur de la voiture), pour l'aspect « épave ».
 var _paint: Array[MeshInstance3D] = []
@@ -304,11 +305,17 @@ func sync(v: Vehicle, delta: float) -> void:
 	var roll := -v.steer * minf(1.0, absf(v.speed) / 10.0) * 0.12
 	if v.two_wheels:
 		roll = -v.steer * minf(1.0, absf(v.speed) / 4.0) * 0.35 if v.occupied or not v.driver.is_empty() else 0.12
+		# Couché : bascule de plus en plus vite (comme un vrai poids qui tombe), petit rebond au sol.
+		_fall = minf(1.0, _fall + delta * (1.6 + _fall * 5.0)) if v.fallen else maxf(0.0, _fall - delta * 3.0)
+		if _fall > 0.0:
+			var side := 1.0 if hash(v.id) % 2 == 0 else -1.0
+			var bounce := sin(clampf((_fall - 0.85) / 0.15, 0.0, 1.0) * PI) * 0.06 if v.fallen else 0.0
+			roll = lerpf(roll, side * (1.42 - bounce), _fall * _fall)
 		if _driver:
 			_driver.animate(absf(v.speed) * 0.6 if _style == "velo" else 0.0, delta)
-	body.rotation.x = lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
+	body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
 	body.rotation.y = v.slip
-	body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed))
+	body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed)) + _fall * _fall * 0.16
 	# Abîmée : elle fume ; en panne : fumée sombre, peinture ternie, carrosserie affaissée.
 	_smoke.emitting = v.health < Vehicle.SMOKE_AT
 	if v.wrecked and not _wreck_shown:

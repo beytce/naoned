@@ -964,6 +964,24 @@ func _test_rides() -> void:
 	check(made.size() == total + 1, "la place vide se remplit quand le joueur est loin")
 	var chop := ChopShop.new(ZONE)
 	check(chop.refusal(first, 0) != "", "le garagiste ne rachète pas les deux-roues")
+	# Rendre un deux-roues : rangé à une place libre de sa station, il reste debout ; ailleurs, il tombe.
+	var slot0: Dictionary = Rentals.slots(st0)[1]
+	for o in made:
+		if o.id == slot0.id:
+			o.place(Vector2(st0.x + 300, st0.y), 0.0)
+			o.id = "parti"
+	var loose := Vehicle.new({"id": "lache", "kind": "extra", "style": st0.kind, "color": "#ffffff", "x": st0.x + 60, "y": st0.y, "heading": 0.0})
+	check(r.dock(loose, made).is_empty(), "loin d'une station, rien pour le ranger (il tombera)")
+	loose.place(Vector2(slot0.x + 0.6, slot0.y), 1.0)
+	var docked := r.dock(loose, made)
+	check(not docked.is_empty() and loose.kind == "rental" and loose.id == slot0.id and loose.pos2.distance_to(Vector2(slot0.x, slot0.y)) < 0.01,
+		"posé près d'une place libre, il se range sur l'arceau et retourne à la station")
+	var other := Vehicle.new({"id": "deux", "kind": "extra", "style": st0.kind, "color": "#ffffff", "x": slot0.x + 0.3, "y": slot0.y, "heading": 0.0})
+	check(r.dock(other, made + [loose]).get("id", "") != slot0.id, "une place déjà prise ne se partage pas")
+	other.free()
+	loose.damage(6.0)
+	check(loose.fallen, "un deux-roues garé que l'on percute tombe")
+	loose.free()
 	# Sauvegarde : le modèle est gardé.
 	var saved := SaveManager.parse(JSON.stringify({"version": 8, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
 		"vehicles": [{"id": "x1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "trottinette"}]}))

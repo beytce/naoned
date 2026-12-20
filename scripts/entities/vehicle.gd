@@ -37,6 +37,8 @@ var steer := 0.0
 var slip := 0.0
 var impact := 0.0
 var occupied := false
+## Deux-roues couché par terre (lâché hors d'une station, percuté ou touché) ; on le relève en montant dessus.
+var fallen := false
 ## Voiture de police (gyrophare) ; siren : gyrophare allumé.
 var police := false
 var siren := false
@@ -102,6 +104,8 @@ func damage(strength: float) -> void:
 		return
 	health = maxf(0.0, health - (strength - 2.0) * 6.0)
 	last_hit = maxf(last_hit, strength)
+	if two_wheels and not occupied:
+		fallen = true
 
 
 ## Touchée par une balle.
@@ -110,6 +114,8 @@ func shot(damage: float) -> void:
 		return
 	health = maxf(0.0, health - damage)
 	last_hit = maxf(last_hit, 3.5)
+	if two_wheels and not occupied:
+		fallen = true
 
 
 func say(text: String, seconds := 2.0) -> void:

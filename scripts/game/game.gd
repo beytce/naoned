@@ -854,6 +854,7 @@ func _enter(v: Vehicle, save_now := true) -> void:
 	v.kind = "extra" if v.kind == "police" else v.kind
 	player.vehicle = v
 	v.occupied = true
+	v.fallen = false
 	player.collision_layer = 0
 	player.collision_mask = 0
 	if save_now:
@@ -887,6 +888,12 @@ func _exit_vehicle() -> void:
 	var free := _door_spot(v)
 	player.vehicle = null
 	v.occupied = false
+	if v.two_wheels:
+		# Pas de béquille en libre-service : rangé à une station il reste debout, sinon il tombe.
+		if rentals.dock(v, vehicles).is_empty():
+			v.fallen = true
+		else:
+			hud.toast("Tu as rendu %s à la station." % v.label)
 	player.pos2 = free
 	player.facing = (free - v.pos2).angle()
 	player.collision_layer = Player.LAYER
