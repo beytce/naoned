@@ -68,8 +68,8 @@ const ZONE := {
 
 	"buildings": [
 		# La mairie et sa tour de l'horloge.
-		{"id": "mairie", "x": -47.5, "y": -45.5, "w": 11, "h": 7, "height": 9, "color": "#fff6ea", "roof": "hip", "roof_color": "#8f9bb8", "door": "s"},
-		{"id": "mairie_tour", "x": -43.7, "y": -47.2, "w": 3.4, "h": 3.4, "height": 17, "color": "#fff6ea", "roof": "spire", "roof_color": "#6f7fa6"},
+		{"id": "mairie", "x": -47.5, "y": -45.5, "w": 11, "h": 7, "height": 9, "color": "#e8dfcc", "roof": "hip", "roof_color": "#5e636b", "door": "s"},
+		{"id": "mairie_tour", "x": -43.7, "y": -47.2, "w": 3.4, "h": 3.4, "height": 17, "color": "#e8dfcc", "roof": "spire", "roof_color": "#55595f"},
 	],
 
 	"interiors": [
@@ -79,8 +79,8 @@ const ZONE := {
 			"sign": "PERLE-DE-SUCRE",
 			"x": -30, "y": -28.5, "w": 8.5, "h": 7.5,
 			"height": 4.2,
-			"color": "#fdf2ff",
-			"roof_color": "#b9a4f0",
+			"color": "#ebe5da",
+			"roof_color": "#2f3b55",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			"hours": [9, 19],
 			"furniture": [

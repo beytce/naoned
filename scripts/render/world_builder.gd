@@ -377,7 +377,7 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 	var out := 0.06
 	var shutters: bool = b.get("shutters", absi(hash(b.id)) % 2 == 0)
 	var balcony: bool = absi(hash(b.id + side)) % 3 == 0
-	var shutter_color: Color = [Color("#7fb2dc"), Color("#5fb3a8"), Color("#e9897d"), Color("#a98bd6"), Color("#f2c46b")][absi(hash(b.id)) % 5]
+	var shutter_color: Color = [Color("#6f8a6a"), Color("#7f93a3"), Color("#b9b6ad"), Color("#8a6a4f"), Color("#9aab8c")][absi(hash(b.id)) % 5]
 	# Maisons générées (des dizaines) : mêmes façades, en formes simples (moins de triangles).
 	var lite: bool = b.get("generated", false)
 	var rb := func(w: float, h: float, d: float, r: float, seg := 1) -> Array:
@@ -401,7 +401,7 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 			p = pos.call(t, out + 0.05)
 			# Un peu plus d'une fenêtre sur deux s'allume le soir.
 			_kit.glow = 1.0 if _rng.randf() < 0.55 else 0.0
-			_kit.shape(rb.call(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			_kit.shape(rb.call(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.WINDOW_GLASS, Vector3(0, p[2], 0))
 			_kit.glow = 0.0
 			# Volets de couleur de part et d'autre, une maison sur deux.
 			if shutters:
@@ -845,7 +845,7 @@ func _interior(it: Dictionary) -> Dictionary:
 			_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#f3e9ff") if odd else Color("#fffaf3"))
 			y += 1.0
 		x += 1.0
-	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#d8cbe6"), 0.1)
+	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#cfc6b8"), 0.1)
 
 	# Murs : la façade côté porte s'efface ; les autres restent (maison de poupée).
 	for wall in it.walls:
@@ -903,7 +903,7 @@ func _interior(it: Dictionary) -> Dictionary:
 	# Toit plat avec rebord
 	var roof := MeshInstance3D.new()
 	roof.mesh = MeshKit.mesh_from(MeshKit.rounded_box(d.w + 0.4, 0.35, d.h + 0.4, 0.12))
-	roof.material_override = stripe_color
+	roof.material_override = fade_mat.call(Color("#a39e95"))
 	roof.position = Vector3(d.x + d.w / 2.0, d.height + 0.17, d.y + d.h / 2.0)
 	fade.add_child(roof)
 
@@ -930,7 +930,7 @@ func _interior(it: Dictionary) -> Dictionary:
 					k += 0.9
 			"fridge":
 				_kit.box(fx, CURB, fz, f.w, 2.1, f.h, C.WHITE, 0.1)
-				_kit.box(fx - f.w / 2.0 - 0.02, CURB + 0.2, fz, 0.06, 1.7, f.h - 0.4, C.GLASS, 0.03)
+				_kit.box(fx - f.w / 2.0 - 0.02, CURB + 0.2, fz, 0.06, 1.7, f.h - 0.4, C.WINDOW_GLASS, 0.03)
 			_:
 				_kit.box(fx, CURB, fz, f.w, 1.0, f.h, Color("#ffb3a7"), 0.1)
 				_kit.box(fx, CURB + 1.0, fz, f.w + 0.1, 0.08, f.h + 0.1, C.WHITE, 0.04)

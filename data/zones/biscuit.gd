@@ -67,12 +67,12 @@ const ZONE := {
 
 	"buildings": [
 		# Les barres d'immeubles, sur la butte.
-		{"id": "b_t1", "x": 12, "y": -61.5, "w": 9, "h": 7.5, "height": 20, "color": "#c9d3e6", "roof": "flat", "roof_color": "#8f9bb8"},
-		{"id": "b_t2", "x": 12, "y": -52, "w": 6.5, "h": 7.7, "height": 16, "color": "#f9d2c0", "roof": "flat", "roof_color": "#c97a63", "door": "s"},
+		{"id": "b_t1", "x": 12, "y": -61.5, "w": 9, "h": 7.5, "height": 20, "color": "#c4c0b8", "roof": "flat", "roof_color": "#77736d"},
+		{"id": "b_t2", "x": 12, "y": -52, "w": 6.5, "h": 7.7, "height": 16, "color": "#b06a50", "roof": "flat", "roof_color": "#77736d", "door": "s"},
 		# La biscuiterie Bonne-Fournée
-		{"id": "b_factory", "x": 23, "y": -61, "w": 18.5, "h": 13, "height": 11, "color": "#f3dca2", "roof": "gable", "roof_color": "#c97a63", "door": "s"},
+		{"id": "b_factory", "x": 23, "y": -61, "w": 18.5, "h": 13, "height": 11, "color": "#a65d46", "roof": "gable", "roof_color": "#8a8680", "door": "s"},
 		# Le Terrier des Lapins
-		{"id": "b_terrier", "x": 33, "y": -79.5, "w": 18, "h": 6.9, "height": 8, "color": "#d8c9b8", "roof": "gable", "roof_color": "#5a4d6e", "door": "s"},
+		{"id": "b_terrier", "x": 33, "y": -79.5, "w": 18, "h": 6.9, "height": 8, "color": "#c9bfae", "roof": "gable", "roof_color": "#6b6863", "door": "s"},
 	],
 
 	"interiors": [
@@ -82,8 +82,8 @@ const ZONE := {
 			"sign": "ÉPICERIE",
 			"x": 34.5, "y": -26.5, "w": 11, "h": 9.5,
 			"height": 4.2,
-			"color": "#fff6e0",
-			"roof_color": "#a07a5a",
+			"color": "#e6d6b6",
+			"roof_color": "#7a4a35",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			# Épicerie de nuit : toujours ouverte.
 			"furniture": [

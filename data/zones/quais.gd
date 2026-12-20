@@ -66,9 +66,9 @@ const ZONE := {
 
 	"buildings": [
 		# L'entrepôt des Chapeaux-Melon, sur les docks.
-		{"id": "melon", "x": 144.5, "y": 20.5, "w": 9, "h": 25, "height": 9, "color": "#d8c9b8", "roof": "gable", "roof_color": "#5a4d6e", "door": "w"},
+		{"id": "melon", "x": 144.5, "y": 20.5, "w": 9, "h": 25, "height": 9, "color": "#b8a58c", "roof": "gable", "roof_color": "#5d5a58", "door": "w"},
 		# Le commissariat, au fond du port.
-		{"id": "commissariat", "x": 120.5, "y": 21, "w": 11, "h": 10.5, "height": 10, "color": "#e6eeff", "roof": "flat", "roof_color": "#6f86c9", "door": "s"},
+		{"id": "commissariat", "x": 120.5, "y": 21, "w": 11, "h": 10.5, "height": 10, "color": "#e2e0da", "roof": "flat", "roof_color": "#7a7f88", "door": "s"},
 		# Le fort de la Pastille et sa tour.
 		{"id": "fort", "x": 85.5, "y": 99.5, "w": 11, "h": 9.5, "height": 5.5, "color": "#e8d9c4", "roof": "flat", "roof_color": "#cdb89c"},
 		{"id": "fort_tour", "x": 91, "y": 101, "w": 4.5, "h": 4.5, "height": 10, "color": "#e8d9c4", "roof": "flat", "roof_color": "#cdb89c"},
@@ -81,8 +81,8 @@ const ZONE := {
 			"sign": "LA SARDINE",
 			"x": 91, "y": 23, "w": 11, "h": 8.5,
 			"height": 4.2,
-			"color": "#e8f6fb",
-			"roof_color": "#5fa8c9",
+			"color": "#e4ddd0",
+			"roof_color": "#2f5a70",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			# Le poisson se vend le matin et l'après-midi.
 			"hours": [6, 19],

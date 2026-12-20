@@ -99,12 +99,12 @@ const ZONE := {
 	# Maisons dessinées à la main (les autres sont générées). rot : maison tournée (centre cx, cy).
 	"buildings": [
 		# L'église du Carillon et son clocher, à l'est de la place.
-		{"id": "eglise", "x": 55, "y": 22.5, "w": 8, "h": 12.5, "height": 9, "color": "#fff0d9", "roof": "gable", "roof_color": "#d9785f", "door": "w"},
-		{"id": "clocher", "x": 52.2, "y": 30.6, "w": 3.6, "h": 3.6, "height": 16, "color": "#fff0d9", "roof": "spire", "roof_color": "#d9785f"},
+		{"id": "eglise", "x": 55, "y": 22.5, "w": 8, "h": 12.5, "height": 9, "color": "#e3d6bf", "roof": "gable", "roof_color": "#9c6656", "door": "w"},
+		{"id": "clocher", "x": 52.2, "y": 30.6, "w": 3.6, "h": 3.6, "height": 16, "color": "#e3d6bf", "roof": "spire", "roof_color": "#9c6656"},
 		# L'atelier du garage clandestin, au bout de l'impasse (rideau de fer côté impasse).
 		# Le Dispensaire du Port, sur le quai (on s'y réveille après un K.-O.).
-		{"id": "dispensaire", "x": 71, "y": 50, "w": 6.5, "h": 14, "height": 8, "color": "#ffffff", "roof": "flat", "roof_color": "#8fd6c9", "door": "e"},
-		{"id": "atelier", "x": 58.5, "y": 62.5, "w": 11.5, "h": 8.5, "height": 6.5, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
+		{"id": "dispensaire", "x": 71, "y": 50, "w": 6.5, "h": 14, "height": 8, "color": "#ece8df", "roof": "flat", "roof_color": "#a7a39b", "door": "e"},
+		{"id": "atelier", "x": 58.5, "y": 62.5, "w": 11.5, "h": 8.5, "height": 6.5, "color": "#d8b48a", "roof": "gable", "roof_color": "#a8705e", "door": "n"},
 	],
 
 	# Bâtiments où l'on entre. door.at : position de la porte le long du mur (0 → 1).
@@ -115,8 +115,8 @@ const ZONE := {
 			"sign": "CHEZ NOUGAT",
 			"x": 28.5, "y": 12.5, "w": 11, "h": 10.5,
 			"height": 4.2,
-			"color": "#fff3e2",
-			"roof_color": "#6fc2b8",
+			"color": "#ead9b8",
+			"roof_color": "#4f6b57",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			"furniture": [
 				{"kind": "shelf", "x": 31.5, "y": 14, "w": 1, "h": 4},
@@ -134,8 +134,8 @@ const ZONE := {
 			"sign": "ARMURERIE",
 			"x": 4, "y": 37.5, "w": 10, "h": 10,
 			"height": 4.2,
-			"color": "#f1e4f7",
-			"roof_color": "#8a7fb0",
+			"color": "#cfc6b6",
+			"roof_color": "#3f4652",
 			"door": {"side": "e", "at": 0.5, "width": 1.6},
 			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
 			"shop": "weapons",

@@ -19,32 +19,32 @@ const CLEARANCE := 0.45
 
 const STYLES := {
 	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
-		"colors": ["#f9b9c6", "#fde9a6", "#b8ead3", "#d3c2f2", "#ffd0b0", "#bfe0f7", "#ffe3c4", "#f7c9a8", "#e8d4f0", "#fff0c9"],
+		"colors": ["#eadcc3", "#e2c79c", "#d9b483", "#e3bfa3", "#d8a98b", "#efe6d4", "#e8d5a8", "#cdb79a", "#e6d3bd", "#d6c3a6"],
 		"roofs": ["gable", "gable", "hip", "gable", "flat"],
-		"roof_colors": ["#e9897d", "#d9785f", "#f0a080", "#c9705a", "#e9897d"]},
+		"roof_colors": ["#a8705e", "#9c6656", "#b07a64", "#93604f", "#a6735f"]},
 	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 10.5],
-		"colors": ["#c9d3e6", "#d8c9b8", "#bfe0f7", "#e3d5c6", "#cfe3d8", "#e6cfc9"],
+		"colors": ["#d4ccbf", "#c9bfae", "#ddd3c2", "#bfb8ad", "#d8c6aa", "#c7c2b8"],
 		"roofs": ["flat", "gable", "flat"],
-		"roof_colors": ["#8f9bb8", "#a07a5a", "#5a4d6e", "#7fb2dc"]},
+		"roof_colors": ["#7c7f84", "#9c6656", "#6a6d72", "#8e9196"]},
 	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [12.5, 16.5],
-		"colors": ["#fff3e2", "#fde9d0", "#f5e6d6", "#ffe8d6", "#f3e3f0", "#e9f0f7"],
+		"colors": ["#e9e0cf", "#e1d6c2", "#d9cdb7", "#ece5d7", "#ddd2bf", "#e4d8c4"],
 		"roofs": ["hip", "flat", "hip"],
-		"roof_colors": ["#8f9bb8", "#a9b4c8", "#7d86a3"]},
+		"roof_colors": ["#5e636b", "#6b7077", "#55595f"]},
 	# Zone Biscuit : maisons ouvrières en brique et petits immeubles.
 	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 12.0],
-		"colors": ["#e8d6c4", "#f2c6a0", "#d8c9e8", "#c9d3e6", "#f9d2c0", "#d6e8c9", "#e6cfc9", "#f3dca2"],
+		"colors": ["#b06a50", "#a65d46", "#c4c0b8", "#b8b2a7", "#d3c6ae", "#9e5a45", "#cfc9be", "#bf7b5d"],
 		"roofs": ["flat", "gable", "flat", "flat"],
-		"roof_colors": ["#b5654f", "#c97a63", "#8d6a9f", "#8f9bb8", "#7a9a6e", "#a07a5a"]},
+		"roof_colors": ["#77736d", "#86827b", "#6b6863", "#9c6656", "#8f8b84", "#5f5c58"]},
 	# Hauts-Pralines : grandes villas claires dans leurs jardins.
 	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.5, 10.5],
-		"colors": ["#fffaf3", "#fff3e2", "#f7efe6", "#fdf2ff", "#eef6ff", "#fff0f3", "#f4f8ec"],
+		"colors": ["#f0ebe1", "#e9e1d2", "#efe7d8", "#e4dccd", "#ece4d3", "#f2eee6", "#e6dbc6"],
 		"roofs": ["hip", "hip", "flat", "gable"],
-		"roof_colors": ["#8f9bb8", "#b9a4f0", "#e9897d", "#7fb2dc", "#a9b4c8"]},
+		"roof_colors": ["#9c6656", "#5e636b", "#a8705e", "#6b7077", "#93604f"]},
 	# Plage : villas basses et larges, toits à quatre pans.
 	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
-		"colors": ["#ffd6e0", "#d6f5ff", "#fff3c4", "#c9f0d8", "#ffe0b8", "#e6dcff", "#fde9a6", "#ffffff", "#8fd6c9"],
+		"colors": ["#f2eee6", "#ece4d4", "#e8d9bb", "#e3cba6", "#dfe1dc", "#e6c9ad", "#f0e7d2", "#ffffff", "#d9cdb5"],
 		"roofs": ["hip", "flat", "hip", "gable"],
-		"roof_colors": ["#ff9fb2", "#7fc6e6", "#f2c66d", "#5fb3a8", "#ffb38a", "#e9897d"]},
+		"roof_colors": ["#a8705e", "#b07a64", "#9c6656", "#ad7b66", "#93604f", "#7c7f84"]},
 }
 
 

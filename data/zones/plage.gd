@@ -68,7 +68,7 @@ const ZONE := {
 
 	"buildings": [
 		# Le Grand Hôtel des Guimauves, à flanc de colline, face à la mer.
-		{"id": "g_hotel", "x": -49.5, "y": 13.3, "w": 19, "h": 11, "height": 15, "color": "#ffe1ec", "roof": "flat", "roof_color": "#f7a6c4", "door": "s"},
+		{"id": "g_hotel", "x": -49.5, "y": 13.3, "w": 19, "h": 11, "height": 15, "color": "#efe6d4", "roof": "flat", "roof_color": "#b4ab9c", "door": "s"},
 	],
 
 	"interiors": [
@@ -78,8 +78,8 @@ const ZONE := {
 			"sign": "CHAMALLOW",
 			"x": -32, "y": 35, "w": 11, "h": 9,
 			"height": 4.2,
-			"color": "#fff0f6",
-			"roof_color": "#f7a6c4",
+			"color": "#f2ece0",
+			"roof_color": "#3f6a80",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			# Ouvert de la fin de matinée jusque tard le soir.
 			"hours": [10, 23],

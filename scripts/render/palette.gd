@@ -1,5 +1,5 @@
 class_name Palette
-## Couleurs du monde : pastel, douces, façon jouet. Tout l'affichage pioche ici.
+## Couleurs du monde : douces, façon maquette ; les bâtiments prennent des couleurs réalistes. Tout l'affichage pioche ici.
 
 const SKY := Color("#cfe7f5")
 const ASPHALT := Color("#bdb9d6")
@@ -29,6 +29,8 @@ const WOOD_DARK := Color("#b88462")
 const METAL := Color("#6f7fa6")
 const LAMP_GLOW := Color("#fff2b8")
 const GLASS := Color("#9fcdef")
+## Vitres des maisons : reflet gris-bleu, comme de vraies fenêtres vues de loin.
+const WINDOW_GLASS := Color("#71838f")
 const WINDOW_FRAME := Color("#fffaf3")
 const DOOR := Color("#b07d63")
 const CORAL := Color("#ff9a8b")
