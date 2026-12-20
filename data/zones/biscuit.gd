@@ -1,60 +1,78 @@
 ## ZONE BISCUIT — quartier ouvrier au nord du Vieux-Carillon, territoire du gang des Lapins.
-## La vieille biscuiterie et ses cheminées, les barres d'immeubles, le terrain de basket,
-## les rampes de skate, les fresques sur les murs et l'épicerie de nuit.
 ##
-## Coordonnées de la ville : x vers l'est, y vers le sud, en mètres. Le quartier occupe y -80 → 0.
-## On y entre par les deux rues nord-sud du Vieux-Carillon (x 20 → 28 et x 52 → 60).
+## Inspiré des quartiers ouvriers à flanc de colline des villes portuaires du sud (rien de
+## recopié) : des barres d'immeubles plantées sur la butte à l'ouest, la vieille biscuiterie et ses
+## cheminées au creux du vallon, le terrain de sport et les rampes de skate, le Terrier (repaire
+## des Lapins) et sa grande fresque au nord, l'épicerie de nuit sur la rue du Sucre.
 ##
-## Plan :
-##   - rues nord-sud : x 20→28 et x 52→60 ; rues est-ouest : y -28→-20 et y -60→-52
-##   - au centre, la biscuiterie ; à l'ouest, les barres ; à l'est, le terrain de sport
-##   - au nord, le Terrier (repaire des Lapins) et sa grande fresque
+## Format 2 (voir data/city.gd). Le quartier occupe x 0 → 80, y -80 → 0.
+## On y entre par les deux rues du nord du Vieux-Carillon (carrefours n_n1 et n_n2, en y = 0).
 
 const ZONE := {
 	"id": "biscuit",
 	"name": "Zone Biscuit",
 	"area": {"x": 0, "y": -80, "w": 80, "h": 80},
+	"style": "biscuit",
 
-	"ground": [
-		{"kind": "sidewalk", "x": 0, "y": -20, "w": 20, "h": 20},
-		{"kind": "sidewalk", "x": 28, "y": -20, "w": 24, "h": 20},
-		{"kind": "sidewalk", "x": 60, "y": -20, "w": 20, "h": 20},
-		{"kind": "sidewalk", "x": 0, "y": -52, "w": 20, "h": 24},
-		{"kind": "sidewalk", "x": 28, "y": -52, "w": 24, "h": 24},
-		{"kind": "sidewalk", "x": 60, "y": -52, "w": 20, "h": 24},
-		{"kind": "court", "x": 62, "y": -49.5, "w": 16, "h": 9, "color": "#7d8fd6"},
-		{"kind": "sidewalk", "x": 0, "y": -80, "w": 20, "h": 20},
-		{"kind": "sidewalk", "x": 28, "y": -80, "w": 24, "h": 20},
-		{"kind": "sidewalk", "x": 60, "y": -80, "w": 20, "h": 20},
+	"relief": {
+		"hills": [
+			# La butte des barres, à l'ouest.
+			{"x": 4, "y": -58, "top": 6.0, "flat": 6, "radius": 34},
+			# Le talus du nord-est.
+			{"x": 78, "y": -78, "top": 3.5, "flat": 4, "radius": 24},
+		],
+		"flats": [
+			# La cour de la biscuiterie et le terrain de sport sont à plat.
+			{"poly": [[22, -61.5], [42.5, -61.5], [42.5, -43.5], [22, -43.5]], "blend": 4},
+			{"poly": [[47.5, -59], [62.5, -59], [62.5, -43.5], [47.5, -43.5]], "blend": 4},
+		],
+	},
+
+	"street_nodes": {
+		"s1": [22, -12], "s2": [58, -13],
+		"w1": [6, -34], "m": [44, -38], "e1": [65, -36],
+		"n_w": [6, -66], "n_c": [43, -66.5], "n_e": [65, -66],
+	},
+
+	"streets": [
+		# Les deux entrées depuis le Vieux-Carillon
+		{"id": "b_biscuitiers", "a": "n_n1", "b": "s1", "via": [[23.6, -6]], "width": 6.0, "name": "Rue des Biscuitiers"},
+		{"id": "b_fournee1", "a": "n_n2", "b": "s2", "via": [[56.8, -6.5]], "width": 7.0, "name": "Avenue de la Fournée"},
+		# La rue du Sucre (l'épicerie de nuit)
+		{"id": "sucre", "a": "s1", "b": "s2", "via": [[40, -11]], "width": 6.0, "name": "Rue du Sucre", "crossings": [0.5]},
+		# La montée des barres, sur la butte
+		{"id": "barres1", "a": "s1", "b": "w1", "via": [[12.5, -22]], "width": 6.0, "name": "Montée des Barres"},
+		{"id": "barres2", "a": "w1", "b": "n_w", "via": [[5, -50]], "width": 6.0, "name": "Montée des Barres"},
+		# L'avenue de la Fournée, à l'est
+		{"id": "b_fournee2", "a": "s2", "b": "e1", "via": [[63.5, -24]], "width": 7.0, "name": "Avenue de la Fournée", "crossings": [0.5]},
+		{"id": "b_fournee3", "a": "e1", "b": "n_e", "via": [[68.5, -51]], "width": 7.0, "name": "Avenue de la Fournée"},
+		# La rue des Gaufrettes, devant la biscuiterie
+		{"id": "gaufrettes1", "a": "w1", "b": "m", "via": [[24, -39.5]], "width": 6.0, "name": "Rue des Gaufrettes", "crossings": [0.5]},
+		{"id": "gaufrettes2", "a": "m", "b": "e1", "via": [[55, -38.6]], "width": 6.0, "name": "Rue des Gaufrettes"},
+		# La rue du Terrier, au nord
+		{"id": "terrier1", "a": "n_w", "b": "n_c", "via": [[26, -67.5]], "width": 6.0, "name": "Rue du Terrier"},
+		{"id": "terrier2", "a": "n_c", "b": "n_e", "via": [[55, -67.5]], "width": 6.0, "name": "Rue du Terrier", "crossings": [0.3]},
+		# Le passage des Lapins, entre la biscuiterie et le terrain de sport
+		{"id": "passage", "a": "m", "b": "n_c", "via": [[45, -53]], "width": 3.2, "kind": "alley", "name": "Passage des Lapins"},
 	],
 
-	"roads": [
-		{"dir": "v", "x": 20, "y": -80, "w": 8, "h": 80},
-		{"dir": "v", "x": 52, "y": -80, "w": 8, "h": 80},
-		{"dir": "h", "x": 0, "y": -28, "w": 80, "h": 8},
-		{"dir": "h", "x": 0, "y": -60, "w": 80, "h": 8},
+	"landuse": [
+		# La cour de chargement de la biscuiterie.
+		{"kind": "yard", "poly": [[23, -47.6], [41.5, -47.6], [41.5, -44], [23, -44]]},
+		# Le terrain de basket.
+		{"kind": "court", "color": "#7d8fd6", "poly": [[48.5, -58], [62, -58], [62, -49], [48.5, -49]]},
+		# Le coin des rampes de skate.
+		{"kind": "yard", "poly": [[48.5, -48.5], [62, -48.5], [62, -44], [48.5, -44]]},
 	],
 
 	"buildings": [
-		# Rangée du sud (côté Vieux-Carillon)
-		{"id": "b_sw1", "x": 0.5, "y": -17.5, "w": 8, "h": 9, "height": 8, "color": "#e8d6c4", "roof": "flat", "roof_color": "#b5654f", "door": "n"},
-		{"id": "b_sw2", "x": 9, "y": -17.5, "w": 8.5, "h": 9, "height": 6, "color": "#f2c6a0", "roof": "gable", "roof_color": "#c97a63", "door": "n"},
-		{"id": "b_sw3", "x": 0.5, "y": -8, "w": 17, "h": 7.5, "height": 7, "color": "#d8c9e8", "roof": "flat", "roof_color": "#8d6a9f"},
-		{"id": "b_sm1", "x": 30.5, "y": -17.5, "w": 3.6, "h": 17, "height": 8, "color": "#c9d3e6", "roof": "gable", "roof_color": "#8f9bb8", "door": "n"},
-		{"id": "b_sm2", "x": 46, "y": -17.5, "w": 3.5, "h": 17, "height": 7, "color": "#f9d2c0", "roof": "hip", "roof_color": "#c97a63", "door": "n"},
-		{"id": "b_sm3", "x": 34.5, "y": -6.5, "w": 11, "h": 6, "height": 9, "color": "#e8d6c4", "roof": "flat", "roof_color": "#a07a5a"},
-		{"id": "b_se1", "x": 62.5, "y": -17.5, "w": 8, "h": 9, "height": 7, "color": "#d6e8c9", "roof": "flat", "roof_color": "#7a9a6e", "door": "n"},
-		{"id": "b_se2", "x": 71, "y": -17.5, "w": 8.5, "h": 9, "height": 9, "color": "#c9d3e6", "roof": "flat", "roof_color": "#6e7f99", "door": "n"},
-		# Les barres d'immeubles
-		{"id": "b_t1", "x": 0.5, "y": -49.5, "w": 17, "h": 7.5, "height": 20, "color": "#c9d3e6", "roof": "flat", "roof_color": "#8f9bb8"},
-		{"id": "b_t2", "x": 0.5, "y": -39, "w": 7, "h": 8.5, "height": 16, "color": "#f9d2c0", "roof": "flat", "roof_color": "#c97a63", "door": "n"},
-		{"id": "b_t3", "x": 10, "y": -39, "w": 7.5, "h": 8.5, "height": 13, "color": "#d6e8c9", "roof": "flat", "roof_color": "#7a9a6e", "door": "n"},
+		# Les barres d'immeubles, sur la butte.
+		{"id": "b_t1", "x": 12, "y": -61.5, "w": 9, "h": 7.5, "height": 20, "color": "#c9d3e6", "roof": "flat", "roof_color": "#8f9bb8"},
+		{"id": "b_t2", "x": 12, "y": -52, "w": 6.5, "h": 7.7, "height": 16, "color": "#f9d2c0", "roof": "flat", "roof_color": "#c97a63", "door": "s"},
 		# La biscuiterie Bonne-Fournée
-		{"id": "b_factory", "x": 30.5, "y": -49.5, "w": 19, "h": 13.5, "height": 11, "color": "#f3dca2", "roof": "gable", "roof_color": "#c97a63", "door": "n"},
-		# Rangée du nord : entrepôts et le Terrier des Lapins
-		{"id": "b_n1", "x": 0.5, "y": -79.5, "w": 17, "h": 17, "height": 9, "color": "#c9d3e6", "roof": "flat", "roof_color": "#8f9bb8", "door": "s"},
-		{"id": "b_terrier", "x": 30.5, "y": -79.5, "w": 19, "h": 12, "height": 8, "color": "#d8c9b8", "roof": "gable", "roof_color": "#5a4d6e", "door": "s"},
-		{"id": "b_n3", "x": 62.5, "y": -79.5, "w": 17, "h": 17, "height": 10, "color": "#bfe0f7", "roof": "flat", "roof_color": "#6e7f99", "door": "s"},
+		{"id": "b_factory", "x": 23, "y": -61, "w": 18.5, "h": 13, "height": 11, "color": "#f3dca2", "roof": "gable", "roof_color": "#c97a63", "door": "s"},
+		# Le Terrier des Lapins
+		{"id": "b_terrier", "x": 33, "y": -79.5, "w": 18, "h": 6.9, "height": 8, "color": "#d8c9b8", "roof": "gable", "roof_color": "#5a4d6e", "door": "s"},
 	],
 
 	"interiors": [
@@ -62,18 +80,18 @@ const ZONE := {
 			"id": "sablee",
 			"name": "L'Épicerie Sablée",
 			"sign": "ÉPICERIE",
-			"x": 34.5, "y": -17, "w": 11, "h": 9.5,
+			"x": 34.5, "y": -26.5, "w": 11, "h": 9.5,
 			"height": 4.2,
 			"color": "#fff6e0",
 			"roof_color": "#a07a5a",
-			"door": {"side": "n", "at": 0.5, "width": 1.6},
+			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			# Épicerie de nuit : toujours ouverte.
 			"furniture": [
-				{"kind": "shelf", "x": 35.2, "y": -15.2, "w": 1, "h": 5.5},
-				{"kind": "counter", "x": 37, "y": -12.4, "w": 6, "h": 0.8},
-				{"kind": "fridge", "x": 43.4, "y": -15.2, "w": 1.5, "h": 5.5},
+				{"kind": "shelf", "x": 35.2, "y": -24.3, "w": 1, "h": 5.5},
+				{"kind": "counter", "x": 37, "y": -22.4, "w": 6, "h": 0.8},
+				{"kind": "fridge", "x": 43.4, "y": -24.3, "w": 1.5, "h": 5.5},
 			],
-			"keeper": {"x": 40, "y": -10.6, "facing": -90, "name": "Monsieur Biscotte", "greeting": "On ne ferme jamais, nous.",
+			"keeper": {"x": 40, "y": -23.4, "facing": 90, "name": "Monsieur Biscotte", "greeting": "On ne ferme jamais, nous.",
 				"look": {"skin": "#b97c55", "shirt": "#fff6e0", "pants": "#5b6b9a", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.05, "glasses": true}},
 			"robbery": {"cash_min": 120, "cash_max": 250},
 		},
@@ -89,100 +107,59 @@ const ZONE := {
 
 	"jobs": {
 		"drops": [
-			{"name": "devant la biscuiterie", "x": 40, "y": -29.5},
-			{"name": "au terrain de basket", "x": 70, "y": -45},
-			{"name": "devant le Terrier des Lapins", "x": 40, "y": -61.3},
-			{"name": "au pied des barres", "x": 9, "y": -29.5},
+			{"name": "devant la biscuiterie", "on": "gaufrettes1", "at": 0.75, "offset": 4.4},
+			{"name": "au terrain de basket", "x": 55, "y": -46},
+			{"name": "devant le Terrier des Lapins", "on": "terrier1", "at": 0.92, "offset": 4.4},
+			{"name": "au pied des barres", "on": "barres2", "at": 0.6, "offset": -4.6},
 		],
 	},
 
 	"props": [
 		# Cheminées de la biscuiterie (posées dans le bâtiment, elles dépassent du toit)
-		{"type": "chimney", "x": 34, "y": -45, "size": 18},
-		{"type": "chimney", "x": 46, "y": -45, "size": 15},
+		{"type": "chimney", "x": 27, "y": -58, "size": 18},
+		{"type": "chimney", "x": 37, "y": -58, "size": 15},
 		# La cour de chargement
-		{"type": "crates", "x": 33, "y": -33, "color": "#d9a77c"},
-		{"type": "crates", "x": 36.5, "y": -33.5, "color": "#c79a6b"},
-		{"type": "dumpster", "x": 46.5, "y": -33, "color": "#5fb3a8"},
-		{"type": "fence", "x": 40, "y": -31.2, "size": 6, "rot": 0},
-		{"type": "billboard", "x": 40, "y": -35.2, "size": 8, "color": "#ffd27a"},
+		{"type": "crates", "x": 24.6, "y": -46.4, "color": "#d9a77c"},
+		{"type": "crates", "x": 27.4, "y": -46.6, "color": "#c79a6b"},
+		{"type": "dumpster", "x": 40.2, "y": -46.2, "color": "#5fb3a8"},
+		{"type": "billboard", "on": "b_fournee2", "at": 0.6, "offset": -7.5, "size": 6, "color": "#ffd27a"},
 		# Les barres : fresque sur le pignon, poubelles
-		{"type": "mural", "x": 9, "y": -41.95, "size": 15, "height": 5, "rot": 0},
-		{"type": "dumpster", "x": 8.75, "y": -33, "rot": 90, "color": "#6e7f99"},
+		{"type": "mural", "x": 15, "y": -44.25, "size": 6, "height": 4, "rot": 0},
+		{"type": "dumpster", "x": 19.6, "y": -45, "rot": 90, "color": "#6e7f99"},
 		# Terrain de basket et skate
-		{"type": "hoop", "x": 63, "y": -45, "rot": 0, "color": "#f26d6d"},
-		{"type": "hoop", "x": 77, "y": -45, "rot": 180, "color": "#f26d6d"},
-		{"type": "ramp", "x": 66, "y": -34, "rot": 0, "color": "#a8b6c9"},
-		{"type": "ramp", "x": 74, "y": -34, "rot": 180, "color": "#a8b6c9"},
-		{"type": "bench", "x": 70, "y": -38.6, "rot": 180},
-		# Le Terrier : grande fresque sur la façade, terrain vague devant
-		{"type": "mural", "x": 40, "y": -67.45, "size": 16, "height": 5, "rot": 0},
-		{"type": "dumpster", "x": 33.5, "y": -64.5, "color": "#f26d6d"},
-		{"type": "dumpster", "x": 46.5, "y": -64.5, "color": "#8fd6c9"},
-		{"type": "mural", "x": 9, "y": -62.45, "size": 14, "height": 4, "rot": 0},
-		# Rangée du sud : panneau publicitaire
-		{"type": "billboard", "x": 70, "y": -4.5, "size": 8, "color": "#ff9fb2"},
-		{"type": "picnic", "x": 66, "y": -5},
-		{"type": "tree", "x": 75.5, "y": -2.5},
-		# Réverbères
-		{"type": "lamp", "x": 19.6, "y": -10}, {"type": "lamp", "x": 28.4, "y": -10},
-		{"type": "lamp", "x": 51.6, "y": -10}, {"type": "lamp", "x": 60.4, "y": -10},
-		{"type": "lamp", "x": 10, "y": -19.6}, {"type": "lamp", "x": 70, "y": -19.6},
-		{"type": "lamp", "x": 10, "y": -28.4}, {"type": "lamp", "x": 70, "y": -28.4},
-		{"type": "lamp", "x": 19.6, "y": -40}, {"type": "lamp", "x": 60.4, "y": -40},
-		{"type": "lamp", "x": 10, "y": -51.6}, {"type": "lamp", "x": 70, "y": -51.6},
-		{"type": "lamp", "x": 40, "y": -60.4}, {"type": "lamp", "x": 19.6, "y": -70},
-		# Bouts de rue fermés (bord de la ville)
-		{"type": "barrier", "x": 24, "y": -79.4, "size": 8, "rot": 0},
-		{"type": "barrier", "x": 56, "y": -79.4, "size": 8, "rot": 0},
-		{"type": "barrier", "x": 0.6, "y": -24, "size": 8, "rot": 90},
-		{"type": "barrier", "x": 0.6, "y": -56, "size": 8, "rot": 90},
-		{"type": "barrier", "x": 79.4, "y": -24, "size": 8, "rot": 90},
-		{"type": "barrier", "x": 79.4, "y": -56, "size": 8, "rot": 90},
+		{"type": "hoop", "x": 49.5, "y": -53.5, "rot": 0, "color": "#f26d6d"},
+		{"type": "hoop", "x": 61, "y": -53.5, "rot": 180, "color": "#f26d6d"},
+		{"type": "ramp", "x": 51.5, "y": -46.2, "rot": 0, "color": "#a8b6c9"},
+		{"type": "ramp", "x": 59, "y": -46.2, "rot": 180, "color": "#a8b6c9"},
+		# Le Terrier : grande fresque sur la façade
+		{"type": "mural", "x": 42, "y": -72.55, "size": 15, "height": 5, "rot": 0},
+		{"type": "dumpster", "x": 31.2, "y": -75, "color": "#f26d6d"},
+		{"type": "dumpster", "x": 52.6, "y": -75, "color": "#8fd6c9"},
 	],
 
 	# La camionnette de livraison de la biscuiterie, garée dans la cour.
 	"vehicles": [
-		{"id": "biscuit_van", "name": "la camionnette de la biscuiterie", "x": 41, "y": -33.6, "heading": 0, "color": "#f3dca2", "style": "camionnette"},
+		{"id": "biscuit_van", "name": "la camionnette de la biscuiterie", "x": 33.5, "y": -45.8, "heading": 0, "color": "#f3dca2", "style": "camionnette"},
 	],
 
 	# Des utilitaires et des pick-up : c'est un quartier qui travaille.
-	"traffic": {"ring": [[24, -56], [56, -56], [56, -24], [24, -24]], "cars": 4,
-		"mix": {"citadine": 3, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+	"traffic": {"loops": [
+		{"nodes": ["s1", "s2", "e1", "m", "w1"], "cars": 3,
+			"mix": {"citadine": 3, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+		{"nodes": ["w1", "m", "e1", "n_e", "n_c", "n_w"], "cars": 3,
+			"mix": {"citadine": 3, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+	]},
 
-	"walk_nodes": {
-		# Rangée du sud
-		"bs_a": [18.75, -2], "bs_b": [18.75, -18.75], "bs_c": [2, -18.75],
-		"bm_a": [29.25, -2], "bm_b": [29.25, -18.75], "bm_door": [40, -18.75], "bm_c": [50.75, -18.75], "bm_d": [50.75, -2],
-		"be_a": [61.25, -2], "be_b": [61.25, -18.75], "be_c": [78, -18.75],
-		# Rangée du milieu
-		"bw_a": [2, -29.25], "bw_b": [18.75, -29.25], "bw_c": [18.75, -50.75], "bw_d": [2, -50.75],
-		"bc_nw": [29.25, -29.25], "bc_ne": [50.75, -29.25], "bc_se": [50.75, -50.75], "bc_sw": [29.25, -50.75],
-		"bx_a": [61.25, -29.25], "bx_b": [78, -29.25], "bx_c": [61.25, -50.75], "bx_d": [78, -50.75], "bx_k": [70, -45],
-		# Rangée du nord
-		"bn_a": [18.75, -78], "bn_b": [18.75, -61.25], "bn_c": [2, -61.25],
-		"bnm_a": [29.25, -78], "bnm_b": [29.25, -61.25], "bnm_mid": [40, -61.25], "bnm_c": [50.75, -61.25], "bnm_d": [50.75, -78],
-		"bne_a": [61.25, -78], "bne_b": [61.25, -61.25], "bne_c": [78, -61.25],
-	},
-	"walk_links": [
-		# Raccords avec le Vieux-Carillon (même trottoir)
-		"bs_a ~", "bm_a ~", "bm_d ~", "be_a ~",
-		# Trottoirs
-		"bs_a bs_b", "bs_b bs_c",
-		"bm_a bm_b", "bm_b bm_door", "bm_door bm_c", "bm_c bm_d",
-		"be_a be_b", "be_b be_c",
-		"bw_a bw_b", "bw_b bw_c", "bw_c bw_d",
-		"bc_nw bc_ne", "bc_ne bc_se", "bc_se bc_sw", "bc_sw bc_nw",
-		"bx_a bx_b", "bx_a bx_c", "bx_c bx_d", "bx_c bx_k",
-		"bn_a bn_b", "bn_b bn_c",
-		"bnm_a bnm_b", "bnm_b bnm_mid", "bnm_mid bnm_c", "bnm_c bnm_d",
-		"bne_a bne_b", "bne_b bne_c",
-		# Passages piétons (=)
-		"bs_b bw_b =", "bs_c bw_a =", "bm_b bc_nw =", "bm_c bc_ne =", "be_b bx_a =", "be_c bx_b =",
-		"bs_b bm_b =", "bw_b bc_nw =", "bw_c bc_sw =", "bn_b bnm_b =",
-		"bm_c be_b =", "bc_ne bx_a =", "bc_se bx_c =", "bnm_c bne_b =",
-		"bw_c bn_b =", "bw_d bn_c =", "bc_sw bnm_b =", "bc_se bnm_c =", "bx_c bne_b =", "bx_d bne_c =",
+	"rentals": [
+		{"id": "b_velo", "kind": "velo", "on": "sucre", "at": 0.3, "offset": -6.4, "count": 4},
+		{"id": "b_trott", "kind": "trottinette", "on": "b_fournee2", "at": 0.3, "offset": -6.9, "count": 3},
 	],
+
+	# Le terrain de sport et le Terrier (les trottoirs sont générés).
+	"walk_nodes": {
+		"bx_k": [55, -47], "bnm_mid": [42, -71.8],
+	},
+	"walk_links": ["bx_k ~", "bnm_mid ~"],
 
 	"npc_count": 12,
 }

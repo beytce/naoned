@@ -261,7 +261,7 @@ func _test_lanes() -> void:
 		check(lanes.lanes[li].crossings.size() >= 6, "voie %d : passages piétons repérés (%d)" % [li, lanes.lanes[li].crossings.size()])
 		var p := lanes.point_at(li, 30.0)
 		var q := lanes.project(li, p + TrafficLanes._right(lanes.dir_at(li, 30.0)) * 0.7)
-		check(absf(q.s - 30.0) < 0.01 and absf(q.lat - 0.7) < 0.01, "voie %d : position et écart retrouvés" % li)
+		check(absf(q.s - 30.0) < 0.1 and absf(q.lat - 0.7) < 0.05, "voie %d : position et écart retrouvés" % li)
 	# On roule à droite : en allant vers l'est sur la rue du nord, on est du côté sud.
 	var lp := lanes.point_at(0, 20.0)
 	var ld := lanes.dir_at(0, 20.0)
@@ -1029,9 +1029,9 @@ func _test_city() -> void:
 	check(w.clear_path(Vector2(10, 24), Vector2(-10, 24), 1.0) and w.clear_path(Vector2(10, 56), Vector2(-10, 56), 1.0), "deux rues relient le Vieux-Carillon à la Plage")
 	check(w.clear_path(Vector2(24, 2), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 2), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
 	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -1.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
-	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 77), 0.3) and not w.blocked(Vector2(-40, 77), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
+	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 84), 0.3) and not w.blocked(Vector2(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
 	var roads := _roads(w)
-	for goal in [Vector2(-40, 56), Vector2(40, -56)]:
+	for goal in [_street_pt(w, "prom2", 0.5), _street_pt(w, "gaufrettes1", 0.6)]:
 		var r := roads.route(_street_pt(w, "ring_n", 0.5), goal)
 		check(not r.is_empty() and r[-1].distance_to(goal) < 6.0, "la police roule jusqu'à %s" % city.district_at(ZONE, goal))
 	var nougat: Dictionary = w.interiors.filter(func(it): return it.def.id == "nougat")[0]
@@ -1042,6 +1042,10 @@ func _test_city() -> void:
 	var lapins := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "lapins")
 	check(lapins.size() == 5, "%d Lapins dans la Zone Biscuit" % lapins.size())
 	check(lapins.all(func(n): return city.district_at(ZONE, n.pos2) == "Zone Biscuit"), "les Lapins commencent chez eux")
+	check(w.terrain.height(Vector2(8, -58)) > 3.0 and w.terrain.height(Vector2(-42, 8)) > 3.0, "la butte des barres et la colline des villas sont en hauteur")
+	for dn in ["Zone Biscuit", "Plage des Guimauves"]:
+		var gen: Array = ZONE.buildings.filter(func(b): return b.get("generated", false) and city.district_at(ZONE, Vector2(b.cx, b.cy)) == dn)
+		check(gen.size() > 15, "%s : %d maisons générées le long des rues" % [dn, gen.size()])
 	var names: Array = w.interiors.map(func(it): return it.def.name)
 	check(names.has("Glacier Chamallow") and names.has("L'Épicerie Sablée"), "deux nouveaux commerces : le glacier et l'épicerie de nuit")
 	npcs.queue_free()

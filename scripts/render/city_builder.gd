@@ -34,7 +34,8 @@ func _init(w: ZoneWorld) -> void:
 		var poly := PackedVector2Array()
 		for p in l.poly:
 			poly.append(Vector2(p[0], p[1]))
-		_landuse.append({"poly": poly, "kind": String(l.kind)})
+		_landuse.append({"poly": poly, "kind": String(l.kind), "color": l.get("color", "")})
+	_build_corners()
 
 
 # ———————————————————————— Le sol ————————————————————————
@@ -50,7 +51,7 @@ func _surface(p: Vector2, hv: float) -> Array:
 		rd = road.d
 		half = net.streets[road.street].half
 	# Sous la chaussée : le sol passe dessous (la chaussée est dessinée à part).
-	if rd < half - 0.05:
+	if rd < half - 0.05 or _in_corner(p, 0.05):
 		return [hv - 0.25, C.ASPHALT, P.asphalt]
 	var y := hv + CURB
 	for l in _landuse:
@@ -59,6 +60,9 @@ func _surface(p: Vector2, hv: float) -> Array:
 				"plaza": return [y, C.PLAZA, P.cobble]
 				"sand": return [y, C.SAND, P.plain]
 				"yard": return [y, YARD, P.paving]
+				"grass": return [y, C.GRASS, P.grass]
+				"boardwalk": return [y, C.WOOD, P.wood]
+				"court": return [y, Color(l.color) if l.color != "" else C.COURT, P.plain]
 				_: return [y, QUAY_FLOOR, P.stone]
 	if rd < half + StreetNet.SIDEWALK + 0.8:
 		return [y, C.SIDEWALK, P.paving]
@@ -164,39 +168,138 @@ func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, color: Co
 
 # ———————————————————————— Les rues ————————————————————————
 
-## Carrefours : un disque de chaussée qui suit la pente (il cache les raccords entre rues).
-func junctions(r: Rect2) -> void:
+## Rayon de la bordure arrondie au coin de deux rues.
+const CORNER_R := 3.4
+
+## Coins des carrefours : {node, fan: PackedVector2Array (centre, bout de bordure, arc…, bout de
+## bordure), arc: PackedVector2Array, o: Vector2 (centre de l'arc), r, box: Rect2}.
+var _corners: Array[Dictionary] = []
+## Où s'arrête le trottoir droit d'une rue avant l'arc : "indice|bout|côté" → mètres depuis le bout.
+var _trims := {}
+
+
+## Pour chaque carrefour : les rues rangées par angle, et entre deux rues voisines, une bordure en
+## arc de cercle tangente aux deux bords de chaussée (comme un vrai coin de trottoir).
+func _build_corners() -> void:
 	for id in net.nodes:
 		var c: Vector2 = net.nodes[id]
+		var arms: Array[Dictionary] = []
+		for index: int in net.at_node.get(id, []):
+			var st: Dictionary = net.streets[index]
+			if not StreetNet.is_road(st):
+				continue
+			var at_a: bool = st.a == id
+			var s := minf(4.0, float(st.length) / 2.0)
+			var p := net.point_at(index, s if at_a else float(st.length) - s)
+			var d := (p - c).normalized()
+			arms.append({"index": index, "end": "a" if at_a else "b", "d": d, "half": float(st.half), "ang": d.angle()})
+		if arms.size() < 2:
+			continue
+		arms.sort_custom(func(x, y): return x.ang < y.ang)
+		for k in arms.size():
+			var ai: Dictionary = arms[k]
+			var aj: Dictionary = arms[(k + 1) % arms.size()]
+			var gap := wrapf(float(aj.ang) - float(ai.ang), 0.0, TAU)
+			var di: Vector2 = ai.d
+			var dj: Vector2 = aj.d
+			# Normales tournées vers l'intérieur de l'angle.
+			var ni := Vector2(-di.y, di.x)
+			var nj := Vector2(dj.y, -dj.x)
+			var ei := c + ni * float(ai.half)
+			var ej := c + nj * float(aj.half)
+			var fan := PackedVector2Array([c])
+			var arc := PackedVector2Array()
+			var o := Vector2.ZERO
+			var r := CORNER_R
+			if gap > deg_to_rad(20.0) and gap < deg_to_rad(155.0):
+				for attempt in 3:
+					var oi := c + ni * (float(ai.half) + r)
+					var oj := c + nj * (float(aj.half) + r)
+					var hit = Geometry2D.line_intersects_line(oi, di, oj, dj)
+					if hit == null:
+						break
+					o = hit
+					var ti := o - ni * r
+					var tj := o - nj * r
+					if (ti - c).dot(di) < 9.0 and (tj - c).dot(dj) < 9.0 and (ti - c).dot(di) > 0.0 and (tj - c).dot(dj) > 0.0:
+						var a0 := (ti - o).angle()
+						var a1 := (tj - o).angle()
+						var span := angle_difference(a0, a1)
+						var steps := maxi(3, ceili(absf(span) / 0.2))
+						for m in steps + 1:
+							arc.append(o + Vector2.from_angle(a0 + span * m / steps) * r)
+						break
+					r *= 0.55
+			if arc.is_empty():
+				fan.append(ei)
+				fan.append(ej)
+			else:
+				fan.append_array(arc)
+				_trims["%d|%s|%d" % [ai.index, ai.end, _side_of(ai, ni)]] = (arc[0] - c).dot(di)
+				_trims["%d|%s|%d" % [aj.index, aj.end, _side_of(aj, nj)]] = (arc[arc.size() - 1] - c).dot(dj)
+			var box := Rect2(c, Vector2.ZERO)
+			for q in fan:
+				box = box.expand(q)
+			_corners.append({"node": id, "fan": fan, "arc": arc, "o": o, "r": r, "box": box})
+
+
+## Côté (1 : à gauche du sens de la rue, -1 : à droite) d'une normale n au bout d'une rue.
+func _side_of(arm: Dictionary, n: Vector2) -> int:
+	var d: Vector2 = arm.d if arm.end == "a" else -(arm.d as Vector2)
+	return 1 if n.dot(StreetNet.left_of(d)) > 0.0 else -1
+
+
+func _in_corner(p: Vector2, grow: float) -> bool:
+	for k in _corners:
+		if not (k.box as Rect2).grow(grow).has_point(p):
+			continue
+		if Geometry2D.is_point_in_polygon(p, k.fan):
+			return true
+	return false
+
+
+func _tri(a: Vector3, b: Vector3, c: Vector3, color: Color, pat: int) -> void:
+	var verts := PackedVector3Array([a, b, c])
+	if (b - a).cross(c - a).dot(Vector3.UP) > 0.0:
+		verts = PackedVector3Array([a, c, b])
+	var nrm := PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	kit.add_triangles(verts, nrm, PackedColorArray([color, color, color]), PackedFloat32Array([pat, pat, pat]))
+
+
+## Carrefours dont le centre est dans r : la chaussée remplit les coins jusqu'à la bordure arrondie,
+## et le trottoir suit l'arc (bordure comprise).
+func junctions(r: Rect2) -> void:
+	for k in _corners:
+		var c: Vector2 = net.nodes[k.node]
 		if not r.has_point(c):
 			continue
-		var radius := 0.0
-		var count := 0
-		for item in net.at_node.get(id, []):
-			var st: Dictionary = net.streets[item[0]] if item is Array else net.streets[item]
-			if StreetNet.is_road(st):
-				radius = maxf(radius, float(st.half))
-				count += 1
-		if count < 2:
+		var fan: PackedVector2Array = k.fan
+		var h := func(p: Vector2) -> float:
+			return terrain.height(p) + 0.02
+		for m in range(1, fan.size() - 1):
+			_tri(Vector3(fan[0].x, h.call(fan[0]), fan[0].y), Vector3(fan[m].x, h.call(fan[m]), fan[m].y),
+				Vector3(fan[m + 1].x, h.call(fan[m + 1]), fan[m + 1].y), C.ASPHALT, P.asphalt)
+		var arc: PackedVector2Array = k.arc
+		if arc.is_empty():
 			continue
-		radius += 0.3
-		var verts := PackedVector3Array()
-		var nrm := PackedVector3Array()
-		var colors := PackedColorArray()
-		var seg := 20
-		var hc := terrain.height(c) + 0.02
-		for k in seg:
-			var a := c + Vector2.from_angle(TAU * k / seg) * radius
-			var b := c + Vector2.from_angle(TAU * (k + 1) / seg) * radius
-			# Sens des aiguilles d'une montre vu du dessus : face visible.
-			verts.append_array([Vector3(c.x, hc, c.y), Vector3(a.x, terrain.height(a) + 0.02, a.y), Vector3(b.x, terrain.height(b) + 0.02, b.y)])
-			for m in 3:
-				nrm.append(Vector3.UP)
-				colors.append(C.ASPHALT)
-		var pats := PackedFloat32Array()
-		pats.resize(verts.size())
-		pats.fill(P.asphalt)
-		kit.add_triangles(verts, nrm, colors, pats)
+		var o: Vector2 = k.o
+		var inner := maxf(0.2, float(k.r) - StreetNet.SIDEWALK)
+		var top := CURB + 0.01
+		for m in arc.size() - 1:
+			var a := arc[m]
+			var b := arc[m + 1]
+			var ia := o + (a - o).normalized() * inner
+			var ib := o + (b - o).normalized() * inner
+			if terrain.is_wet(a) or terrain.is_wet(ia):
+				continue
+			var ha := terrain.height(a)
+			var hb := terrain.height(b)
+			_quad(Vector3(a.x, ha + top, a.y), Vector3(b.x, hb + top, b.y), Vector3(ib.x, terrain.height(ib) + top, ib.y),
+				Vector3(ia.x, terrain.height(ia) + top, ia.y), Vector3.UP, C.SIDEWALK, P.paving)
+			var mid := (a + b) / 2.0
+			var face := Vector3(mid.x - o.x, 0, mid.y - o.y).normalized()
+			_quad(Vector3(a.x, ha + top, a.y), Vector3(b.x, hb + top, b.y), Vector3(b.x, hb - 0.3, b.y), Vector3(a.x, ha - 0.3, a.y),
+				face, C.CURB_SIDE, P.plain)
 
 
 ## Les rues dont le milieu est dans r.
@@ -211,6 +314,7 @@ func streets(r: Rect2) -> void:
 		var own: String = st.id
 		var other := func(s: Dictionary) -> bool:
 			return StreetNet.is_road(s) and s.id != own
+		var cum: PackedFloat32Array = st.cum
 		var lefts: Array[Vector2] = []
 		for k in pts.size():
 			var dir := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
@@ -244,8 +348,15 @@ func streets(r: Rect2) -> void:
 				var mid := (ia + ob) / 2.0
 				if terrain.is_wet(mid) or terrain.is_wet(oa) or terrain.is_wet(ob):
 					continue
+				var cut_a: float = _trims.get("%d|a|%d" % [index, int(side)], -1.0)
+				var cut_b: float = _trims.get("%d|b|%d" % [index, int(side)], -1.0)
+				if cut_a >= 0.0 or cut_b >= 0.0:
+					# Coin arrondi : le trottoir droit s'arrête où commence l'arc.
+					if (cut_a >= 0.0 and cum[k] < cut_a - 0.05) or (cut_b >= 0.0 and cum[k + 1] > float(st.length) - cut_b + 0.05):
+						continue
 				var hit := net.nearest(mid, other)
-				if not hit.is_empty() and hit.d < float(net.streets[hit.street].half) + 0.2:
+				if not hit.is_empty() and hit.d < float(net.streets[hit.street].half) + 0.2 \
+						and not (cut_a >= 0.0 and cum[k] < float(st.length) / 2.0) and not (cut_b >= 0.0 and cum[k] >= float(st.length) / 2.0):
 					continue
 				var top := CURB + 0.01
 				_quad(Vector3(ia.x, ha + top, ia.y), Vector3(ib.x, hb + top, ib.y), Vector3(ob.x, hb + top, ob.y), Vector3(oa.x, ha + top, oa.y),

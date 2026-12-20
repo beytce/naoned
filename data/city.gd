@@ -6,8 +6,9 @@
 ## Pour ajouter un quartier : un fichier dans data/zones/, puis une ligne dans DISTRICTS.
 ##
 ## Deux façons d'écrire un quartier :
-##   - format 1 (Zone Biscuit, Plage) : rues droites en rectangles, sol plat ;
-##   - format 2 (Vieux-Carillon, Quais) : carrefours et rues en courbes, relief, eau ; les maisons,
+##   - format 1 (ancien) : rues droites en rectangles, sol plat (plus aucun quartier ne l'utilise,
+##     le code le lit encore) ;
+##   - format 2 (tous les quartiers) : carrefours et rues en courbes, relief, eau ; les maisons,
 ##     réverbères, arbres et chemins des passants sont générés le long des rues (scripts/world/city_gen.gd).
 
 const DISTRICTS := [

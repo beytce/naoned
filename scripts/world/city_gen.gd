@@ -14,6 +14,8 @@ const SIDE_WALK := 1.4
 const LAMP_EVERY := 15.0
 const TREE_EVERY := 8.0
 const NODE_EVERY := 5.0
+## Écart minimal entre un chemin de passants et un coin de mur.
+const CLEARANCE := 0.45
 
 const STYLES := {
 	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
@@ -28,6 +30,16 @@ const STYLES := {
 		"colors": ["#fff3e2", "#fde9d0", "#f5e6d6", "#ffe8d6", "#f3e3f0", "#e9f0f7"],
 		"roofs": ["hip", "flat", "hip"],
 		"roof_colors": ["#8f9bb8", "#a9b4c8", "#7d86a3"]},
+	# Zone Biscuit : maisons ouvrières en brique et petits immeubles.
+	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 12.0],
+		"colors": ["#e8d6c4", "#f2c6a0", "#d8c9e8", "#c9d3e6", "#f9d2c0", "#d6e8c9", "#e6cfc9", "#f3dca2"],
+		"roofs": ["flat", "gable", "flat", "flat"],
+		"roof_colors": ["#b5654f", "#c97a63", "#8d6a9f", "#8f9bb8", "#7a9a6e", "#a07a5a"]},
+	# Plage : villas basses et larges, toits à quatre pans.
+	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
+		"colors": ["#ffd6e0", "#d6f5ff", "#fff3c4", "#c9f0d8", "#ffe0b8", "#e6dcff", "#fde9a6", "#ffffff", "#8fd6c9"],
+		"roofs": ["hip", "flat", "hip", "gable"],
+		"roof_colors": ["#ff9fb2", "#7fc6e6", "#f2c66d", "#5fb3a8", "#ffb38a", "#e9897d"]},
 }
 
 
@@ -214,7 +226,12 @@ func _segment_hits(a: Vector2, b: Vector2) -> bool:
 				if Geometry2D.is_point_in_polygon(a, poly) or Geometry2D.is_point_in_polygon(b, poly):
 					return true
 				for e in poly.size():
-					if Geometry2D.segment_intersects_segment(a, b, poly[e], poly[(e + 1) % poly.size()]) != null:
+					var c: Vector2 = poly[e]
+					var d: Vector2 = poly[(e + 1) % poly.size()]
+					if Geometry2D.segment_intersects_segment(a, b, c, d) != null:
+						return true
+					# Un passant a de l'épaisseur : on ne frôle pas un coin de mur.
+					if Geometry2D.get_closest_point_to_segment(c, a, b).distance_to(c) < CLEARANCE:
 						return true
 	return false
 
@@ -343,6 +360,9 @@ func _houses() -> void:
 					var on_curve := net.point_at(index, s + ww / 2.0)
 					var bulge := maxf(0.0, (on_curve - mid).dot(n))
 					var front: Vector2 = mid + n * (back + bulge + 0.05)
+					# Devant déjà pris (maison voisine, réserve) : inutile d'essayer les profondeurs.
+					if _point_taken(front + n * 0.6) or _margin(front + n * 0.6) < -0.05:
+						continue
 					var depth := rng.randf_range(style.depth[0], style.depth[1])
 					for d in [depth, depth * 0.75, depth * 0.55, 4.5, 3.8]:
 						if d > depth or d < 3.8:
@@ -382,7 +402,7 @@ func _infill() -> void:
 		spots[i] = spots[j]
 		spots[j] = t
 	for p in spots:
-		if terrain.is_wet(p) or _margin(p) < 1.0:
+		if terrain.is_wet(p) or _margin(p) < 0.5 or _point_taken(p):
 			continue
 		var n := net.nearest(p)
 		if n.is_empty():
@@ -391,17 +411,18 @@ func _infill() -> void:
 		var rot := rad_to_deg(atan2(dir.y, dir.x))
 		var style := _style_for(net.streets[n.street], p)
 		var done := false
-		for size in [[7.5, 7.0], [6.0, 5.5], [4.5, 4.5]]:
+		for size in [[9.0, 8.0], [7.5, 7.0], [6.0, 5.5], [4.5, 4.5], [3.8, 3.8]]:
 			var w: float = size[0] * rng.randf_range(0.85, 1.15)
 			var d: float = size[1] * rng.randf_range(0.85, 1.15)
 			# Un peu décalée si elle ne tient pas pile sur le point de la grille.
-			for shift: Vector2 in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
+			for shift: Vector2 in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5),
+					Vector2(1.5, 1.5), Vector2(-1.5, 1.5), Vector2(1.5, -1.5), Vector2(-1.5, -1.5)]:
 				var c := p + shift.rotated(deg_to_rad(rot))
 				var poly := obox_poly(c.x, c.y, w, d, rot)
 				if _fits(poly):
 					var st: Dictionary = net.streets[n.street]
 					_add_house(c, w, d, rot, style, st)
-					_take(obox_poly(c.x, c.y, w, d, rot, 0.7), true)
+					_take(obox_poly(c.x, c.y, w, d, rot, 0.4), true)
 					done = true
 					break
 			if done:
@@ -585,8 +606,18 @@ func _walkways() -> void:
 					prev = ""
 					continue
 				nodes[id] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01)]
-				if prev != "" and not _segment_hits(Vector2(nodes[prev][0], nodes[prev][1]), p):
-					links.append("%s %s" % [prev, id])
+				if prev != "":
+					var pp := Vector2(nodes[prev][0], nodes[prev][1])
+					if not _segment_hits(pp, p):
+						links.append("%s %s" % [prev, id])
+					else:
+						# Virage serré : la ligne droite frôle une maison, on ajoute un point au milieu de la courbe.
+						var sm: float = (marks[k - 1] + s) / 2.0
+						var pm: Vector2 = net.point_at(index, sm) + StreetNet.left_of(net.dir_at(index, sm)) * side * offset
+						if not _inside_taken(pm) and not _segment_hits(pp, pm) and not _segment_hits(pm, p):
+							nodes[id + "m"] = [snappedf(pm.x, 0.01), snappedf(pm.y, 0.01)]
+							links.append("%s %s" % [prev, id + "m"])
+							links.append("%s %s" % [id + "m", id])
 				prev = id
 				if k == 0 or k == marks.size() - 1:
 					var node: String = st.a if k == 0 else st.b
@@ -637,6 +668,15 @@ func _walk_trim(index: int, node: String) -> float:
 		else:
 			out = maxf(out, float(o.half) + 0.3)
 	return out
+
+
+## Point déjà pris (maison, réserve) : inutile d'y essayer une maison de cour.
+func _point_taken(p: Vector2) -> bool:
+	for index: int in _cells.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		var t: Dictionary = _taken[index]
+		if (t.box as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, t.poly):
+			return true
+	return false
 
 
 func _inside_taken(p: Vector2) -> bool:

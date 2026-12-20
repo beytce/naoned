@@ -23,7 +23,8 @@ var world: ZoneWorld
 var density := 1.0
 var lanes: TrafficLanes
 var cfg: Dictionary
-## Un conducteur : {v, lane, offset, wait, honk_cd, stuck, reverse, overtake (Vehicle ou null)}.
+## Un conducteur : {v, lane, offset, wait, honk_cd, stuck, reverse, overtake (Vehicle ou null),
+## blocked_by (la voiture qui le bloque), skip / skip_t (voiture ignorée un moment pour sortir d'un face-à-face)}.
 var drivers: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 ## Crée une voiture à partir d'une définition (fourni par le jeu, qui la range avec les autres
@@ -125,7 +126,8 @@ func thin(away_from: Vector2) -> Vehicle:
 
 
 func _new_driver(v: Vehicle, lane: int) -> Dictionary:
-	return {"v": v, "lane": lane, "offset": 0.0, "wait": 0.0, "honk_cd": 0.0, "stuck": 0.0, "reverse": 0.0, "backup": 0.0, "overtake": null}
+	return {"v": v, "lane": lane, "offset": 0.0, "wait": 0.0, "honk_cd": 0.0, "stuck": 0.0, "reverse": 0.0, "backup": 0.0, "overtake": null,
+		"blocked_by": null, "skip": null, "skip_t": 0.0}
 
 
 func _emptiest_lane() -> int:
@@ -180,7 +182,22 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		target_v = minf(target_v, 4.0)
 
 	# Ce qu'il y a devant.
+	d.skip_t = maxf(0.0, d.get("skip_t", 0.0) - delta)
 	var obs := _obstacle_ahead(d, s, player, vehicles, npcs)
+	d.blocked_by = obs.vehicle if obs.dist < 6.0 else null
+	# Deux voitures qui s'attendent l'une l'autre au carrefour : celle qui a la voie libre passe, l'autre patiente.
+	if obs.vehicle != null and d.wait > 2.5 and d.skip_t <= 0.0:
+		for o: Dictionary in drivers:
+			if o.v != obs.vehicle or o.get("blocked_by") != v or o.wait <= 2.5:
+				continue
+			# Passe celle qui n'a pas l'autre en travers de sa voie (l'autre est plus loin de sa voie à elle).
+			var off_mine := absf(lanes.project(lane, (o.v as Vehicle).pos2).lat)
+			var off_theirs := absf(lanes.project(o.lane, v.pos2).lat)
+			if off_mine > off_theirs + 0.3 and off_mine > 1.0:
+				d.skip = o.v
+				d.skip_t = 3.0
+				obs = _obstacle_ahead(d, s, player, vehicles, npcs)
+				break
 	if obs.dist < INF:
 		target_v = minf(target_v, sqrt(2.0 * DECEL * maxf(0.0, obs.dist - GAP)))
 
@@ -273,7 +290,7 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			best.vehicle = veh
 	var car_w: float = v.spec.width / 2.0
 	for o in vehicles:
-		if o == v or o == d.overtake:
+		if o == v or o == d.overtake or (o == d.get("skip") and d.get("skip_t", 0.0) > 0.0):
 			continue
 		var o_w: float = o.spec.width / 2.0
 		var f: Vector2 = o.forward * (o.spec.length / 2.0 - o_w)

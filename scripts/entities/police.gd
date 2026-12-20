@@ -397,8 +397,17 @@ func _arrest(delta: float, player: Player, events: Array) -> void:
 # ————————————————————————— Voitures de police —————————————————————————
 
 func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
+	# Seulement les bouts de route à bonne distance (la ville est grande : au hasard, on tomberait trop loin).
+	var near_edges := []
+	for e: Array in roads.edges:
+		var da: float = (roads.nodes[e[0]].pos as Vector2).distance_to(player.pos2)
+		var db: float = (roads.nodes[e[1]].pos as Vector2).distance_to(player.pos2)
+		if minf(da, db) <= SPAWN_MAX and maxf(da, db) >= SPAWN_MIN:
+			near_edges.append(e)
+	if near_edges.is_empty():
+		return
 	for k in 20:
-		var e: Array = roads.edges[rng.randi() % roads.edges.size()]
+		var e: Array = near_edges[rng.randi() % near_edges.size()]
 		var a: Vector2 = roads.nodes[e[0]].pos
 		var b: Vector2 = roads.nodes[e[1]].pos
 		var p := a.lerp(b, rng.randf())

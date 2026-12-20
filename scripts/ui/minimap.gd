@@ -84,7 +84,8 @@ func _draw_curved() -> void:
 		var pts := PackedVector2Array()
 		for p in l.poly:
 			pts.append(Vector2(p[0], p[1]))
-		var col: Color = {"plaza": C.PLAZA, "sand": C.SAND, "yard": Color("#d9d3e3")}.get(String(l.kind), C.STONE)
+		var col: Color = {"plaza": C.PLAZA, "sand": C.SAND, "yard": Color("#d9d3e3"), "grass": C.GRASS, "boardwalk": C.WOOD,
+			"court": Color(l.get("color", C.COURT.to_html()))}.get(String(l.kind), C.STONE)
 		draw_colored_polygon(_poly(pts), col)
 	for w in terrain.waters:
 		draw_colored_polygon(_poly(w.poly), C.WATER)

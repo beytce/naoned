@@ -55,8 +55,8 @@ Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quai
 
 Deux façons de dessiner un quartier :
 
-- **en courbes (format 2, le Vieux-Carillon et les Quais)** : on donne des carrefours (`street_nodes`) et des rues (`streets` : de quel carrefour à quel autre, points de passage `via`, largeur, `kind` road / alley / stairs, nom, passages piétons) ; le relief (`relief` : collines, eau avec le genre de chaque bord — quai, rochers, plage —, replats) ; les sols particuliers (`landuse` : place, sable, parc à conteneurs). Les maisons ordinaires, les réverbères, les arbres des boulevards et les trottoirs des passants sont générés. Un objet peut se placer par rapport à une rue : `"on": "corniche2", "at": 0.6, "offset": -5.6` (60 % de la rue, 5,6 m à droite). La circulation donne des boucles de carrefours (`traffic.loops`) ;
-- **en rectangles (format 1, la Zone Biscuit et la Plage)** : rues droites (`roads`), sols (`ground`), tout est écrit à la main.
+- **en courbes (format 2, tous les quartiers)** : on donne des carrefours (`street_nodes`) et des rues (`streets` : de quel carrefour à quel autre, points de passage `via`, largeur, `kind` road / alley / stairs, nom, passages piétons) ; le relief (`relief` : collines, eau avec le genre de chaque bord — quai, rochers, plage —, replats) ; les sols particuliers (`landuse` : place, sable, parc à conteneurs, pelouse, planches, terrain de sport avec sa couleur). Les maisons ordinaires, les réverbères, les arbres des boulevards et les trottoirs des passants sont générés. Un objet peut se placer par rapport à une rue : `"on": "corniche2", "at": 0.6, "offset": -5.6` (60 % de la rue, 5,6 m à droite). La circulation donne des boucles de carrefours (`traffic.loops`) ;
+- **en rectangles (format 1, ancien, plus utilisé)** : rues droites (`roads`), sols (`ground`), tout est écrit à la main. Le code le lit encore.
 
 Dans les deux cas :
 
