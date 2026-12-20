@@ -88,7 +88,7 @@ const ZONE := {
 				{"kind": "shelf", "x": -28.8, "y": -28.0, "w": 6, "h": 0.7},
 			],
 			"keeper": {"x": -25.75, "y": -26.8, "facing": 90, "name": "Monsieur Fondant", "greeting": "Bienvenue. Vous cherchez un cadeau ?",
-				"look": {"skin": "#f6c8a4", "shirt": "#3d3550", "pants": "#2d2430", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.0, "outfit": "suit", "glasses": true}},
+				"look": {"skin": "#e6bb98", "shirt": "#3d3550", "pants": "#2d2430", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.0, "outfit": "suit", "glasses": true}},
 			# Le gros coup : la caisse est pleine, mais l'alarme sonne vite et la police vient en force.
 			# alarm : secondes avant l'alarme ; time : secondes pour tout vider ; crime : voir data/rules.gd ;
 			# guards : le gang qui accourt quand l'alarme sonne.
@@ -114,20 +114,20 @@ const ZONE := {
 
 	"props": [
 		# L'esplanade : massifs, bancs face à la mer, mâts.
-		{"type": "flowerbed", "x": -45.6, "y": -37.4, "color": "#ffb3c7"},
-		{"type": "flowerbed", "x": -38.4, "y": -37.4, "color": "#fff0a0"},
+		{"type": "flowerbed", "x": -45.6, "y": -37.4, "color": "#c4566a"},
+		{"type": "flowerbed", "x": -38.4, "y": -37.4, "color": "#e2d39a"},
 		# Le parc des Pralines
 		{"type": "tree", "x": -76, "y": -14}, {"type": "tree", "x": -76, "y": -5},
 		{"type": "palm", "x": -70.5, "y": -4.6},
 		{"type": "fountain", "x": -72.5, "y": -9.5, "size": 1.6},
 		{"type": "bench", "x": -73, "y": -13.6, "rot": 0},
-		{"type": "flowerbed", "x": -76.2, "y": -9.5, "color": "#ff9a8b"},
+		{"type": "flowerbed", "x": -76.2, "y": -9.5, "color": "#b8574f"},
 		# Devant la bijouterie
 	],
 
 	# Un cabriolet garé devant une villa (et d'autres qui circulent là-haut).
 	"vehicles": [
-		{"id": "cabriolet", "name": "le cabriolet", "on": "vigie", "at": 0.45, "offset": -2.4, "color": "#ff9fb2", "style": "cabriolet"},
+		{"id": "cabriolet", "name": "le cabriolet", "on": "vigie", "at": 0.45, "offset": -2.4, "color": "#9b2f2f", "style": "cabriolet"},
 	],
 
 	# Les beaux quartiers : berlines et cabriolets.

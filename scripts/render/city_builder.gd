@@ -10,12 +10,12 @@ const P := MeshKit.PATTERN
 const CURB := ZoneWorld.CURB
 ## Fond de la maquette sous la mer et sur les bords.
 const BOTTOM := -3.6
-const LIMESTONE := Color("#ecdcc8")
-const ALLEY := Color("#f1dfcf")
-const YARD := Color("#d9d3e3")
-const QUAY_FLOOR := Color("#ece0d2")
-const SEABED := Color("#9fb7c4")
-const ROCKS := [Color("#d8cbbb"), Color("#cbbfb3"), Color("#e2d6c6"), Color("#bfb6b0")]
+const LIMESTONE := Color("#d6ccbb")
+const ALLEY := Color("#cfc3b0")
+const YARD := Color("#bdb7ad")
+const QUAY_FLOOR := Color("#cbc1b1")
+const SEABED := Color("#5f7d84")
+const ROCKS := [Color("#a9a094"), Color("#9a9286"), Color("#b4ab9e"), Color("#8f8a82")]
 
 var kit: MeshKit
 var world: ZoneWorld
@@ -72,7 +72,7 @@ func _surface(p: Vector2, hv: float) -> Array:
 	if terrain.slope(p).length() > 0.55:
 		return [y, LIMESTONE, P.stone]
 	# Jardins : plus secs en montant (garrigue).
-	return [y, C.GRASS.lerp(Color("#c8d68c"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+	return [y, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
 
 
 ## Le sol d'un quartier : une grille de triangles qui suit le relief, et les flancs de la maquette

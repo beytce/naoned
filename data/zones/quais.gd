@@ -92,7 +92,7 @@ const ZONE := {
 				{"kind": "shelf", "x": 100.4, "y": 24, "w": 1, "h": 4.5},
 			],
 			"keeper": {"x": 97, "y": 25.8, "facing": 90, "name": "Madame Merlu", "greeting": "Du frais, du très frais !",
-				"look": {"skin": "#ffe0c7", "shirt": "#8fd6c9", "pants": "#4f8a8b", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.0}},
+				"look": {"skin": "#f1d3bb", "shirt": "#4f8a7a", "pants": "#4f8a8b", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.0}},
 			"robbery": {"cash_min": 200, "cash_max": 350},
 		},
 	],
@@ -108,7 +108,7 @@ const ZONE := {
 	"jobs": {
 		"contacts": [
 			{"id": "gaston", "x": 143.2, "y": 33, "facing": 180, "name": "Gaston",
-				"look": {"skin": "#e0a77e", "shirt": "#4a4060", "pants": "#2d2430", "hair": "#2d2430", "hair_style": "bowler", "scale": 1.12}},
+				"look": {"skin": "#cf9a73", "shirt": "#4a4060", "pants": "#2d2430", "hair": "#2d2430", "hair_style": "bowler", "scale": 1.12}},
 		],
 		"drops": [
 			{"name": "devant l'entrepôt des Chapeaux-Melon", "x": 143.2, "y": 24},
@@ -121,22 +121,22 @@ const ZONE := {
 
 	"props": [
 		# Le marché aux poissons, sur le quai au fond du port.
-		{"type": "stall", "x": 100, "y": 44.9, "rot": 180, "color": "#9fc8ff"},
-		{"type": "stall", "x": 104, "y": 44.9, "rot": 180, "color": "#8fd6c9"},
-		{"type": "stall", "x": 119, "y": 44.9, "rot": 180, "color": "#ffd27a"},
-		{"type": "stall", "x": 123, "y": 44.9, "rot": 180, "color": "#ff9fb2"},
-		{"type": "crates", "x": 108.6, "y": 45, "color": "#d9a77c"},
+		{"type": "stall", "x": 100, "y": 44.9, "rot": 180, "color": "#6f8fb0"},
+		{"type": "stall", "x": 104, "y": 44.9, "rot": 180, "color": "#4f8a7a"},
+		{"type": "stall", "x": 119, "y": 44.9, "rot": 180, "color": "#d6a84a"},
+		{"type": "stall", "x": 123, "y": 44.9, "rot": 180, "color": "#b8574f"},
+		{"type": "crates", "x": 108.6, "y": 45, "color": "#9c7a5a"},
 		# Bateaux amarrés dans le bassin.
-		{"type": "boat", "x": 95.2, "y": 58, "rot": 90, "color": "#ff9fb2"},
-		{"type": "boat", "x": 95.2, "y": 66, "rot": 90, "color": "#9fc8ff"},
-		{"type": "boat", "x": 95.2, "y": 74, "rot": 90, "color": "#ffd27a"},
-		{"type": "boat", "x": 95.2, "y": 86, "rot": 90, "color": "#c6e88f"},
-		{"type": "boat", "x": 126.8, "y": 60, "rot": 270, "color": "#b9a4f0"},
-		{"type": "boat", "x": 126.8, "y": 70, "rot": 270, "color": "#ff9a8b"},
-		{"type": "boat", "x": 126.8, "y": 84, "rot": 270, "color": "#8fd6c9"},
-		{"type": "boat", "x": 110, "y": 49.2, "rot": 0, "color": "#fff0a0"},
-		{"type": "boat", "x": 117, "y": 49.2, "rot": 0, "color": "#ffb3c7"},
-		{"type": "boat", "x": 111, "y": 74, "rot": 30, "color": "#9fc8ff", "size": 1.4},
+		{"type": "boat", "x": 95.2, "y": 58, "rot": 90, "color": "#b8574f"},
+		{"type": "boat", "x": 95.2, "y": 66, "rot": 90, "color": "#6f8fb0"},
+		{"type": "boat", "x": 95.2, "y": 74, "rot": 90, "color": "#d6a84a"},
+		{"type": "boat", "x": 95.2, "y": 86, "rot": 90, "color": "#7f9a5a"},
+		{"type": "boat", "x": 126.8, "y": 60, "rot": 270, "color": "#4f6f96"},
+		{"type": "boat", "x": 126.8, "y": 70, "rot": 270, "color": "#b8574f"},
+		{"type": "boat", "x": 126.8, "y": 84, "rot": 270, "color": "#4f8a7a"},
+		{"type": "boat", "x": 110, "y": 49.2, "rot": 0, "color": "#e2d39a"},
+		{"type": "boat", "x": 117, "y": 49.2, "rot": 0, "color": "#c4566a"},
+		{"type": "boat", "x": 111, "y": 74, "rot": 30, "color": "#6f8fb0", "size": 1.4},
 		# Bittes d'amarrage
 		{"type": "bollard", "x": 91.4, "y": 58}, {"type": "bollard", "x": 91.4, "y": 70}, {"type": "bollard", "x": 91.4, "y": 82},
 		{"type": "bollard", "x": 130.6, "y": 64}, {"type": "bollard", "x": 130.6, "y": 78},
@@ -146,18 +146,18 @@ const ZONE := {
 		{"type": "bench", "on": "quai_o", "at": 0.85, "offset": -6.9, "face": "away"},
 		{"type": "bench", "on": "quai_e2", "at": 0.7, "offset": -6.9, "face": "away"},
 		# Le parc à conteneurs
-		{"type": "container", "x": 146.5, "y": 67, "rot": 90, "color": "#ff9a8b"},
-		{"type": "container", "x": 151.5, "y": 67, "rot": 90, "color": "#9fc8ff"},
-		{"type": "container", "x": 146.5, "y": 75, "rot": 90, "color": "#c6e88f"},
-		{"type": "container", "x": 151.5, "y": 77, "rot": 90, "color": "#ffd27a"},
-		{"type": "container", "x": 146.5, "y": 84, "rot": 90, "color": "#b9a4f0"},
+		{"type": "container", "x": 146.5, "y": 67, "rot": 90, "color": "#b8574f"},
+		{"type": "container", "x": 151.5, "y": 67, "rot": 90, "color": "#6f8fb0"},
+		{"type": "container", "x": 146.5, "y": 75, "rot": 90, "color": "#7f9a5a"},
+		{"type": "container", "x": 151.5, "y": 77, "rot": 90, "color": "#d6a84a"},
+		{"type": "container", "x": 146.5, "y": 84, "rot": 90, "color": "#4f6f96"},
 		{"type": "crates", "x": 151.6, "y": 85.6, "color": "#b88462"},
-		{"type": "crates", "x": 158.2, "y": 103, "color": "#d9a77c"},
+		{"type": "crates", "x": 158.2, "y": 103, "color": "#9c7a5a"},
 		# Le phare au bout du môle
 		{"type": "lighthouse", "x": 127.6, "y": 101},
 		# Le parvis du commissariat
-		{"type": "planter", "x": 119.4, "y": 31.6, "color": "#9fc8ff"},
-		{"type": "planter", "x": 132.6, "y": 31.6, "color": "#ffb3c7"},
+		{"type": "planter", "x": 119.4, "y": 31.6, "color": "#6f8fb0"},
+		{"type": "planter", "x": 132.6, "y": 31.6, "color": "#c4566a"},
 	],
 
 	# Garée dans le parc à conteneurs.

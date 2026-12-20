@@ -92,7 +92,7 @@ const ZONE := {
 				{"kind": "fridge", "x": 43.4, "y": -24.3, "w": 1.5, "h": 5.5},
 			],
 			"keeper": {"x": 40, "y": -23.4, "facing": 90, "name": "Monsieur Biscotte", "greeting": "On ne ferme jamais, nous.",
-				"look": {"skin": "#b97c55", "shirt": "#fff6e0", "pants": "#5b6b9a", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.05, "glasses": true}},
+				"look": {"skin": "#a8704d", "shirt": "#e6e0d2", "pants": "#5b6b9a", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.05, "glasses": true}},
 			"robbery": {"cash_min": 120, "cash_max": 250},
 		},
 	],
@@ -100,7 +100,7 @@ const ZONE := {
 	# Le gang du quartier : capuches à oreilles, ils ne quittent pas la Zone Biscuit.
 	"gangs": [
 		{"id": "lapins", "name": "Lapin", "count": 5, "area": {"x": 0, "y": -80, "w": 80, "h": 80},
-			"look": {"shirt": "#fffaf3", "hood": "#fffaf3", "pants": "#6e7f99", "hair_style": "bunny", "outfit": "hoodie", "scale": 1.0},
+			"look": {"shirt": "#e9e6e0", "hood": "#e9e6e0", "pants": "#6e7f99", "hair_style": "bunny", "outfit": "hoodie", "scale": 1.0},
 			"talk": ["T'es dans la Zone, ici. Chez les Lapins.", "Les Chapeaux-Melon ? Des vieux chapeaux.", "Fais pas le malin, on est partout.", "Le maire veut nous raser aussi. Qu'il essaie."],
 			"defend": ["Touche pas à un Lapin !", "Les gars, on saute dessus !", "Tu vas courir, toi !"]},
 	],
@@ -119,22 +119,22 @@ const ZONE := {
 		{"type": "chimney", "x": 27, "y": -58, "size": 18},
 		{"type": "chimney", "x": 37, "y": -58, "size": 15},
 		# La cour de chargement
-		{"type": "crates", "x": 24.6, "y": -46.4, "color": "#d9a77c"},
+		{"type": "crates", "x": 24.6, "y": -46.4, "color": "#9c7a5a"},
 		{"type": "crates", "x": 27.4, "y": -46.6, "color": "#c79a6b"},
-		{"type": "dumpster", "x": 40.2, "y": -46.2, "color": "#5fb3a8"},
-		{"type": "billboard", "on": "b_fournee2", "at": 0.6, "offset": -7.5, "size": 6, "color": "#ffd27a"},
+		{"type": "dumpster", "x": 40.2, "y": -46.2, "color": "#4f8a7a"},
+		{"type": "billboard", "on": "b_fournee2", "at": 0.6, "offset": -7.5, "size": 6, "color": "#d6a84a"},
 		# Les barres : fresque sur le pignon, poubelles
 		{"type": "mural", "x": 15, "y": -44.25, "size": 6, "height": 4, "rot": 0},
 		{"type": "dumpster", "x": 19.6, "y": -45, "rot": 90, "color": "#6e7f99"},
 		# Terrain de basket et skate
-		{"type": "hoop", "x": 49.5, "y": -53.5, "rot": 0, "color": "#f26d6d"},
-		{"type": "hoop", "x": 61, "y": -53.5, "rot": 180, "color": "#f26d6d"},
-		{"type": "ramp", "x": 51.5, "y": -46.2, "rot": 0, "color": "#a8b6c9"},
-		{"type": "ramp", "x": 59, "y": -46.2, "rot": 180, "color": "#a8b6c9"},
+		{"type": "hoop", "x": 49.5, "y": -53.5, "rot": 0, "color": "#a83f3f"},
+		{"type": "hoop", "x": 61, "y": -53.5, "rot": 180, "color": "#a83f3f"},
+		{"type": "ramp", "x": 51.5, "y": -46.2, "rot": 0, "color": "#8f9296"},
+		{"type": "ramp", "x": 59, "y": -46.2, "rot": 180, "color": "#8f9296"},
 		# Le Terrier : grande fresque sur la façade
 		{"type": "mural", "x": 42, "y": -72.55, "size": 15, "height": 5, "rot": 0},
-		{"type": "dumpster", "x": 31.2, "y": -75, "color": "#f26d6d"},
-		{"type": "dumpster", "x": 52.6, "y": -75, "color": "#8fd6c9"},
+		{"type": "dumpster", "x": 31.2, "y": -75, "color": "#a83f3f"},
+		{"type": "dumpster", "x": 52.6, "y": -75, "color": "#4f8a7a"},
 	],
 
 	# La camionnette de livraison de la biscuiterie, garée dans la cour.

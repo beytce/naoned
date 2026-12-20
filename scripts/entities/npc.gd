@@ -10,17 +10,17 @@ const RULES := preload("res://data/rules.gd")
 ## SEEK : va vers un banc ; SIT : assis ; CHAT : discute avec un autre passant.
 enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT }
 
-const SKINS := ["#ffe0c7", "#f6c8a4", "#e0a77e", "#b97c55", "#8a5638", "#ffd9b8"]
-const SHIRTS := ["#ff9fb2", "#8fd6c9", "#b9a4f0", "#ffd27a", "#9fc8ff", "#ffb38a", "#c6e88f", "#f7a6e0",
-	"#fffaf3", "#f26d6d", "#5fb3a8", "#e9c46a", "#7d8fd6", "#3d3550"]
-const PANTS := ["#5b6b9a", "#7a6c8f", "#4f8a8b", "#a07a5a", "#6e7f99", "#8d6a9f", "#3b3550", "#d9c7a3", "#2f4f6f"]
-const HAIRS := ["#4a3326", "#2d2430", "#c98b4a", "#f2d38a", "#8a4b3a", "#d7d0e0", "#5a3d66", "#f0f0f0", "#e0703a"]
+const SKINS := ["#f1d3bb", "#e6bb98", "#cf9a73", "#a8704d", "#7a4b31", "#ecc9aa"]
+const SHIRTS := ["#e9e6e0", "#2f3a52", "#8a9aa8", "#a83f3f", "#5f6e4a", "#c9b89a", "#3a3a3d", "#6f88a8",
+	"#f2efe8", "#b8784f", "#4f6f6a", "#d0a94f", "#7d4f5f", "#9a9a96"]
+const PANTS := ["#3a4a6a", "#2e3038", "#55585e", "#8a7558", "#45526a", "#5a4e44", "#c4b597", "#263248", "#6b6f74"]
+const HAIRS := ["#4a3326", "#241e1c", "#8a6440", "#cfb27a", "#6e3a28", "#b8b4b0", "#3a2a22", "#dedbd6", "#a5532e"]
 const STYLES := ["short", "bun", "cap", "beret", "long", "short", "long", "sunhat", "beanie"]
 ## Tenues : t-shirt, robe, manteau long, sweat à capuche, costume.
 const OUTFITS := ["tee", "tee", "tee", "dress", "coat", "hoodie", "suit"]
-const COATS := ["#c79a6b", "#6e7f99", "#3d3550", "#a8b6c9", "#b5654f", "#7a9a6e"]
-const BAGS := ["#c79a6b", "#e9897d", "#3d3550", "#fffaf3", "#8fd6c9"]
-const SHOES := ["#4a4458", "#fffaf3", "#8a4b3a", "#3d3550", "#f26d6d"]
+const COATS := ["#a9845a", "#4f5d6e", "#2e2f35", "#8b8f94", "#7a4a3a", "#55624a"]
+const BAGS := ["#8a6440", "#6e3a2e", "#2e2f35", "#d8d2c6", "#4f5d6e"]
+const SHOES := ["#2e2f35", "#e6e3dc", "#5a3a28", "#3a3a3d", "#8a8780"]
 
 var state := State.WALK
 var timer := 0.0
@@ -97,9 +97,9 @@ static func random_look(r: RandomNumberGenerator) -> Dictionary:
 		"build": 0.9 + r.randf() * 0.25, "shoes": pick.call(SHOES),
 	}
 	if look.outfit == "suit":
-		look.shirt = pick.call(["#3d3550", "#5b6b9a", "#a8b6c9", "#7a6c8f"])
+		look.shirt = pick.call(["#2e2f35", "#2f3a52", "#55585e", "#4a4a50"])
 		look.pants = look.shirt
-		look.tie = pick.call(["#e9897d", "#ffd27a", "#8fd6c9", "#fffaf3"])
+		look.tie = pick.call(["#8a2f3a", "#2f4060", "#6e6a5a", "#a8843f"])
 	if look.outfit == "coat" or look.hair_style == "beanie":
 		look.coat = pick.call(COATS)
 	if r.randf() < 0.22:

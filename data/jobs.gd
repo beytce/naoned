@@ -62,7 +62,7 @@ const ORDER := {
 	"bonus": 150,
 	## Couleurs de la circulation, avec leur nom.
 	"colors": {
-		"#ff9fb2": "rose", "#9fc8ff": "bleu ciel", "#c6e88f": "vert pomme", "#ffb38a": "abricot",
-		"#b9a4f0": "lilas", "#8fd6c9": "menthe", "#f7a6e0": "fuchsia", "#fff0a0": "citron",
+		"#e8e6e1": "blanche", "#a9acb0": "grise", "#2b2d31": "noire", "#2f4060": "bleu marine",
+		"#9b2f2f": "rouge", "#3f5a48": "vert sapin", "#cbbd9f": "beige", "#6f8296": "bleu-gris",
 	},
 }

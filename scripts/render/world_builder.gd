@@ -132,9 +132,13 @@ func _sea(r: Rect2) -> MeshInstance3D:
 	sea.name = "Mer"
 	sea.mesh = plane
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(C.WATER, 0.9)
+	# En mode navigateur, les surfaces transparentes ressortent trop claires : on passe la teinte en linéaire.
+	m.albedo_color = Color(C.WATER.srgb_to_linear(), 0.9)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.3
+	# Reflet discret : une vraie mer vue d'en haut reste sombre, sans grosse tache de soleil.
+	m.roughness = 0.65
+	m.metallic_specular = 0.25
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	sea.material_override = m
 	sea.position = Vector3(r.get_center().x, Terrain.WATER, r.get_center().y)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -238,11 +242,11 @@ func _chop_shop(g: Dictionary) -> void:
 	# L'aire : sol plus clair, bordure à rayures roses et jaunes.
 	var cx: float = g.x + g.w / 2.0
 	var cz: float = g.y + g.h / 2.0
-	_kit.box(cx, 0.0, cz, g.w, 0.025, g.h, Color("#d6cfe6"))
+	_kit.box(cx, 0.0, cz, g.w, 0.025, g.h, Color("#b5b0a7"))
 	var t := 0.0
 	var i := 0
 	while t < g.w:
-		var col := Color("#ffb3c7") if i % 2 == 0 else Color("#ffe08a")
+		var col := C.FLOWERS[0] if i % 2 == 0 else C.FLOWERS[1]
 		_kit.box(g.x + t + 0.5, 0.0, g.y + 0.2, 1.0, 0.035, 0.4, col)
 		_kit.box(g.x + t + 0.5, 0.0, g.y + g.h - 0.2, 1.0, 0.035, 0.4, col)
 		t += 1.0
@@ -253,13 +257,13 @@ func _chop_shop(g: Dictionary) -> void:
 		if Rect2(b.x, b.y, b.w, b.h).has_point(Vector2(g.door.x + 0.5, g.keeper.y - 1.0)):
 			face = b.y + b.h
 	var dx: float = g.door.x + g.door.w / 2.0
-	_kit.box(dx, CURB, face + 0.06, g.door.w, 3.0, 0.14, Color("#c9c3d9"), 0.04)
+	_kit.box(dx, CURB, face + 0.06, g.door.w, 3.0, 0.14, Color("#9a9a96"), 0.04)
 	var y := CURB + 0.3
 	while y < CURB + 3.0:
-		_kit.box(dx, y, face + 0.14, g.door.w - 0.2, 0.05, 0.04, Color("#a39dba"))
+		_kit.box(dx, y, face + 0.14, g.door.w - 0.2, 0.05, 0.04, Color("#7f7f7b"))
 		y += 0.35
 	# Enseigne
-	_kit.box(dx, CURB + 3.25, face + 0.12, g.door.w * 0.8, 0.8, 0.16, Color("#4f5d7a"), 0.08)
+	_kit.box(dx, CURB + 3.25, face + 0.12, g.door.w * 0.8, 0.8, 0.16, Color("#3e434b"), 0.08)
 	var label := Label3D.new()
 	label.text = g.sign
 	label.font_size = 96
@@ -280,9 +284,11 @@ func _ground(g: Dictionary) -> void:
 		water = MeshInstance3D.new()
 		water.mesh = plane
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(C.WATER, 0.92)
+		m.albedo_color = Color(C.WATER.srgb_to_linear(), 0.92)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.3
+		m.roughness = 0.65
+		m.metallic_specular = 0.25
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		water.material_override = m
 		water.position = Vector3(cx, -0.55, cz)
 		root.add_child(water)
@@ -323,7 +329,7 @@ func _ground(g: Dictionary) -> void:
 		for k in int(g.w * g.h * 0.05):
 			var sx: float = g.x + 0.5 + _rng.randf() * (g.w - 1.0)
 			var sz: float = g.y + 0.5 + _rng.randf() * (g.h - 1.0)
-			_kit.sphere(sx, CURB, sz, 0.06 + _rng.randf() * 0.06, [C.SAND_WET, C.WHITE, Color("#f7b9c4")][_rng.randi() % 3], 0.5, 6)
+			_kit.sphere(sx, CURB, sz, 0.06 + _rng.randf() * 0.06, [C.SAND_WET, C.WHITE, Color("#d8c3b4")][_rng.randi() % 3], 0.5, 6)
 		return
 	if g.kind == "court":
 		_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
@@ -524,7 +530,7 @@ func _station(st: Dictionary) -> void:
 	var color := Color(VEHICLES.RENTAL[st.kind].color)
 	var c := Vector2(st.x, st.y)
 	var y0 := CURB if _world.is_sidewalk(c) else 0.0
-	_kit.box(c.x, y0, c.y, half * 2.0 + 0.9, 0.03, 1.9, Color("#8d8499"), 0.1, -a)
+	_kit.box(c.x, y0, c.y, half * 2.0 + 0.9, 0.03, 1.9, Color("#77777a"), 0.1, -a)
 	for s in Rentals.slots(st):
 		var p := Vector2(s.x, s.y) + Vector2.from_angle(a + PI / 2.0) * 0.62
 		_kit.box(p.x, y0, p.y, 0.06, 0.6, 0.5, C.METAL, 0.03, -a)
@@ -703,7 +709,7 @@ func _prop(p: Dictionary) -> void:
 				var w: Vector3 = local.call(lx, 0.45)
 				_kit.shape(MeshKit.cylinder_arrays(0.22, 0.22, 0.08, 12), w + Vector3(0, CURB + 0.22, 0), C.METAL, Vector3(PI / 2, ry, 0))
 			for k in 3:
-				_kit.sphere(local.call(-0.4 + k * 0.4, 0.0).x, CURB + 1.25, local.call(-0.4 + k * 0.4, 0.0).z, 0.13, [Color("#ffc2d4"), Color("#fff0b3"), Color("#c9f0d8")][k], 1, 8)
+				_kit.sphere(local.call(-0.4 + k * 0.4, 0.0).x, CURB + 1.25, local.call(-0.4 + k * 0.4, 0.0).z, 0.13, [Color("#d9a0aa"), Color("#e2d39a"), Color("#a9c4ad")][k], 1, 8)
 			_kit.cylinder(px, CURB + 1.1, pz, 0.03, 0.03, 1.4, C.WHITE, 6)
 			for k in 8:
 				_kit.shape(MeshKit.cylinder_arrays(0.0, 0.9, 0.3, 3), Vector3(px, CURB + 2.4, pz), C.WHITE if k % 2 else accent, Vector3(0, k * TAU / 8.0, 0))
@@ -757,7 +763,7 @@ func _prop(p: Dictionary) -> void:
 			var size: float = p.get("size", 6.0)
 			var hgt: float = p.get("height", 3.0)
 			_kit.shape(MeshKit.rounded_box(size, hgt, 0.05, 0.0, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.3 + hgt / 2.0, 0), Color("#3d3550"), rot)
-			var palette := [Color("#ff9fb2"), Color("#ffd27a"), Color("#8fd6c9"), Color("#b9a4f0"), Color("#9fc8ff"), Color("#f26d6d")]
+			var palette := [Color("#b8574f"), Color("#d6a84a"), Color("#4f8a7a"), Color("#6a5f8e"), Color("#4f6f96"), Color("#a83f3f")]
 			var r2 := RandomNumberGenerator.new()
 			r2.seed = absi(hash(Vector2(px, pz)))
 			for k in int(size * 2.5):
@@ -842,7 +848,7 @@ func _interior(it: Dictionary) -> Dictionary:
 			var w := minf(1.0, inner.end.x - x)
 			var h := minf(1.0, inner.end.y - y)
 			var odd := (roundi(x - inner.position.x) + roundi(y - inner.position.y)) % 2
-			_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#f3e9ff") if odd else Color("#fffaf3"))
+			_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#ddd6c9") if odd else Color("#e8e2d6"))
 			y += 1.0
 		x += 1.0
 	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#cfc6b8"), 0.1)

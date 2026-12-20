@@ -2,15 +2,15 @@ class_name SkyLight
 extends RefCounted
 ## La lumière suit l'heure, façon cinéma : soleil franc et chaud, ombres froides et bleutées,
 ## heure dorée longue le matin et le soir (le soleil descend, les ombres s'allongent),
-## nuit bleu lavande assez claire pour jouer. Réverbères et fenêtres s'allument.
+## nuit bleu nuit assez claire pour jouer. Réverbères et fenêtres s'allument.
 
 ## Teintes : jour, heure dorée / crépuscule, nuit.
-const SKY := [Color("#bfe3f7"), Color("#f7b49c"), Color("#2f3468")]
-const AMBIENT := [Color("#c7d6f2"), Color("#e9c3cf"), Color("#a3a3dc")]
+const SKY := [Color("#aac6dc"), Color("#e6b08c"), Color("#1d2438")]
+const AMBIENT := [Color("#c9d0d8"), Color("#dcc0aa"), Color("#7c849e")]
 const AMBIENT_ENERGY := [0.5, 0.48, 0.5]
-const SUN := [Color("#fff0d4"), Color("#ffad6e"), Color("#c4c8ff")]
+const SUN := [Color("#fff1dc"), Color("#ffb070"), Color("#b4c0e0")]
 const SUN_ENERGY := [1.05, 0.8, 0.16]
-const FOG := [Color("#d4ebf7"), Color("#f6bba5"), Color("#363c74")]
+const FOG := [Color("#c9d6e0"), Color("#e2bc9e"), Color("#263048")]
 
 var env: Environment
 var sun: DirectionalLight3D

@@ -149,7 +149,7 @@ const ZONE := {
 			],
 			# facing : direction du regard en degrés (0 = vers l'est, vers la porte).
 			"keeper": {"x": 8.2, "y": 42.5, "facing": 0, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
-				"look": {"skin": "#e0a77e", "shirt": "#6f6a8f", "pants": "#4f4866", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.05}},
+				"look": {"skin": "#cf9a73", "shirt": "#6f6a8f", "pants": "#4f4866", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.05}},
 		},
 	],
 
@@ -169,14 +169,14 @@ const ZONE := {
 		"door": {"x": 61.5, "w": 6},
 		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
 		"keeper": {"x": 69.4, "y": 61.4, "facing": 180, "name": "Gégé", "contact": "gege",
-			"look": {"skin": "#b97c55", "shirt": "#8fb0c9", "pants": "#4f5d7a", "hair": "#2d2430", "hair_style": "beret", "scale": 1.08}},
+			"look": {"skin": "#a8704d", "shirt": "#8fb0c9", "pants": "#4f5d7a", "hair": "#2d2430", "hair_style": "beret", "scale": 1.08}},
 	},
 	# Petits boulots louches. contacts : ceux qui en proposent (un « ! » au-dessus de la tête).
 	# drops : où livrer un paquet (name complète « Porte ce paquet … »).
 	"jobs": {
 		"contacts": [
 			{"id": "basile", "on": "corniche3", "at": 0.35, "offset": -3.75, "facing": 0, "name": "Basile",
-				"look": {"skin": "#f6c8a4", "shirt": "#5a4d6e", "pants": "#2d2430", "hair": "#c98b4a", "hair_style": "short", "scale": 1.02}},
+				"look": {"skin": "#e6bb98", "shirt": "#5a4d6e", "pants": "#2d2430", "hair": "#c98b4a", "hair_style": "short", "scale": 1.02}},
 		],
 		"drops": [
 			{"name": "devant l'armurerie", "x": 15.6, "y": 45.4},
@@ -200,32 +200,32 @@ const ZONE := {
 		{"type": "bench", "x": 39.64, "y": 44.33, "rot": 112.5},
 		{"type": "bench", "x": 28.36, "y": 39.67, "rot": 292.5},
 		{"type": "bench", "x": 36.33, "y": 36.36, "rot": 22.5},
-		{"type": "stall", "x": 31.67, "y": 47.64, "rot": 202.5, "color": "#ff9fb2"},
-		{"type": "stall", "x": 36.33, "y": 47.64, "rot": 157.5, "color": "#8fd6c9"},
-		{"type": "flowerbed", "x": 28.36, "y": 44.33, "color": "#ffb3c7"},
-		{"type": "flowerbed", "x": 31.67, "y": 36.36, "color": "#ffe08a"},
-		{"type": "flowerbed", "x": 39.64, "y": 39.67, "color": "#c9b3ff"},
+		{"type": "stall", "x": 31.67, "y": 47.64, "rot": 202.5, "color": "#b8574f"},
+		{"type": "stall", "x": 36.33, "y": 47.64, "rot": 157.5, "color": "#4f8a7a"},
+		{"type": "flowerbed", "x": 28.36, "y": 44.33, "color": "#c4566a"},
+		{"type": "flowerbed", "x": 31.67, "y": 36.36, "color": "#e2c35a"},
+		{"type": "flowerbed", "x": 39.64, "y": 39.67, "color": "#8e7aae"},
 		{"type": "bus_stop", "x": 37.6, "y": 24.0, "rot": 0},
 		# La plage au bout de la corniche, et la vue sur la mer.
 		{"type": "palm", "on": "corniche1", "at": 0.35, "offset": -8.5},
 		{"type": "palm", "on": "corniche1", "at": 0.75, "offset": -8.0},
-		{"type": "parasol", "x": 7, "y": 70, "color": "#ff9fb2"},
-		{"type": "towel", "x": 8.5, "y": 71.2, "rot": 20, "color": "#8fd6c9"},
-		{"type": "parasol", "x": 14, "y": 74, "color": "#b9a4f0"},
+		{"type": "parasol", "x": 7, "y": 70, "color": "#b8574f"},
+		{"type": "towel", "x": 8.5, "y": 71.2, "rot": 20, "color": "#4f8a7a"},
+		{"type": "parasol", "x": 14, "y": 74, "color": "#4f6f96"},
 		{"type": "bench", "on": "corniche2", "at": 0.3, "offset": -6.4, "face": "away"},
 		{"type": "bench", "on": "corniche2", "at": 0.75, "offset": -6.4, "face": "away"},
 		{"type": "bench", "on": "corniche3", "at": 0.6, "offset": -6.4, "face": "away"},
-		{"type": "planter", "on": "corniche2", "at": 0.45, "offset": -6.4, "color": "#ffb3c7"},
+		{"type": "planter", "on": "corniche2", "at": 0.45, "offset": -6.4, "color": "#c4566a"},
 		# Un banc et des massifs en haut des escaliers.
 		# Le parvis de l'église.
-		{"type": "planter", "x": 53.6, "y": 25, "color": "#fff0a0"},
-		{"type": "planter", "x": 53.6, "y": 29, "color": "#ffb3c7"},
+		{"type": "planter", "x": 53.6, "y": 25, "color": "#e2d39a"},
+		{"type": "planter", "x": 53.6, "y": 29, "color": "#c4566a"},
 	],
 
 	# Véhicules garés : dans l'impasse du garage, hors de la circulation.
 	"vehicles": [
-		{"id": "bulle", "name": "la Bulle", "on": "impasse", "at": 0.35, "offset": -2.4, "color": "#ffd66e"},
-		{"id": "menthe", "name": "la voiture", "on": "impasse", "at": 0.35, "offset": 2.4, "reverse": true, "color": "#9fe0cf"},
+		{"id": "bulle", "name": "la Bulle", "on": "impasse", "at": 0.35, "offset": -2.4, "color": "#c9a640"},
+		{"id": "menthe", "name": "la voiture", "on": "impasse", "at": 0.35, "offset": 2.4, "reverse": true, "color": "#6f9a8a"},
 	],
 
 	# Circulation : des boucles de carrefours ; on roule à droite, dans les deux sens.
@@ -238,7 +238,7 @@ const ZONE := {
 		"lane_offset": 1.7,
 		"cruise": 8.0,
 		"corner": 4.5,
-		"colors": ["#ff9fb2", "#9fc8ff", "#c6e88f", "#ffb38a", "#b9a4f0", "#8fd6c9", "#f7a6e0", "#fff0a0"],
+		"colors": ["#e8e6e1", "#a9acb0", "#2b2d31", "#2f4060", "#9b2f2f", "#3f5a48", "#cbbd9f", "#6f8296"],
 	},
 
 	# Libre-service : vélos (Vélo'Mirabelle) et trottinettes (Zou !), au bord de la plage.

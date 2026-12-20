@@ -10,7 +10,7 @@ const STYLES := {
 	"berline": {"label": "la berline", "max_speed": 17.0, "max_reverse": 5.0, "accel": 8.5, "brake": 20.0,
 		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 3.6, "width": 1.75},
 	"taxi": {"label": "le taxi", "max_speed": 16.0, "max_reverse": 5.0, "accel": 8.5, "brake": 20.0,
-		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 3.6, "width": 1.75, "color": "#ffd45e"},
+		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 3.6, "width": 1.75, "color": "#e0c25a"},
 	"camionnette": {"label": "la camionnette", "max_speed": 12.5, "max_reverse": 4.0, "accel": 6.0, "brake": 17.0,
 		"reverse_accel": 5.0, "turn_rate": 1.9, "length": 3.9, "width": 1.9},
 	"pickup": {"label": "le pick-up", "max_speed": 15.5, "max_reverse": 5.0, "accel": 7.5, "brake": 19.0,
@@ -29,8 +29,8 @@ const TRAFFIC_MIX := {"citadine": 4, "berline": 3, "taxi": 1, "camionnette": 1, 
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {
-	"velo": {"price": 1, "color": "#7ccfb9", "brand": "Vélo'Mirabelle"},
-	"trottinette": {"price": 2, "color": "#ff8fa8", "brand": "Zou !"},
+	"velo": {"price": 1, "color": "#4f8a7a", "brand": "Vélo'Mirabelle"},
+	"trottinette": {"price": 2, "color": "#c4566a", "brand": "Zou !"},
 }
 ## Une station se remplit de nouveau quand le joueur est à plus de cette distance (m).
 const REFILL_AWAY := 30.0
