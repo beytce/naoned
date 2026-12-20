@@ -49,6 +49,31 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 			_indices.append(base + i)
 
 
+## Ajoute un modèle qui porte ses propres couleurs par sommet, déjà linéaires (modèles Blender).
+func add_vertex_colored(arrays: Array, xf: Transform3D, tint := 1.0) -> void:
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var cols = arrays[Mesh.ARRAY_COLOR]
+	var idx = arrays[Mesh.ARRAY_INDEX]
+	var base := _verts.size()
+	xf = frame * xf
+	var nb := xf.basis.inverse().transposed()
+	var g := ground if ground != 0.0 else xf.origin.y
+	for i in v.size():
+		_verts.append(xf * v[i])
+		_normals.append((nb * n[i]).normalized())
+		var c: Color = cols[i] if cols != null and not (cols as PackedColorArray).is_empty() else Color.WHITE
+		_colors.append(Color(c.r * tint, c.g * tint, c.b * tint, 1.0))
+		_uvs.append(Vector2(pattern, glow))
+		_uv2s.append(Vector2(g, 0))
+	if idx == null or (idx as PackedInt32Array).is_empty():
+		for i in v.size():
+			_indices.append(base + i)
+	else:
+		for i: int in idx:
+			_indices.append(base + i)
+
+
 ## Boîte arrondie posée : (x, z) centre, y0 = bas de la boîte.
 func box(x: float, y0: float, z: float, w: float, h: float, d: float, color: Variant, radius := 0.0, ry := 0.0) -> void:
 	var xf := Transform3D(Basis(Vector3.UP, ry), Vector3(x, y0 + h / 2.0, z))

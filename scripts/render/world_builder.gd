@@ -18,6 +18,19 @@ var water: MeshInstance3D
 var waters: Array[MeshInstance3D] = []
 ## Intérieurs : {interior, fade: Node3D, mats: Array[StandardMaterial3D], opacity: float}
 var interiors: Array[Dictionary] = []
+## Herbe spontanée de chaque quartier : maillage à part, sans ombre, masqué en qualité basse.
+var grass_meshes: Array[MeshInstance3D] = []
+## Style du quartier en cours de construction (choix des essences d'arbres).
+var _style := ""
+
+## Essences d'arbres par style de quartier : [famille, poids].
+const TREES_BY_STYLE := {
+	"panier": [["tree_plane", 5], ["tree_olive", 3], ["tree_cypress", 2]],
+	"port": [["tree_plane", 8], ["tree_pine", 2]],
+	"biscuit": [["tree_plane", 7], ["tree_olive", 3]],
+	"plage": [["tree_pine", 7], ["tree_olive", 3]],
+	"pralines": [["tree_cypress", 4], ["tree_pine", 3], ["tree_olive", 3]],
+}
 
 
 func _init(world: ZoneWorld) -> void:
@@ -70,6 +83,7 @@ func build() -> Node3D:
 		var d: Dictionary = cells[i]
 		var bk: Dictionary = buckets[i]
 		var rect := Rect2(d.x, d.y, d.w, d.h)
+		_style = String(d.get("style", ""))
 		if int(d.get("format", 1)) == 2 and _world.terrain.active():
 			# Quartier en courbes : sol en relief, rues, quais.
 			city.kit = _kit
@@ -77,6 +91,29 @@ func build() -> Node3D:
 			city.streets(rect)
 			city.junctions(rect)
 			city.shores(rect)
+			# Végétation spontanée : touffes d'herbe, fleurs et buissons dans les jardins et sur les talus.
+			var decor_kit := _kit
+			_kit = MeshKit.new()
+			for spot in city.grass_spots(rect):
+				var at: Vector3 = spot[0]
+				var roll := absi(hash(Vector2(at.x, at.z))) % 100
+				if spot[1] == "dry":
+					_plant("tuft_dry", at.x, at.y, at.z, 1.1)
+				elif roll < 4 and not _world.blocked(Vector2(at.x, at.z), 1.0):
+					_plant("bush", at.x, at.y, at.z, 0.8)
+				elif roll < 14:
+					_plant("flowers", at.x, at.y, at.z, 1.2)
+				else:
+					_plant("tuft", at.x, at.y, at.z, 1.15)
+			if not _kit.is_empty():
+				var grass := MeshInstance3D.new()
+				grass.name = "Herbe_%s" % d.id
+				grass.mesh = _kit.build()
+				grass.material_override = decor
+				grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(grass)
+				grass_meshes.append(grass)
+			_kit = decor_kit
 		else:
 			_board(rect, ZoneWorld.neighbours(z, d))
 		for r in bk.roads:
@@ -311,16 +348,11 @@ func _ground(g: Dictionary) -> void:
 		_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
 		_kit.pattern = P.grass
 		_kit.box(cx, CURB - 0.02, cz, g.w - 0.3, 0.05, g.h - 0.3, C.GRASS)
-		var count := int(g.w * g.h * 0.6)
-		for k in count:
-			var tx: float = g.x + 0.4 + _rng.randf() * (g.w - 0.8)
-			var tz: float = g.y + 0.4 + _rng.randf() * (g.h - 0.8)
-			_kit.cylinder(tx, CURB, tz, 0.0, 0.1, 0.22 + _rng.randf() * 0.15, C.LEAVES[_rng.randi() % C.LEAVES.size()], 4)
 		_kit.pattern = P.plain
-		for k in int(g.w * g.h * 0.08):
-			var fx: float = g.x + 0.5 + _rng.randf() * (g.w - 1.0)
-			var fz: float = g.y + 0.5 + _rng.randf() * (g.h - 1.0)
-			_kit.sphere(fx, CURB + 0.2, fz, 0.09, C.FLOWERS[_rng.randi() % C.FLOWERS.size()], 1, 6)
+		for k in int(g.w * g.h * 0.35):
+			_plant("tuft", g.x + 0.4 + _rng.randf() * (g.w - 0.8), CURB, g.y + 0.4 + _rng.randf() * (g.h - 0.8))
+		for k in int(g.w * g.h * 0.06):
+			_plant("flowers", g.x + 0.5 + _rng.randf() * (g.w - 1.0), CURB, g.y + 0.5 + _rng.randf() * (g.h - 1.0))
 		return
 	if g.kind == "sand":
 		_kit.box(cx, -0.25, cz, g.w, 0.25 + CURB, g.h, C.SAND_WET, 0.3)
@@ -498,26 +530,39 @@ func _building(b: Dictionary) -> void:
 			_kit.box(cx + b.w * 0.2, top + 0.3, cz - b.h * 0.15, 1.6, 1.0, 1.2, C.STONE, 0.15)
 			_kit.cylinder(cx - b.w * 0.22, top + 0.3, cz + b.h * 0.1, 0.6, 0.6, 1.4, shade(roof_color, 0.9), 12)
 			# Toit-terrasse : quelques bacs de plantes.
-			_kit.pattern = P.leaves
 			for k in 3:
-				_kit.sphere(cx - b.w * 0.3 + k * 0.9, top + 0.65, cz + b.h * 0.32, 0.45, C.LEAVES[k % C.LEAVES.size()], 0.8, 8)
-			_kit.pattern = P.plain
+				PlantKit.place(_kit, "planter_0", Vector3(cx - b.w * 0.3 + k * 0.9, top + 0.3, cz + b.h * 0.32), k * 1.7, Vector3.ONE * 0.8)
 
 
-func _tree(x: float, z: float) -> void:
-	var s := 0.9 + _rng.randf() * 0.3
-	_kit.cylinder(x, CURB, z, 0.18 * s, 0.26 * s, 2.0 * s, C.TRUNK, 8)
-	var g1: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
-	var g2: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
-	# Houppier en nuage : une grosse boule et des touffes tout autour, motif de feuillage.
-	_kit.pattern = P.leaves
-	_kit.sphere(x, 2.7 * s, z, 1.3 * s, g1, 0.85, 14)
-	for k in 7:
-		var a := k * TAU / 7.0 + _rng.randf() * 0.4
-		var r := (0.95 + _rng.randf() * 0.25) * s
-		_kit.sphere(x + cos(a) * r, (2.35 + _rng.randf() * 0.6) * s, z + sin(a) * r, (0.6 + _rng.randf() * 0.25) * s, g2 if k % 2 else g1, 0.85, 10)
-	_kit.sphere(x - 0.1 * s, 3.55 * s, z + 0.1 * s, 0.8 * s, shade(g1, 1.08), 0.85, 12)
-	_kit.pattern = P.plain
+## Arbre modelé dans Blender : essence choisie selon le quartier (ou imposée), taille et teinte variées.
+func _tree(x: float, z: float, species := "") -> void:
+	var h := absi(hash(Vector2(snappedf(x, 0.01), snappedf(z, 0.01))))
+	if species == "":
+		var table: Array = TREES_BY_STYLE.get(_style, [["tree_plane", 1]])
+		var total := 0
+		for e in table:
+			total += int(e[1])
+		var pick := h % total
+		for e in table:
+			pick -= int(e[1])
+			if pick < 0:
+				species = e[0]
+				break
+	var names := PlantKit.variants(species)
+	if names.is_empty():
+		return
+	var s := 0.88 + float((h / 7) % 100) / 100.0 * 0.3
+	var tint := 0.9 + float((h / 13) % 100) / 100.0 * 0.2
+	PlantKit.place(_kit, names[(h / 3) % names.size()], Vector3(x, CURB, z), float(h % 628) / 100.0, Vector3.ONE * s, tint)
+
+
+## Plante basse (buisson, touffe, fleurs) d'une famille, variante et orientation tirées de la position.
+func _plant(family: String, x: float, y: float, z: float, scale := 1.0) -> void:
+	var names := PlantKit.variants(family)
+	if names.is_empty():
+		return
+	var h := absi(hash(Vector2(snappedf(x, 0.01), snappedf(z, 0.01))))
+	PlantKit.place(_kit, names[h % names.size()], Vector3(x, y, z), float(h % 628) / 100.0, Vector3.ONE * scale * (0.85 + float((h / 11) % 30) / 100.0), 0.92 + float((h / 5) % 16) / 100.0)
 
 
 ## Station de libre-service : bande au sol, arceau par place, borne à la couleur de la flotte.
@@ -553,7 +598,7 @@ func _prop(p: Dictionary) -> void:
 	var accent := Color(p.get("color", C.CORAL))
 	match p.type:
 		"tree":
-			_tree(px, pz)
+			_tree(px, pz, String(p.get("species", "")))
 		"lamp":
 			_kit.cylinder(px, CURB, pz, 0.22, 0.26, 0.3, C.METAL, 10)
 			_kit.cylinder(px, CURB, pz, 0.07, 0.09, 3.6, C.METAL, 8)
@@ -582,10 +627,11 @@ func _prop(p: Dictionary) -> void:
 			var r: float = p.get("size", 1.0)
 			_kit.cylinder(px, CURB, pz, r, r, 0.4, C.STONE, 18)
 			_kit.cylinder(px, CURB + 0.4, pz, r - 0.12, r - 0.12, 0.04, Color("#a3876c"), 18)
-			for i in 7:
-				var a := i / 7.0 * TAU + _rng.randf()
-				var d := _rng.randf() * (r - 0.35)
-				_kit.sphere(px + cos(a) * d, CURB + 0.62, pz + sin(a) * d, 0.22, accent if i % 2 else C.LEAVES[1], 1, 8)
+			_plant("bush", px, CURB + 0.42, pz, r * 0.55)
+			for i in 9:
+				var a := i / 9.0 * TAU + _rng.randf()
+				var d := 0.35 + _rng.randf() * (r - 0.5)
+				_plant("flowers", px + cos(a) * d, CURB + 0.42, pz + sin(a) * d, 1.3)
 		"stall":
 			for c in [[-1.1, -0.7], [1.1, -0.7], [-1.1, 0.7], [1.1, 0.7]]:
 				var l: Vector3 = local.call(c[0], c[1])
@@ -630,47 +676,31 @@ func _prop(p: Dictionary) -> void:
 				_kit.shape(MeshKit.rounded_box(0.75, 0.7, 0.75, 0.05, 1), local.call(off.x, off.y) + Vector3(0, y0 + 0.35, 0), shade(accent, 1.0 - k * 0.08), rot)
 		"bush":
 			var r: float = p.get("size", 0.7)
-			_kit.pattern = P.leaves
-			var gc: Color = C.LEAVES[absi(hash(Vector2(px, pz))) % C.LEAVES.size()]
-			_kit.sphere(px, CURB + r * 0.7, pz, r, gc, 0.8, 10)
-			_kit.sphere(px + r * 0.6, CURB + r * 0.5, pz + r * 0.2, r * 0.65, shade(gc, 0.92), 0.8, 8)
-			_kit.sphere(px - r * 0.55, CURB + r * 0.5, pz - r * 0.15, r * 0.6, shade(gc, 1.06), 0.8, 8)
-			_kit.pattern = P.plain
 			if p.has("color"):
-				for k in 5:
-					var a := k * 1.3
-					_kit.sphere(px + cos(a) * r * 0.8, CURB + r * 1.0, pz + sin(a) * r * 0.8, 0.1, accent, 1, 6)
+				# Buisson fleuri : bougainvillier (couleur vive) ou laurier blanc (couleur claire).
+				var fam := "bush_flower_1" if accent.get_luminance() > 0.6 else "bush_flower_0"
+				PlantKit.place(_kit, fam, Vector3(px, CURB, pz), float(absi(hash(Vector2(px, pz))) % 628) / 100.0, Vector3.ONE * r / 0.7)
+			else:
+				_plant("bush", px, CURB, pz, r / 0.7)
 		"hedge":
+			# Haie taillée : segments d'un mètre mis bout à bout le long de l'axe de l'objet.
 			var size: float = p.get("size", 4.0)
-			_kit.pattern = P.leaves
-			_kit.shape(MeshKit.rounded_box(size, 0.9, 0.8, 0.3, 2), local.call(0.0, 0.0) + Vector3(0, CURB + 0.45, 0), C.LEAVES[1], rot)
-			_kit.pattern = P.plain
+			var n := maxi(1, roundi(size / 0.9))
+			for k in n:
+				var lx := -size / 2.0 + (k + 0.5) * size / n
+				var at: Vector3 = local.call(lx, 0.0)
+				PlantKit.place(_kit, "hedge_0", Vector3(at.x, CURB, at.z), ry + (PI if k % 2 else 0.0), Vector3(size / n / 0.9 * 1.05, 1.0, 1.0))
 		"planter":
+			# Jardinière en pierre avec ses plantes, ou pot en terre cuite.
 			_kit.shape(MeshKit.rounded_box(1.2, 0.5, 1.2, 0.08, 1), Vector3(px, CURB + 0.25, pz), C.STONE, rot)
-			_kit.pattern = P.leaves
-			_kit.sphere(px, CURB + 0.7, pz, 0.5, C.LEAVES[0], 0.8, 10)
-			_kit.pattern = P.plain
-			for k in 4:
-				_kit.sphere(px + cos(k * 1.6) * 0.35, CURB + 0.95, pz + sin(k * 1.6) * 0.35, 0.09, accent, 1, 6)
+			_plant("bush", px, CURB + 0.45, pz, 0.55)
+			for k in 3:
+				_plant("flowers", px + cos(k * 2.1) * 0.35, CURB + 0.5, pz + sin(k * 2.1) * 0.35, 1.2)
 		"bollard":
 			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
 			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)
 		"palm":
-			# Palmier : tronc courbé en anneaux, grandes palmes, noix de coco.
-			var lean := Vector2.from_angle(float(absi(hash(Vector2(px, pz))) % 628) / 100.0) * 0.12
-			var top := Vector3(px, CURB, pz)
-			for k in 9:
-				_kit.cylinder(top.x, top.y, top.z, 0.16 - k * 0.008, 0.19 - k * 0.008, 0.5, C.WOOD_DARK if k % 2 else C.WOOD, 8)
-				top += Vector3(lean.x * (1 + k * 0.25), 0.5, lean.y * (1 + k * 0.25))
-			_kit.pattern = P.leaves
-			for k in 7:
-				var a := k * TAU / 7.0 + 0.3
-				var dir := Vector3(cos(a), 0, sin(a))
-				_kit.shape(MeshKit.sphere_arrays(0.5, 8), top + dir * 0.95 + Vector3(0, -0.15, 0), C.LEAVES[k % 2],
-					Vector3(0, -a, -0.35), Vector3(2.2, 0.18, 0.7))
-			_kit.pattern = P.plain
-			for k in 3:
-				_kit.sphere(top.x + cos(k * 2.1) * 0.22, top.y - 0.15, top.z + sin(k * 2.1) * 0.22, 0.14, Color("#8a5a3a"), 1, 8)
+			_tree(px, pz, "palm")
 		"parasol":
 			_kit.cylinder(px, CURB, pz, 0.04, 0.04, 2.3, C.WHITE, 6)
 			for k in 8:

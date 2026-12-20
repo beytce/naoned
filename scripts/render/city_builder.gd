@@ -75,6 +75,34 @@ func _surface(p: Vector2, hv: float) -> Array:
 	return [y, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
 
 
+## Où faire pousser l'herbe dans r : [position 3D, sorte] avec sorte = "garden" (jardins, pelouses)
+## ou "dry" (talus de pierre, herbe sèche). Jamais sur une rue, un mur ou dans une boutique.
+func grass_spots(r: Rect2, step := 1.05) -> Array:
+	var out := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(r.position)
+	var y := r.position.y + step * 0.5
+	while y < r.end.y:
+		var x := r.position.x + step * 0.5
+		while x < r.end.x:
+			var p := Vector2(x + rng.randf_range(-0.5, 0.5), y + rng.randf_range(-0.5, 0.5))
+			x += step
+			var hv := terrain.height(p)
+			if hv < Terrain.WET + 0.3:
+				continue
+			var s := _surface(p, hv)
+			var kind := ""
+			if s[2] == P.grass:
+				kind = "garden"
+			elif s[1] == LIMESTONE and rng.randf() < 0.35:
+				kind = "dry"
+			if kind == "" or world.blocked(p, 0.35) or world.interior_at(p) != null:
+				continue
+			out.append([Vector3(p.x, s[0], p.y), kind])
+		y += step
+	return out
+
+
 ## Le sol d'un quartier : une grille de triangles qui suit le relief, et les flancs de la maquette
 ## là où le quartier ne touche pas un autre quartier.
 func ground(r: Rect2, near: Dictionary) -> void:

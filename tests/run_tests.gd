@@ -70,6 +70,7 @@ func _run() -> void:
 	print("La grande ville")
 	await _test_city()
 	await _test_pralines()
+	_test_plants()
 	print("Passants")
 	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
@@ -1108,3 +1109,23 @@ func _test_pralines() -> void:
 	keeper.free()
 	player.free()
 	await process_frame
+
+
+## Végétation modelée dans Blender : chaque famille utilisée par le décor existe dans plants.glb.
+func _test_plants() -> void:
+	for fam in ["tree_plane", "tree_pine", "tree_olive", "tree_cypress", "palm", "bush", "tuft", "flowers"]:
+		check(not PlantKit.variants(fam).is_empty(), "plantes : la famille %s existe" % fam)
+	for one in ["hedge_0", "planter_0", "bush_flower_0", "bush_flower_1", "tuft_dry_0"]:
+		check(PlantKit.has(one), "plantes : le modèle %s existe" % one)
+	var kit := MeshKit.new()
+	PlantKit.place(kit, "tree_plane_0", Vector3.ZERO)
+	var arrays := kit.build().surface_get_arrays(0)
+	var top := 0.0
+	var green := 0
+	for i in (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+		top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
+		var c: Color = arrays[Mesh.ARRAY_COLOR][i]
+		if c.g > c.r and c.g > c.b:
+			green += 1
+	check(top > 4.0 and top < 9.0, "plantes : un platane mesure entre 4 et 9 m (%.1f m)" % top)
+	check(green > 100, "plantes : le feuillage a ses couleurs (sommets verts : %d)" % green)

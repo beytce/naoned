@@ -1015,6 +1015,9 @@ func _on_quality(level: int) -> void:
 
 func _set_quality(level: int) -> void:
 	_quality = level
+	# Qualité basse : on retire l'herbe en touffes (beaucoup de petits triangles).
+	for g in _decor.grass_meshes:
+		g.visible = level > 0
 	_tilt.visible = level > 0
 	(_tilt.material as ShaderMaterial).set_shader_parameter("strength", 1.0 if level == 2 else 0.75)
 	# Pas de rendu en résolution réduite : en mode Compatibility il délave les couleurs.

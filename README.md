@@ -1,6 +1,6 @@
 # Port-Mirabelle
 
-Jeu en monde ouvert, vue du dessus inclinée, style maquette pastel. Un monde mignon, un gameplay adulte.
+Jeu en monde ouvert, vue du dessus inclinée, style maquette aux couleurs réalistes, très végétal. Un monde mignon, un gameplay adulte.
 Fait avec **Godot 4.5** (moteur libre) : objectif stores (iPhone, Android, PC) et manette ; une version navigateur sert aux essais.
 
 ## Lancer le jeu
@@ -12,6 +12,7 @@ godot --path . --editor                 # ouvrir le projet dans l'éditeur (F5 p
 godot --path .                          # jouer directement
 godot --headless -s tests/run_tests.gd  # tests (carte, collisions, voiture, sauvegarde)
 tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
+tools/blender/build.sh                  # refait les modèles Blender (assets/models/plants.glb) ; module bpy requis
 ```
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
