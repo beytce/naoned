@@ -15,7 +15,9 @@ const LINES := {
 
 ## Caisses vides : id du commerce → secondes avant qu'elle se remplisse.
 var cooldowns := {}
-## Braquage en cours : {interior, keeper, t, total, taken, alarm} ou vide.
+## Braquage en cours : {interior, keeper, t, total, taken, alarm, alarm_at, time, crime, guards} ou vide.
+## Le commerce peut changer : alarm (secondes), time (secondes pour vider la caisse), crime (data/rules.gd),
+## guards (gang qui accourt quand l'alarme sonne).
 var active := {}
 var rng := RandomNumberGenerator.new()
 
@@ -39,7 +41,9 @@ func start(interior: Dictionary, keeper: Npc) -> void:
 		return
 	var r: Dictionary = interior.def.robbery
 	active = {"interior": interior, "keeper": keeper, "t": 0.0, "taken": 0,
-		"total": rng.randi_range(int(r.cash_min), int(r.cash_max)), "alarm": false}
+		"total": rng.randi_range(int(r.cash_min), int(r.cash_max)), "alarm": false,
+		"alarm_at": float(r.get("alarm", RULES.ROBBERY_ALARM)), "time": float(r.get("time", RULES.ROBBERY_TIME)),
+		"crime": String(r.get("crime", "robbery")), "guards": String(r.get("guards", ""))}
 	keeper.set_meta("hands_up", true)
 	keeper.say(keeper.pick_line(LINES.start), 2.5, true)
 
@@ -56,9 +60,9 @@ func update(delta: float, player: Player, inside) -> Array:
 	var events := []
 	var keeper: Npc = active.keeper
 	active.t += delta
-	if not active.alarm and active.t >= RULES.ROBBERY_ALARM:
+	if not active.alarm and active.t >= active.alarm_at:
 		active.alarm = true
-		events.append({"kind": "alarm", "pos": keeper.pos2})
+		events.append({"kind": "alarm", "pos": keeper.pos2, "crime": active.crime, "guards": active.guards})
 		keeper.say(keeper.pick_line(LINES.hurry), 2.0, true)
 	# On part, on range son arme, on tombe : le braquage s'arrête là.
 	if inside != active.interior or player.weapon == "fists" or not player.alive or player.vehicle:
@@ -66,11 +70,11 @@ func update(delta: float, player: Player, inside) -> Array:
 		events.append({"kind": "left", "taken": active.taken})
 		_finish()
 		return events
-	var due := int(active.total * minf(1.0, active.t / RULES.ROBBERY_TIME))
+	var due := int(active.total * minf(1.0, active.t / active.time))
 	if due > active.taken:
 		events.append({"kind": "cash", "amount": due - active.taken})
 		active.taken = due
-	if active.t >= RULES.ROBBERY_TIME:
+	if active.t >= active.time:
 		keeper.say(keeper.pick_line(LINES.done), 2.5, true)
 		events.append({"kind": "done", "taken": active.taken})
 		_finish()

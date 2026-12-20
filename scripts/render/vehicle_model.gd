@@ -30,6 +30,7 @@ const SEATS := {
 	"citadine": [Vector3(-0.15, 0.22, -0.34), 0.78], "police": [Vector3(-0.15, 0.22, -0.34), 0.78],
 	"berline": [Vector3(-0.05, 0.12, -0.36), 0.78], "taxi": [Vector3(-0.05, 0.12, -0.36), 0.78],
 	"camionnette": [Vector3(0.95, 0.45, -0.4), 0.78], "pickup": [Vector3(0.3, 0.2, -0.36), 0.78],
+	"cabriolet": [Vector3(-0.35, -0.02, -0.38), 0.78],
 	"velo": [Vector3(-0.12, 0.38, 0), 1.0], "trottinette": [Vector3(-0.08, 0.34, 0), 1.0],
 }
 
@@ -49,6 +50,8 @@ func _init(color: Color, style := "citadine") -> void:
 			_build_van(color)
 		"pickup":
 			_build_pickup(color)
+		"cabriolet":
+			_build_cabriolet(color)
 		_:
 			_build_city(color, style == "police")
 	_smoke = _make_smoke()
@@ -119,6 +122,24 @@ func _build_van(color: Color) -> void:
 	_wheels([1.25, -1.2], 0.86, 0.38)
 
 
+## Cabriolet : long et bas, capot allongé, pare-brise seul, deux sièges à l'air libre.
+func _build_cabriolet(color: Color) -> void:
+	_paint.append(_part(body, MeshKit.rounded_box(3.7, 0.58, 1.75, 0.28, 3), color, Vector3(0, 0.55, 0)))
+	# Capot bombé et coffre arrondi.
+	_paint.append(_part(body, MeshKit.rounded_box(1.3, 0.16, 1.6, 0.08, 2), color, Vector3(1.05, 0.88, 0)))
+	_paint.append(_part(body, MeshKit.rounded_box(0.9, 0.14, 1.6, 0.07, 2), color, Vector3(-1.3, 0.87, 0)))
+	# Habitacle ouvert : fond sombre, deux sièges crème, pare-brise incliné.
+	_part(body, MeshKit.rounded_box(1.3, 0.06, 1.5, 0.02, 1), Color("#4a4060"), Vector3(-0.3, 0.84, 0))
+	for z in [-0.38, 0.38]:
+		_part(body, MeshKit.rounded_box(0.42, 0.5, 0.56, 0.12, 2), Color("#fff3e2"), Vector3(-0.62, 1.05, z))
+	var shield := _glass_part(MeshKit.rounded_box(0.08, 0.42, 1.55, 0.04, 1), Vector3(0.38, 1.08, 0))
+	shield.rotation.z = 0.45
+	_part(body, MeshKit.rounded_box(1.7, 0.05, 1.8, 0.02, 1), C.METAL, Vector3(0, 0.6, 0))
+	_bumpers(1.85, 1.66)
+	_lamps(1.88, 0.62, 0.58)
+	_wheels([1.2, -1.15], 0.8, 0.34)
+
+
 ## Pick-up : cabine et benne ouverte.
 func _build_pickup(color: Color) -> void:
 	_paint.append(_part(body, MeshKit.rounded_box(3.8, 0.72, 1.85, 0.26, 3), color, Vector3(0, 0.66, 0)))
@@ -170,9 +191,10 @@ func _build_scooter(color: Color) -> void:
 	_paint.append(_part(body, MeshKit.rounded_box(0.36, 0.08, 0.2, 0.04, 1), color.lightened(0.15), Vector3(-0.48, 0.44, 0)))
 
 
-func _glass_part(arrays: Array, pos: Vector3) -> void:
+func _glass_part(arrays: Array, pos: Vector3) -> MeshInstance3D:
 	var glass := _part(body, arrays, C.GLASS, pos)
 	glass.material_override = _glass_mat()
+	return glass
 
 
 func _bumpers(x: float, width: float) -> void:

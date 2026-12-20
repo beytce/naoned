@@ -34,6 +34,8 @@ const ZONE := {
 
 	"street_nodes": {
 		"a1": [-16, 27], "a2": [-38, 30], "a3": [-64, 28],
+		# En haut du chemin du Belvédère : la montée vers les Hauts-Pralines part d'ici.
+		"bv": [-40, 6],
 		"pe": [-18, 57.5], "pc": [-38, 58.5], "pw": [-66, 57],
 	},
 
@@ -43,7 +45,8 @@ const ZONE := {
 		{"id": "bd_gm2", "a": "a1", "b": "a2", "via": [[-27, 29.5]], "width": 6.5, "name": "Boulevard des Guimauves", "crossings": [0.5]},
 		{"id": "bd_gm3", "a": "a2", "b": "a3", "via": [[-51, 30.5]], "width": 6.5, "name": "Boulevard des Guimauves"},
 		# Le chemin du Belvédère, qui serpente sur la colline des villas
-		{"id": "belvedere", "a": "a1", "b": "a3", "via": [[-22, 11], [-40, 6], [-58, 10]], "width": 6.0, "name": "Chemin du Belvédère"},
+		{"id": "belvedere", "a": "a1", "b": "bv", "via": [[-22, 11]], "width": 6.0, "name": "Chemin du Belvédère"},
+		{"id": "belvedere2", "a": "bv", "b": "a3", "via": [[-58, 10]], "width": 6.0, "name": "Chemin du Belvédère"},
 		# Les rues qui descendent vers la mer
 		{"id": "parasols", "a": "a1", "b": "pe", "via": [[-16, 42]], "width": 6.0, "name": "Rue des Parasols", "crossings": [0.5]},
 		{"id": "glacier", "a": "a2", "b": "pc", "via": [[-39, 44]], "width": 6.0, "name": "Avenue du Glacier"},

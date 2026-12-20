@@ -69,6 +69,7 @@ func _run() -> void:
 	_test_rides()
 	print("La grande ville")
 	await _test_city()
+	await _test_pralines()
 	print("Passants")
 	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
@@ -713,6 +714,9 @@ func _test_chop_shop() -> void:
 	check(chop.price(stolen) == ZONE.chop_shop.price_min, "une épave vaut le minimum")
 	var cop := Vehicle.new({"id": "p1", "kind": "extra", "style": "police", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
 	check(chop.price(cop) == ZONE.chop_shop.price_police, "une voiture de police vaut plus")
+	var cab := Vehicle.new({"id": "c1", "kind": "extra", "style": "cabriolet", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
+	check(chop.price(cab) == 600 and cab.spec.max_speed > stolen.spec.max_speed, "le cabriolet, plus rapide, vaut 600 €")
+	cab.free()
 	var bulle := Vehicle.new({"id": "bulle", "kind": "zone", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
 	check(chop.refusal(bulle, 0) != "", "il refuse les voitures du quartier")
 	check(chop.refusal(cop, 2) != "", "il refuse si la police te poursuit")
@@ -880,7 +884,7 @@ func _test_daynight() -> void:
 
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
-	check(ZONE.districts.size() == 4, "la ville a quatre quartiers")
+	check(ZONE.districts.size() == 5, "la ville a cinq quartiers")
 	check(city.district_at(ZONE, Vector2(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, Vector2(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
 	var roads := _roads(w)
@@ -1028,7 +1032,7 @@ func _test_city() -> void:
 	var w := ZoneWorld.new(ZONE)
 	check(w.clear_path(Vector2(10, 24), Vector2(-10, 24), 1.0) and w.clear_path(Vector2(10, 56), Vector2(-10, 56), 1.0), "deux rues relient le Vieux-Carillon à la Plage")
 	check(w.clear_path(Vector2(24, 2), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 2), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
-	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -1.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
+	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -81.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
 	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 84), 0.3) and not w.blocked(Vector2(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
 	var roads := _roads(w)
 	for goal in [_street_pt(w, "prom2", 0.5), _street_pt(w, "gaufrettes1", 0.6)]:
@@ -1049,4 +1053,58 @@ func _test_city() -> void:
 	var names: Array = w.interiors.map(func(it): return it.def.name)
 	check(names.has("Glacier Chamallow") and names.has("L'Épicerie Sablée"), "deux nouveaux commerces : le glacier et l'épicerie de nuit")
 	npcs.queue_free()
+	await process_frame
+
+
+func _test_pralines() -> void:
+	var city := preload("res://data/city.gd")
+	var R = preload("res://data/rules.gd")
+	var w := ZoneWorld.new(ZONE)
+	check(city.district_at(ZONE, Vector2(-40, -40)) == "Hauts-Pralines", "les Hauts-Pralines au nord-ouest")
+	var top := w.terrain.height(Vector2(-42, -42))
+	check(top > w.terrain.height(Vector2(34, 42)) and top > w.terrain.height(Vector2(8, -58)), "la mairie est sur le point le plus haut de la ville (%.1f m)" % top)
+	var roads := _roads(w)
+	for goal in [_street_pt(w, "esp_ne", 0.5), _street_pt(w, "vigie", 0.5)]:
+		var r := roads.route(_street_pt(w, "ring_n", 0.5), goal)
+		check(not r.is_empty() and r[-1].distance_to(goal) < 6.0, "la route monte jusqu'aux Hauts-Pralines")
+	var perle: Dictionary = w.interiors.filter(func(i): return i.def.id == "perle")[0]
+	var door_node: String = w.nearest_node(perle.door_outside).id
+	var nougat: Dictionary = w.interiors.filter(func(i): return i.def.id == "nougat")[0]
+	check(not RoadGraph.shortest(w.nodes, w.nearest_node(nougat.door_outside).id, door_node).is_empty(), "à pied : de Chez Nougat à la bijouterie")
+	# Le braquage de la bijouterie : gros butin, alarme rapide, 3 étoiles, vigiles.
+	var rob := Robbery.new()
+	var keeper := Npc.new(1, Vector2(perle.def.keeper.x, perle.def.keeper.y), "", "Monsieur Fondant")
+	var player := Player.new()
+	player.give_weapon("knife")
+	player.weapon = "knife"
+	rob.start(perle, keeper)
+	var cash := 0
+	var alarm := {}
+	var alarm_at := -1.0
+	var done := false
+	var t := 0.0
+	while t < 12.0 and not done:
+		t += 0.1
+		for e in rob.update(0.1, player, perle):
+			match e.kind:
+				"cash": cash += e.amount
+				"alarm":
+					alarm = e
+					alarm_at = t
+				"done": done = true
+	check(done and cash >= 400 and cash <= 700, "la bijouterie rapporte gros (%d €)" % cash)
+	check(absf(alarm_at - 2.0) < 0.15 and alarm.get("crime") == "robbery_big" and alarm.get("guards") == "vigiles", "l'alarme sonne vite (%.1f s) et prévient les vigiles" % alarm_at)
+	var steps: Array = R.WANTED_STEPS
+	check(R.CRIMES.robbery_big.points >= steps[2] and R.CRIMES.robbery_big.points < steps[3], "un braquage de bijouterie vaut 3 étoiles")
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var guards := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "vigiles")
+	check(guards.size() == 4 and guards.all(func(n): return city.district_at(ZONE, n.pos2) == "Hauts-Pralines"), "%d vigiles dans les Hauts-Pralines" % guards.size())
+	var near := keeper.pos2
+	for g in guards:
+		g.pos2 = near + Vector2(randf_range(-10, 10), randf_range(4, 12))
+	check(npcs.gang_alert("vigiles", near, near) == 4 and guards.all(func(n): return n.state == Npc.State.FIGHT), "à l'alarme, les vigiles accourent")
+	npcs.queue_free()
+	keeper.free()
+	player.free()
 	await process_frame

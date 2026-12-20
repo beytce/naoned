@@ -15,6 +15,9 @@ const STYLES := {
 		"reverse_accel": 5.0, "turn_rate": 1.9, "length": 3.9, "width": 1.9},
 	"pickup": {"label": "le pick-up", "max_speed": 15.5, "max_reverse": 5.0, "accel": 7.5, "brake": 19.0,
 		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 3.8, "width": 1.85},
+	# Le cabriolet des beaux quartiers : rapide, nerveux, le garagiste le paie plus cher.
+	"cabriolet": {"label": "le cabriolet", "max_speed": 21.0, "max_reverse": 5.5, "accel": 11.0, "brake": 22.0,
+		"reverse_accel": 6.5, "turn_rate": 2.4, "length": 3.7, "width": 1.75},
 	"velo": {"label": "le vélo", "max_speed": 8.5, "max_reverse": 1.5, "accel": 5.0, "brake": 14.0,
 		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.7, "width": 0.6, "two_wheels": true},
 	"trottinette": {"label": "la trottinette", "max_speed": 10.0, "max_reverse": 1.5, "accel": 6.5, "brake": 14.0,

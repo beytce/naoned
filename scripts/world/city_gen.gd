@@ -35,6 +35,11 @@ const STYLES := {
 		"colors": ["#e8d6c4", "#f2c6a0", "#d8c9e8", "#c9d3e6", "#f9d2c0", "#d6e8c9", "#e6cfc9", "#f3dca2"],
 		"roofs": ["flat", "gable", "flat", "flat"],
 		"roof_colors": ["#b5654f", "#c97a63", "#8d6a9f", "#8f9bb8", "#7a9a6e", "#a07a5a"]},
+	# Hauts-Pralines : grandes villas claires dans leurs jardins.
+	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.5, 10.5],
+		"colors": ["#fffaf3", "#fff3e2", "#f7efe6", "#fdf2ff", "#eef6ff", "#fff0f3", "#f4f8ec"],
+		"roofs": ["hip", "hip", "flat", "gable"],
+		"roof_colors": ["#8f9bb8", "#b9a4f0", "#e9897d", "#7fb2dc", "#a9b4c8"]},
 	# Plage : villas basses et larges, toits à quatre pans.
 	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
 		"colors": ["#ffd6e0", "#d6f5ff", "#fff3c4", "#c9f0d8", "#ffe0b8", "#e6dcff", "#fde9a6", "#ffffff", "#8fd6c9"],
@@ -422,7 +427,9 @@ func _infill() -> void:
 				if _fits(poly):
 					var st: Dictionary = net.streets[n.street]
 					_add_house(c, w, d, rot, style, st)
-					_take(obox_poly(c.x, c.y, w, d, rot, 0.4), true)
+					# Un peu d'espace autour (réserve), le mur lui-même pour les chemins des passants.
+					_take(obox_poly(c.x, c.y, w, d, rot, 0.4))
+					_take(obox_poly(c.x, c.y, w, d, rot, -0.08), true)
 					done = true
 					break
 			if done:

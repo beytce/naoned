@@ -1,0 +1,157 @@
+## LES HAUTS-PRALINES — le quartier riche, sur la plus haute colline de Port-Mirabelle, au nord-ouest.
+##
+## Inspiré des collines bourgeoises qui dominent les villes du sud (rien de recopié) : la mairie
+## tout en haut, sur une esplanade ronde d'où l'on voit la mer ; le boulevard du Corso et ses
+## boutiques chics (la Bijouterie Perle-de-Sucre) ; des villas blanches dans leurs jardins ; le parc
+## des Pralines ; des vigiles privés qui surveillent tout le monde.
+##
+## Format 2 (voir data/city.gd). Le quartier occupe x -80 → 0, y -80 → 0.
+## On y monte depuis la Plage (le Chemin du Belvédère, carrefour bv) et depuis la Zone Biscuit
+## (le haut de la Montée des Barres, carrefour n_w).
+
+const ZONE := {
+	"id": "pralines",
+	"name": "Hauts-Pralines",
+	"area": {"x": -80, "y": -80, "w": 80, "h": 80},
+	"style": "pralines",
+
+	"relief": {
+		"hills": [
+			# La colline de la mairie : le point le plus haut de la ville.
+			{"x": -42, "y": -42, "top": 8.5, "flat": 12, "radius": 54},
+		],
+		"flats": [
+			# L'esplanade de la mairie.
+			{"poly": [[-49.5, -49.5], [-34.5, -49.5], [-34.5, -34.5], [-49.5, -34.5]], "blend": 5},
+			# Le parc des Pralines.
+			{"poly": [[-77, -15], [-66, -15], [-66, -4], [-77, -4]], "blend": 4},
+		],
+	},
+
+	"street_nodes": {
+		"h_s": [-38, -13], "h_sw": [-63, -21],
+		# L'esplanade : une rue en rond autour de la mairie (rayon 12 autour de (-42, -42)).
+		"r_s": [-42, -30], "r_e": [-30, -42], "r_n": [-42, -54], "r_w": [-54, -42],
+		"h_nw": [-64, -64], "h_ne": [-16, -64],
+	},
+
+	"streets": [
+		# Depuis la Plage
+		{"id": "pr_montee", "a": "bv", "b": "h_s", "via": [[-40.6, -3]], "width": 6.0, "name": "Montée des Pralines"},
+		# Le boulevard du Corso, ses boutiques
+		{"id": "corso_w", "a": "h_s", "b": "h_sw", "via": [[-51, -14.5]], "width": 7.0, "name": "Boulevard du Corso", "crossings": [0.5], "trees": true},
+		{"id": "corso_e", "a": "h_s", "b": "r_e", "via": [[-26, -14.2], [-14, -18.5], [-10, -28], [-18, -39]], "width": 7.0, "name": "Boulevard du Corso", "crossings": [0.25], "trees": true},
+		# L'allée qui monte à la mairie
+		{"id": "allee", "a": "h_s", "b": "r_s", "via": [[-40.5, -21.5]], "width": 6.0, "name": "Allée de la Mairie"},
+		# Le tour de l'esplanade
+		{"id": "esp_se", "a": "r_s", "b": "r_e", "via": [[-33.51, -33.51]], "width": 6.0, "name": "Cours de l'Esplanade"},
+		{"id": "esp_ne", "a": "r_e", "b": "r_n", "via": [[-33.51, -50.49]], "width": 6.0, "name": "Cours de l'Esplanade", "crossings": [0.5]},
+		{"id": "esp_nw", "a": "r_n", "b": "r_w", "via": [[-50.49, -50.49]], "width": 6.0, "name": "Cours de l'Esplanade"},
+		{"id": "esp_sw", "a": "r_w", "b": "r_s", "via": [[-50.49, -33.51]], "width": 6.0, "name": "Cours de l'Esplanade", "crossings": [0.5]},
+		# Les rues des villas
+		{"id": "magnolias", "a": "h_sw", "b": "r_w", "via": [[-61, -33]], "width": 6.0, "name": "Rue des Magnolias"},
+		{"id": "vigie", "a": "h_sw", "b": "h_nw", "via": [[-73, -42]], "width": 6.0, "name": "Chemin de la Vigie"},
+		{"id": "cedres_w", "a": "r_n", "b": "h_nw", "via": [[-53, -62]], "width": 6.0, "name": "Allée des Cèdres"},
+		{"id": "cedres_e", "a": "r_n", "b": "h_ne", "via": [[-29, -62]], "width": 6.0, "name": "Allée des Cèdres"},
+		# Vers la Zone Biscuit : l'avenue redescend sur le haut de la Montée des Barres.
+		{"id": "pr_avenue", "a": "h_ne", "b": "n_w", "via": [[-4, -66]], "width": 6.0, "name": "Avenue des Pralines"},
+	],
+
+	"landuse": [
+		# L'esplanade de la mairie.
+		{"kind": "plaza", "poly": [[-34.8, -42], [-35.35, -44.76], [-36.91, -47.09], [-39.24, -48.65], [-42, -49.2], [-44.76, -48.65],
+			[-47.09, -47.09], [-48.65, -44.76], [-49.2, -42], [-48.65, -39.24], [-47.09, -36.91], [-44.76, -35.35], [-42, -34.8],
+			[-39.24, -35.35], [-36.91, -36.91], [-35.35, -39.24]]},
+		# Le parc des Pralines.
+		{"kind": "grass", "poly": [[-77.5, -15.5], [-66, -15.5], [-66, -3.5], [-77.5, -3.5]]},
+	],
+
+	"buildings": [
+		# La mairie et sa tour de l'horloge.
+		{"id": "mairie", "x": -47.5, "y": -45.5, "w": 11, "h": 7, "height": 9, "color": "#fff6ea", "roof": "hip", "roof_color": "#8f9bb8", "door": "s"},
+		{"id": "mairie_tour", "x": -43.7, "y": -47.2, "w": 3.4, "h": 3.4, "height": 17, "color": "#fff6ea", "roof": "spire", "roof_color": "#6f7fa6"},
+	],
+
+	"interiors": [
+		{
+			"id": "perle",
+			"name": "Bijouterie Perle-de-Sucre",
+			"sign": "PERLE-DE-SUCRE",
+			"x": -30, "y": -28.5, "w": 8.5, "h": 7.5,
+			"height": 4.2,
+			"color": "#fdf2ff",
+			"roof_color": "#b9a4f0",
+			"door": {"side": "s", "at": 0.5, "width": 1.6},
+			"hours": [9, 19],
+			"furniture": [
+				{"kind": "counter", "x": -28.8, "y": -25.6, "w": 6, "h": 0.8},
+				{"kind": "shelf", "x": -28.8, "y": -28.0, "w": 6, "h": 0.7},
+			],
+			"keeper": {"x": -25.75, "y": -26.8, "facing": 90, "name": "Monsieur Fondant", "greeting": "Bienvenue. Vous cherchez un cadeau ?",
+				"look": {"skin": "#f6c8a4", "shirt": "#3d3550", "pants": "#2d2430", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.0, "outfit": "suit", "glasses": true}},
+			# Le gros coup : la caisse est pleine, mais l'alarme sonne vite et la police vient en force.
+			# alarm : secondes avant l'alarme ; time : secondes pour tout vider ; crime : voir data/rules.gd ;
+			# guards : le gang qui accourt quand l'alarme sonne.
+			"robbery": {"cash_min": 400, "cash_max": 700, "alarm": 2.0, "time": 10.0, "crime": "robbery_big", "guards": "vigiles"},
+		},
+	],
+
+	# Les vigiles privés : ils gardent le quartier comme un gang et accourent quand la bijouterie sonne.
+	"gangs": [
+		{"id": "vigiles", "name": "Vigile", "count": 4, "area": {"x": -80, "y": -80, "w": 80, "h": 80},
+			"look": {"shirt": "#3d4a66", "pants": "#2d3348", "hair": "#2d2430", "hair_style": "cap", "outfit": "suit", "tie": "#6f86c9", "glasses": true, "scale": 1.1},
+			"talk": ["Vous habitez le quartier ? Non ? Alors circulez.", "Ici, tout est privé. Même le trottoir.", "Monsieur le maire aime le calme.", "On vous a à l'œil."],
+			"defend": ["Intrusion ! Tout le monde sur lui !", "On ne touche pas à un collègue !", "Vous allez le regretter."]},
+	],
+
+	"jobs": {
+		"drops": [
+			{"name": "sur les marches de la mairie", "x": -42, "y": -37.6},
+			{"name": "à l'entrée du parc des Pralines", "x": -66.5, "y": -9.5},
+			{"name": "devant la bijouterie", "on": "corso_e", "at": 0.2, "offset": 4.4},
+		],
+	},
+
+	"props": [
+		# L'esplanade : massifs, bancs face à la mer, mâts.
+		{"type": "flowerbed", "x": -45.6, "y": -37.4, "color": "#ffb3c7"},
+		{"type": "flowerbed", "x": -38.4, "y": -37.4, "color": "#fff0a0"},
+		# Le parc des Pralines
+		{"type": "tree", "x": -76, "y": -14}, {"type": "tree", "x": -76, "y": -5},
+		{"type": "palm", "x": -70.5, "y": -4.6},
+		{"type": "fountain", "x": -72.5, "y": -9.5, "size": 1.6},
+		{"type": "bench", "x": -73, "y": -13.6, "rot": 0},
+		{"type": "flowerbed", "x": -76.2, "y": -9.5, "color": "#ff9a8b"},
+		# Devant la bijouterie
+	],
+
+	# Un cabriolet garé devant une villa (et d'autres qui circulent là-haut).
+	"vehicles": [
+		{"id": "cabriolet", "name": "le cabriolet", "on": "vigie", "at": 0.45, "offset": -2.4, "color": "#ff9fb2", "style": "cabriolet"},
+	],
+
+	# Les beaux quartiers : berlines et cabriolets.
+	"traffic": {"loops": [
+		{"nodes": ["h_s", "r_e", "r_s"], "cars": 2,
+			"mix": {"citadine": 1, "berline": 3, "taxi": 1, "cabriolet": 3}},
+		{"nodes": ["h_s", "r_s", "r_w", "h_sw"], "cars": 2,
+			"mix": {"citadine": 1, "berline": 3, "taxi": 1, "cabriolet": 3}},
+	]},
+
+	"rentals": [
+		{"id": "h_velo", "kind": "velo", "on": "corso_w", "at": 0.6, "offset": 6.6, "count": 4},
+		{"id": "h_trott", "kind": "trottinette", "on": "allee", "at": 0.5, "offset": -6.0, "count": 3},
+	],
+
+	# L'esplanade et le parc (les trottoirs sont générés).
+	"walk_nodes": {
+		"es_s": [-42, -37.2],
+		"pk_a": [-66.8, -9.5], "pk_b": [-69, -12], "pk_c": [-69, -7],
+	},
+	"walk_links": [
+		"es_s ~",
+		"pk_a pk_b", "pk_a pk_c", "pk_a ~",
+	],
+
+	"npc_count": 12,
+}

@@ -523,6 +523,23 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 	_react(n, from)
 
 
+## Une alarme sonne chez eux : les membres du gang à portée accourent contre le joueur.
+func gang_alert(id: String, at: Vector2, player_pos: Vector2, reach := 45.0) -> int:
+	var count := 0
+	for n in npcs:
+		if not n.alive or not n.has_meta("gang") or n.get_meta("gang") != id:
+			continue
+		if n.pos2.distance_to(at) > reach or n.state == Npc.State.FIGHT:
+			continue
+		n.provoked = true
+		n.threat = player_pos
+		n.say(n.pick_line(n.get_meta("defend")), 1.8, true)
+		n.state = Npc.State.FIGHT
+		n.timer = 25.0
+		count += 1
+	return count
+
+
 ## On frappe un membre du gang : ceux qui sont autour viennent le défendre.
 func _gang_defends(victim: Npc, from: Vector2) -> void:
 	for n in npcs:

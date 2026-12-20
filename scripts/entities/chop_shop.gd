@@ -36,7 +36,7 @@ func update(delta: float) -> void:
 
 ## Prix proposé : arrondi à 10 €, réduit selon l'état de la voiture.
 func price(v: Vehicle) -> int:
-	var base: float = def.price_police if v.police else def.price
+	var base: float = def.price_police if v.police else float(def.get("price_styles", {}).get(v.style, def.price))
 	var p := int(round(base * clampf(v.health / Vehicle.MAX_HEALTH, 0.0, 1.0) / 10.0) * 10)
 	return maxi(int(def.price_min), p)
 

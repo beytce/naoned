@@ -35,6 +35,8 @@ const CRIMES := {
 	"assault_police": {"points": 50, "range": 20.0, "name": "Agression d'un policier"},
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
 	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
+	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.
+	"robbery_big": {"points": 110, "range": 18.0, "name": "Braquage d'une bijouterie"},
 }
 ## Points pour atteindre 1, 2, 3, 4, 5 étoiles.
 const WANTED_STEPS := [20, 50, 110, 200, 320]

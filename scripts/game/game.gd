@@ -483,8 +483,12 @@ func _robbery_event(e: Dictionary) -> void:
 		"cash":
 			player.money += int(e.amount)
 		"alarm":
-			police.alarm("robbery", e.pos)
-			hud.toast("L'alarme a sonné ! La police arrive.", 2.5)
+			police.alarm(String(e.get("crime", "robbery")), e.pos)
+			if String(e.get("guards", "")) != "":
+				npcs.gang_alert(e.guards, e.pos, player.pos2)
+				hud.toast("L'alarme a sonné ! Les vigiles et la police arrivent.", 2.5)
+			else:
+				hud.toast("L'alarme a sonné ! La police arrive.", 2.5)
 		"done":
 			sound.play("buy")
 			hud.toast("Caisse vidée : %d €. File !" % e.taken, 2.5)

@@ -16,6 +16,7 @@ const DISTRICTS := [
 	preload("res://data/zones/quais.gd"),
 	preload("res://data/zones/biscuit.gd"),
 	preload("res://data/zones/plage.gd"),
+	preload("res://data/zones/pralines.gd"),
 ]
 
 ## Listes mises bout à bout d'un quartier à l'autre.
