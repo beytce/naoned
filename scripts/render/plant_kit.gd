@@ -1,15 +1,16 @@
 class_name PlantKit
 extends RefCounted
 ## Modèles faits dans Blender : végétation (tools/blender/plants.py → assets/models/plants.glb) et
-## éléments de façade (tools/blender/buildings.py → assets/models/building_kit.glb).
+## éléments de façade (tools/blender/buildings.py → assets/models/building_kit.glb), véhicules, personnages,
+## mobilier urbain et intérieurs (tools/blender/street.py → assets/models/street_kit.glb).
 ## Les modèles sont lus une fois puis ajoutés au maillage fusionné du décor (MeshKit) :
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
 const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building_kit.glb", "res://assets/models/vehicles.glb",
-	"res://assets/models/characters.glb"]
+	"res://assets/models/characters.glb", "res://assets/models/street_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
-	"shutter": 0, "door": 7, "metal": 0, "tile": 5}
+	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7}
 
 ## nom → Array de {arrays, pattern, material}
 static var _models := {}
@@ -69,7 +70,8 @@ static func place_xf(kit: MeshKit, name: String, xf: Transform3D, tint := 1.0, p
 	var keep_glow := kit.glow
 	for part: Dictionary in _models.get(name, []):
 		kit.pattern = part.pattern
-		kit.glow = 1.0 if lit and part.material == "glass" else 0.0
+		# Vitres allumées à la demande ; lanternes des réverbères et éclairages toujours prêts pour la nuit.
+		kit.glow = 1.0 if (lit and part.material == "glass") or part.material == "lamp" else 0.0
 		var c: Color = paint.get(part.material, Color.WHITE)
 		kit.add_vertex_colored(part.arrays, xf, tint, c.srgb_to_linear())
 	kit.pattern = keep

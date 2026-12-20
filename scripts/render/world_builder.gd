@@ -733,29 +733,15 @@ func _prop(p: Dictionary) -> void:
 		"tree":
 			_tree(px, pz, String(p.get("species", "")))
 		"lamp":
-			_kit.cylinder(px, CURB, pz, 0.22, 0.26, 0.3, C.METAL, 10)
-			_kit.cylinder(px, CURB, pz, 0.07, 0.09, 3.6, C.METAL, 8)
-			_kit.glow = 1.0
-			_kit.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
-			_kit.glow = 0.0
+			# Réverbère en fonte modelé (street_kit) ; sa lanterne s'allume la nuit.
+			PlantKit.place(_kit, "lamp_0", Vector3(px, CURB, pz), ry)
 			_pools.append(Vector2(px, pz))
-			_kit.cylinder(px, CURB + 3.95, pz, 0.05, 0.36, 0.22, C.METAL, 10)
 		"bench":
-			for lx in [-0.75, 0.75]:
-				var l: Vector3 = local.call(lx, 0.0)
-				_kit.shape(MeshKit.rounded_box(0.12, 0.45, 0.5, 0.03, 1), l + Vector3(0, CURB + 0.22, 0), C.METAL, rot)
-			_kit.pattern = P.wood
-			_kit.shape(MeshKit.rounded_box(1.8, 0.1, 0.55, 0.04), local.call(0.0, 0.0) + Vector3(0, CURB + 0.48, 0), C.WOOD, rot)
-			_kit.shape(MeshKit.rounded_box(1.8, 0.45, 0.08, 0.04), local.call(0.0, -0.27) + Vector3(0, CURB + 0.8, 0), C.WOOD, rot)
-			_kit.pattern = P.plain
+			PlantKit.place(_kit, "bench_0", Vector3(px, CURB, pz), ry)
 		"fountain":
+			# Fontaine modelée pour 3 m de rayon, mise à l'échelle (la hauteur suit moins).
 			var r: float = p.get("size", 3.0)
-			_kit.cylinder(px, CURB, pz, r, r + 0.15, 0.6, C.STONE, 32)
-			_kit.cylinder(px, CURB + 0.6, pz, r - 0.25, r - 0.25, 0.02, C.WATER, 32)
-			_kit.cylinder(px, CURB, pz, 0.45, 0.6, 1.8, C.STONE, 16)
-			_kit.cylinder(px, CURB + 1.8, pz, 1.1, 0.4, 0.35, C.STONE, 20)
-			_kit.sphere(px, CURB + 2.35, pz, 0.45, C.WATER, 1.3, 14)
-			_kit.sphere(px, CURB + 2.9, pz, 0.22, C.WHITE, 1, 10)
+			PlantKit.place(_kit, "fountain_0", Vector3(px, CURB, pz), ry, Vector3(r / 3.0, clampf(r / 3.0, 0.75, 1.2), r / 3.0))
 		"flowerbed":
 			var r: float = p.get("size", 1.0)
 			_kit.cylinder(px, CURB, pz, r, r, 0.4, C.STONE, 18)
@@ -830,16 +816,11 @@ func _prop(p: Dictionary) -> void:
 			for k in 3:
 				_plant("flowers", px + cos(k * 2.1) * 0.35, CURB + 0.5, pz + sin(k * 2.1) * 0.35, 1.2)
 		"bollard":
-			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
-			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)
+			PlantKit.place(_kit, "bollard_0", Vector3(px, CURB, pz), ry)
 		"palm":
 			_tree(px, pz, "palm")
 		"parasol":
-			_kit.cylinder(px, CURB, pz, 0.04, 0.04, 2.3, C.WHITE, 6)
-			for k in 8:
-				var a := k * TAU / 8.0
-				_kit.shape(MeshKit.cylinder_arrays(0.0, 1.35, 0.45, 3), Vector3(px, CURB + 2.15, pz), C.WHITE if k % 2 else accent, Vector3(0, a, 0), Vector3(1, 1, 1))
-			_kit.sphere(px, CURB + 2.4, pz, 0.08, accent, 1, 6)
+			PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
 		"towel":
 			_kit.shape(MeshKit.rounded_box(1.8, 0.03, 0.9, 0.02, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.01, 0), accent, rot)
 			for lx in [-0.5, 0.0, 0.5]:
@@ -955,17 +936,10 @@ func _prop(p: Dictionary) -> void:
 			for lx in [-0.7, 0.7]:
 				_kit.shape(MeshKit.rounded_box(0.08, 0.75, 1.6, 0.02, 1), local.call(lx, 0.0) + Vector3(0, CURB + 0.37, 0), C.WOOD_DARK, rot)
 		"boat":
-			# Barque de pêche (pointu) : coque arrondie, liseré blanc, petite cabine.
+			# Pointu (barque marseillaise) modelé pour 5 m, étiré à la longueur voulue.
 			var len: float = p.get("size", 5.0)
-			_kit.shape(MeshKit.rounded_box(len, 0.8, 1.9, 0.35, 2), local.call(0.0, 0.0) + Vector3(0, CURB + 0.15, 0), accent, rot)
-			_kit.shape(MeshKit.rounded_box(len * 0.9, 0.12, 1.7, 0.05, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.58, 0), C.WHITE, rot)
-			_kit.pattern = P.wood
-			_kit.shape(MeshKit.rounded_box(len * 0.8, 0.06, 1.4, 0.02, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.5, 0), C.WOOD, rot)
-			_kit.pattern = P.plain
-			_kit.shape(MeshKit.rounded_box(1.2, 0.8, 1.1, 0.1, 1), local.call(-len * 0.15, 0.0) + Vector3(0, CURB + 0.95, 0), C.WHITE, rot)
-			_kit.shape(MeshKit.rounded_box(1.35, 0.1, 1.25, 0.04, 1), local.call(-len * 0.15, 0.0) + Vector3(0, CURB + 1.4, 0), shade(accent, 0.8), rot)
-			var m: Vector3 = local.call(len * 0.2, 0.0)
-			_kit.cylinder(m.x, CURB + 0.5, m.z, 0.04, 0.05, 2.2, C.WOOD_DARK, 6)
+			PlantKit.place(_kit, "boat_0", Vector3(px, CURB, pz), ry, Vector3(len / 5.0, 1, 1), 1.0,
+				{"paint": accent, "paint2": shade(accent, 0.8)})
 		"lighthouse":
 			# Phare au bout du môle : tour blanche à bandes, lanterne qui brille la nuit.
 			var h: float = p.get("size", 9.0)
@@ -983,6 +957,31 @@ func _prop(p: Dictionary) -> void:
 			_kit.cylinder(px, CURB, pz, r, r, 2.2, accent, 16)
 			_kit.cylinder(px, CURB + 2.2, pz, 0.2, r + 0.35, 0.9, C.WHITE, 16)
 			_kit.sphere(px, CURB + 3.15, pz, 0.18, C.CORAL, 1, 8)
+
+
+## Meuble de boutique en modules de 1 m le long de son grand côté ; la façade des modules regarde
+## vers « toward ». Renvoie l'endroit pour la caisse (x, z) et l'angle (w).
+func _furnish(f: Dictionary, model: String, toward: Vector2, paint := {}) -> Vector4:
+	var w: float = f.w
+	var h: float = f.h
+	var along_x := w >= h
+	var long := w if along_x else h
+	var depth := h if along_x else w
+	var n := maxi(1, roundi(long))
+	var step := long / n
+	var fx: float = f.x + w / 2.0
+	var fz: float = f.y + h / 2.0
+	var ry: float
+	if along_x:
+		ry = 0.0 if toward.y > fz else PI
+	else:
+		ry = PI / 2 if toward.x > fx else -PI / 2
+	for k in n:
+		var o := -long / 2.0 + (k + 0.5) * step
+		var p := Vector3(fx + (o if along_x else 0.0), CURB, fz + (0.0 if along_x else o))
+		PlantKit.place(_kit, model, p, ry, Vector3(step, 1, depth), 1.0, paint)
+	var off := long * 0.25 if n > 1 else 0.0
+	return Vector4(fx + (off if along_x else 0.0), 0.0, fz + (0.0 if along_x else off), ry)
 
 
 ## Devanture d'une boutique sur le mur de la porte, et un étage d'habitation au-dessus.
@@ -1162,32 +1161,18 @@ func _interior(it: Dictionary) -> Dictionary:
 		fade.add_child(label)
 		fade.set_meta("label", label)
 
-	# Mobilier
-	var stock := [Color("#ff9fb2"), Color("#ffd27a"), Color("#8fd6c9"), Color("#b9a4f0"), Color("#9fc8ff")]
+	# Mobilier modelé (street_kit) : modules de 1 m posés bout à bout, tournés vers la salle.
+	var middle := inner.get_center()
 	for f in d.furniture:
-		var fx: float = f.x + f.w / 2.0
-		var fz: float = f.y + f.h / 2.0
 		match f.kind:
 			"shelf":
-				_kit.box(fx, CURB, fz, f.w, 1.7, f.h, C.WOOD, 0.06)
-				for level in 3:
-					for k in floori(f.h / 0.5):
-						_kit.box(fx, CURB + 0.25 + level * 0.52, f.y + 0.25 + k * 0.5, f.w + 0.12, 0.34, 0.38, stock[(k + level * 2) % 5], 0.05)
+				_furnish(f, "shelf_0", middle)
 			"rack":
-				# Présentoir mural : panneau de bois, armes en silhouette.
-				_kit.box(fx, CURB, fz, f.w, 2.0, f.h, C.WOOD_DARK, 0.05)
-				var k := 0.0
-				var tones := [Color("#5d5672"), Color("#7a7190"), Color("#b88462")]
-				while k < f.h - 0.6:
-					var len := 0.5 + fmod(k * 1.7, 0.5)
-					for level in 2:
-						_kit.box(fx, CURB + 0.6 + level * 0.7, f.y + 0.4 + k + len / 2.0, f.w + 0.1, 0.12, len, tones[int(k * 3 + level) % 3], 0.04)
-					k += 0.9
+				_furnish(f, "rack_0", middle)
 			"fridge":
-				_kit.box(fx, CURB, fz, f.w, 2.1, f.h, C.WHITE, 0.1)
-				_kit.box(fx - f.w / 2.0 - 0.02, CURB + 0.2, fz, 0.06, 1.7, f.h - 0.4, C.WINDOW_GLASS, 0.03)
+				_furnish(f, "fridge_0", middle)
 			_:
-				_kit.box(fx, CURB, fz, f.w, 1.0, f.h, Color("#ffb3a7"), 0.1)
-				_kit.box(fx, CURB + 1.0, fz, f.w + 0.1, 0.08, f.h + 0.1, C.WHITE, 0.04)
-				_kit.box(fx + f.w * 0.3, CURB + 1.08, fz, 0.6, 0.35, 0.45, C.METAL, 0.06)
+				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
+				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})
+				PlantKit.place(_kit, "register_0", Vector3(at.x, CURB + 1.02, at.z), at.w)
 	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0}

@@ -10,5 +10,6 @@ mkdir -p assets/models
 "$PY" tools/blender/buildings.py assets/models/building_kit.glb
 "$PY" tools/blender/vehicles.py assets/models/vehicles.glb
 "$PY" tools/blender/characters.py assets/models/characters.glb
+"$PY" tools/blender/street.py assets/models/street_kit.glb
 godot --headless --import > /dev/null 2>&1 || true
 echo "Modèles refaits dans assets/models/"

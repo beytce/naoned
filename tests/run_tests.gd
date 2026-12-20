@@ -1182,6 +1182,9 @@ func _test_figurines() -> void:
 	for one in ["head_0", "arm_0", "leg_0", "torso_tee", "hair_short", "glasses_0", "backpack_0", "bag_0", "phone_0",
 			"weapon_bat", "weapon_knife", "weapon_taser", "weapon_pistol", "weapon_shotgun"]:
 		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
+	for one in ["lamp_0", "bench_0", "fountain_0", "bollard_0", "boat_0", "parasol_0", "shelf_0", "fridge_0", "counter_0",
+			"register_0", "rack_0"]:
+		check(PlantKit.has(one), "mobilier : le modèle %s existe" % one)
 	# Chaque arme achetable a son modèle en main.
 	for id: String in preload("res://data/weapons.gd").ORDER:
 		if id != "fists":

@@ -281,47 +281,55 @@ def cypress(name, seed):
 
 
 def palm(name, seed):
-	"""Palmier : stipe annelé courbé, palmes en lames retombantes."""
+	"""Palmier : stipe en anneaux bombés, couronne de palmes larges aux folioles découpées,
+	grappe de noix de coco. Palmes en double face (vues dessus comme dessous)."""
 	b = Builder(name, seed)
 	r = b.rng
 	lean = Vector((r.uniform(-0.1, 0.1), r.uniform(-0.1, 0.1)))
 	pos = Vector((0, 0, 0))
-	rings = 10
+	rings = 11
 	for i in range(rings):
 		dirv = Vector((lean.x * (1 + i * 0.3), lean.y * (1 + i * 0.3), 1.0)).normalized()
 		rot = Vector((0, 0, 1)).rotation_difference(dirv).to_matrix().to_4x4()
-		ra = 0.2 - i * 0.006
-		c = lin("#7a6650") if i % 2 else lin("#9c8466")
-		b.add(cone(ra + 0.03, ra, 0.48, 8, Matrix.Translation(pos) @ rot), "bark", solid(c))
-		pos = pos + dirv * 0.46
+		ra = 0.22 - i * 0.007
+		c = lin("#8a6c4c") if i % 2 else lin("#a8885f")
+		# Anneau bombé : plus large au milieu, comme les cicatrices des anciennes palmes.
+		b.add(blob(1.0, 1, Matrix.Translation(pos + dirv * 0.22) @ rot @ Matrix.Diagonal((ra * 1.15, ra * 1.15, 0.27, 1)), r, 0.0),
+			"bark", solid(c))
+		pos = pos + dirv * 0.42
 	base, light = lin("#2c6a2a"), lin("#a2d257")
-	for k in range(9):
-		a = k * math.tau / 9 + r.uniform(-0.15, 0.15)
-		length = r.uniform(2.2, 2.8)
-		droop = r.uniform(0.6, 1.1)
+	n = 10
+	for k in range(n):
+		a = k * math.tau / n + r.uniform(-0.15, 0.15)
+		length = r.uniform(2.3, 2.9)
+		droop = r.uniform(0.7, 1.2)
+		rise = 0.45 if k % 2 else 0.25
 		bm = bmesh.new()
-		segs = 6
+		segs = 10
 		prev = None
 		for s in range(segs + 1):
 			t = s / segs
 			x = t * length
-			z = 0.35 * math.sin(t * math.pi * 0.6) - droop * t * t
-			w = 0.42 * math.sin(math.pi * min(1.0, t * 1.1 + 0.05))
-			left = bm.verts.new((x, -w, z - 0.06))
-			mid = bm.verts.new((x, 0, z + 0.06))
-			right = bm.verts.new((x, w, z - 0.06))
+			z = rise * math.sin(t * math.pi * 0.6) - droop * t * t
+			env = math.sin(math.pi * min(1.0, t * 1.05 + 0.04))
+			# Folioles : le bord avance et recule une fois sur deux (palme découpée).
+			w = 0.55 * env * (1.0 if s % 2 == 0 else 0.62)
+			left = bm.verts.new((x, -w, z - 0.1 * env))
+			mid = bm.verts.new((x, 0, z + 0.05))
+			right = bm.verts.new((x, w, z - 0.1 * env))
 			if prev:
 				bm.faces.new((prev[0], left, mid, prev[1]))
 				bm.faces.new((prev[1], mid, right, prev[2]))
 			prev = (left, mid, right)
 		bm.transform(Matrix.Translation(pos) @ Matrix.Rotation(a, 4, "Z"))
-		# Double face : la palme se voit d'en dessous comme d'au-dessus.
 		dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
 		bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
 		b.add(bm, "leaves", foliage_color(base, light, r))
-	for k in range(3):
-		a = k * math.tau / 3
-		b.add(blob(0.13, 1, Matrix.Translation(pos + Vector((math.cos(a) * 0.2, math.sin(a) * 0.2, -0.15))), r, 0.05), "plain", solid(lin("#6e4a2e")))
+	b.add(blob(0.24, 1, Matrix.Translation(pos + Vector((0, 0, 0.05))), r, 0.1), "leaves", solid(lin("#4f7a2c")))
+	for k in range(4):
+		a = k * math.tau / 4 + 0.4
+		b.add(blob(0.13, 1, Matrix.Translation(pos + Vector((math.cos(a) * 0.2, math.sin(a) * 0.2, -0.17))), r, 0.05), "plain",
+			solid(lin("#7a5232")))
 	return b.finish()
 
 

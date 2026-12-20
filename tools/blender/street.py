@@ -1,0 +1,377 @@
+# Mobilier urbain, bateaux et intérieurs de boutique de Port-Mirabelle, modelés dans Blender par script.
+# Lancer : tools/blender/build.sh  (ou : python street.py <sortie.glb> avec le module bpy)
+#
+# Même esprit que le reste : formes pleines et arrondies de jouet moulé, couleurs franches.
+# Origine au sol, z vers le haut ; dans le jeu, Godot (x, y, z) = Blender (x, -z, y), donc le
+# « devant » d'un modèle (Blender -y) regarde vers +z dans Godot.
+# Matériaux : couleurs de sommet réelles, sauf paint / paint2 (blancs, teintés par le jeu :
+# coque de barque, toile de parasol, comptoir à la couleur de la boutique). « lamp » brille la nuit,
+# « wood » prend le motif bois du shader.
+import math
+import random
+import sys
+
+import bpy
+import bmesh
+from mathutils import Vector, Matrix
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from plants import lin, scale_col, Builder, solid, cone, blob  # noqa: E402
+from vehicles import rbox, disc, tube  # noqa: E402
+
+OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "street_kit.glb"
+W = lin("#ffffff")
+IRON = lin("#2f3a36")       # fonte peinte vert très sombre, comme les réverbères de ville
+STONE = lin("#e3d6bf")
+WOOD = lin("#b07640")
+WOOD_DARK = lin("#84522c")
+
+
+def ao(c, z0=0.0, z1=1.0, k0=0.72):
+	"""Plus sombre en bas (occlusion douce), dessous encore plus sombre."""
+	def fn(co, n):
+		t = max(0.0, min(1.0, (co.z - z0) / max(0.01, z1 - z0)))
+		k = k0 + (1.0 - k0) * t
+		if n.z < -0.5:
+			k *= 0.75
+		return scale_col(c, k)
+	return fn
+
+
+def ring(major, minor, z, seg=40, sides=8):
+	"""Boudin circulaire (margelle de bassin, bord de vasque)."""
+	bm = bmesh.new()
+	rows = []
+	for i in range(seg):
+		a = i * math.tau / seg
+		row = []
+		for j in range(sides):
+			b = j * math.tau / sides
+			r = major + minor * math.cos(b)
+			row.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, z + minor * math.sin(b))))
+		rows.append(row)
+	for i in range(seg):
+		for j in range(sides):
+			bm.faces.new((rows[i][j], rows[(i + 1) % seg][j], rows[(i + 1) % seg][(j + 1) % sides], rows[i][(j + 1) % sides]))
+	return bm
+
+
+def cyl(r1, r2, h, z=0.0, seg=12, x=0.0, y=0.0):
+	return cone(r1, r2, h, seg, Matrix.Translation((x, y, z)))
+
+
+# ————————————————————— Rue —————————————————————
+
+def lamp():
+	"""Réverbère de ville : socle cannelé, fût, bague, lanterne à six pans sous un chapeau."""
+	b = Builder("lamp_0", 30, smooth_angle=0.75)
+	b.add(cyl(0.26, 0.17, 0.5, 0, 8), "metal", ao(IRON, 0, 0.5, 0.8))
+	b.add(cyl(0.2, 0.2, 0.06, 0.5, 12), "metal", solid(IRON))
+	b.add(tube((0, 0, 0.5), (0, 0, 3.32), 0.065, 8), "metal", solid(IRON))
+	b.add(blob(0.1, 1, Matrix.Translation((0, 0, 1.4)), random.Random(1), 0.0, 0.8), "metal", solid(IRON))
+	b.add(cyl(0.1, 0.1, 0.08, 3.3, 10), "metal", solid(IRON))
+	b.add(cyl(0.07, 0.2, 0.16, 3.36, 6), "metal", solid(IRON))
+	b.add(cyl(0.2, 0.26, 0.45, 3.52, 6), "lamp", solid(lin("#ffe9b0")))
+	b.add(cyl(0.32, 0.05, 0.28, 3.95, 6), "metal", solid(IRON))
+	b.add(blob(0.06, 1, Matrix.Translation((0, 0, 4.27)), random.Random(2), 0.0), "metal", solid(IRON))
+	return b.finish()
+
+
+def bench():
+	"""Banc public : lattes de bois, pieds et accoudoirs en fonte. Dossier côté +y (Godot -z)."""
+	b = Builder("bench_0", 31, smooth_angle=0.75)
+	for x in (-0.78, 0.78):
+		b.add(rbox(x - 0.04, x + 0.04, -0.26, 0.3, 0.38, 0.44, 0.02, 1), "metal", solid(IRON))
+		b.add(tube((x, -0.2, 0.0), (x, -0.18, 0.42), 0.035, 5), "metal", solid(IRON))
+		b.add(tube((x, 0.18, 0.0), (x, 0.32, 0.98), 0.035, 5), "metal", solid(IRON))
+		b.add(tube((x, -0.22, 0.66), (x, 0.26, 0.66), 0.03, 5), "metal", solid(IRON))
+		b.add(tube((x, -0.2, 0.42), (x, -0.22, 0.66), 0.028, 5), "metal", solid(IRON))
+	for y in (-0.2, -0.03, 0.14):
+		b.add(rbox(-0.92, 0.92, y - 0.075, y + 0.075, 0.44, 0.5, 0.025, 2), "wood", ao(WOOD, 0.44, 0.5, 0.85))
+	for z, y in ((0.64, 0.26), (0.84, 0.3)):
+		bm = rbox(-0.92, 0.92, -0.025, 0.025, -0.07, 0.07, 0.02, 2)
+		bm.transform(Matrix.Translation((0, y, z)) @ Matrix.Rotation(-0.2, 4, "X"))
+		b.add(bm, "wood", solid(WOOD))
+	return b.finish()
+
+
+def fountain():
+	"""Fontaine de place (rayon 3 m, le jeu la met à l'échelle) : bassin à margelle, fût, vasques."""
+	b = Builder("fountain_0", 32, smooth_angle=0.75)
+	water, light_water = lin("#2fa3c9"), lin("#8fd8ee")
+	b.add(cyl(3.15, 3.0, 0.4, 0, 40), "stone", ao(STONE, 0, 0.6, 0.78))
+	b.add(ring(2.95, 0.16, 0.56, 48, 8), "stone", solid(STONE))
+	b.add(cyl(2.85, 2.85, 0.06, 0.42, 40), "water", lambda co, n: water)
+	b.add(cyl(0.62, 0.42, 0.3, 0.5, 14), "stone", solid(scale_col(STONE, 0.92)))
+	b.add(cyl(0.42, 0.32, 1.1, 0.8, 14), "stone", ao(STONE, 0.5, 1.9, 0.85))
+	b.add(cyl(0.32, 1.15, 0.36, 1.6, 24), "stone", ao(STONE, 1.6, 1.96, 0.75))
+	b.add(ring(1.12, 0.08, 1.96, 32, 6), "stone", solid(STONE))
+	b.add(cyl(1.05, 1.05, 0.03, 1.9, 24), "water", lambda co, n: water)
+	b.add(cyl(0.18, 0.14, 0.55, 1.95, 10), "stone", solid(STONE))
+	b.add(cyl(0.14, 0.5, 0.18, 2.48, 16), "stone", solid(STONE))
+	b.add(ring(0.48, 0.05, 2.66, 20, 6), "stone", solid(STONE))
+	b.add(blob(0.2, 1, Matrix.Translation((0, 0, 2.78)), random.Random(3), 0.1), "water", lambda co, n: light_water)
+	b.add(blob(0.1, 1, Matrix.Translation((0, 0, 3.02)), random.Random(4), 0.05), "water", lambda co, n: W)
+	# Quatre filets d'eau qui retombent de la vasque dans le bassin.
+	for k in range(4):
+		a = k * math.tau / 4 + math.pi / 4
+		p0 = Vector((math.cos(a) * 1.15, math.sin(a) * 1.15, 1.92))
+		p1 = Vector((math.cos(a) * 1.55, math.sin(a) * 1.55, 0.52))
+		mid = (p0 + p1) / 2 + Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, 0.25))
+		b.add(tube(p0, mid, 0.05, 6), "water", lambda co, n: light_water)
+		b.add(tube(mid, p1, 0.05, 6), "water", lambda co, n: light_water)
+		b.add(blob(0.16, 1, Matrix.Translation(p1) @ Matrix.Diagonal((1.2, 1.2, 0.35, 1)), random.Random(5 + k), 0.2), "water",
+			lambda co, n: W)
+	return b.finish()
+
+
+def bollard():
+	"""Bitte d'amarrage en fonte : fût évasé, tête en champignon."""
+	b = Builder("bollard_0", 33, smooth_angle=0.75)
+	b.add(cyl(0.24, 0.17, 0.12, 0, 12), "metal", solid(IRON))
+	b.add(cyl(0.16, 0.13, 0.55, 0.1, 12), "metal", ao(IRON, 0, 0.7, 0.8))
+	b.add(blob(0.2, 1, Matrix.Translation((0, 0, 0.7)) @ Matrix.Diagonal((1, 1, 0.55, 1)), random.Random(6), 0.0), "metal", solid(IRON))
+	return b.finish()
+
+
+def boat():
+	"""Pointu (barque marseillaise), 5 m : coque effilée aux deux bouts, bord relevé, liseré blanc,
+	pont en bois, petite cabine, mât. Coque « paint », toit de cabine « paint2 »."""
+	b = Builder("boat_0", 34, smooth_angle=0.6)
+	L = 2.5
+	N, M = 22, 10
+
+	def section(t):
+		w = 0.95 * max(0.0, 1.0 - abs(t) ** 2.4) ** 0.6 + 0.015
+		top = 0.55 + 0.28 * t ** 4
+		bot = -0.25 + 0.42 * t ** 4
+		return w, top, bot
+
+	def loft(rows_fn, mat, col):
+		bm = bmesh.new()
+		rows = []
+		for i in range(N + 1):
+			t = -1.0 + 2.0 * i / N
+			rows.append([bm.verts.new(p) for p in rows_fn(t)])
+		for i in range(N):
+			for j in range(len(rows[0]) - 1):
+				bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]))
+		bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+		b.add(bm, mat, col)
+
+	def hull(t):
+		w, top, bot = section(t)
+		out = []
+		for j in range(M + 1):
+			phi = -math.pi / 2 + math.pi * j / M
+			out.append((t * L, w * math.sin(phi), top - (top - bot) * math.cos(phi) ** 0.8))
+		return out
+	loft(hull, "paint", ao(W, -0.25, 0.55, 0.65))
+
+	def band(t):
+		w, top, bot = section(t)
+		w += 0.025
+		return [(t * L, -w, top - 0.1), (t * L, -w - 0.01, top + 0.03), (t * L, w + 0.01, top + 0.03), (t * L, w, top - 0.1)]
+	loft(band, "white", solid(W))
+	# Pont en bois au ras du bord.
+	bm = bmesh.new()
+	left, right = [], []
+	for i in range(N + 1):
+		t = -0.97 + 1.94 * i / N
+		w, top, bot = section(t)
+		left.append(bm.verts.new((t * L, -w * 0.96, top - 0.04)))
+		right.append(bm.verts.new((t * L, w * 0.96, top - 0.04)))
+	for i in range(N):
+		bm.faces.new((left[i], right[i], right[i + 1], left[i + 1]))
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	for f in bm.faces:
+		if f.normal.z < 0:
+			f.normal_flip()
+	b.add(bm, "wood", solid(WOOD))
+	b.add(rbox(-1.35, -0.15, -0.52, 0.52, 0.48, 1.32, 0.1, 2), "white", ao(W, 0.5, 1.3, 0.85))
+	b.add(rbox(-1.25, -0.25, -0.53, -0.5, 0.95, 1.2, 0.04, 1), "glass", solid(lin("#5f7f96")))
+	b.add(rbox(-1.25, -0.25, 0.5, 0.53, 0.95, 1.2, 0.04, 1), "glass", solid(lin("#5f7f96")))
+	b.add(rbox(-1.45, -0.05, -0.62, 0.62, 1.3, 1.42, 0.05, 2), "paint2", solid(W))
+	b.add(tube((1.0, 0, 0.5), (1.0, 0, 2.7), 0.045, 8), "wood", solid(WOOD_DARK))
+	b.add(tube((2.45, 0, 0.75), (2.75, 0, 1.0), 0.04, 6), "wood", solid(WOOD_DARK))  # capian (étrave)
+	# Bouée sur le toit de la cabine.
+	bm = ring(0.16, 0.05, 1.47, 16, 6)
+	bm.transform(Matrix.Translation((-0.75, 0, 0)))
+	b.add(bm, "plain", solid(lin("#f26d4d")))
+	return b.finish()
+
+
+def parasol():
+	"""Parasol de plage : toile en huit pans festonnés (un sur deux à la couleur), mât blanc."""
+	b = Builder("parasol_0", 35, smooth_angle=0.9)
+	b.add(tube((0, 0, 0), (0, 0, 2.62), 0.035, 6), "white", solid(lin("#f4f1e8")))
+	apex = Vector((0, 0, 2.62))
+	for k in range(8):
+		bm = bmesh.new()
+		a0, a1 = k * math.tau / 8, (k + 1) * math.tau / 8
+		sub = 4
+		top = bm.verts.new(apex)
+		mid, rim = [], []
+		for s in range(sub + 1):
+			a = a0 + (a1 - a0) * s / sub
+			sc = math.sin(math.pi * s / sub)   # feston : le bord se creuse au milieu du pan
+			mid.append(bm.verts.new((math.cos(a) * 0.72, math.sin(a) * 0.72, 2.43)))
+			rim.append(bm.verts.new((math.cos(a) * (1.35 - 0.06 * sc), math.sin(a) * (1.35 - 0.06 * sc), 2.15 + 0.07 * sc)))
+		for s in range(sub):
+			bm.faces.new((top, mid[s], mid[s + 1]))
+			bm.faces.new((mid[s], rim[s], rim[s + 1], mid[s + 1]))
+		dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
+		bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
+		b.add(bm, "paint" if k % 2 == 0 else "white", lambda co, n: scale_col(W, 0.8 if n.z < 0 else 1.0))
+	b.add(blob(0.08, 1, Matrix.Translation((0, 0, 2.68)), random.Random(7), 0.0), "paint", solid(W))
+	return b.finish()
+
+
+# ————————————————————— Intérieurs de boutique —————————————————————
+# Modules de 1 m de long (x de -0,5 à 0,5) et 1 m de profondeur nominale (le jeu les étire),
+# façade vers -y (vers la salle).
+
+GOODS = ["#e04a3c", "#f2b33d", "#3f8fd6", "#5fae4a", "#f4f1e8", "#e8742f", "#8a4fbf", "#2f6fae", "#d93f6e", "#c9a46a"]
+
+
+def goods_row(b, rng, x0, x1, y, depth, z, hmax, side):
+	"""Une rangée d'articles serrés : boîtes, bocaux, bouteilles, conserves."""
+	x = x0 + 0.02
+	while x < x1 - 0.08:
+		kind = rng.random()
+		col = lin(rng.choice(GOODS))
+		if kind < 0.4:
+			w = rng.uniform(0.1, 0.17)
+			h = min(hmax, rng.uniform(0.18, 0.3))
+			b.add(rbox(x, x + w, y - depth / 2, y + depth / 2, z, z + h, 0.012, 1), "plain", ao(col, z, z + h, 0.8))
+			b.add(rbox(x + 0.015, x + w - 0.015, y - side * (depth / 2 + 0.003) - 0.002, y - side * (depth / 2 + 0.003) + 0.002,
+				z + h * 0.45, z + h * 0.8, 0.0, 1), "plain", solid(W))  # étiquette
+		elif kind < 0.7:
+			w = 0.09
+			h = min(hmax, 0.24)
+			yy = y - side * depth * 0.2
+			b.add(cyl(0.035, 0.035, h * 0.7, z, 6, x + 0.045, yy), "plain", ao(col, z, z + h, 0.8))
+			b.add(cyl(0.035, 0.014, h * 0.3, z + h * 0.7, 6, x + 0.045, yy), "plain", solid(col))
+		else:
+			w = 0.1
+			h = min(hmax, 0.12)
+			yy = y - side * depth * 0.2
+			b.add(cyl(0.045, 0.045, h, z, 7, x + 0.05, yy), "plain", ao(col, z, z + h, 0.85))
+			b.add(cyl(0.047, 0.047, 0.015, z + h, 7, x + 0.05, yy), "plain", solid(lin("#c9c9c2")))
+		x += w + 0.015
+
+
+def shelf():
+	"""Gondole de supérette : pied, dos central, trois étagères de chaque côté, remplies."""
+	b = Builder("shelf_0", 36, smooth_angle=0.75)
+	rng = random.Random(36)
+	b.add(rbox(-0.5, 0.5, -0.46, 0.46, 0.0, 0.12, 0.02, 1), "wood", solid(WOOD_DARK))
+	b.add(rbox(-0.5, 0.5, -0.04, 0.04, 0.0, 1.7, 0.02, 1), "wood", ao(WOOD, 0, 1.7, 0.8))
+	b.add(rbox(-0.52, 0.52, -0.08, 0.08, 1.66, 1.74, 0.02, 1), "wood", solid(WOOD))
+	for z in (0.12, 0.6, 1.1):
+		if z > 0.2:
+			b.add(rbox(-0.5, 0.5, -0.46, 0.46, z - 0.03, z, 0.01, 1), "wood", solid(WOOD))
+		for side in (-1, 1):
+			goods_row(b, rng, -0.5, 0.5, side * 0.25, 0.32, z, 0.4, side)
+	return b.finish()
+
+
+def fridge():
+	"""Vitrine réfrigérée ouverte : caisson blanc, fond sombre éclairé, boissons alignées, bandeau bleu."""
+	b = Builder("fridge_0", 37, smooth_angle=0.75)
+	rng = random.Random(37)
+	white = lin("#f4f1ea")
+	for x in (-0.5, 0.46):
+		b.add(rbox(x, x + 0.04, -0.5, 0.5, 0.0, 2.1, 0.015, 1), "plain", ao(white, 0, 2.1, 0.85))
+	b.add(rbox(-0.5, 0.5, 0.42, 0.5, 0.0, 2.1, 0.015, 1), "plain", solid(lin("#3b4652")))
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 0.0, 0.3, 0.02, 1), "plain", ao(white, 0, 0.3, 0.8))
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 1.85, 2.1, 0.03, 2), "plain", solid(white))
+	b.add(rbox(-0.47, 0.47, -0.52, -0.49, 1.9, 2.05, 0.01, 1), "plain", solid(lin("#3f7fc0")))
+	b.add(rbox(-0.46, 0.46, -0.3, 0.42, 1.8, 1.84, 0.0, 1), "lamp", solid(lin("#eaf6ff")))
+	drinks = ["#e04a3c", "#3f8fd6", "#f2b33d", "#5fae4a", "#8fd0f0", "#e8742f"]
+	for z in (0.3, 0.8, 1.3):
+		if z > 0.4:
+			b.add(rbox(-0.46, 0.46, -0.45, 0.42, z - 0.02, z, 0.0, 1), "plain", solid(lin("#c9ced4")))
+		for row in range(1):
+			y = -0.3
+			x = -0.4
+			col = lin(rng.choice(drinks))
+			while x < 0.42:
+				b.add(cyl(0.04, 0.04, 0.2, z, 6, x, y), "plain", ao(col, z, z + 0.3, 0.8))
+				b.add(cyl(0.04, 0.015, 0.1, z + 0.2, 6, x, y), "plain", solid(col))
+				x += 0.1
+	for x in (-0.48, 0.48):
+		b.add(rbox(x - 0.015, x + 0.015, -0.53, -0.49, 0.3, 1.85, 0.005, 1), "plain", solid(lin("#c9ced4")))
+	return b.finish()
+
+
+def counter():
+	"""Comptoir : caisson à la couleur de la boutique (paint), panneaux moulurés, plateau clair."""
+	b = Builder("counter_0", 38, smooth_angle=0.75)
+	b.add(rbox(-0.5, 0.5, -0.45, 0.45, 0.0, 0.95, 0.03, 2), "paint", ao(W, 0, 0.95, 0.8))
+	b.add(rbox(-0.5, 0.5, -0.47, 0.47, 0.0, 0.08, 0.02, 1), "wood", solid(WOOD_DARK))
+	b.add(rbox(-0.38, 0.38, -0.475, -0.45, 0.2, 0.78, 0.02, 1), "paint", solid(scale_col(W, 0.88)))
+	b.add(rbox(-0.52, 0.52, -0.5, 0.5, 0.95, 1.02, 0.025, 2), "stone", solid(lin("#efe6d6")))
+	return b.finish()
+
+
+def register():
+	"""Caisse enregistreuse : socle, tiroir, clavier, petit écran."""
+	b = Builder("register_0", 39, smooth_angle=0.75)
+	dark, grey = lin("#3a3a42"), lin("#c9c9c2")
+	b.add(rbox(-0.22, 0.22, -0.2, 0.2, 0.0, 0.1, 0.02, 1), "plain", solid(dark))
+	bm = rbox(-0.18, 0.18, -0.16, 0.1, 0.1, 0.16, 0.02, 1)
+	b.add(bm, "plain", solid(grey))
+	for i in range(3):
+		for j in range(3):
+			b.add(rbox(-0.12 + i * 0.08, -0.07 + i * 0.08, -0.12 + j * 0.07, -0.08 + j * 0.07, 0.16, 0.18, 0.005, 1), "plain", solid(W))
+	b.add(rbox(-0.12, 0.12, 0.1, 0.14, 0.12, 0.34, 0.015, 1), "plain", solid(dark))
+	b.add(rbox(-0.1, 0.1, 0.095, 0.1, 0.16, 0.3, 0.0, 1), "lamp", solid(lin("#7fe0a0")))
+	return b.finish()
+
+
+def rack():
+	"""Présentoir de l'armurier : panneau de bois sombre, crochets, armes en exposition."""
+	b = Builder("rack_0", 40, smooth_angle=0.75)
+	b.add(rbox(-0.5, 0.5, 0.1, 0.5, 0.0, 2.0, 0.02, 1), "wood", ao(WOOD_DARK, 0, 2.0, 0.8))
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 0.0, 0.7, 0.03, 2), "wood", ao(WOOD, 0, 0.7, 0.8))
+	b.add(rbox(-0.52, 0.52, -0.52, 0.52, 0.7, 0.75, 0.02, 1), "wood", solid(WOOD_DARK))
+	metal, metal2, stock = lin("#4a4a55"), lin("#6a6a78"), lin("#b88462")
+	# Fusil (haut) : canon, crosse en bois.
+	b.add(tube((-0.42, 0.05, 1.62), (0.3, 0.05, 1.62), 0.028, 8), "plain", solid(metal))
+	b.add(rbox(0.25, 0.46, 0.02, 0.09, 1.52, 1.66, 0.02, 1), "plain", solid(stock))
+	# Pistolet (milieu).
+	b.add(rbox(-0.3, -0.06, 0.03, 0.08, 1.2, 1.26, 0.012, 1), "plain", solid(metal2))
+	b.add(rbox(-0.12, -0.05, 0.03, 0.08, 1.08, 1.22, 0.012, 1), "plain", solid(metal))
+	# Batte (bas, en biais).
+	b.add(tube((0.05, 0.05, 0.85), (0.42, 0.05, 1.25), 0.035, 8), "plain", solid(stock))
+	for x in (-0.3, 0.1, 0.35):
+		b.add(tube((x, 0.1, 1.55), (x, 0.0, 1.55), 0.01, 5), "plain", solid(lin("#c9c9c2")))
+	# Boîtes de cartouches sur le meuble bas.
+	for i in range(3):
+		b.add(rbox(-0.4 + i * 0.28, -0.2 + i * 0.28, -0.3, -0.1, 0.75, 0.86, 0.01, 1), "plain",
+			solid(lin(["#c94a3a", "#3f6fae", "#e2b04a"][i])))
+	return b.finish()
+
+
+def main():
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	lamp()
+	bench()
+	fountain()
+	bollard()
+	boat()
+	parasol()
+	shelf()
+	fridge()
+	counter()
+	register()
+	rack()
+	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
+		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
+	for o in bpy.data.objects:
+		print("  ", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
+
+
+if __name__ == "__main__":
+	main()
