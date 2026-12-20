@@ -1,73 +1,110 @@
-## PLACE DU CARILLON — première zone de Port-Mirabelle (Vieux-Carillon).
+## LE VIEUX-CARILLON — premier quartier de Port-Mirabelle, sur sa butte au-dessus de la mer.
 ##
-## Tout ce qui est dans la zone est ici. Pour ajouter une maison, un arbre, un banc :
-## ajouter une ligne dans la bonne liste. Repère : x vers l'est, y vers le sud, en mètres.
-## Un rectangle = coin haut-gauche (x, y) + largeur w + profondeur h.
+## Inspiré de la forme des vieux quartiers sur colline des villes portuaires du sud (rien n'est
+## recopié) : une place ronde au sommet, des rues qui tournent autour, des montées et des escaliers
+## qui dégringolent vers la corniche et le port, des maisons hautes et serrées.
 ##
-## Plan (80 × 80 m) :
-##   - rues nord-sud : x 20→28 et x 52→60 ; rues est-ouest : y 20→28 et y 52→60
-##   - la place au centre (28→52), cinq pâtés de maisons autour
-##   - le quai au sud (y 60→66), puis le canal
+## Format 2 (voir data/city.gd) : on écrit les carrefours et les rues ; les maisons ordinaires,
+## réverbères et chemins des passants sont générés le long des rues (scripts/world/city_gen.gd).
+## Repère : x vers l'est, y vers le sud, en mètres. Le quartier occupe x 0 → 80, y 0 → 112.
+## On en sort au nord (Zone Biscuit, deux rues), à l'ouest (Plage des Guimauves, deux rues),
+## à l'est vers le port (Grand-Rue, Corniche, rue de la Loge).
+##
+## Placement par rapport à une rue : {"on": rue, "at": 0 → 1 le long de la rue, "offset": mètres à
+## gauche du sens de la rue (négatif : à droite)}.
 
 const ZONE := {
 	"id": "carillon",
 	"name": "Vieux-Carillon",
-	"area": {"x": 0, "y": 0, "w": 80, "h": 80},
+	"area": {"x": 0, "y": 0, "w": 80, "h": 112},
 	"city": "Port-Mirabelle",
 	"width": 80,
-	"height": 80,
-	# Arrêt de bus, au bord de la place, face à la supérette. facing en degrés (0 = est, -90 = nord).
-	"spawn": {"x": 36.6, "y": 29.1, "facing": -90},
+	"height": 112,
+	"style": "panier",
+	# Arrêt de bus devant la supérette, au bord de la place.
+	"spawn": {"x": 32.5, "y": 24.2, "facing": -90},
 
-	# Sols : la chaussée partout, sauf ces zones.
-	"ground": [
-		{"kind": "sidewalk", "x": 0, "y": 0, "w": 20, "h": 20},
-		{"kind": "sidewalk", "x": 28, "y": 0, "w": 24, "h": 20},
-		{"kind": "sidewalk", "x": 60, "y": 0, "w": 20, "h": 20},
-		{"kind": "sidewalk", "x": 0, "y": 28, "w": 20, "h": 24},
-		{"kind": "sidewalk", "x": 60, "y": 28, "w": 20, "h": 24},
-		{"kind": "plaza", "x": 28, "y": 28, "w": 24, "h": 24},
-		# Pelouses aux quatre coins de la place (on peut marcher dessus).
-		{"kind": "grass", "x": 31, "y": 31, "w": 6.5, "h": 6.5},
-		{"kind": "grass", "x": 42.5, "y": 31, "w": 6.5, "h": 6.5},
-		{"kind": "grass", "x": 31, "y": 42.5, "w": 6.5, "h": 6.5},
-		{"kind": "grass", "x": 42.5, "y": 42.5, "w": 6.5, "h": 6.5},
-		{"kind": "sidewalk", "x": 0, "y": 60, "w": 80, "h": 6},
-		{"kind": "water", "x": 0, "y": 66, "w": 80, "h": 14},
+	# Relief : la butte (sommet plat où est la place), un épaulement vers le port, la mer au sud.
+	"relief": {
+		"hills": [
+			{"x": 34, "y": 42, "top": 6.0, "flat": 8, "radius": 44},
+			{"x": 60, "y": 40, "top": 3.2, "flat": 4, "radius": 24},
+		],
+		# La mer : plage à l'ouest (dans le prolongement de la Plage des Guimauves), rochers ensuite.
+		# edges : genre de certains bords (numéro du bord → genre), les autres prennent « edge ».
+		"water": [
+			{"edge": "rock", "edges": {"0": "beach", "1": "beach"},
+				"poly": [[-8, 74], [16, 74], [24, 77.5], [34, 81.5], [44, 86], [54, 88.5], [64, 91], [72, 95], [78, 100],
+					[81, 106], [84, 111], [98, 113], [112, 113], [116, 110], [178, 110], [178, 130], [-8, 130]]},
+		],
+		# Raccords à plat avec les quartiers voisins (sol plat).
+		"flats": [
+			{"rect": [18, -2, 12, 5], "h": 0.0, "blend": 14},
+			{"rect": [-2, 18, 5, 12], "h": 0.0, "blend": 14},
+			{"rect": [-2, 50, 5, 12], "h": 0.0, "blend": 14},
+		],
+	},
+
+	"street_nodes": {
+		# Entrées du quartier
+		"n_n1": [24, 0], "n_w1": [0, 24], "n_w2": [0, 56],
+		# La place ronde du sommet (rue qui en fait le tour, rayon 13,5 autour de (34, 42))
+		"c_nw": [24.45, 32.45], "c_ne": [43.55, 32.45], "c_e": [47.5, 42], "c_se": [43.55, 51.55],
+		"c_s": [34, 55.5], "c_sw": [24.45, 51.55], "c_w": [20.5, 42],
+		# Carrefours
+		"j_nw": [14, 16], "x1": [46, 14], "j_e": [64, 42], "g_end": [64, 57],
+		"k1": [26, 70], "k2": [58, 82],
+	},
+
+	# width : largeur de la chaussée (sans les trottoirs). kind : road (par défaut), alley (ruelle),
+	# stairs (escalier). crossings : passages piétons au milieu (0 → 1 le long de la rue).
+	"streets": [
+		# Tour de la Place
+		{"id": "ring_n", "a": "c_nw", "b": "c_ne", "via": [[30.51, 28.96], [37.49, 28.96]], "width": 6.0, "name": "Tour de la Place", "crossings": [0.5]},
+		{"id": "ring_e1", "a": "c_ne", "b": "c_e", "via": [[47.04, 38.51]], "width": 6.0, "name": "Tour de la Place", "crossings": [0.5]},
+		{"id": "ring_e2", "a": "c_e", "b": "c_se", "via": [[47.04, 45.49]], "width": 6.0, "name": "Tour de la Place"},
+		{"id": "ring_s1", "a": "c_se", "b": "c_s", "via": [[37.49, 55.04]], "width": 6.0, "name": "Tour de la Place", "crossings": [0.5]},
+		{"id": "ring_s2", "a": "c_s", "b": "c_sw", "via": [[28.83, 54.47]], "width": 6.0, "name": "Tour de la Place"},
+		{"id": "ring_w1", "a": "c_sw", "b": "c_w", "via": [[21.53, 47.17]], "width": 6.0, "name": "Tour de la Place"},
+		{"id": "ring_w2", "a": "c_w", "b": "c_nw", "via": [[21.53, 36.83]], "width": 6.0, "name": "Tour de la Place", "crossings": [0.5]},
+		# Montées et rues du nord
+		{"id": "accoules", "a": "j_nw", "b": "c_nw", "via": [[17, 24]], "width": 6.0, "name": "Montée des Accoules"},
+		{"id": "petitpuits", "a": "n_w1", "b": "j_nw", "via": [[4.5, 23.6], [9, 19]], "width": 6.0, "name": "Rue du Petit-Puits"},
+		{"id": "biscuitiers", "a": "n_n1", "b": "j_nw", "via": [[23.6, 4.5], [19.5, 9.5]], "width": 6.0, "name": "Rue des Biscuitiers"},
+		{"id": "petitfour", "a": "n_n1", "b": "x1", "via": [[26.5, 3.6], [34, 4.8]], "width": 3.2, "kind": "alley", "name": "Rue du Petit-Four"},
+		{"id": "oliviers", "a": "c_ne", "b": "x1", "via": [[46.5, 22]], "width": 3.0, "kind": "stairs", "name": "Montée des Oliviers"},
+		{"id": "fontaine", "a": "x1", "b": "n_n2", "via": [[52, 6.5], [55.6, 3]], "width": 3.2, "kind": "alley", "name": "Rue Fontaine-Rose"},
+		# Vers le port
+		{"id": "caisserie", "a": "c_e", "b": "j_e", "via": [[56.5, 43]], "width": 6.0, "name": "Rue Caisserie"},
+		{"id": "loge", "a": "j_e", "b": "b_1", "via": [[70, 28]], "width": 6.0, "name": "Rue de la Loge"},
+		{"id": "grandrue", "a": "j_e", "b": "q_nw", "via": [[74, 41]], "width": 6.0, "name": "Grand-Rue"},
+		# Le bout de rue fermé du garage clandestin (hors circulation)
+		{"id": "impasse", "a": "j_e", "b": "g_end", "width": 6.0, "name": "Impasse de la Clé"},
+		# Vers la plage et la corniche
+		{"id": "corail", "a": "n_w2", "b": "c_sw", "via": [[5, 56.2], [12, 56.5]], "width": 6.0, "name": "Montée du Corail"},
+		{"id": "pecheurs", "a": "c_s", "b": "k1", "via": [[30.5, 63.5]], "width": 3.0, "kind": "stairs", "name": "Escalier des Pêcheurs"},
+		{"id": "mouettes", "a": "c_se", "b": "k2", "via": [[51, 63], [55, 73]], "width": 6.0, "name": "Rue des Mouettes"},
+		{"id": "corniche1", "a": "n_w2", "b": "k1", "via": [[4.5, 57.2], [13, 64]], "width": 6.5, "name": "Corniche", "build": true},
+		{"id": "corniche2", "a": "k1", "b": "k2", "via": [[42, 77.5]], "width": 6.5, "name": "Corniche", "crossings": [0.5]},
+		{"id": "corniche3", "a": "k2", "b": "q_sw", "via": [[72, 88.2]], "width": 6.5, "name": "Corniche"},
 	],
 
-	# Chaussées (pour le marquage au sol). "h" = est-ouest, "v" = nord-sud.
-	"roads": [
-		{"dir": "v", "x": 20, "y": 0, "w": 8, "h": 60},
-		{"dir": "v", "x": 52, "y": 0, "w": 8, "h": 60},
-		{"dir": "h", "x": 0, "y": 20, "w": 80, "h": 8},
-		{"dir": "h", "x": 0, "y": 52, "w": 80, "h": 8},
+	# Sols particuliers (dessinés, et où l'on ne construit pas) : place, plage…
+	"landuse": [
+		{"kind": "plaza", "poly": [[44.2, 42], [43.42, 45.9], [41.21, 49.21], [37.9, 51.42], [34, 52.2], [30.1, 51.42], [26.79, 49.21], [24.58, 45.9],
+			[23.8, 42], [24.58, 38.1], [26.79, 34.79], [30.1, 32.58], [34, 31.8], [37.9, 32.58], [41.21, 34.79], [43.42, 38.1]]},
+		{"kind": "sand", "poly": [[0, 63], [9, 67.5], [17, 71.5], [24, 75.5], [22, 80], [0, 78]]},
 	],
 
-	# Maisons pleines. roof : "gable" (deux pentes), "hip" (quatre pans), "flat" (plat).
-	# door : côté de la porte décorative ("n", "s", "e", "w").
+	# Maisons dessinées à la main (les autres sont générées). rot : maison tournée (centre cx, cy).
 	"buildings": [
-		# Pâté nord-ouest
-		{"id": "nw1", "x": 0.5, "y": 8, "w": 8, "h": 9.5, "height": 7, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "s"},
-		{"id": "nw2", "x": 9, "y": 7, "w": 8.5, "h": 10.5, "height": 9, "color": "#b8ead3", "roof": "hip", "roof_color": "#5fb3a8", "door": "s"},
-		{"id": "nw3", "x": 0.5, "y": 0.5, "w": 17, "h": 6, "height": 6, "color": "#d3c2f2", "roof": "flat", "roof_color": "#a98bd6"},
-		# Pâté nord (autour de la supérette)
-		{"id": "nm1", "x": 30.5, "y": 0.5, "w": 3.6, "h": 17, "height": 8.5, "color": "#d3c2f2", "roof": "gable", "roof_color": "#a98bd6", "door": "s"},
-		{"id": "nm2", "x": 46, "y": 0.5, "w": 3.5, "h": 17, "height": 7, "color": "#fde9a6", "roof": "hip", "roof_color": "#e9897d", "door": "s"},
-		{"id": "nm3", "x": 34.5, "y": 0.5, "w": 11, "h": 6, "height": 9.5, "color": "#bfe0f7", "roof": "flat", "roof_color": "#7fb2dc"},
-		# Pâté nord-est
-		{"id": "ne1", "x": 62.5, "y": 8, "w": 8, "h": 9.5, "height": 6.5, "color": "#ffd0b0", "roof": "gable", "roof_color": "#e9897d", "door": "s"},
-		{"id": "ne2", "x": 71, "y": 7.5, "w": 8.5, "h": 10, "height": 8, "color": "#b8ead3", "roof": "gable", "roof_color": "#5fb3a8", "door": "s"},
-		{"id": "ne3", "x": 62.5, "y": 0.5, "w": 17, "h": 6.5, "height": 10, "color": "#f9b9c6", "roof": "flat", "roof_color": "#e9897d"},
-		# Pâté ouest
-		{"id": "wm1", "x": 0.5, "y": 30.5, "w": 5.5, "h": 8, "height": 7, "color": "#fde9a6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
-		{"id": "wm2", "x": 0.5, "y": 39.5, "w": 8, "h": 10, "height": 9, "color": "#d3c2f2", "roof": "hip", "roof_color": "#a98bd6", "door": "s"},
-		{"id": "wm3", "x": 9, "y": 39.5, "w": 8.5, "h": 10, "height": 6, "color": "#bfe0f7", "roof": "gable", "roof_color": "#7fb2dc", "door": "e"},
-		# Pâté est
-		{"id": "em1", "x": 62.5, "y": 30.5, "w": 8, "h": 9, "height": 8, "color": "#b8ead3", "roof": "gable", "roof_color": "#5fb3a8", "door": "n"},
-		{"id": "em2", "x": 71, "y": 30.5, "w": 8.5, "h": 9, "height": 6, "color": "#ffd0b0", "roof": "hip", "roof_color": "#e9897d", "door": "n"},
-		# em3 : l'atelier du garage clandestin (rideau de fer côté rue, voir chop_shop).
-		{"id": "em3", "x": 62.5, "y": 40, "w": 17, "h": 9.5, "height": 7, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
+		# L'église du Carillon et son clocher, à l'est de la place.
+		{"id": "eglise", "x": 55, "y": 22.5, "w": 8, "h": 12.5, "height": 9, "color": "#fff0d9", "roof": "gable", "roof_color": "#d9785f", "door": "w"},
+		{"id": "clocher", "x": 52.2, "y": 30.6, "w": 3.6, "h": 3.6, "height": 16, "color": "#fff0d9", "roof": "spire", "roof_color": "#d9785f"},
+		# L'atelier du garage clandestin, au bout de l'impasse (rideau de fer côté impasse).
+		# Le Dispensaire du Port, sur le quai (on s'y réveille après un K.-O.).
+		{"id": "dispensaire", "x": 71, "y": 50, "w": 6.5, "h": 14, "height": 8, "color": "#ffffff", "roof": "flat", "roof_color": "#8fd6c9", "door": "e"},
+		{"id": "atelier", "x": 58.5, "y": 62.5, "w": 11.5, "h": 8.5, "height": 6.5, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
 	],
 
 	# Bâtiments où l'on entre. door.at : position de la porte le long du mur (0 → 1).
@@ -76,18 +113,18 @@ const ZONE := {
 			"id": "nougat",
 			"name": "Chez Nougat",
 			"sign": "CHEZ NOUGAT",
-			"x": 34.5, "y": 7, "w": 11, "h": 10.5,
+			"x": 28.5, "y": 12.5, "w": 11, "h": 10.5,
 			"height": 4.2,
 			"color": "#fff3e2",
 			"roof_color": "#6fc2b8",
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			"furniture": [
-				{"kind": "shelf", "x": 37.5, "y": 8.5, "w": 1, "h": 4},
-				{"kind": "shelf", "x": 40.5, "y": 8.5, "w": 1, "h": 4},
-				{"kind": "fridge", "x": 43.6, "y": 7.6, "w": 1.5, "h": 5.5},
-				{"kind": "counter", "x": 35.2, "y": 14.5, "w": 3, "h": 0.8},
+				{"kind": "shelf", "x": 31.5, "y": 14, "w": 1, "h": 4},
+				{"kind": "shelf", "x": 34.5, "y": 14, "w": 1, "h": 4},
+				{"kind": "fridge", "x": 37.6, "y": 13.1, "w": 1.5, "h": 5.5},
+				{"kind": "counter", "x": 29.2, "y": 20, "w": 3, "h": 0.8},
 			],
-			"keeper": {"x": 36.4, "y": 13.7, "name": "Monsieur Nougat", "greeting": "Bienvenue chez Nougat !"},
+			"keeper": {"x": 30.4, "y": 19.2, "name": "Monsieur Nougat", "greeting": "Bienvenue chez Nougat !"},
 			# Caisse que l'on peut braquer : ce qu'elle contient (au hasard entre les deux).
 			"robbery": {"cash_min": 150, "cash_max": 300},
 		},
@@ -95,11 +132,11 @@ const ZONE := {
 			"id": "poivre",
 			"name": "Armurerie Poivre",
 			"sign": "ARMURERIE",
-			"x": 6.5, "y": 30.5, "w": 11, "h": 8,
+			"x": 4, "y": 37.5, "w": 10, "h": 10,
 			"height": 4.2,
 			"color": "#f1e4f7",
 			"roof_color": "#8a7fb0",
-			"door": {"side": "n", "at": 0.5, "width": 1.6},
+			"door": {"side": "e", "at": 0.5, "width": 1.6},
 			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
 			"shop": "weapons",
 			# Horaires d'ouverture (de, à) ; sans horaires, ouvert jour et nuit (Chez Nougat).
@@ -107,156 +144,123 @@ const ZONE := {
 			# Pas de braquage ici : la marchande est mieux armée que toi.
 			"no_robbery": "Pose ça avant que je me fâche.",
 			"furniture": [
-				{"kind": "rack", "x": 7, "y": 31.2, "w": 0.7, "h": 6.2},
-				{"kind": "rack", "x": 16.3, "y": 31.2, "w": 0.7, "h": 6.2},
-				{"kind": "counter", "x": 9.5, "y": 34.6, "w": 5, "h": 0.8},
+				{"kind": "rack", "x": 4.6, "y": 38.4, "w": 0.7, "h": 8.2},
+				{"kind": "counter", "x": 9.2, "y": 39.8, "w": 0.8, "h": 5.4},
 			],
-			# facing : direction du regard en degrés (-90 = vers le nord, vers la porte).
-			"keeper": {"x": 12, "y": 36.3, "facing": -90, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
+			# facing : direction du regard en degrés (0 = vers l'est, vers la porte).
+			"keeper": {"x": 8.2, "y": 42.5, "facing": 0, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
 				"look": {"skin": "#e0a77e", "shirt": "#6f6a8f", "pants": "#4f4866", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.05}},
 		},
 	],
 
-	# Où l'on se réveille après avoir été mis K.-O.
-	"hospital": {"x": 40, "y": 63, "facing": -90, "name": "Dispensaire du Port"},
-	# Arrêté par la police : on ressort ici (armes confisquées).
-	"police_station": {"x": 70, "y": 63, "facing": -90, "name": "Commissariat du Port"},
+	# Où l'on se réveille après avoir été mis K.-O. (le dispensaire est sur le Quai du Port).
+	"hospital": {"x": 78.8, "y": 59, "facing": 0, "name": "Dispensaire du Port"},
+	# Arrêté par la police : on ressort ici (armes confisquées), face au port.
+	"police_station": {"x": 126, "y": 33.2, "facing": 90, "name": "Commissariat du Port"},
 	# Garage clandestin : on y revend les voitures volées. x, y, w, h : l'aire où se garer
-	# (le bout de rue fermé, hors circulation). Prix pour une voiture intacte, réduit selon les dégâts.
+	# (le bout de l'impasse, hors circulation). Prix pour une voiture intacte, réduit selon les dégâts.
 	# wait : secondes avant que l'atelier reprenne une voiture.
 	"chop_shop": {
 		"id": "garage", "name": "Garage Clé-de-Douze", "sign": "CLÉ-DE-DOUZE",
-		"x": 66, "y": 53, "w": 10, "h": 6,
+		"x": 59.5, "y": 54, "w": 9, "h": 7,
 		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
-		"door": {"x": 67.5, "w": 7},
+		"door": {"x": 61.5, "w": 6},
 		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
-		"keeper": {"x": 71, "y": 49.95, "facing": 90, "name": "Gégé", "contact": "gege",
+		"keeper": {"x": 69.4, "y": 61.4, "facing": 180, "name": "Gégé", "contact": "gege",
 			"look": {"skin": "#b97c55", "shirt": "#8fb0c9", "pants": "#4f5d7a", "hair": "#2d2430", "hair_style": "beret", "scale": 1.08}},
 	},
 	# Petits boulots louches. contacts : ceux qui en proposent (un « ! » au-dessus de la tête).
 	# drops : où livrer un paquet (name complète « Porte ce paquet … »).
 	"jobs": {
 		"contacts": [
-			{"id": "basile", "x": 11, "y": 63.6, "facing": -90, "name": "Basile",
+			{"id": "basile", "on": "corniche3", "at": 0.35, "offset": -3.75, "facing": 0, "name": "Basile",
 				"look": {"skin": "#f6c8a4", "shirt": "#5a4d6e", "pants": "#2d2430", "hair": "#c98b4a", "hair_style": "short", "scale": 1.02}},
 		],
 		"drops": [
-			{"name": "devant l'armurerie", "x": 12, "y": 29.3},
-			{"name": "au pied de la fontaine", "x": 40, "y": 35.2},
-			{"name": "au coin nord-ouest, près du chantier", "x": 18.75, "y": 2.5},
-			{"name": "devant Chez Nougat", "x": 40, "y": 18.8},
-			{"name": "au kiosque du quai", "x": 73, "y": 62.2},
-			{"name": "au coin nord-est", "x": 78, "y": 18.75},
+			{"name": "devant l'armurerie", "x": 15.6, "y": 45.4},
+			{"name": "au pied de la fontaine", "x": 34, "y": 37.6},
+			{"name": "en haut de la Montée des Oliviers", "on": "oliviers", "at": 0.85, "offset": 0},
+			{"name": "devant Chez Nougat", "x": 34, "y": 24.3},
+			{"name": "sur la corniche", "on": "corniche2", "at": 0.6, "offset": -5.6},
+			{"name": "au bout de la Rue Fontaine-Rose", "on": "fontaine", "at": 0.75, "offset": 0},
 		],
 	},
-	# Agents qui patrouillent à pied dans le quartier.
+	# Agents qui patrouillent à pied.
 	"police": {"patrols": 3},
 
 	# Décor. rot : orientation en degrés (0 = face au sud). size : rayon ou largeur selon le type.
+	# Les réverbères des rues sont générés.
 	"props": [
-		# La place
-		{"type": "fountain", "x": 40, "y": 40, "size": 3},
-		{"type": "tree", "x": 34, "y": 34},
-		{"type": "tree", "x": 46, "y": 34},
-		{"type": "tree", "x": 34, "y": 46},
-		{"type": "tree", "x": 46, "y": 46},
-		{"type": "bench", "x": 36.5, "y": 32.5, "rot": 0},
-		{"type": "bench", "x": 43.5, "y": 47.5, "rot": 180},
-		{"type": "flowerbed", "x": 43.5, "y": 32.5, "color": "#ffb3c7"},
-		{"type": "flowerbed", "x": 36.5, "y": 47.5, "color": "#ffe08a"},
-		{"type": "stall", "x": 47, "y": 37, "rot": 270, "color": "#ff9fb2"},
-		{"type": "stall", "x": 47, "y": 43, "rot": 270, "color": "#8fd6c9"},
-		{"type": "bus_stop", "x": 33.5, "y": 29.2, "rot": 180},
-		# Réverbères le long des trottoirs
-		{"type": "lamp", "x": 19.6, "y": 10}, {"type": "lamp", "x": 28.4, "y": 10},
-		{"type": "lamp", "x": 51.6, "y": 10}, {"type": "lamp", "x": 60.4, "y": 10},
-		{"type": "lamp", "x": 10, "y": 19.6}, {"type": "lamp", "x": 70, "y": 19.6},
-		{"type": "lamp", "x": 10, "y": 28.4}, {"type": "lamp", "x": 70, "y": 28.4},
-		{"type": "lamp", "x": 19.6, "y": 40}, {"type": "lamp", "x": 60.4, "y": 40},
-		{"type": "lamp", "x": 10, "y": 51.6}, {"type": "lamp", "x": 63.5, "y": 51.6},
-		{"type": "lamp", "x": 24, "y": 60.4}, {"type": "lamp", "x": 56, "y": 60.4},
-		# Le quai
-		{"type": "tree", "x": 8, "y": 64.5},
-		{"type": "tree", "x": 30, "y": 64.5},
-		{"type": "tree", "x": 50, "y": 64.5},
-		{"type": "bench", "x": 16, "y": 64.6, "rot": 0},
-		{"type": "bench", "x": 44, "y": 64.6, "rot": 0},
-		{"type": "bench", "x": 66, "y": 64.6, "rot": 0},
-		{"type": "kiosk", "x": 73, "y": 64.2, "color": "#ffc2a6"},
-		{"type": "planter", "x": 4, "y": 64.4, "color": "#ffb3c7"},
-		{"type": "planter", "x": 24, "y": 64.4, "color": "#fff0a0"},
-		{"type": "planter", "x": 37, "y": 64.4, "color": "#c9b3ff"},
-		{"type": "planter", "x": 58, "y": 64.4, "color": "#ffb3c7"},
-		{"type": "bush", "x": 54, "y": 64.5, "size": 0.6, "color": "#ffffff"},
-		{"type": "bush", "x": 20, "y": 64.5, "size": 0.6},
-		# Les rues continuent : au nord vers la Zone Biscuit, à l'ouest vers la Plage des Guimauves,
-		# à l'est (rue du nord) vers les Quais.
-		# La rue du sud reste fermée côté Carillon : le garage est au bout.
-		{"type": "barrier", "x": 79.4, "y": 56, "size": 8, "rot": 90},
+		# La place : fontaine, arbres, bancs tournés vers la fontaine, étals, massifs.
+		{"type": "fountain", "x": 34, "y": 42, "size": 3},
+		{"type": "tree", "x": 38.31, "y": 46.31}, {"type": "tree", "x": 29.69, "y": 46.31},
+		{"type": "tree", "x": 29.69, "y": 37.69}, {"type": "tree", "x": 38.31, "y": 37.69},
+		{"type": "bench", "x": 39.64, "y": 44.33, "rot": 112.5},
+		{"type": "bench", "x": 28.36, "y": 39.67, "rot": 292.5},
+		{"type": "bench", "x": 36.33, "y": 36.36, "rot": 22.5},
+		{"type": "stall", "x": 31.67, "y": 47.64, "rot": 202.5, "color": "#ff9fb2"},
+		{"type": "stall", "x": 36.33, "y": 47.64, "rot": 157.5, "color": "#8fd6c9"},
+		{"type": "flowerbed", "x": 28.36, "y": 44.33, "color": "#ffb3c7"},
+		{"type": "flowerbed", "x": 31.67, "y": 36.36, "color": "#ffe08a"},
+		{"type": "flowerbed", "x": 39.64, "y": 39.67, "color": "#c9b3ff"},
+		{"type": "bus_stop", "x": 37.6, "y": 24.0, "rot": 0},
+		# La plage au bout de la corniche, et la vue sur la mer.
+		{"type": "palm", "on": "corniche1", "at": 0.35, "offset": -8.5},
+		{"type": "palm", "on": "corniche1", "at": 0.75, "offset": -8.0},
+		{"type": "parasol", "x": 7, "y": 70, "color": "#ff9fb2"},
+		{"type": "towel", "x": 8.5, "y": 71.2, "rot": 20, "color": "#8fd6c9"},
+		{"type": "parasol", "x": 14, "y": 74, "color": "#b9a4f0"},
+		{"type": "bench", "on": "corniche2", "at": 0.3, "offset": -6.4, "face": "away"},
+		{"type": "bench", "on": "corniche2", "at": 0.75, "offset": -6.4, "face": "away"},
+		{"type": "bench", "on": "corniche3", "at": 0.6, "offset": -6.4, "face": "away"},
+		{"type": "planter", "on": "corniche2", "at": 0.45, "offset": -6.4, "color": "#ffb3c7"},
+		# Un banc et des massifs en haut des escaliers.
+		# Le parvis de l'église.
+		{"type": "planter", "x": 53.6, "y": 25, "color": "#fff0a0"},
+		{"type": "planter", "x": 53.6, "y": 29, "color": "#ffb3c7"},
 	],
 
-	# Véhicules garés. heading en degrés : 0 = vers l'est, 90 = vers le sud.
-	# Garés dans les bouts de rue fermés par les chantiers, là où la circulation ne passe pas.
+	# Véhicules garés : dans l'impasse du garage, hors de la circulation.
 	"vehicles": [
-		{"id": "bulle", "name": "la Bulle", "x": 57.6, "y": 12, "heading": -90, "color": "#ffd66e"},
-		{"id": "menthe", "name": "la voiture", "x": 11, "y": 21.6, "heading": 180, "color": "#9fe0cf"},
+		{"id": "bulle", "name": "la Bulle", "on": "impasse", "at": 0.35, "offset": -2.4, "color": "#ffd66e"},
+		{"id": "menthe", "name": "la voiture", "on": "impasse", "at": 0.35, "offset": 2.4, "reverse": true, "color": "#9fe0cf"},
 	],
 
-	# Circulation : les voitures tournent autour de la place, dans les deux sens, en roulant à droite.
-	# ring : le milieu des rues, dans l'ordre (sens des aiguilles d'une montre vu de dessus).
+	# Circulation : des boucles de carrefours ; on roule à droite, dans les deux sens.
 	# Vitesses en m/s (8 m/s ≈ 30 km/h).
 	"traffic": {
-		"ring": [[24, 24], [56, 24], [56, 56], [24, 56]],
-		"lane_offset": 2.0,
-		"cars": 5,
+		"loops": [
+			{"nodes": ["c_nw", "c_ne", "c_e", "c_se", "c_s", "c_sw", "c_w"], "cars": 3},
+			{"nodes": ["c_e", "j_e", "q_nw", "q_sw", "k2", "c_se"], "cars": 4},
+		],
+		"lane_offset": 1.7,
 		"cruise": 8.0,
 		"corner": 4.5,
 		"colors": ["#ff9fb2", "#9fc8ff", "#c6e88f", "#ffb38a", "#b9a4f0", "#8fd6c9", "#f7a6e0", "#fff0a0"],
 	},
 
-	# Chemins des passants : des points, et les liaisons entre eux.
-	# Une liaison finie par " =" dessine un passage piéton.
-	# Libre-service : vélos (Vélo'Mirabelle) et trottinettes (Zou !). rot : sens de la rangée (0 = est).
+	# Libre-service : vélos (Vélo'Mirabelle) et trottinettes (Zou !), au bord de la plage.
 	"rentals": [
-		{"id": "c_velo", "kind": "velo", "x": 33, "y": 64.6, "rot": 0, "count": 4},
-		{"id": "c_trott", "kind": "trottinette", "x": 47, "y": 64.6, "rot": 0, "count": 3},
-	],
-	"walk_nodes": {
-		"nw_a": [18.75, 2], "nw_c": [18.75, 18.75], "nw_b": [2, 18.75],
-		"nm_a": [29.25, 2], "nm_b": [29.25, 18.75], "nm_door": [40, 18.75], "nm_c": [50.75, 18.75], "nm_d": [50.75, 2],
-		"ne_a": [61.25, 2], "ne_b": [61.25, 18.75], "ne_c": [78, 18.75],
-		"wm_a": [2, 29.25], "wm_b": [18.75, 29.25], "wm_c": [18.75, 50.75], "wm_d": [2, 50.75],
-		"em_a": [61.25, 29.25], "em_b": [78, 29.25], "em_c": [61.25, 50.75], "em_d": [78, 50.75],
-		# La place : bords des passages piétons, tour de la place, tour de la fontaine
-		"pc_nw": [29.25, 29.25], "pc_n": [40, 29.25], "pc_ne": [50.75, 29.25],
-		"pc_se": [50.75, 50.75], "pc_s": [40, 50.75], "pc_sw": [29.25, 50.75],
-		"p_nw": [30.2, 30.2], "p_n": [40, 30.2], "p_ne": [49.8, 30.2], "p_e": [49.8, 40],
-		"p_se": [49.8, 49.8], "p_s": [40, 49.8], "p_sw": [30.2, 49.8], "p_w": [30.2, 40],
-		"f_n": [40, 35], "f_e": [45, 40], "f_s": [40, 45], "f_w": [35, 40],
-		# Le quai
-		"q_a": [2, 61.5], "q_1": [18.75, 61.5], "q_2": [29.25, 61.5], "q_3": [40, 61.5],
-		"q_4": [50.75, 61.5], "q_5": [61.25, 61.5], "q_e": [78, 61.5],
-	},
-	"walk_links": [
-		# Trottoirs
-		"nw_a nw_c", "nw_c nw_b",
-		"nm_a nm_b", "nm_b nm_door", "nm_door nm_c", "nm_c nm_d",
-		"ne_a ne_b", "ne_b ne_c",
-		"wm_a wm_b", "wm_b wm_c", "wm_c wm_d",
-		"em_a em_b", "em_a em_c", "em_c em_d",
-		# Place
-		"p_nw p_n", "p_n p_ne", "p_ne p_e", "p_e p_se", "p_se p_s", "p_s p_sw", "p_sw p_w", "p_w p_nw",
-		"p_n f_n", "p_e f_e", "p_s f_s", "p_w f_w",
-		"f_n f_e", "f_e f_s", "f_s f_w", "f_w f_n",
-		"pc_nw p_nw", "pc_n p_n", "pc_ne p_ne", "pc_se p_se", "pc_s p_s", "pc_sw p_sw",
-		# Quai
-		"q_a q_1", "q_1 q_2", "q_2 q_3", "q_3 q_4", "q_4 q_5", "q_5 q_e",
-		# Passages piétons (=)
-		"nw_c nm_b =", "nm_c ne_b =", "nw_c wm_b =", "nw_b wm_a =", "ne_c em_b =", "ne_b em_a =",
-		"nm_b pc_nw =", "nm_door pc_n =", "nm_c pc_ne =",
-		"wm_b pc_nw =", "em_a pc_ne =", "wm_c pc_sw =", "em_c pc_se =",
-		"wm_c q_1 =", "pc_sw q_2 =", "pc_s q_3 =", "pc_se q_4 =", "em_c q_5 =", "wm_d q_a =", "em_d q_e =",
+		{"id": "c_velo", "kind": "velo", "on": "corniche1", "at": 0.62, "offset": -7.6, "count": 4},
+		{"id": "c_trott", "kind": "trottinette", "on": "corniche1", "at": 0.3, "offset": -7.4, "count": 3},
 	],
 
-	"npc_count": 16,
+	# Chemins des passants en plus de ceux des trottoirs (générés) : la place.
+	# « a ~ » relie a au trottoir le plus proche ; « a b = » dessine un passage piéton.
+	"walk_nodes": {
+		"f_n": [34.0, 37.0], "f_e": [39.0, 42.0], "f_s": [34.0, 47.0], "f_w": [29.0, 42.0],
+		"p_n": [34.0, 33.4], "p_ne": [40.08, 35.92], "p_e": [42.6, 42.0], "p_se": [40.08, 48.08],
+		"p_s": [34.0, 50.6], "p_sw": [27.92, 48.08], "p_w": [25.4, 42.0], "p_nw": [27.92, 35.92],
+		# La plage
+		"bch_a": [6, 66.5], "bch_b": [15, 71.5],
+	},
+	"walk_links": [
+		"p_n p_ne", "p_ne p_e", "p_e p_se", "p_se p_s", "p_s p_sw", "p_sw p_w", "p_w p_nw", "p_nw p_n",
+		"p_n f_n", "p_e f_e", "p_s f_s", "p_w f_w",
+		"f_n f_e", "f_e f_s", "f_s f_w", "f_w f_n",
+		"p_n ~", "p_e ~", "p_s ~", "p_w ~", "p_ne ~", "p_se ~", "p_sw ~", "p_nw ~",
+		"bch_a bch_b", "bch_a ~", "bch_b ~",
+	],
+
+	"npc_count": 18,
 }

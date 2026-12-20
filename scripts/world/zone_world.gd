@@ -6,8 +6,14 @@ extends RefCounted
 
 const WALL := 0.3
 const COLLIDER_HEIGHT := 3.0
+## Hauteur du trottoir au-dessus de la chaussée.
+const CURB := 0.15
+const CELL := 8.0
 
 var zone: Dictionary
+## Rues en courbes et relief des quartiers de format 2 (vides ailleurs).
+var net: StreetNet
+var terrain: Terrain
 ## Obstacles : {kind: "rect", x, y, w, h, tag} ou {kind: "circle", x, y, r, tag}.
 var colliders: Array[Dictionary] = []
 ## Points de chemin : id → {id, pos: Vector2, links: Array[String]}.
@@ -19,24 +25,55 @@ var crossing_links := {}
 ## Intérieurs : {def, inner: Rect2, walls: Array[{rect: Rect2, side}], door_outside: Vector2}.
 var interiors: Array[Dictionary] = []
 var _walkable: Array[Rect2] = []
+## Quartiers de format 2 (le trottoir y est partout hors des chaussées).
+var _curved: Array[Rect2] = []
+## Index des obstacles et des points de chemin par case de CELL mètres.
+var _cells := {}
+var _node_cells := {}
 
 
 func _init(zone_def: Dictionary) -> void:
-	zone = zone_def
-	# Bords de la ville : un mur invisible sur chaque côté de quartier qui ne touche pas un autre quartier.
+	zone = CityGen.prepare(zone_def)
+	net = zone.get("net", StreetNet.new({}))
+	terrain = zone.get("terrain", Terrain.new({}, null))
 	for d in districts_of(zone):
+		if int(d.get("format", 2 if zone.has("streets") else 1)) == 2:
+			_curved.append(Rect2(d.x, d.y, d.w, d.h))
+	# Bords de la ville : un mur invisible partout où un côté de quartier ne touche pas un autre quartier.
+	var list := districts_of(zone)
+	for d in list:
 		var r := Rect2(d.x, d.y, d.w, d.h)
-		var near := neighbours(zone, d)
-		if not near.n:
-			_add_rect(Rect2(r.position.x - 2, r.position.y - 2, r.size.x + 4, 2), "bounds")
-		if not near.s:
-			_add_rect(Rect2(r.position.x - 2, r.end.y, r.size.x + 4, 2), "bounds")
-		if not near.w:
-			_add_rect(Rect2(r.position.x - 2, r.position.y, 2, r.size.y), "bounds")
-		if not near.e:
-			_add_rect(Rect2(r.end.x, r.position.y, 2, r.size.y), "bounds")
+		for side in ["n", "s", "w", "e"]:
+			var horizontal: bool = side == "n" or side == "s"
+			var length: float = r.size.x if horizontal else r.size.y
+			var t := 0.0
+			while t < length - 0.01:
+				var piece := minf(4.0, length - t)
+				var mid := t + piece / 2.0
+				var probe: Vector2
+				match side:
+					"n": probe = Vector2(r.position.x + mid, r.position.y - 1)
+					"s": probe = Vector2(r.position.x + mid, r.end.y + 1)
+					"w": probe = Vector2(r.position.x - 1, r.position.y + mid)
+					_: probe = Vector2(r.end.x + 1, r.position.y + mid)
+				var open := false
+				for o in list:
+					if Rect2(o.x, o.y, o.w, o.h).has_point(probe):
+						open = true
+				if not open:
+					match side:
+						"n": _add_rect(Rect2(r.position.x + t - 2, r.position.y - 2, piece + 4, 2), "bounds")
+						"s": _add_rect(Rect2(r.position.x + t - 2, r.end.y, piece + 4, 2), "bounds")
+						"w": _add_rect(Rect2(r.position.x - 2, r.position.y + t, 2, piece), "bounds")
+						_: _add_rect(Rect2(r.end.x, r.position.y + t, 2, piece), "bounds")
+				t += piece
 	for b in zone.buildings:
-		_add_rect(Rect2(b.x, b.y, b.w, b.h), "building")
+		if b.has("rot"):
+			colliders.append({"kind": "obox", "x": b.cx, "y": b.cy, "hw": float(b.w) / 2.0, "hh": float(b.h) / 2.0,
+				"rot": deg_to_rad(float(b.rot)), "tag": "building"})
+		else:
+			_add_rect(Rect2(b.x, b.y, b.w, b.h), "building")
+	_water_walls()
 	for g in zone.ground:
 		if g.kind == "water":
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
@@ -61,11 +98,20 @@ func _init(zone_def: Dictionary) -> void:
 	for c in zone.get("jobs", {}).get("contacts", []):
 		colliders.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.35, "tag": "keeper"})
 
+	_index_colliders()
 	for id in zone.walk_nodes:
 		var p: Array = zone.walk_nodes[id]
 		nodes[id] = {"id": id, "pos": Vector2(p[0], p[1]), "links": []}
+		_index_node(id)
 	for raw: String in zone.walk_links:
 		var parts := raw.strip_edges().split(" ", false)
+		# « a ~ » : relier a au trottoir (chemin généré) le plus proche que l'on peut rejoindre tout droit.
+		if parts.size() > 1 and parts[1] == "~":
+			var target := _nearest_generated(nodes[parts[0]].pos) if nodes.has(parts[0]) else ""
+			if target == "":
+				push_warning("Chemin « %s » : aucun trottoir proche." % raw)
+				continue
+			parts[1] = target
 		assert(nodes.has(parts[0]) and nodes.has(parts[1]), "Chemin inconnu : " + raw)
 		nodes[parts[0]].links.append(parts[1])
 		nodes[parts[1]].links.append(parts[0])
@@ -75,8 +121,85 @@ func _init(zone_def: Dictionary) -> void:
 			crossings.append([nodes[parts[0]].pos, nodes[parts[1]].pos])
 
 
+## Le long de l'eau des quartiers en relief : un mur invisible là où le sol passe sous l'eau
+## (au pied du quai, un peu plus loin sur les rochers et la plage).
+func _water_walls() -> void:
+	const REACH := {"quay": 0.4, "rock": 0.9, "beach": 2.2}
+	for w in terrain.waters:
+		var poly: PackedVector2Array = w.poly
+		for e in poly.size():
+			var a := poly[e]
+			var b := poly[(e + 1) % poly.size()]
+			var len := a.distance_to(b)
+			if len < 0.1:
+				continue
+			var dir := (b - a) / len
+			var into := Vector2(dir.y, -dir.x)
+			if not Geometry2D.is_point_in_polygon((a + b) / 2.0 + into * 0.5, poly):
+				into = -into
+			var off: float = REACH.get(String(w.kinds[e]), 0.4)
+			# Par morceaux de 4 m : seulement là où il y a de la terre derrière.
+			var pieces := maxi(1, ceili(len / 4.0))
+			for k in pieces:
+				var m := a + dir * (k + 0.5) * len / pieces
+				if not is_curved(m) or terrain.is_wet(m - into * 1.5):
+					continue
+				var c := m + into * (off + 0.3)
+				colliders.append({"kind": "obox", "x": c.x, "y": c.y, "hw": len / pieces / 2.0 + 0.3, "hh": 0.3,
+					"rot": dir.angle(), "tag": "water"})
+
+
 func _add_rect(r: Rect2, tag: String) -> void:
 	colliders.append({"kind": "rect", "x": r.position.x, "y": r.position.y, "w": r.size.x, "h": r.size.y, "tag": tag})
+
+
+static func collider_box(c: Dictionary) -> Rect2:
+	match c.kind:
+		"circle":
+			return Rect2(c.x - c.r, c.y - c.r, c.r * 2, c.r * 2)
+		"obox":
+			var e: float = absf(cos(c.rot)) * c.hw + absf(sin(c.rot)) * c.hh
+			var f: float = absf(sin(c.rot)) * c.hw + absf(cos(c.rot)) * c.hh
+			return Rect2(c.x - e, c.y - f, e * 2, f * 2)
+	return Rect2(c.x, c.y, c.w, c.h)
+
+
+func _index_colliders() -> void:
+	_cells.clear()
+	for i in colliders.size():
+		var box := collider_box(colliders[i])
+		for x in range(floori(box.position.x / CELL), floori(box.end.x / CELL) + 1):
+			for y in range(floori(box.position.y / CELL), floori(box.end.y / CELL) + 1):
+				var key := Vector2i(x, y)
+				if not _cells.has(key):
+					_cells[key] = []
+				_cells[key].append(i)
+
+
+func _index_node(id: String) -> void:
+	var p: Vector2 = nodes[id].pos
+	var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+	if not _node_cells.has(key):
+		_node_cells[key] = []
+	_node_cells[key].append(id)
+
+
+## Le point de chemin généré (trottoir) le plus proche de p, joignable tout droit ("" sinon).
+func _nearest_generated(p: Vector2) -> String:
+	var best := ""
+	var bd := INF
+	var cx := floori(p.x / CELL)
+	var cy := floori(p.y / CELL)
+	for x in range(cx - 2, cx + 3):
+		for y in range(cy - 2, cy + 3):
+			for id: String in _node_cells.get(Vector2i(x, y), []):
+				if not id.contains(":"):
+					continue
+				var d: float = nodes[id].pos.distance_to(p)
+				if d < bd and d < 14.0 and clear_path(p, nodes[id].pos, 0.25):
+					bd = d
+					best = id
+	return best
 
 
 ## Tourne un décalage local de rot degrés (0 = rien).
@@ -230,6 +353,9 @@ static func district_index(z: Dictionary, p: Vector2) -> int:
 
 
 func is_sidewalk(p: Vector2) -> bool:
+	for r in _curved:
+		if r.has_point(p):
+			return not net.on_street(p) and not terrain.is_wet(p)
 	for r in _walkable:
 		if r.has_point(p):
 			return true
@@ -248,8 +374,33 @@ func interior_at(p: Vector2) -> Variant:
 	return null
 
 
+## Hauteur du sol où l'on pose les pieds (trottoir compris).
+func ground_at(p: Vector2) -> float:
+	return relief_at(p) + (CURB if is_sidewalk(p) else 0.0)
+
+
+## Hauteur du terrain nu (0 dans les anciens quartiers, plats).
+func relief_at(p: Vector2) -> float:
+	for r in _curved:
+		if r.has_point(p):
+			return terrain.height(p)
+	return 0.0
+
+
+## Ce point est dans un quartier dessiné en courbes (format 2).
+func is_curved(p: Vector2) -> bool:
+	for r in _curved:
+		if r.has_point(p):
+			return true
+	return false
+
+
 ## Vecteur qui sort le cercle (p, r) de l'obstacle c, ou Vector2.ZERO s'il n'y a pas contact.
 static func push_out(p: Vector2, r: float, c: Dictionary) -> Vector2:
+	if c.kind == "obox":
+		var local := (p - Vector2(c.x, c.y)).rotated(-float(c.rot))
+		var out := push_out(local, r, {"kind": "rect", "x": -c.hw, "y": -c.hh, "w": c.hw * 2.0, "h": c.hh * 2.0})
+		return out.rotated(float(c.rot))
 	if c.kind == "circle":
 		var d := p - Vector2(c.x, c.y)
 		var m: float = r + c.r
@@ -280,10 +431,25 @@ static func push_out(p: Vector2, r: float, c: Dictionary) -> Vector2:
 
 
 func blocked(p: Vector2, r: float) -> bool:
-	for c in colliders:
+	if terrain.is_wet(p):
+		return true
+	for c in colliders_near(p, r):
 		if push_out(p, r, c) != Vector2.ZERO:
 			return true
 	return false
+
+
+## Les obstacles dont la case touche le cercle (p, r).
+func colliders_near(p: Vector2, r: float) -> Array:
+	var out := []
+	var seen := {}
+	for x in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
+		for y in range(floori((p.y - r) / CELL), floori((p.y + r) / CELL) + 1):
+			for i: int in _cells.get(Vector2i(x, y), []):
+				if not seen.has(i):
+					seen[i] = true
+					out.append(colliders[i])
+	return out
 
 
 ## Vrai si un cercle de rayon r peut aller en ligne droite de a à b sans rien heurter.
@@ -297,7 +463,15 @@ func clear_path(a: Vector2, b: Vector2, r := 0.3) -> bool:
 
 ## Point de chemin le plus proche, de préférence atteignable en ligne droite.
 func nearest_node(p: Vector2, must_be_visible := false) -> Dictionary:
-	var sorted: Array = nodes.values()
+	# D'abord les cases autour ; s'il n'y a rien, tous les points.
+	var near := []
+	var cx := floori(p.x / CELL)
+	var cy := floori(p.y / CELL)
+	for x in range(cx - 2, cx + 3):
+		for y in range(cy - 2, cy + 3):
+			for id: String in _node_cells.get(Vector2i(x, y), []):
+				near.append(nodes[id])
+	var sorted: Array = near if near.size() >= 3 else nodes.values()
 	sorted.sort_custom(func(a, b): return a.pos.distance_squared_to(p) < b.pos.distance_squared_to(p))
 	if must_be_visible:
 		for n in sorted.slice(0, 6):
@@ -322,6 +496,12 @@ func build_physics(parent: Node3D) -> void:
 			box.size = Vector3(c.w, COLLIDER_HEIGHT, c.h)
 			shape.shape = box
 			shape.position = Vector3(c.x + c.w / 2.0, COLLIDER_HEIGHT / 2, c.y + c.h / 2.0)
+		elif c.kind == "obox":
+			var box := BoxShape3D.new()
+			box.size = Vector3(c.hw * 2.0, COLLIDER_HEIGHT, c.hh * 2.0)
+			shape.shape = box
+			shape.position = Vector3(c.x, COLLIDER_HEIGHT / 2, c.y)
+			shape.rotation.y = -float(c.rot)
 		else:
 			var cyl := CylinderShape3D.new()
 			cyl.radius = c.r

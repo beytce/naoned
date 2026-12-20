@@ -49,7 +49,17 @@ func _make_lane(points: Array[Vector2], crossings: Array) -> Dictionary:
 	for i in points.size():
 		cum.append(total)
 		total += points[i].distance_to(points[(i + 1) % points.size()])
-	var lane := {"points": points, "cum": cum, "length": total, "crossings": []}
+	var lane := {"points": points, "cum": cum, "length": total, "crossings": [], "corners": []}
+	# Virages : là où la voie tourne nettement sur quelques mètres (les rues courbes ont des
+	# points tous les quelques mètres, qui ne sont pas tous des virages).
+	var n := points.size()
+	for i in n:
+		var back := _walk(points, i, -1, 4.0)
+		var front := _walk(points, i, 1, 4.0)
+		var d_in := (points[i] - back).normalized()
+		var d_out := (front - points[i]).normalized()
+		if absf(d_in.angle_to(d_out)) > 0.35:
+			lane.corners.append(cum[i])
 	# Où la voie coupe chaque passage piéton.
 	for ci in crossings.size():
 		var a: Vector2 = crossings[ci][0]
@@ -61,6 +71,17 @@ func _make_lane(points: Array[Vector2], crossings: Array) -> Dictionary:
 			if hit != null:
 				lane.crossings.append({"index": ci, "s": cum[i] + p.distance_to(hit), "point": hit})
 	return lane
+
+
+## Point de la boucle à au moins dist mètres de points[i], en avançant (step 1) ou en reculant (-1).
+static func _walk(points: Array[Vector2], i: int, step: int, dist: float) -> Vector2:
+	var n := points.size()
+	var k := i
+	for m in n - 1:
+		k = (k + step + n) % n
+		if points[k].distance_to(points[i]) >= dist:
+			return points[k]
+	return points[(i + step + n) % n]
 
 
 func length(lane: int) -> float:
@@ -110,7 +131,7 @@ func dir_at(lane: int, s: float) -> Vector2:
 func to_next_corner(lane: int, s: float) -> float:
 	var L: Dictionary = lanes[lane]
 	var best := INF
-	for c in L.cum:
+	for c in L.corners:
 		best = minf(best, fposmod(c - s, L.length))
 	return best
 

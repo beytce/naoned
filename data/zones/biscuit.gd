@@ -166,7 +166,7 @@ const ZONE := {
 	},
 	"walk_links": [
 		# Raccords avec le Vieux-Carillon (même trottoir)
-		"bs_a nw_a", "bm_a nm_a", "bm_d nm_d", "be_a ne_a",
+		"bs_a ~", "bm_a ~", "bm_d ~", "be_a ~",
 		# Trottoirs
 		"bs_a bs_b", "bs_b bs_c",
 		"bm_a bm_b", "bm_b bm_door", "bm_door bm_c", "bm_c bm_d",

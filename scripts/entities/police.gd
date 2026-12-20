@@ -59,6 +59,7 @@ func _init(w: ZoneWorld, people: NpcManager, spawner: Callable, remover: Callabl
 	spawn_vehicle = spawner
 	remove_vehicle = remover
 	roads = RoadGraph.new(w.zone.get("roads", []))
+	roads.add_net(w.net)
 	rng.seed = 404
 	var ids: Array = world.nodes.keys()
 	ids.sort()

@@ -1,0 +1,646 @@
+class_name CityGen
+extends RefCounted
+## Remplit les quartiers dessinés en courbes (format 2) à partir de leurs rues :
+##   - des maisons serrées le long de chaque rue, tournées vers elle, de la taille et des couleurs
+##     du style du quartier (ou de la rue) ;
+##   - des réverbères au bord des trottoirs, des arbres sur les boulevards ;
+##   - les chemins des passants : un sur chaque trottoir, reliés aux coins des carrefours,
+##     avec des passages piétons à chaque branche des carrefours.
+## Tout est tiré au sort avec une graine fixe : la ville est la même à chaque partie.
+## Les données écrites à la main (commerces, places, maisons, objets) sont respectées : on ne
+## construit ni dessus ni devant.
+
+const SIDE_WALK := 1.4
+const LAMP_EVERY := 15.0
+const TREE_EVERY := 8.0
+const NODE_EVERY := 5.0
+
+const STYLES := {
+	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
+		"colors": ["#f9b9c6", "#fde9a6", "#b8ead3", "#d3c2f2", "#ffd0b0", "#bfe0f7", "#ffe3c4", "#f7c9a8", "#e8d4f0", "#fff0c9"],
+		"roofs": ["gable", "gable", "hip", "gable", "flat"],
+		"roof_colors": ["#e9897d", "#d9785f", "#f0a080", "#c9705a", "#e9897d"]},
+	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 10.5],
+		"colors": ["#c9d3e6", "#d8c9b8", "#bfe0f7", "#e3d5c6", "#cfe3d8", "#e6cfc9"],
+		"roofs": ["flat", "gable", "flat"],
+		"roof_colors": ["#8f9bb8", "#a07a5a", "#5a4d6e", "#7fb2dc"]},
+	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [12.5, 16.5],
+		"colors": ["#fff3e2", "#fde9d0", "#f5e6d6", "#ffe8d6", "#f3e3f0", "#e9f0f7"],
+		"roofs": ["hip", "flat", "hip"],
+		"roof_colors": ["#8f9bb8", "#a9b4c8", "#7d86a3"]},
+}
+
+
+## Prépare une carte : réseau de rues, relief, puis tout ce qui se génère. Rend la carte complétée
+## (une copie si elle ne l'était pas déjà). Sans rues (anciens quartiers), rend la carte telle quelle.
+static func prepare(map: Dictionary) -> Dictionary:
+	if map.has("net") or map.get("streets", []).is_empty():
+		return map
+	var z := map.duplicate(true)
+	var net := StreetNet.new(z)
+	var relief: Dictionary = z.get("relief", {})
+	if not relief.has("bounds"):
+		relief = relief.duplicate(true)
+		var a: Dictionary = z.area
+		relief.bounds = [a.x, a.y, a.w, a.h]
+	z.relief = relief
+	_resolve_spots(z, net)
+	var terrain := Terrain.new(relief, net, _auto_flats(z))
+	var gen := CityGen.new(z, net, terrain)
+	gen.run()
+	z.net = net
+	z.terrain = terrain
+	return z
+
+
+## Objets placés par rapport à une rue : {"on": id de rue, "at": 0 → 1 le long, "offset": mètres
+## à gauche du sens de la rue (négatif : à droite)}. On calcule x, y et l'orientation :
+## rot (objets : face à la rue, ou « face »: "away"), heading (véhicules, le long de la rue,
+## « reverse » pour l'autre sens), rot des stations (rangée le long de la rue).
+static func _resolve_spots(z: Dictionary, net: StreetNet) -> void:
+	var lists: Array = [z.get("props", []), z.get("rentals", []), z.get("vehicles", []),
+		z.get("jobs", {}).get("drops", []), z.get("jobs", {}).get("contacts", [])]
+	for key in ["hospital", "police_station", "spawn"]:
+		if z.has(key):
+			lists.append([z[key]])
+	for li: Array in lists:
+		for item: Dictionary in li:
+			if not item.has("on"):
+				continue
+			var st := net.street(item.on)
+			assert(not st.is_empty(), "Rue inconnue : " + str(item.on))
+			var index := net.streets.find(st)
+			var s: float = float(item.get("at", 0.5)) * float(st.length)
+			var dir := net.dir_at(index, s)
+			var off: float = item.get("offset", 0.0)
+			var p := net.point_at(index, s) + StreetNet.left_of(dir) * off
+			item.x = snappedf(p.x, 0.01)
+			item.y = snappedf(p.y, 0.01)
+			var toward := -StreetNet.left_of(dir) * signf(off) if off != 0.0 else dir
+			if item.get("face", "") == "away":
+				toward = -toward
+			if item.has("type"):
+				if not item.has("rot"):
+					item.rot = snappedf(rad_to_deg(atan2(-toward.x, toward.y)) + float(item.get("rot_add", 0.0)), 0.1)
+			elif li == z.get("rentals", []):
+				item.rot = snappedf(rad_to_deg(dir.angle()), 0.1)
+			elif li == z.get("vehicles", []):
+				item.heading = snappedf(rad_to_deg(dir.angle()) + (180.0 if item.get("reverse", false) else 0.0), 0.1)
+			elif item.has("facing") and item.facing is String:
+				item.facing = snappedf(rad_to_deg((toward if item.facing == "street" else -toward).angle()), 0.1)
+
+
+## Replats ajoutés d'office : chaque commerce et le garage sont de plain-pied avec la rue devant.
+static func _auto_flats(z: Dictionary) -> Array:
+	var out := []
+	for it: Dictionary in z.get("interiors", []):
+		var door: Dictionary = it.door
+		var at := Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0)
+		match String(door.side):
+			"s": at = Vector2(it.x + it.w * float(door.at), it.y + it.h + 1.5)
+			"n": at = Vector2(it.x + it.w * float(door.at), it.y - 1.5)
+			"e": at = Vector2(it.x + it.w + 1.5, it.y + it.h * float(door.at))
+			"w": at = Vector2(it.x - 1.5, it.y + it.h * float(door.at))
+		out.append({"rect": [it.x - 0.6, it.y - 0.6, it.w + 1.2, it.h + 1.2], "at": [at.x, at.y], "blend": 3.0})
+	var g: Dictionary = z.get("chop_shop", {})
+	if not g.is_empty():
+		out.append({"rect": [g.x, g.y, g.w, g.h], "at": [g.x + g.w / 2.0, g.y + 0.5], "blend": 3.0})
+	return out
+
+
+var zone: Dictionary
+var net: StreetNet
+var terrain: Terrain
+var rng := RandomNumberGenerator.new()
+## Formes déjà occupées (maisons, réserves) : {poly: PackedVector2Array, box: Rect2}.
+var _taken: Array[Dictionary] = []
+var _cells := {}
+## Rectangles des quartiers à remplir.
+var _areas: Array[Rect2] = []
+var _count := 0
+
+
+func _init(z: Dictionary, n: StreetNet, t: Terrain) -> void:
+	zone = z
+	net = n
+	terrain = t
+	rng.seed = int(z.get("seed", 1234))
+
+
+func run() -> void:
+	for d: Dictionary in zone.get("districts", [{"x": zone.area.x, "y": zone.area.y, "w": zone.area.w, "h": zone.area.h, "format": 2}]):
+		if int(d.get("format", 1)) == 2:
+			_areas.append(Rect2(d.x, d.y, d.w, d.h))
+	_reserve_hand_made()
+	_houses()
+	_infill()
+	_walkways()
+	_drop_lonely_nodes()
+	_walk_segments()
+	_street_props()
+
+
+# ———————————————————————— Ce qui est déjà là ————————————————————————
+
+static func rect_poly(x: float, y: float, w: float, h: float, grow := 0.0) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(x - grow, y - grow), Vector2(x + w + grow, y - grow), Vector2(x + w + grow, y + h + grow), Vector2(x - grow, y + h + grow)])
+
+
+## Coins d'un rectangle tourné : centre, largeur (le long de la rue), profondeur, angle (degrés).
+static func obox_poly(cx: float, cy: float, w: float, h: float, rot: float, grow := 0.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var a := deg_to_rad(rot)
+	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append(Vector2(cx, cy) + (Vector2(c.x * (w / 2.0 + grow), c.y * (h / 2.0 + grow))).rotated(a))
+	return out
+
+
+## Contour d'une maison des données (tournée ou non).
+static func building_poly(b: Dictionary, grow := 0.0) -> PackedVector2Array:
+	if b.has("rot"):
+		return obox_poly(b.cx, b.cy, b.w, b.h, b.rot, grow)
+	return rect_poly(b.x, b.y, b.w, b.h, grow)
+
+
+static func circle_poly(c: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for k in 10:
+		out.append(c + Vector2.from_angle(k * TAU / 10.0) * r)
+	return out
+
+
+## solid : un mur (maison, commerce) que les passants ne traversent pas ; sinon une simple réserve.
+func _take(poly: PackedVector2Array, solid := false) -> void:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		box = box.expand(p)
+	var index := _taken.size()
+	_taken.append({"poly": poly, "box": box, "solid": solid})
+	for x in range(floori(box.position.x / 10.0), floori(box.end.x / 10.0) + 1):
+		for y in range(floori(box.position.y / 10.0), floori(box.end.y / 10.0) + 1):
+			var key := Vector2i(x, y)
+			if not _cells.has(key):
+				_cells[key] = []
+			_cells[key].append(index)
+
+
+func _overlaps(poly: PackedVector2Array) -> bool:
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for p in poly:
+		box = box.expand(p)
+	var seen := {}
+	for x in range(floori(box.position.x / 10.0), floori(box.end.x / 10.0) + 1):
+		for y in range(floori(box.position.y / 10.0), floori(box.end.y / 10.0) + 1):
+			for index: int in _cells.get(Vector2i(x, y), []):
+				if seen.has(index):
+					continue
+				seen[index] = true
+				var t: Dictionary = _taken[index]
+				if not (t.box as Rect2).intersects(box):
+					continue
+				if not Geometry2D.intersect_polygons(poly, t.poly).is_empty():
+					return true
+	return false
+
+
+func _segment_hits(a: Vector2, b: Vector2) -> bool:
+	var box := Rect2(a, Vector2.ZERO).expand(b)
+	for x in range(floori(box.position.x / 10.0), floori(box.end.x / 10.0) + 1):
+		for y in range(floori(box.position.y / 10.0), floori(box.end.y / 10.0) + 1):
+			for index: int in _cells.get(Vector2i(x, y), []):
+				if not _taken[index].solid:
+					continue
+				var poly: PackedVector2Array = _taken[index].poly
+				if Geometry2D.is_point_in_polygon(a, poly) or Geometry2D.is_point_in_polygon(b, poly):
+					return true
+				for e in poly.size():
+					if Geometry2D.segment_intersects_segment(a, b, poly[e], poly[(e + 1) % poly.size()]) != null:
+						return true
+	return false
+
+
+func _reserve_hand_made() -> void:
+	for b: Dictionary in zone.get("buildings", []):
+		_take(building_poly(b, 0.6))
+		_take(building_poly(b), true)
+	for it: Dictionary in zone.get("interiors", []):
+		_take(rect_poly(it.x, it.y, it.w, it.h, 0.8))
+		_take(rect_poly(it.x, it.y, it.w, it.h), true)
+	var g: Dictionary = zone.get("chop_shop", {})
+	if not g.is_empty():
+		_take(rect_poly(g.x, g.y, g.w, g.h, 0.8))
+	for l: Dictionary in zone.get("landuse", []):
+		var poly := PackedVector2Array()
+		for p in l.poly:
+			poly.append(Vector2(p[0], p[1]))
+		_take(poly)
+	for r: Array in zone.get("reserve", []):
+		_take(rect_poly(r[0], r[1], r[2], r[3]))
+	# Personnes et points d'intérêt : jamais emmurés.
+	var spots: Array[Vector2] = []
+	for key in ["spawn", "hospital", "police_station"]:
+		if zone.has(key):
+			spots.append(Vector2(zone[key].x, zone[key].y))
+	for c: Dictionary in zone.get("jobs", {}).get("contacts", []):
+		spots.append(Vector2(c.x, c.y))
+	for d: Dictionary in zone.get("jobs", {}).get("drops", []):
+		spots.append(Vector2(d.x, d.y))
+	for v: Dictionary in zone.get("vehicles", []):
+		spots.append(Vector2(v.x, v.y))
+	for st: Dictionary in zone.get("rentals", []):
+		spots.append(Vector2(st.x, st.y))
+	for p in spots:
+		_take(circle_poly(p, 2.6))
+	for p: Dictionary in zone.get("props", []):
+		var r := 1.2
+		if p.type in ["fountain", "kiosk"]:
+			r = float(p.get("size", 1.5)) + 1.0
+		elif p.type in ["container", "billboard", "mural", "fence", "barrier", "hedge"]:
+			r = float(p.get("size", 6.0)) / 2.0 + 0.5
+		_take(circle_poly(Vector2(p.x, p.y), r))
+
+
+func _in_areas(poly: PackedVector2Array) -> bool:
+	for p in poly:
+		var inside := false
+		for r in _areas:
+			if r.grow(-0.5).has_point(p):
+				inside = true
+				break
+		if not inside:
+			return false
+	return true
+
+
+# ———————————————————————— Maisons ————————————————————————
+
+## Recul nécessaire depuis le milieu d'une rue pour ne pas déborder sur elle ni sur son trottoir.
+static func setback(st: Dictionary) -> float:
+	return float(st.half) + (StreetNet.SIDEWALK if StreetNet.is_road(st) else 0.5)
+
+
+func _margin(p: Vector2) -> float:
+	var key := Vector2i(floori(p.x / StreetNet.CELL), floori(p.y / StreetNet.CELL))
+	var best := INF
+	for item: Array in net._grid.get(key, []):
+		var st: Dictionary = net.streets[item[0]]
+		var pts: PackedVector2Array = st.points
+		var i: int = item[1]
+		var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
+		best = minf(best, q.distance_to(p) - setback(st))
+	return best
+
+
+func _style_for(st: Dictionary, p: Vector2) -> Dictionary:
+	var name: String = st.style
+	if name == "":
+		for d: Dictionary in zone.get("districts", []):
+			if Rect2(d.x, d.y, d.w, d.h).has_point(p):
+				name = d.get("style", "")
+		if name == "":
+			name = zone.get("style", "panier")
+	return STYLES.get(name, STYLES.panier)
+
+
+## Bout de rue à laisser libre au carrefour (les autres rues et leurs trottoirs).
+func _trim(index: int, node: String) -> float:
+	var st: Dictionary = net.streets[index]
+	var out := 0.5
+	for other: int in net.at_node.get(node, []):
+		if other == index:
+			continue
+		out = maxf(out, setback(net.streets[other]) + 0.6)
+	return out if net.at_node.get(node, []).size() > 1 else 0.5
+
+
+func _houses() -> void:
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		if not st.build or st.kind == "stairs":
+			continue
+		var back := setback(st)
+		for side in [1.0, -1.0]:
+			var s := _trim(index, st.a)
+			var end: float = st.length - _trim(index, st.b)
+			while s < end - 3.5:
+				var style := _style_for(st, net.point_at(index, s))
+				var w := rng.randf_range(style.width[0], style.width[1])
+				if s + w > end:
+					w = end - s
+					if w < style.width[0] * 0.8:
+						break
+				var placed := false
+				for attempt in 4:
+					var ww: float = w * [1.0, 0.75, 0.55, 0.4][attempt]
+					if ww < 3.2:
+						break
+					var a := net.point_at(index, s)
+					var b := net.point_at(index, s + ww)
+					var dir := (b - a).normalized()
+					var n: Vector2 = StreetNet.left_of(dir) * side
+					# Le devant de la maison suit la corde de la courbe, au plus près du trottoir.
+					var mid := (a + b) / 2.0
+					var on_curve := net.point_at(index, s + ww / 2.0)
+					var bulge := maxf(0.0, (on_curve - mid).dot(n))
+					var front: Vector2 = mid + n * (back + bulge + 0.05)
+					var depth := rng.randf_range(style.depth[0], style.depth[1])
+					for d in [depth, depth * 0.75, depth * 0.55, 4.5, 3.8]:
+						if d > depth or d < 3.8:
+							continue
+						var center: Vector2 = front + n * (d / 2.0)
+						var rot := rad_to_deg(atan2(n.x, -n.y))
+						var poly := obox_poly(center.x, center.y, ww, d, rot)
+						if not _fits(poly):
+							continue
+						_add_house(center, ww, d, rot, style, st)
+						_take(obox_poly(center.x, center.y, ww, d, rot, -0.08), true)
+						s += ww
+						placed = true
+						break
+					if placed:
+						break
+				if not placed:
+					s += 1.0
+
+
+## Cœur des pâtés : maisons de cour, tournées comme la rue la plus proche, partout où il reste
+## de la place (on balaie une grille dans un ordre tiré au sort).
+func _infill() -> void:
+	var spots: Array[Vector2] = []
+	for a in _areas:
+		var y := a.position.y + 2.0
+		while y < a.end.y - 2.0:
+			var x := a.position.x + 2.0
+			while x < a.end.x - 2.0:
+				spots.append(Vector2(x, y))
+				x += 3.0
+			y += 3.0
+	# Mélange déterministe.
+	for i in range(spots.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t := spots[i]
+		spots[i] = spots[j]
+		spots[j] = t
+	for p in spots:
+		if terrain.is_wet(p) or _margin(p) < 1.0:
+			continue
+		var n := net.nearest(p)
+		if n.is_empty():
+			continue
+		var dir: Vector2 = n.dir
+		var rot := rad_to_deg(atan2(dir.y, dir.x))
+		var style := _style_for(net.streets[n.street], p)
+		var done := false
+		for size in [[7.5, 7.0], [6.0, 5.5], [4.5, 4.5]]:
+			var w: float = size[0] * rng.randf_range(0.85, 1.15)
+			var d: float = size[1] * rng.randf_range(0.85, 1.15)
+			# Un peu décalée si elle ne tient pas pile sur le point de la grille.
+			for shift: Vector2 in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5)]:
+				var c := p + shift.rotated(deg_to_rad(rot))
+				var poly := obox_poly(c.x, c.y, w, d, rot)
+				if _fits(poly):
+					var st: Dictionary = net.streets[n.street]
+					_add_house(c, w, d, rot, style, st)
+					_take(obox_poly(c.x, c.y, w, d, rot, 0.7), true)
+					done = true
+					break
+			if done:
+				break
+
+
+func _fits(poly: PackedVector2Array) -> bool:
+	if not _in_areas(poly):
+		return false
+	# Coins, milieux des bords et centre : hors des rues, au sec, pas trop en pente.
+	var samples: Array[Vector2] = []
+	var center := Vector2.ZERO
+	for i in poly.size():
+		samples.append(poly[i])
+		samples.append((poly[i] + poly[(i + 1) % poly.size()]) / 2.0)
+		center += poly[i]
+	samples.append(center / poly.size())
+	var lo := INF
+	var hi := -INF
+	for p in samples:
+		if _margin(p) < -0.05:
+			return false
+		if terrain.is_wet(p):
+			return false
+		var hh := terrain.height(p)
+		lo = minf(lo, hh)
+		hi = maxf(hi, hh)
+	if hi - lo > 6.0:
+		return false
+	if _overlaps(poly):
+		return false
+	return true
+
+
+func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, st: Dictionary) -> void:
+	_count += 1
+	var colors: Array = style.colors
+	var roofs: Array = style.roofs
+	var roof_colors: Array = style.roof_colors
+	var height := rng.randf_range(style.height[0], style.height[1])
+	zone.buildings.append({
+		"id": "g%d" % _count, "cx": c.x, "cy": c.y, "w": w, "h": d, "rot": rot,
+		"x": c.x - w / 2.0, "y": c.y - d / 2.0,
+		"height": snappedf(height, 0.1), "color": colors[rng.randi() % colors.size()],
+		"roof": roofs[rng.randi() % roofs.size()], "roof_color": roof_colors[rng.randi() % roof_colors.size()],
+		"door": "s", "generated": true, "street": st.id,
+	})
+
+
+# ———————————————————————— Réverbères, arbres ————————————————————————
+
+func _street_props() -> void:
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		if not StreetNet.is_road(st):
+			continue
+		var s0 := _trim(index, st.a) + 4.0
+		var s1: float = st.length - _trim(index, st.b) - 4.0
+		# Pas d'arbre ni de réverbère sur un passage piéton.
+		var keep_clear: Array[float] = []
+		for f in st.crossings:
+			keep_clear.append(float(f) * float(st.length))
+		var clear_at := func(s: float) -> bool:
+			for cs in keep_clear:
+				if absf(s - cs) < 2.2:
+					return false
+			return true
+		var trees: Array[Vector2] = []
+		if st.trees:
+			var s := s0 + 2.0
+			while s < s1:
+				for side in [1.0, -1.0]:
+					var p: Vector2 = net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * (float(st.half) + 0.4)
+					# Pas d'arbre dans les virages serrés (le trottoir y coupe la courbe).
+					var bend := absf(net.dir_at(index, maxf(0.0, s - 3.0)).angle_to(net.dir_at(index, minf(st.length, s + 3.0))))
+					if clear_at.call(s) and bend < 0.15 and _prop_ok(p, 0.6):
+						zone.props.append({"type": "tree", "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "generated": true})
+						trees.append(p)
+						_take(circle_poly(p, 0.5))
+				s += TREE_EVERY
+		var s := s0
+		var flip := 1.0
+		while s < s1:
+			var p := net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * flip * (float(st.half) + 0.25)
+			var free: bool = clear_at.call(s)
+			for t in trees:
+				if t.distance_to(p) < 2.5:
+					free = false
+			if free and _prop_ok(p, 0.3):
+				zone.props.append({"type": "lamp", "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "generated": true})
+				_take(circle_poly(p, 0.3))
+			flip = -flip
+			s += LAMP_EVERY
+
+
+## Un point de trottoir sans aucun chemin (ses voisins tombaient dans l'eau ou dans une maison) :
+## on l'enlève, sinon un passant pourrait y rester coincé.
+func _drop_lonely_nodes() -> void:
+	var used := {}
+	for raw: String in zone.walk_links:
+		var parts := raw.strip_edges().split(" ", false)
+		for k in mini(2, parts.size()):
+			used[parts[k]] = true
+	for id: String in zone.walk_nodes.keys():
+		if ":" in id and not used.has(id):
+			zone.walk_nodes.erase(id)
+
+
+## Les chemins des passants (pour ne pas y planter d'arbre ni de réverbère).
+var _segments: Array[PackedVector2Array] = []
+
+
+func _walk_segments() -> void:
+	var nodes: Dictionary = zone.walk_nodes
+	for raw: String in zone.walk_links:
+		var parts := raw.strip_edges().split(" ", false)
+		if parts.size() < 2 or not nodes.has(parts[0]) or not nodes.has(parts[1]):
+			continue
+		var a: Array = nodes[parts[0]]
+		var b: Array = nodes[parts[1]]
+		_segments.append(PackedVector2Array([Vector2(a[0], a[1]), Vector2(b[0], b[1])]))
+
+
+func _prop_ok(p: Vector2, r: float) -> bool:
+	if terrain.is_wet(p):
+		return false
+	for sg in _segments:
+		if Geometry2D.get_closest_point_to_segment(p, sg[0], sg[1]).distance_to(p) < r + 0.45:
+			return false
+	var inside := false
+	for a in _areas:
+		if a.has_point(p):
+			inside = true
+	if not inside:
+		return false
+	# Pas sur une autre chaussée (au carrefour), pas dans une maison ou une réserve.
+	var n := net.nearest(p, Callable(StreetNet, "is_road"))
+	if not n.is_empty() and n.d < float(net.streets[n.street].half) + 0.1:
+		return false
+	return not _overlaps(circle_poly(p, r))
+
+
+# ———————————————————————— Chemins des passants ————————————————————————
+
+func _walkways() -> void:
+	var nodes: Dictionary = zone.walk_nodes
+	var links: Array = zone.walk_links
+	## Bouts de trottoir à chaque carrefour : id du carrefour → [{id, pos, street, side}]
+	var ends := {}
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		var road := StreetNet.is_road(st)
+		var sides: Array = [1.0, -1.0] if road else [0.0]
+		var offset := float(st.half) + SIDE_WALK if road else 0.0
+		var s0 := _walk_trim(index, st.a)
+		var s1: float = st.length - _walk_trim(index, st.b)
+		if s1 - s0 < 0.5:
+			s0 = st.length / 2.0
+			s1 = s0
+		# Positions des points : régulières, plus les passages piétons demandés.
+		var marks: Array[float] = [s0]
+		var steps := maxi(1, ceili((s1 - s0) / NODE_EVERY))
+		for k in range(1, steps):
+			marks.append(lerpf(s0, s1, float(k) / steps))
+		if s1 > s0:
+			marks.append(s1)
+		var cross_at: Array[float] = []
+		for f in st.crossings:
+			var cs: float = clampf(float(f) * st.length, s0 + 1.0, s1 - 1.0)
+			cross_at.append(cs)
+			marks.append(cs)
+		marks.sort()
+		for side in sides:
+			var letter := "L" if side > 0 else ("R" if side < 0 else "C")
+			var prev := ""
+			for k in marks.size():
+				var s: float = marks[k]
+				var p: Vector2 = net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * offset
+				var id := "%s:%s%d" % [st.id, letter, k]
+				if terrain.is_wet(p) or _inside_taken(p):
+					prev = ""
+					continue
+				nodes[id] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01)]
+				if prev != "" and not _segment_hits(Vector2(nodes[prev][0], nodes[prev][1]), p):
+					links.append("%s %s" % [prev, id])
+				prev = id
+				if k == 0 or k == marks.size() - 1:
+					var node: String = st.a if k == 0 else st.b
+					if not ends.has(node):
+						ends[node] = []
+					ends[node].append({"id": id, "pos": p, "street": index, "side": side})
+		# Passages piétons demandés au milieu de la rue.
+		if road:
+			for cs in cross_at:
+				var k := marks.find(cs)
+				var a := "%s:L%d" % [st.id, k]
+				var b := "%s:R%d" % [st.id, k]
+				if nodes.has(a) and nodes.has(b):
+					links.append("%s %s =" % [a, b])
+	# Aux carrefours : on fait le tour, on relie les coins, on traverse chaque branche.
+	for node: String in ends:
+		var list: Array = ends[node]
+		var c: Vector2 = net.nodes[node]
+		list.sort_custom(func(x, y): return (x.pos - c).angle() < (y.pos - c).angle())
+		var degree: int = net.at_node[node].size()
+		if list.size() < 2:
+			continue
+		for k in list.size():
+			if list.size() == 2 and k == 1:
+				break
+			var e1: Dictionary = list[k]
+			var e2: Dictionary = list[(k + 1) % list.size()]
+			if e1.id == e2.id:
+				continue
+			var same: bool = e1.street == e2.street
+			if same:
+				if degree == 2:
+					continue
+				links.append("%s %s =" % [e1.id, e2.id])
+			elif not _segment_hits(e1.pos, e2.pos):
+				links.append("%s %s" % [e1.id, e2.id])
+
+
+func _walk_trim(index: int, node: String) -> float:
+	var st: Dictionary = net.streets[index]
+	var out := 0.0
+	for other: int in net.at_node.get(node, []):
+		if other == index:
+			continue
+		var o: Dictionary = net.streets[other]
+		if StreetNet.is_road(o):
+			out = maxf(out, float(o.half) + SIDE_WALK)
+		else:
+			out = maxf(out, float(o.half) + 0.3)
+	return out
+
+
+func _inside_taken(p: Vector2) -> bool:
+	for index: int in _cells.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+		if _taken[index].solid and Geometry2D.is_point_in_polygon(p, _taken[index].poly):
+			return true
+	return false

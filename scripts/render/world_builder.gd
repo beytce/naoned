@@ -64,27 +64,54 @@ func build() -> Node3D:
 	var decor := ShaderMaterial.new()
 	decor.shader = DECOR_SHADER
 	glow_materials.append(decor)
+	var city := CityBuilder.new(_world)
 	for i in cells.size():
 		_kit = MeshKit.new()
 		var d: Dictionary = cells[i]
 		var bk: Dictionary = buckets[i]
-		_board(Rect2(d.x, d.y, d.w, d.h), ZoneWorld.neighbours(z, d))
+		var rect := Rect2(d.x, d.y, d.w, d.h)
+		if int(d.get("format", 1)) == 2 and _world.terrain.active():
+			# Quartier en courbes : sol en relief, rues, quais.
+			city.kit = _kit
+			city.ground(rect, ZoneWorld.neighbours(z, d))
+			city.streets(rect)
+			city.junctions(rect)
+			city.shores(rect)
+		else:
+			_board(rect, ZoneWorld.neighbours(z, d))
 		for r in bk.roads:
 			_road_marks(r)
 		for pair in bk.crossings:
+			_lift((pair[0] + pair[1]) / 2.0)
 			_crossing(pair)
+		_unlift()
 		for g in bk.ground:
 			_ground(g)
 		for bd in bk.buildings:
-			_building(bd)
+			_place_building(bd)
 		for p in bk.props:
+			_lift(Vector2(p.x, p.y), Terrain.WATER - CURB if p.type == "boat" else NAN)
 			_prop(p)
+		_unlift()
 		for st in bk.rentals:
+			_lift(Vector2(st.x, st.y))
 			_station(st)
+		_unlift()
 		for it in bk.interiors:
-			interiors.append(_interior(it))
+			var dd: Dictionary = it.def
+			var at: Vector2 = it.door_outside
+			_lift(at)
+			var entry := _interior(it)
+			(entry.fade as Node3D).position.y = _world.relief_at(at)
+			interiors.append(entry)
+		_unlift()
 		for g in bk.chop:
+			_lift(Vector2(g.x + g.w / 2.0, g.y + 0.5))
 			_chop_shop(g)
+			for ch in root.get_children():
+				if ch is Label3D and ch.text == g.sign:
+					ch.position.y += _world.relief_at(Vector2(g.x + g.w / 2.0, g.y + 0.5))
+		_unlift()
 		var mesh := MeshInstance3D.new()
 		mesh.name = "Decor_%s" % d.id
 		mesh.mesh = _kit.build()
@@ -92,7 +119,41 @@ func build() -> Node3D:
 		root.add_child(mesh)
 	if not _pools.is_empty():
 		root.add_child(_pool_mesh())
+	if _world.terrain.active():
+		root.add_child(_sea(_world.terrain.bounds.grow(-6.0)))
 	return root
+
+
+## La mer des quartiers en relief : un seul plan au niveau de l'eau ; la terre le recouvre.
+func _sea(r: Rect2) -> MeshInstance3D:
+	var plane := PlaneMesh.new()
+	plane.size = r.size
+	var sea := MeshInstance3D.new()
+	sea.name = "Mer"
+	sea.mesh = plane
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(C.WATER, 0.9)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.3
+	sea.material_override = m
+	sea.position = Vector3(r.get_center().x, Terrain.WATER, r.get_center().y)
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	waters.append(sea)
+	if water == null:
+		water = sea
+	return sea
+
+
+## Ce qui est ajouté ensuite est posé sur le relief en p (rien ne change dans les quartiers plats).
+func _lift(p: Vector2, h := NAN) -> void:
+	var y := _world.relief_at(p) if is_nan(h) else h
+	_kit.frame = Transform3D(Basis(), Vector3(0, y, 0))
+	_kit.ground = y
+
+
+func _unlift() -> void:
+	_kit.frame = Transform3D.IDENTITY
+	_kit.ground = 0.0
 
 
 ## Le plateau de la maquette sous un quartier ; il déborde un peu sur les côtés sans voisin.
@@ -148,7 +209,7 @@ func _pool_mesh() -> MeshInstance3D:
 	var uvs := PackedVector2Array()
 	var r := 4.2
 	for p in _pools:
-		var y := (CURB if _world.is_sidewalk(p) else 0.0) + 0.03
+		var y := _world.ground_at(p) + 0.03
 		var a := Vector3(p.x - r, y, p.y - r)
 		var b := Vector3(p.x + r, y, p.y - r)
 		var c := Vector3(p.x + r, y, p.y + r)
@@ -317,42 +378,73 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 	var shutters: bool = b.get("shutters", absi(hash(b.id)) % 2 == 0)
 	var balcony: bool = absi(hash(b.id + side)) % 3 == 0
 	var shutter_color: Color = [Color("#7fb2dc"), Color("#5fb3a8"), Color("#e9897d"), Color("#a98bd6"), Color("#f2c46b")][absi(hash(b.id)) % 5]
+	# Maisons générées (des dizaines) : mêmes façades, en formes simples (moins de triangles).
+	var lite: bool = b.get("generated", false)
+	var rb := func(w: float, h: float, d: float, r: float, seg := 1) -> Array:
+		return MeshKit.rounded_box(w, h, d, 0.0 if lite else r, seg)
 	for f in floors:
 		for c in cols:
 			var t := step * (c + 0.5)
 			if f == 0 and c == door_col:
 				var p: Array = pos.call(t, out)
-				_kit.shape(MeshKit.rounded_box(1.25, 2.25, 0.16, 0.06), Vector3(p[0], CURB + 1.12, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
+				_kit.shape(rb.call(1.25, 2.25, 0.16, 0.06), Vector3(p[0], CURB + 1.12, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
 				p = pos.call(t, out + 0.05)
-				_kit.shape(MeshKit.rounded_box(1.0, 2.0, 0.14, 0.08), Vector3(p[0], CURB + 1.05, p[1]), C.DOOR, Vector3(0, p[2], 0))
+				_kit.shape(rb.call(1.0, 2.0, 0.14, 0.08), Vector3(p[0], CURB + 1.05, p[1]), C.DOOR, Vector3(0, p[2], 0))
 				p = pos.call(t, out + 0.45)
-				_kit.shape(MeshKit.rounded_box(1.7, 0.14, 0.9, 0.06), Vector3(p[0], CURB + 2.45, p[1]), accent, Vector3(0, p[2], 0))
+				_kit.shape(rb.call(1.7, 0.14, 0.9, 0.06), Vector3(p[0], CURB + 2.45, p[1]), accent, Vector3(0, p[2], 0))
 				continue
 			var y := CURB + 1.5 + f * 2.6
 			if y + 0.7 > b.height:
 				continue
 			var p: Array = pos.call(t, out)
-			_kit.shape(MeshKit.rounded_box(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
+			_kit.shape(rb.call(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
 			p = pos.call(t, out + 0.05)
 			# Un peu plus d'une fenêtre sur deux s'allume le soir.
 			_kit.glow = 1.0 if _rng.randf() < 0.55 else 0.0
-			_kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			_kit.shape(rb.call(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
 			_kit.glow = 0.0
 			# Volets de couleur de part et d'autre, une maison sur deux.
 			if shutters:
 				for sx in [-0.62, 0.62]:
 					var q: Array = pos.call(t + sx, out + 0.04)
-					_kit.shape(MeshKit.rounded_box(0.34, 1.12, 0.08, 0.04, 1), Vector3(q[0], y + 0.02, q[1]), shutter_color, Vector3(0, q[2], 0))
+					_kit.shape(rb.call(0.34, 1.12, 0.08, 0.04, 1), Vector3(q[0], y + 0.02, q[1]), shutter_color, Vector3(0, q[2], 0))
 			# Balconnet en fer forgé au premier étage.
 			if f == 1 and balcony:
 				var q: Array = pos.call(t, out + 0.35)
-				_kit.shape(MeshKit.rounded_box(1.4, 0.1, 0.6, 0.03, 1), Vector3(q[0], y - 0.62, q[1]), C.STONE, Vector3(0, q[2], 0))
+				_kit.shape(rb.call(1.4, 0.1, 0.6, 0.03, 1), Vector3(q[0], y - 0.62, q[1]), C.STONE, Vector3(0, q[2], 0))
 				q = pos.call(t, out + 0.62)
-				_kit.shape(MeshKit.rounded_box(1.4, 0.5, 0.05, 0.02, 1), Vector3(q[0], y - 0.32, q[1]), C.METAL, Vector3(0, q[2], 0))
-			if (c + f) % 3 == 1:
+				_kit.shape(rb.call(1.4, 0.5, 0.05, 0.02, 1), Vector3(q[0], y - 0.32, q[1]), C.METAL, Vector3(0, q[2], 0))
+			if (c + f) % 3 == 1 and not lite:
 				p = pos.call(t, out + 0.18)
-				_kit.shape(MeshKit.rounded_box(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
-				_kit.shape(MeshKit.rounded_box(0.9, 0.18, 0.26, 0.08, 1), Vector3(p[0], y - 0.52, p[1]), accent, Vector3(0, p[2], 0))
+				_kit.shape(rb.call(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
+				_kit.shape(rb.call(0.9, 0.18, 0.26, 0.08, 1), Vector3(p[0], y - 0.52, p[1]), accent, Vector3(0, p[2], 0))
+
+
+## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
+## de pierre jusqu'au point le plus bas du terrain.
+func _place_building(b: Dictionary) -> void:
+	var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+	if not _world.is_curved(c):
+		_building(b)
+		return
+	var rot := deg_to_rad(float(b.get("rot", 0.0)))
+	var off: Vector2 = {"s": Vector2(0, b.h / 2.0 + 0.6), "n": Vector2(0, -b.h / 2.0 - 0.6),
+		"e": Vector2(b.w / 2.0 + 0.6, 0), "w": Vector2(-b.w / 2.0 - 0.6, 0)}.get(String(b.get("door", "s")), Vector2.ZERO)
+	var lift := _world.relief_at(c + off.rotated(rot))
+	var lo := lift
+	for p in CityGen.building_poly(b):
+		lo = minf(lo, _world.relief_at(p))
+	var local := b.duplicate()
+	local.x = c.x - b.w / 2.0
+	local.y = c.y - b.h / 2.0
+	_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, lift, c.y)) * Transform3D(Basis(), Vector3(-c.x, 0, -c.y))
+	_kit.ground = lo
+	if lo < lift - 0.05:
+		_kit.pattern = P.stone
+		_kit.box(c.x, lo - lift - 0.4, c.y, b.w + 0.3, lift - lo + 0.5, b.h + 0.3, Color("#e3d6c6"))
+		_kit.pattern = P.plain
+	_building(local)
+	_unlift()
 
 
 func _building(b: Dictionary) -> void:
@@ -383,6 +475,12 @@ func _building(b: Dictionary) -> void:
 			_kit.pattern = P.plaster
 			if _rng.randf() < 0.6:
 				_kit.box(cx + (b.w * 0.25 if along_x else 0.0), top + h * 0.3, cz + (0.0 if along_x else b.h * 0.25), 0.7, 1.4, 0.7, shade(color, 0.8), 0.1)
+		"spire":
+			var r := minf(b.w, b.h) * 0.62
+			_kit.pattern = P.roof
+			_kit.cylinder(cx, top, cz, 0.0, r, r * 3.2, roof_color, 8)
+			_kit.pattern = P.plain
+			_kit.sphere(cx, top + r * 3.2 + 0.15, cz, 0.18, Color("#ffd25e"), 1, 8)
 		"hip":
 			var h := minf(3.4, minf(b.w, b.h) * 0.45)
 			_kit.pattern = P.roof
@@ -687,6 +785,30 @@ func _prop(p: Dictionary) -> void:
 			_kit.pattern = P.plain
 			for lx in [-0.7, 0.7]:
 				_kit.shape(MeshKit.rounded_box(0.08, 0.75, 1.6, 0.02, 1), local.call(lx, 0.0) + Vector3(0, CURB + 0.37, 0), C.WOOD_DARK, rot)
+		"boat":
+			# Barque de pêche (pointu) : coque arrondie, liseré blanc, petite cabine.
+			var len: float = p.get("size", 5.0)
+			_kit.shape(MeshKit.rounded_box(len, 0.8, 1.9, 0.35, 2), local.call(0.0, 0.0) + Vector3(0, CURB + 0.15, 0), accent, rot)
+			_kit.shape(MeshKit.rounded_box(len * 0.9, 0.12, 1.7, 0.05, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.58, 0), C.WHITE, rot)
+			_kit.pattern = P.wood
+			_kit.shape(MeshKit.rounded_box(len * 0.8, 0.06, 1.4, 0.02, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.5, 0), C.WOOD, rot)
+			_kit.pattern = P.plain
+			_kit.shape(MeshKit.rounded_box(1.2, 0.8, 1.1, 0.1, 1), local.call(-len * 0.15, 0.0) + Vector3(0, CURB + 0.95, 0), C.WHITE, rot)
+			_kit.shape(MeshKit.rounded_box(1.35, 0.1, 1.25, 0.04, 1), local.call(-len * 0.15, 0.0) + Vector3(0, CURB + 1.4, 0), shade(accent, 0.8), rot)
+			var m: Vector3 = local.call(len * 0.2, 0.0)
+			_kit.cylinder(m.x, CURB + 0.5, m.z, 0.04, 0.05, 2.2, C.WOOD_DARK, 6)
+		"lighthouse":
+			# Phare au bout du môle : tour blanche à bandes, lanterne qui brille la nuit.
+			var h: float = p.get("size", 9.0)
+			_kit.cylinder(px, CURB, pz, 1.3, 1.6, 0.6, C.STONE, 16)
+			_kit.cylinder(px, CURB + 0.6, pz, 0.85, 1.15, h, C.WHITE, 16)
+			for k in 3:
+				_kit.cylinder(px, CURB + 1.8 + k * (h / 3.2), pz, 1.12 - k * 0.1, 1.12 - k * 0.1, 0.9, Color("#f26d6d"), 16)
+			_kit.cylinder(px, CURB + 0.6 + h, pz, 1.25, 1.25, 0.18, C.METAL, 16)
+			_kit.glow = 1.0
+			_kit.cylinder(px, CURB + 0.78 + h, pz, 0.6, 0.6, 1.0, C.LAMP_GLOW, 12)
+			_kit.glow = 0.0
+			_kit.cylinder(px, CURB + 1.78 + h, pz, 0.0, 0.85, 0.8, Color("#f26d6d"), 12)
 		"kiosk":
 			var r: float = p.get("size", 1.2)
 			_kit.cylinder(px, CURB, pz, r, r, 2.2, accent, 16)

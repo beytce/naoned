@@ -62,6 +62,41 @@ func _to_map(p: Vector2) -> Vector2:
 	return (p - center) * _scale() + size / 2.0
 
 
+func _to_world(m: Vector2) -> Vector2:
+	var center: Vector2 = state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0))
+	return (m - size / 2.0) / _scale() + center
+
+
+func _poly(pts: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_to_map(p))
+	return out
+
+
+## Quartiers en courbes : la mer, les places et la plage, puis les rues (chaussées, ruelles, escaliers).
+func _draw_curved() -> void:
+	var terrain: Terrain = zone.get("terrain", null)
+	var net: StreetNet = zone.get("net", null)
+	if terrain == null or net == null or not terrain.active():
+		return
+	for l: Dictionary in zone.get("landuse", []):
+		var pts := PackedVector2Array()
+		for p in l.poly:
+			pts.append(Vector2(p[0], p[1]))
+		var col: Color = {"plaza": C.PLAZA, "sand": C.SAND, "yard": Color("#d9d3e3")}.get(String(l.kind), C.STONE)
+		draw_colored_polygon(_poly(pts), col)
+	for w in terrain.waters:
+		draw_colored_polygon(_poly(w.poly), C.WATER)
+	var k := _scale()
+	for road in [false, true]:
+		for st in net.streets:
+			if StreetNet.is_road(st) != road:
+				continue
+			var col := C.ASPHALT if road else (C.STONE if st.kind == "stairs" else Color("#f1dfcf"))
+			draw_polyline(_poly(st.points), col, float(st.width) * k, true)
+
+
 func _rect(x: float, y: float, w: float, h: float) -> Rect2:
 	var a := _to_map(Vector2(x, y))
 	return Rect2(a, Vector2(w, h) * _scale())
@@ -71,7 +106,8 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), C.WATER_DEEP)
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
-		draw_rect(_rect(d.x, d.y, d.w, d.h), C.ASPHALT)
+		draw_rect(_rect(d.x, d.y, d.w, d.h), C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
+	_draw_curved()
 	for g in zone.ground:
 		var col: Color = C.SIDEWALK
 		match g.kind:
@@ -82,8 +118,14 @@ func _draw() -> void:
 			"court": col = Color(g.get("color", C.COURT))
 			"boardwalk": col = C.WOOD
 		draw_rect(_rect(g.x, g.y, g.w, g.h), col)
+	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0)
 	for b in zone.buildings:
-		draw_rect(_rect(b.x, b.y, b.w, b.h), Color(b.color).darkened(0.08))
+		if not view.has_point(Vector2(b.x, b.y)):
+			continue
+		if b.has("rot"):
+			draw_colored_polygon(_poly(CityGen.building_poly(b)), Color(b.color).darkened(0.08))
+		else:
+			draw_rect(_rect(b.x, b.y, b.w, b.h), Color(b.color).darkened(0.08))
 	for it in zone.interiors:
 		draw_rect(_rect(it.x, it.y, it.w, it.h), Color(it.roof_color))
 	var g2: Dictionary = zone.get("chop_shop", {})

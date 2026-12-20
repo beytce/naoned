@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 7
+const VERSION := 8
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -56,8 +56,16 @@ static func parse(text: String) -> Dictionary:
 			# (elles n'avaient que des citadines et des voitures de police).
 			"style": v.style if v.get("style") is String and VEHICLES.STYLES.has(v.style) else "",
 		})
+	# Version 8 : le Vieux-Carillon et les Quais sont redessinés (rues courbes, collines) : une
+	# ancienne position peut tomber dans une maison ou dans l'eau. On repart du point de départ,
+	# les voitures reprennent leur place ; l'argent, les armes et le reste sont gardés.
+	var map_moved := version < 8
+	if map_moved:
+		vehicles = []
+		driving = ""
 	return {
 		"version": VERSION,
+		"map_moved": map_moved,
 		"saved_at": float(data.get("saved_at", 0)),
 		"zone": data.zone,
 		"player": _player(p),

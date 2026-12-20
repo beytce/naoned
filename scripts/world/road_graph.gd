@@ -59,6 +59,44 @@ func _init(roads: Array) -> void:
 			_link(ids[k], ids[k + 1])
 
 
+## Ajoute les rues dessinées en courbes (chaussées seulement) : un point tous les ~6 m le long
+## de chaque rue ; les bouts de rue rejoignent les routes droites des anciens quartiers.
+func add_net(net: StreetNet) -> void:
+	if net == null or net.is_empty():
+		return
+	var old := nodes.keys()
+	for st in net.streets:
+		if not StreetNet.is_road(st):
+			continue
+		var pts: PackedVector2Array = st.points
+		var cum: PackedFloat32Array = st.cum
+		var prev := _add(pts[0])
+		var last_s := 0.0
+		for k in range(1, pts.size()):
+			if k < pts.size() - 1 and cum[k] - last_s < 6.0:
+				continue
+			var id := _add(pts[k])
+			_link(prev, id)
+			prev = id
+			last_s = cum[k]
+	# Bouts de rue isolés (entrées des quartiers) : reliés à l'ancienne route la plus proche.
+	for id: String in nodes.keys():
+		if nodes[id].links.size() != 1 or id in old:
+			continue
+		var p: Vector2 = nodes[id].pos
+		var best := ""
+		var bd := 9.0
+		for other: String in old:
+			if other == id or other in nodes[id].links:
+				continue
+			var d: float = (nodes[other].pos as Vector2).distance_to(p)
+			if d < bd:
+				bd = d
+				best = other
+		if best != "":
+			_link(id, best)
+
+
 func _add(p: Vector2) -> String:
 	for id: String in nodes:
 		if nodes[id].pos.distance_to(p) < 0.5:

@@ -11,12 +11,14 @@ varying vec3 wpos;
 varying vec3 wnrm;
 varying float pat;
 varying float glowf;
+varying float groundy;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	pat = UV.x;
 	glowf = UV.y;
+	groundy = UV2.x;
 }
 
 float hash(vec2 p) {
@@ -71,6 +73,18 @@ void fragment() {
 	} else if (p == 7) {
 		// Bois : veines.
 		c *= 0.9 + 0.14 * noise(vec2((wpos.x + wpos.z) * 0.8, wpos.y * 14.0));
+	} else if (p == 9) {
+		// Pierres de taille (murs de soutènement, quais) : assises décalées, joints creusés.
+		vec2 t = vec2(wpos.x + wpos.z, wpos.y) / vec2(0.9, 0.45);
+		t.x += 0.5 * mod(floor(t.y), 2.0);
+		vec2 f = fract(t);
+		float edge = min(min(f.x, 1.0 - f.x) * 2.0, min(f.y, 1.0 - f.y));
+		c *= (0.86 + 0.16 * hash(floor(t))) * mix(0.72, 1.0, smoothstep(0.02, 0.1, edge));
+		if (up > 0.5) { c *= 0.96 + 0.08 * n; }
+	} else if (p == 10) {
+		// Marches d'escalier : nez de marche clair tous les 40 cm.
+		float f = fract(wpos.y / 0.18);
+		c *= mix(1.08, 0.86, smoothstep(0.0, 0.25, f)) * (0.96 + 0.06 * n);
 	} else if (p == 8) {
 		// Feuillage : touffes plus claires et plus sombres, dessous à l'ombre.
 		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 2.6);
@@ -79,7 +93,7 @@ void fragment() {
 	}
 	// Ombre douce au pied des murs (occlusion façon maquette).
 	if (wnrm.y < 0.5) {
-		c *= mix(0.75, 1.0, smoothstep(0.0, 1.0, wpos.y));
+		c *= mix(0.75, 1.0, smoothstep(0.0, 1.0, wpos.y - groundy));
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

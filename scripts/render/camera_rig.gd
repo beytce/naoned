@@ -8,6 +8,8 @@ var focus := Vector2.ZERO
 var _dist := 31.0
 var _pitch := PITCH
 var _lead := Vector2.ZERO
+## Hauteur du sol sous le joueur (lissée) : la caméra monte avec les collines.
+var _height := 0.0
 
 
 func _init() -> void:
@@ -23,7 +25,8 @@ func snap(p: Vector2) -> void:
 
 
 ## mode : "foot", "car" ou "inside". vel : vitesse au sol (pour regarder un peu devant).
-func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: float) -> void:
+func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: float, height := 0.0) -> void:
+	_height = lerpf(_height, height, 1.0 - exp(-4.0 * delta))
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
 	# Téléphone en portrait : champ plus large et caméra plus haute pour voir assez de rue.
@@ -40,5 +43,5 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var s := shake * 0.35
 	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
 	var f := focus + o
-	position = Vector3(f.x, sin(_pitch) * _dist, f.y + cos(_pitch) * _dist)
-	look_at(Vector3(f.x, 0.8, f.y), Vector3.UP)
+	position = Vector3(f.x, sin(_pitch) * _dist + _height, f.y + cos(_pitch) * _dist)
+	look_at(Vector3(f.x, 0.8 + _height, f.y), Vector3.UP)

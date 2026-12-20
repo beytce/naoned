@@ -37,9 +37,9 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|
 | `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd`, `data/vehicles.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps), modèles de véhicules (taille, vitesse, mélange de la circulation, prix des locations). |
 | `data/zones/`, `data/city.gd` | **La carte, en données** : un quartier = un fichier (rues, maisons, objets, chemins des passants, gang) ; `city.gd` assemble les quartiers en une seule ville. |
-| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). |
+| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). Pour les quartiers en courbes : `street_net.gd` (rues courbes tirées de leurs points de passage), `terrain.gd` (collines, eau, replats, pente des rues plafonnée à 22 %), `city_gen.gd` (maisons, réverbères, arbres et trottoirs générés le long des rues, avec une graine fixe). |
 | `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`), vélos et trottinettes en libre-service (`rentals.gd`) : la logique de jeu. |
-| `scripts/render/` | Affichage : décor fusionné avec un seul matériau (`decor.gdshader` : motifs pavés, herbe, toits, ombre au pied des murs, fenêtres allumées), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture, caméra, effet maquette et étalonnage (`tilt_shift.gdshader`). |
+| `scripts/render/` | Affichage : relief, rues courbes, quais et mer des quartiers en courbes (`city_builder.gd`), décor fusionné avec un seul matériau (`decor.gdshader` : motifs pavés, herbe, toits, ombre au pied des murs, fenêtres allumées), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture, caméra, effet maquette et étalonnage (`tilt_shift.gdshader`). |
 | `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
@@ -51,15 +51,22 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 ## Ajouter quelque chose à la carte
 
-Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`, `biscuit.gd`, `plage.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd` :
+Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`, `biscuit.gd`, `plage.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd`.
+
+Deux façons de dessiner un quartier :
+
+- **en courbes (format 2, le Vieux-Carillon et les Quais)** : on donne des carrefours (`street_nodes`) et des rues (`streets` : de quel carrefour à quel autre, points de passage `via`, largeur, `kind` road / alley / stairs, nom, passages piétons) ; le relief (`relief` : collines, eau avec le genre de chaque bord — quai, rochers, plage —, replats) ; les sols particuliers (`landuse` : place, sable, parc à conteneurs). Les maisons ordinaires, les réverbères, les arbres des boulevards et les trottoirs des passants sont générés. Un objet peut se placer par rapport à une rue : `"on": "corniche2", "at": 0.6, "offset": -5.6` (60 % de la rue, 5,6 m à droite). La circulation donne des boucles de carrefours (`traffic.loops`) ;
+- **en rectangles (format 1, la Zone Biscuit et la Plage)** : rues droites (`roads`), sols (`ground`), tout est écrit à la main.
+
+Dans les deux cas :
 
 - **une maison** : une ligne dans `buildings` (position, taille, hauteur, couleur, type de toit, côté de la porte) ;
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;
 - **une voiture garée** : une ligne dans `vehicles` (de préférence hors des voies de circulation) ;
-- **la circulation** : `traffic` donne le tour des rues (`ring`), le nombre de voitures, leurs vitesses et leurs couleurs ;
+- **la circulation** : `traffic` donne le tour des rues (`ring`, ou `loops` en courbes), le nombre de voitures, leurs vitesses et leurs couleurs ;
 - **un petit boulot** : un contact dans `jobs.contacts` (sa fiche dans `data/jobs.gd`), un lieu de livraison dans `jobs.drops` ;
 - **un gang** : une ligne dans `gangs` (nom, nombre, territoire, tenue, répliques) ;
 - **des horaires** : `hours: [de, à]` sur un commerce ou un contact (`[17, 5]` = le soir et la nuit) ;
 - **un trajet de passants** : des points dans `walk_nodes`, des liaisons dans `walk_links` (`=` à la fin dessine un passage piéton).
 
-Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés, voies de circulation dégagées, voitures garées hors des voies.
+Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés, voies de circulation dégagées, voitures garées hors des voies, pas de marche brutale dans les rues, eau infranchissable. `godot --headless -s tools/map_preview.gd -- carte.png 4` dessine la carte vue de dessus (rues, relief, maisons, chemins) pour vérifier un quartier d'un coup d'œil.

@@ -13,8 +13,13 @@ var pattern := 0
 var glow := 0.0
 
 ## Motifs du shader du décor (render/decor.gdshader).
-const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8}
+const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8, "stone": 9, "steps": 10}
 var _indices := PackedInt32Array()
+## Repère appliqué à tout ce qui est ajouté ensuite (objet posé sur une pente, maison tournée le long d'une rue).
+var frame := Transform3D.IDENTITY
+## Hauteur du sol sous ce qui est ajouté ensuite (l'ombre au pied des murs part de là).
+var ground := 0.0
+var _uv2s := PackedVector2Array()
 
 static var _cache := {}
 
@@ -25,6 +30,7 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var idx = arrays[Mesh.ARRAY_INDEX]
 	var base := _verts.size()
+	xf = frame * xf
 	var nb := xf.basis.inverse().transposed()
 	# Couleurs stockées déjà converties en linéaire : le drapeau « sRGB » du matériau
 	# n'est pas appliqué de la même façon partout (WebGL), on ne s'y fie pas.
@@ -34,6 +40,7 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 		_normals.append((nb * n[i]).normalized())
 		_colors.append(lin)
 		_uvs.append(Vector2(pattern, glow))
+		_uv2s.append(Vector2(ground, 0))
 	if idx == null or (idx as PackedInt32Array).is_empty():
 		for i in v.size():
 			_indices.append(base + i)
@@ -61,6 +68,19 @@ func sphere(x: float, y: float, z: float, r: float, color: Variant, sy := 1.0, s
 	shape(sphere_arrays(r, seg), Vector3(x, y, z), color, Vector3.ZERO, Vector3(1, sy, 1))
 
 
+## Triangles libres (terrain, chaussées) : sommets en coordonnées du monde, une couleur par sommet.
+## pats : motif de chaque sommet (vide = le motif courant).
+func add_triangles(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, pats := PackedFloat32Array(), grounds := PackedFloat32Array()) -> void:
+	var base := _verts.size()
+	for i in verts.size():
+		_verts.append(verts[i])
+		_normals.append(normals[i])
+		_colors.append(colors[i].srgb_to_linear())
+		_uvs.append(Vector2(pats[i] if not pats.is_empty() else float(pattern), glow))
+		_uv2s.append(Vector2(grounds[i] if not grounds.is_empty() else verts[i].y, 0))
+		_indices.append(base + i)
+
+
 func is_empty() -> bool:
 	return _verts.is_empty()
 
@@ -72,6 +92,7 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_TEX_UV] = _uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = _uv2s
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

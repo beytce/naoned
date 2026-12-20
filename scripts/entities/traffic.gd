@@ -77,7 +77,7 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 	if not enabled():
 		return
 	var tries := 0
-	while drivers.size() < wanted() and tries < 40:
+	while drivers.size() < wanted() and tries < 200:
 		tries += 1
 		var lane := _emptiest_lane()
 		var s := rng.randf() * lanes.length(lane)
@@ -88,7 +88,7 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 			continue
 		# Jamais en plein virage : un long véhicule y toucherait le réverbère du coin.
 		var total := lanes.length(lane)
-		if lanes.dir_at(lane, fposmod(s - 3.5, total)).dot(lanes.dir_at(lane, fposmod(s + 3.5, total))) < 0.99:
+		if lanes.dir_at(lane, fposmod(s - 3.5, total)).dot(lanes.dir_at(lane, fposmod(s + 3.5, total))) < 0.8:
 			continue
 		var colors: Array = cfg.get("colors", ["#ff9fb2"])
 		# Deux voies par boucle ; chaque boucle (quartier) a son mélange de modèles.
@@ -284,6 +284,18 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 		var reach: float = (o_w + 0.35) if oncoming else (car_w + o_w + 0.25)
 		consider.call(o.pos2 + f, o_w, reach, is_player, o)
 		consider.call(o.pos2 - f, o_w, reach, is_player, o)
+		# Carrefour : une voiture qui arrive de la droite, en travers, a la priorité (priorité à droite).
+		var to := o.pos2 - v.pos2
+		var right := Vector2(-v.forward.y, v.forward.x)
+		var cross_dot: float = absf(o.forward.dot(v.forward))
+		# (Une voiture arrêtée ne garde pas la priorité : pas d'attente sans fin à quatre.)
+		if not is_player and absf(o.speed) > 1.0 and to.length() < 10.0 and to.dot(v.forward) > 1.5 and cross_dot < 0.6 \
+				and to.dot(right) > 0.5 and o.forward.dot(-to.normalized()) > -0.3:
+			var dist: float = to.length() - half_len - o.spec.length / 2.0
+			if dist < best.dist:
+				best.dist = dist
+				best.player = false
+				best.vehicle = o
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
 	for n in npcs:

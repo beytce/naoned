@@ -4,6 +4,11 @@
 ## porte ce qui est unique : point de départ, dispensaire, commissariat, garage, police.
 ## Les autres ajoutent leurs rues, maisons, commerces, chemins, circulation et contacts.
 ## Pour ajouter un quartier : un fichier dans data/zones/, puis une ligne dans DISTRICTS.
+##
+## Deux façons d'écrire un quartier :
+##   - format 1 (Zone Biscuit, Plage) : rues droites en rectangles, sol plat ;
+##   - format 2 (Vieux-Carillon, Quais) : carrefours et rues en courbes, relief, eau ; les maisons,
+##     réverbères, arbres et chemins des passants sont générés le long des rues (scripts/world/city_gen.gd).
 
 const DISTRICTS := [
 	preload("res://data/zones/carillon.gd"),
@@ -13,7 +18,9 @@ const DISTRICTS := [
 ]
 
 ## Listes mises bout à bout d'un quartier à l'autre.
-const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals"]
+const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve"]
+## Parties du relief mises bout à bout.
+const RELIEF := ["hills", "water", "flats"]
 
 static var MAP: Dictionary = build()
 
@@ -32,6 +39,12 @@ static func build() -> Dictionary:
 	for key in LISTS:
 		city[key] = []
 	city.walk_nodes = {}
+	city.street_nodes = {}
+	city.relief = {}
+	for key in RELIEF:
+		city.relief[key] = []
+	var loops := []
+	var curved := Rect2()
 	var width := 0.0
 	var height := 0.0
 	for script in DISTRICTS:
@@ -39,11 +52,21 @@ static func build() -> Dictionary:
 		for key in LISTS:
 			city[key].append_array(z.get(key, []))
 		city.walk_nodes.merge(z.get("walk_nodes", {}))
+		city.street_nodes.merge(z.get("street_nodes", {}))
+		for key in RELIEF:
+			city.relief[key].append_array(z.get("relief", {}).get(key, []))
 		var area: Dictionary = z.area
-		city.districts.append({"id": z.id, "name": z.name, "x": area.x, "y": area.y, "w": area.w, "h": area.h})
+		var format := 2 if z.has("streets") else 1
+		city.districts.append({"id": z.id, "name": z.name, "x": area.x, "y": area.y, "w": area.w, "h": area.h,
+			"format": format, "style": z.get("style", "")})
+		if format == 2:
+			var r := Rect2(area.x, area.y, area.w, area.h)
+			curved = r if curved.size == Vector2.ZERO else curved.merge(r)
 		width = maxf(width, area.x + area.w)
 		height = maxf(height, area.y + area.h)
 		var t: Dictionary = z.get("traffic", {})
+		for lp: Dictionary in t.get("loops", []):
+			loops.append(lp)
 		if t.has("ring"):
 			rings.append(t.ring)
 			mixes.append(t.get("mix", {}))
@@ -54,6 +77,17 @@ static func build() -> Dictionary:
 		city.jobs.drops.append_array(j.get("drops", []))
 	city.width = width
 	city.height = height
+	if curved.size != Vector2.ZERO:
+		city.relief.bounds = [curved.position.x, curved.position.y, curved.size.x, curved.size.y]
+	city = CityGen.prepare(city)
+	# Boucles de circulation des quartiers en courbes : une suite de carrefours.
+	for lp: Dictionary in loops:
+		rings.append((city.net as StreetNet).loop_path(lp.nodes))
+		mixes.append(lp.get("mix", {}))
+		cars += int(lp.get("cars", 0))
+	if not city.has("traffic"):
+		city.traffic = {}
+	city.traffic.erase("loops")
 	city.traffic.rings = rings
 	# Mélange de modèles de chaque boucle (vide = mélange par défaut, data/vehicles.gd).
 	city.traffic.mixes = mixes

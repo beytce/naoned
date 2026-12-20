@@ -891,7 +891,7 @@ func _exit_vehicle() -> void:
 
 
 func _ground_at(p: Vector2) -> float:
-	return CURB if world.is_sidewalk(p) else 0.0
+	return world.ground_at(p)
 
 
 # ————————————————————————— Affichage —————————————————————————
@@ -915,6 +915,13 @@ func _process(delta: float) -> void:
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (Player.LOOK if v == car else {}))
 		v.model.sync(v, delta)
 		v.model.position.y = lerpf(v.model.position.y, _ground_at(v.pos2), minf(1.0, delta * 12))
+		# Sur une pente, la voiture penche avec la rue (avant/arrière, et un peu de côté).
+		var sl := world.terrain.slope(v.pos2) if world.is_curved(v.pos2) else Vector2.ZERO
+		var fwd: Vector2 = v.forward
+		var pitch := atan(sl.dot(fwd))
+		var roll := atan(sl.dot(Vector2(-fwd.y, fwd.x)))
+		v.model.rotation.z = lerpf(v.model.rotation.z, pitch, minf(1.0, delta * 10))
+		v.model.rotation.x = lerpf(v.model.rotation.x, -roll, minf(1.0, delta * 10))
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	for iv in _decor.interiors:
@@ -934,7 +941,7 @@ func _process(delta: float) -> void:
 
 	var vel := car.forward * car.speed if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
-	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta)
+	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta, world.relief_at(player.pos2))
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or not player.alive) else _context()
@@ -1097,8 +1104,9 @@ func _apply_save(s: Dictionary) -> void:
 	chop.wait = float(s.get("garage_wait", 0.0))
 	jobs.waits = s.get("jobs_wait", {}).duplicate()
 	clock.hour = float(s.get("hour", RULES.START_HOUR))
-	player.pos2 = Vector2(s.player.x, s.player.y)
-	player.facing = s.player.facing
+	if not s.get("map_moved", false):
+		player.pos2 = Vector2(s.player.x, s.player.y)
+		player.facing = s.player.facing
 	player.money = s.player.money
 	player.health = s.player.health
 	player.weapons = s.player.weapons

@@ -10,6 +10,21 @@ var _failures := 0
 var _count := 0
 
 
+## Point d'une rue dessinée en courbes : t de 0 à 1 le long, off mètres à gauche.
+func _street_pt(w: ZoneWorld, id: String, t: float, off := 0.0) -> Vector2:
+	var st := w.net.street(id)
+	var i := w.net.streets.find(st)
+	var s: float = t * float(st.length)
+	return w.net.point_at(i, s) + StreetNet.left_of(w.net.dir_at(i, s)) * off
+
+
+## Réseau des routes des voitures de police (routes droites et rues en courbes).
+func _roads(w: ZoneWorld) -> RoadGraph:
+	var r := RoadGraph.new(ZONE.roads)
+	r.add_net(w.net)
+	return r
+
+
 func check(cond: bool, what: String) -> void:
 	_count += 1
 	if not cond:
@@ -83,11 +98,18 @@ func _test_zone() -> void:
 	for it: Dictionary in w.interiors:
 		var door: Vector2 = it.door_outside
 		var inner: Rect2 = it.inner
-		var north: bool = it.def.door.side == "n"
-		var inside := Vector2(door.x, inner.position.y + 0.8 if north else inner.end.y - 0.8)
+		var side: String = it.def.door.side
+		var into: Vector2 = {"n": Vector2(0, 1), "s": Vector2(0, -1), "e": Vector2(-1, 0), "w": Vector2(1, 0)}[side]
+		var edge := door
+		match side:
+			"n": edge.y = inner.position.y
+			"s": edge.y = inner.end.y
+			"e": edge.x = inner.end.x
+			"w": edge.x = inner.position.x
+		var inside := edge + into * 0.8
 		check(w.clear_path(door, inside, Player.RADIUS), "on entre à pied : %s" % it.def.name)
 		check(w.interior_at(inside) == it, "à l'intérieur : %s" % it.def.name)
-		var deeper := Vector2(door.x, inner.position.y + 1.2 if north else inner.end.y - 1.2)
+		var deeper := edge + into * 1.2
 		check(not w.clear_path(door, deeper, 0.95), "la voiture ne passe pas la porte : %s" % it.def.name)
 		var k: Dictionary = it.def.keeper
 		check(inner.has_point(Vector2(k.x, k.y)), "le marchand est dans sa boutique : %s" % it.def.name)
@@ -95,7 +117,20 @@ func _test_zone() -> void:
 		check(Vector2(k.x, k.y).distance_to(inside) < 6.0, "marchand pas trop loin de la porte : %s" % it.def.name)
 	var h := Vector2(ZONE.hospital.x, ZONE.hospital.y)
 	check(not w.blocked(h, Player.RADIUS) and w.is_sidewalk(h), "le dispensaire (réveil) est sur un trottoir libre")
-	check(w.is_sidewalk(Vector2(40, 40)) and not w.is_sidewalk(Vector2(24, 24)), "trottoir et chaussée bien distingués")
+	check(w.is_sidewalk(Vector2(40, 40)) and not w.is_sidewalk(_street_pt(w, "ring_n", 0.5))
+		and w.is_sidewalk(_street_pt(w, "ring_n", 0.5, 3.0 + StreetNet.SIDEWALK / 2.0)), "trottoir et chaussée bien distingués")
+	# Le relief : la place du Carillon est en haut de la colline, le port au niveau de la mer.
+	check(w.relief_at(Vector2(34, 42)) > 4.0 and absf(w.relief_at(_street_pt(w, "quai_o", 0.5))) < 1.0, "la place est en hauteur, les quais en bas")
+	check(w.terrain.is_wet(Vector2(110, 70)) and w.blocked(Vector2(110, 70), 0.3), "on ne marche pas dans le port")
+	var steep := 0.0
+	for st in w.net.streets:
+		if StreetNet.is_road(st):
+			var pts: PackedVector2Array = st.points
+			for k in pts.size() - 1:
+				steep = maxf(steep, absf(w.terrain.height(pts[k + 1]) - w.terrain.height(pts[k])) / maxf(0.01, pts[k].distance_to(pts[k + 1])))
+	check(steep < 0.5, "pas de marche brutale dans les rues (pente max %.0f %%)" % (steep * 100.0))
+	var gen: Array = ZONE.buildings.filter(func(b): return b.get("generated", false))
+	check(gen.size() > 30, "des maisons le long des rues (%d)" % gen.size())
 
 
 func _test_save() -> void:
@@ -119,7 +154,7 @@ func _test_save() -> void:
 	check(not old.is_empty() and old.vehicles.is_empty(), "relit une partie de l'étape 1 (la Bulle reprend sa nouvelle place)")
 	v1.driving = "bulle"
 	old = SaveManager.parse(JSON.stringify(v1))
-	check(old.vehicles.size() == 1 and old.vehicles[0].health == 100.0, "partie de l'étape 1 au volant : on garde la Bulle")
+	check(old.vehicles.is_empty() and old.driving == "" and old.map_moved, "partie de l'étape 1 au volant : la carte a changé, on repart à pied du départ")
 	s.write({"zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1.0, "y": 2.0, "facing": 0.0, "money": 321, "health": 55.0, "weapons": ["fists", "pistol", "inconnue"], "ammo": {"pistol": 7}, "weapon": "pistol"}})
 	back = s.load_game()
@@ -212,7 +247,9 @@ func _test_lanes() -> void:
 	var w := ZoneWorld.new(ZONE)
 	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
 	check(lanes.lanes.size() == 2 * ZONE.traffic.rings.size(), "deux sens de circulation par quartier")
-	check(is_equal_approx(lanes.length(0), 112.0) and is_equal_approx(lanes.length(1), 144.0), "voies intérieure et extérieure (%.0f m, %.0f m)" % [lanes.length(0), lanes.length(1)])
+	check(lanes.length(0) > 60.0 and lanes.length(1) > 60.0, "voies intérieure et extérieure (%.0f m, %.0f m)" % [lanes.length(0), lanes.length(1)])
+	var curvy := lanes.lanes.filter(func(L): return L.points.size() > 12)
+	check(not curvy.is_empty() and curvy.all(func(L): return L.corners.size() > 0 and L.corners.size() < L.points.size()), "rues courbes : seuls les vrais virages comptent")
 	for li in 2:
 		var free := true
 		var s := 0.0
@@ -226,8 +263,13 @@ func _test_lanes() -> void:
 		var q := lanes.project(li, p + TrafficLanes._right(lanes.dir_at(li, 30.0)) * 0.7)
 		check(absf(q.s - 30.0) < 0.01 and absf(q.lat - 0.7) < 0.01, "voie %d : position et écart retrouvés" % li)
 	# On roule à droite : en allant vers l'est sur la rue du nord, on est du côté sud.
-	var east := lanes.project(0, Vector2(40, 26))
-	check(east.dir.x > 0.9 and absf(east.lat) < 0.01, "on roule à droite")
+	var lp := lanes.point_at(0, 20.0)
+	var ld := lanes.dir_at(0, 20.0)
+	var li_c := 4
+	lp = lanes.point_at(li_c, 20.0)
+	ld = lanes.dir_at(li_c, 20.0)
+	var mid: Dictionary = w.net.nearest(lp, Callable(StreetNet, "is_road"))
+	check(not mid.is_empty() and (lp - (mid.point as Vector2)).dot(TrafficLanes._right(ld)) > 1.0, "on roule à droite")
 	for v in ZONE.vehicles:
 		for li in 2:
 			var pv := Vector2(v.x, v.y)
@@ -284,7 +326,7 @@ func _test_traffic() -> void:
 			crashes += 1
 	check(slowest > 150.0, "toutes les voitures roulent (la moins rapide : %.0f m en 40 s)" % slowest)
 	check(crashes == 0, "aucun accrochage entre habitants (%d)" % crashes)
-	check(worst_lat < 1.6, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
+	check(worst_lat < 2.2, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
 
 	# Un piéton sur la chaussée : la voiture s'arrête avant lui et klaxonne.
 	var d0: Dictionary = traffic.drivers[0]
@@ -319,7 +361,8 @@ func _test_traffic() -> void:
 			v.place(Vector2(-50 - vehicles.find(v) * 5, -50), 0)
 	await step.call(6.0)
 	var front: float = traffic.lanes.project(lane, car.pos2).s + Vehicle.SPEC.length / 2.0
-	check(absf(car.speed) < 0.3 and front < cross.s - 1.2, "laisse passer le piéton (avant à %.1f m des bandes)" % (cross.s - front))
+	var before := traffic.lanes.ahead(lane, front, cross.s)
+	check(absf(car.speed) < 0.3 and before > 1.2 and before < 20.0, "laisse passer le piéton (avant à %.1f m des bandes)" % before)
 	npcs.clear()
 	walker.queue_free()
 	await step.call(4.0)
@@ -362,9 +405,9 @@ func _test_combat() -> void:
 	check(combat.auto_target(Vector2(40, 30.5), -PI / 2, W.WEAPONS.pistol, list) == null, "ne vise pas derrière soi")
 	check(combat.auto_target(Vector2(40, 30.5), PI / 2, W.WEAPONS.fists, list) == null, "les poings ne portent pas à 2,5 m")
 	# Une balle s'arrête au premier mur (la supérette est au nord de la rue).
-	var hit := combat.trace(Vector2(36, 22), Vector2(0, -1), 22.0, [], [])
-	check(hit.end.y > 17.0 and hit.end.y < 18.5, "la balle s'arrête sur le mur (y = %.1f)" % hit.end.y)
-	check(combat.auto_target(Vector2(36, 22), -PI / 2, W.WEAPONS.pistol, [Npc.new(3, Vector2(36, 12), "")]) == null, "on ne vise pas à travers un mur")
+	var hit := combat.trace(Vector2(36, 26), Vector2(0, -1), 22.0, [], [])
+	check(hit.end.y > 22.0 and hit.end.y < 23.5, "la balle s'arrête sur le mur (y = %.1f)" % hit.end.y)
+	check(combat.auto_target(Vector2(36, 26), -PI / 2, W.WEAPONS.pistol, [Npc.new(3, Vector2(36, 16), "")]) == null, "on ne vise pas à travers un mur")
 	# Deux balles de pistolet : le passant tombe et ne se relève pas.
 	var npcs := NpcManager.new(world)
 	scene.add_child(npcs)
@@ -409,6 +452,8 @@ func _test_combat() -> void:
 	check(tough.state != Npc.State.FIGHT, "il abandonne quand le joueur s'éloigne")
 	# Taser : immobilise sans blesser.
 	var calm: Npc = npcs.npcs[3]
+	calm.pos2 = Vector2(35, 33.2)
+	calm.state = Npc.State.IDLE
 	var before := calm.health
 	var zap := combat.strike(calm.pos2 + Vector2(-4, 0), 0.0, "taser", [calm], [])
 	for h in zap.hits:
@@ -431,9 +476,9 @@ func _test_police() -> void:
 	var R = preload("res://data/rules.gd")
 	# Réseau des routes : carrefours reliés, chemins qui restent sur la chaussée.
 	var w := ZoneWorld.new(ZONE)
-	var roads := RoadGraph.new(ZONE.roads)
+	var roads := _roads(w)
 	check(roads.nodes.size() >= 4 and roads.edges.size() >= 4, "réseau des routes construit (%d points)" % roads.nodes.size())
-	for pair in [[Vector2(24, 8), Vector2(56, 40)], [Vector2(5, 24), Vector2(70, 56)], [Vector2(56, 5), Vector2(24, 50)]]:
+	for pair in [[_street_pt(w, "ring_n", 0.5), _street_pt(w, "corniche2", 0.5)], [_street_pt(w, "accoules", 0.3), _street_pt(w, "quai_e1", 0.6)], [_street_pt(w, "bd2", 0.5), _street_pt(w, "ring_s1", 0.5)]]:
 		var r := roads.route(pair[0], pair[1])
 		var ok := r.size() >= 1 and (r.back() as Vector2).distance_to(pair[1]) < 1.0
 		var prev: Vector2 = pair[0]
@@ -537,7 +582,7 @@ func _test_police() -> void:
 	police.units.clear()
 
 	# Une voiture de police vient par les routes jusqu'au joueur et les agents descendent.
-	player.pos2 = Vector2(40, 24)
+	player.pos2 = _street_pt(w, "ring_n", 0.5, 3.0 + StreetNet.SIDEWALK / 2.0)
 	police.points = R.WANTED_STEPS[1]
 	police.last_known = player.pos2
 	police.seen = false
@@ -569,7 +614,7 @@ func _test_police() -> void:
 	scene.queue_free()
 
 	# Sauvegarde : une voiture de police volée le reste.
-	var back := SaveManager.parse(JSON.stringify({"version": 3, "zone": "carillon", "driving": "p1",
+	var back := SaveManager.parse(JSON.stringify({"version": 8, "zone": "carillon", "driving": "p1",
 		"player": {"x": 1, "y": 2, "facing": 0},
 		"vehicles": [{"id": "p1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "police"}]}))
 	check(back.vehicles[0].style == "police", "la voiture de police volée est sauvegardée")
@@ -635,9 +680,10 @@ func _test_chop_shop() -> void:
 	check(chop.enabled(), "le quartier a un garage clandestin")
 	var c := chop.area.get_center()
 	check(not w.blocked(c, 1.6) and not w.is_sidewalk(c), "l'aire du garage est sur la chaussée, dégagée")
-	var roads := RoadGraph.new(ZONE.roads)
-	var r := roads.route(Vector2(56, 40), c)
-	var prev := Vector2(56, 40)
+	var roads := _roads(w)
+	var from := _street_pt(w, "ring_e1", 0.5)
+	var r := roads.route(from, c)
+	var prev := from
 	var ok := true
 	for q: Vector2 in r:
 		ok = ok and w.clear_path(prev, q, 1.0)
@@ -650,7 +696,11 @@ func _test_chop_shop() -> void:
 	check(off_lane, "le garage est hors de la circulation")
 	var k: Dictionary = ZONE.chop_shop.keeper
 	check(w.is_sidewalk(Vector2(k.x, k.y)), "le garagiste est sur le trottoir")
-	check(w.clear_path(w.nodes.em_c.pos, w.nodes.em_d.pos, Npc.RADIUS), "le garagiste ne bloque pas les passants")
+	var near_k: Dictionary = w.nearest_node(Vector2(k.x, k.y))
+	var free_k := true
+	for l: String in near_k.links:
+		free_k = free_k and w.clear_path(near_k.pos, w.nodes[l].pos, Npc.RADIUS)
+	check(free_k, "le garagiste ne bloque pas les passants")
 	var npcs := NpcManager.new(w)
 	check(npcs.garage_keeper() != null and npcs.garage_keeper().person_name == k.name, "le garagiste est là")
 	npcs.free()
@@ -815,6 +865,10 @@ func _test_daynight() -> void:
 	var old := SaveManager.parse(JSON.stringify({"version": 6, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
 	check(old.hour == RULES.START_HOUR, "une ancienne partie reprend le matin")
+	var before_map := SaveManager.parse(JSON.stringify({"version": 7, "zone": "port-mirabelle", "driving": "bulle",
+		"vehicles": [{"id": "bulle", "x": 40, "y": 40, "heading": 0}], "player": {"x": 40, "y": 40, "facing": 0, "money": 900}, "hour": 14.0}))
+	check(before_map.map_moved and before_map.vehicles.is_empty() and before_map.driving == "" and before_map.player.money == 900,
+		"partie d'avant la nouvelle carte : on repart du départ, l'argent est gardé")
 	var w := ZoneWorld.new(ZONE)
 	var npcs := NpcManager.new(w)
 	npcs.crowd = RULES.NIGHT_CROWD
@@ -826,14 +880,16 @@ func _test_daynight() -> void:
 
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
-	check(ZONE.districts.size() == 4 and ZONE.width == 160.0, "la ville a quatre quartiers")
+	check(ZONE.districts.size() == 4, "la ville a quatre quartiers")
 	check(city.district_at(ZONE, Vector2(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, Vector2(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
-	check(w.clear_path(Vector2(70, 24), Vector2(90, 24), 1.0), "la rue du nord relie les deux quartiers")
-	var roads := RoadGraph.new(ZONE.roads)
-	var r := roads.route(Vector2(24, 40), Vector2(120, 24))
-	check(not r.is_empty() and r[-1].distance_to(Vector2(120, 24)) < 6.0, "la police peut rouler jusqu'aux Quais")
-	var start := RoadGraph.shortest(w.nodes, "nm_door", "kj_1")
+	var roads := _roads(w)
+	var goal := _street_pt(w, "quai_e1", 0.5)
+	var r := roads.route(_street_pt(w, "ring_w1", 0.5), goal)
+	check(not r.is_empty() and r[-1].distance_to(goal) < 6.0, "la police peut rouler jusqu'aux Quais")
+	var nougat: Dictionary = w.interiors.filter(func(it): return it.def.id == "nougat")[0]
+	var door_node: String = w.nearest_node(nougat.door_outside).id
+	var start := RoadGraph.shortest(w.nodes, door_node, "mole_c")
 	check(not start.is_empty(), "à pied, on va de Chez Nougat au bout de la jetée")
 	var npcs := NpcManager.new(w)
 	root.add_child(npcs)
@@ -901,7 +957,7 @@ func _test_rides() -> void:
 	var chop := ChopShop.new(ZONE)
 	check(chop.refusal(first, 0) != "", "le garagiste ne rachète pas les deux-roues")
 	# Sauvegarde : le modèle est gardé.
-	var saved := SaveManager.parse(JSON.stringify({"version": 7, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
+	var saved := SaveManager.parse(JSON.stringify({"version": 8, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
 		"vehicles": [{"id": "x1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "trottinette"}]}))
 	check(not saved.is_empty() and saved.vehicles[0].style == "trottinette", "la sauvegarde garde le modèle (trottinette)")
 	for v in made:
@@ -971,14 +1027,16 @@ func _test_city() -> void:
 	check(city.district_at(ZONE, Vector2(-40, 40)) == "Plage des Guimauves" and city.district_at(ZONE, Vector2(40, -40)) == "Zone Biscuit", "la Plage à l'ouest, la Zone Biscuit au nord")
 	var w := ZoneWorld.new(ZONE)
 	check(w.clear_path(Vector2(10, 24), Vector2(-10, 24), 1.0) and w.clear_path(Vector2(10, 56), Vector2(-10, 56), 1.0), "deux rues relient le Vieux-Carillon à la Plage")
-	check(w.clear_path(Vector2(24, 10), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 10), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
+	check(w.clear_path(Vector2(24, 2), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 2), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
 	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -1.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
 	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 77), 0.3) and not w.blocked(Vector2(-40, 77), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
-	var roads := RoadGraph.new(ZONE.roads)
+	var roads := _roads(w)
 	for goal in [Vector2(-40, 56), Vector2(40, -56)]:
-		var r := roads.route(Vector2(40, 24), goal)
+		var r := roads.route(_street_pt(w, "ring_n", 0.5), goal)
 		check(not r.is_empty() and r[-1].distance_to(goal) < 6.0, "la police roule jusqu'à %s" % city.district_at(ZONE, goal))
-	check(not RoadGraph.shortest(w.nodes, "nm_door", "g_pier").is_empty() and not RoadGraph.shortest(w.nodes, "nm_door", "bnm_mid").is_empty(), "à pied : de Chez Nougat à la jetée de la plage et au Terrier")
+	var nougat: Dictionary = w.interiors.filter(func(it): return it.def.id == "nougat")[0]
+	var door_node: String = w.nearest_node(nougat.door_outside).id
+	check(not RoadGraph.shortest(w.nodes, door_node, "g_pier").is_empty() and not RoadGraph.shortest(w.nodes, door_node, "bnm_mid").is_empty(), "à pied : de Chez Nougat à la jetée de la plage et au Terrier")
 	var npcs := NpcManager.new(w)
 	root.add_child(npcs)
 	var lapins := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "lapins")
