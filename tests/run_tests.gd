@@ -52,6 +52,8 @@ func _run() -> void:
 	_test_quais()
 	print("Véhicules et libre-service")
 	_test_rides()
+	print("Passants")
+	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -904,3 +906,59 @@ func _test_rides() -> void:
 		v.free()
 	for v in [van, bike, odd]:
 		v.free()
+
+
+func _test_crowd() -> void:
+	# Apparences variées.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var outfits := {}
+	var hats := {}
+	var extras := 0
+	for i in 200:
+		var l := Npc.random_look(rng)
+		outfits[l.outfit] = true
+		hats[l.hair_style] = true
+		if l.has("bag") or l.has("backpack") or l.get("glasses", false):
+			extras += 1
+	check(outfits.size() == Npc.OUTFITS.size() - 2, "%d tenues différentes chez les passants" % outfits.size())
+	check(hats.size() >= 7 and extras > 40, "coiffures, chapeaux, sacs et lunettes variés")
+	var model := CharacterModel.new(Npc.random_look(rng))
+	model.sit = 1.0
+	model.animate(0.0, 0.1)
+	check(model.leg_l.rotation.z > 1.0, "assis : les jambes sont en avant")
+	model.free()
+	# Bancs et conversations.
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	check(npcs.seats.size() >= 8, "%d places assises sur les bancs" % npcs.seats.size())
+	for st in npcs.seats:
+		check(not w.blocked(st.approach, Npc.RADIUS) and not st.nodes.is_empty(), "on peut rejoindre la place en %s" % st.pos)
+	var sitters := npcs.npcs.filter(func(n): return n.state == Npc.State.SIT)
+	check(not sitters.is_empty(), "des habitants sont déjà assis au départ (%d)" % sitters.size())
+	var s0: Npc = sitters[0]
+	var seat: Dictionary = npcs.seats[s0.seat]
+	check(s0.collision_mask == 0 and s0.collision_layer == Npc.LAYER and seat.taken == s0, "assis : il occupe la place et reste touchable")
+	npcs.hurt(s0, 1.0, s0.pos2 + Vector2(1, 0))
+	var player := Player.new()
+	root.add_child(player)
+	player.pos2 = Vector2(5, 5)
+	npcs.update(0.05, player, [] as Array[Vehicle], false)
+	check(s0.seat == -1 and seat.taken == null and s0.collision_mask != 0, "frappé, il se lève et libère le banc")
+	# Deux passants qui se croisent peuvent discuter.
+	var walkers := npcs.npcs.filter(func(n): return n.state == Npc.State.WALK and npcs._idler(n))
+	var a: Npc = walkers[0]
+	var b: Npc = walkers[1]
+	b.pos2 = a.pos2 + Vector2(1.5, 0)
+	for o in npcs.npcs:
+		if o != a and o != b and o.state == Npc.State.WALK:
+			o.state = Npc.State.IDLE
+			o.timer = 99.0
+	check(npcs._start_chat(a) and a.state == Npc.State.CHAT and b.chat_with == a, "deux passants s'arrêtent pour discuter")
+	for k in 300:
+		npcs.update(0.05, player, [] as Array[Vehicle], false)
+	check(a.state != Npc.State.CHAT and a.chat_with == null, "puis ils reprennent leur chemin")
+	player.queue_free()
+	npcs.queue_free()
+	await process_frame

@@ -192,5 +192,5 @@ const ZONE := {
 		"k_wm_c kq_1 =", "k_pc_sw kq_2 =", "k_pc_se kq_3 =", "k_em_c kq_4 =", "k_em_d kq_e =",
 	],
 
-	"npc_count": 7,
+	"npc_count": 11,
 }

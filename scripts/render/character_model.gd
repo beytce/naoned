@@ -4,6 +4,7 @@ extends Node3D
 
 ## Les personnages sont un peu plus grands que nature, comme des figurines.
 const SCALE := 1.25
+const C_WHITE := "#fffaf3"
 
 var pivot := Node3D.new()
 var body := Node3D.new()
@@ -26,18 +27,44 @@ static var _meshes := {}
 static var _mats := {}
 
 
-## look : {skin, shirt, pants, hair, hair_style, scale, backpack?}. xray : visible à travers les murs.
+## Assis (0 debout … 1 assis sur un banc) ; téléphone en main (le regarde en marchant).
+var sit := 0.0
+var _phone: MeshInstance3D
+## Le téléphone est sorti (rangé quand on court, se bat ou parle).
+var phone_out := true
+
+
+## look : {skin, shirt, pants, hair, hair_style, scale, backpack?, outfit?, coat?, glasses?, bag?,
+## phone?, build?, shoes?}. xray : visible à travers les murs.
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
 	add_child(pivot)
 	pivot.add_child(body)
+	var outfit: String = look.get("outfit", "tee")
+	var shoes: String = look.get("shoes", "#4a4458")
 	for pair in [[leg_l, -0.1], [leg_r, 0.1]]:
 		var leg: Node3D = pair[0]
 		leg.position = Vector3(0, 0.36, pair[1])
-		_part(leg, _capsule(0.085, 0.16), look.pants, Vector3(0, -0.14, 0))
-		_part(leg, _sphere(0.1), "#4a4458", Vector3(0.04, -0.3, 0))
+		_part(leg, _capsule(0.085, 0.16), look.skin if outfit == "dress" else look.pants, Vector3(0, -0.14, 0))
+		_part(leg, _sphere(0.1), shoes, Vector3(0.04, -0.3, 0))
 		body.add_child(leg)
 	_part(body, _capsule(0.2, 0.22), look.shirt, Vector3(0, 0.6, 0))
+	match outfit:
+		"dress":
+			# Jupe évasée sous le buste.
+			_part(body, _cone(0.2, 0.3, 0.3), look.shirt, Vector3(0, 0.38, 0))
+		"coat":
+			# Manteau long, ouvert sur le haut : le haut reste visible au col.
+			var coat := _part(body, _capsule(0.215, 0.34), look.get("coat", look.pants), Vector3(-0.01, 0.52, 0))
+			coat.scale = Vector3(1, 1, 1.02)
+			_part(body, _cylinder(0.12, 0.06), look.shirt, Vector3(0.12, 0.82, 0))
+		"hoodie":
+			_part(body, _sphere(0.17), look.shirt, Vector3(-0.2, 0.92, 0))
+			for z in [-0.06, 0.06]:
+				_part(body, _capsule(0.012, 0.12), C_WHITE, Vector3(0.18, 0.66, z))
+		"suit":
+			_part(body, _capsule(0.035, 0.16), look.get("tie", "#e9897d"), Vector3(0.19, 0.66, 0))
+			_part(body, _sphere(0.06), C_WHITE, Vector3(0.17, 0.8, 0))
 	for pair in [[arm_l, -0.25], [arm_r, 0.25]]:
 		var arm: Node3D = pair[0]
 		arm.position = Vector3(0, 0.76, pair[1])
@@ -77,9 +104,35 @@ func _init(look: Dictionary, xray := false) -> void:
 		"beret":
 			var b := _part(head, _cylinder(0.29, 0.1), "#e9897d", Vector3(-0.03, 0.27, 0))
 			b.rotation.z = 0.2
+		"sunhat":
+			# Chapeau de paille à large bord, ruban de couleur.
+			_part(head, _cylinder(0.5, 0.03), "#f3dca2", Vector3(-0.02, 0.2, 0))
+			var top := _part(head, _hemisphere(0.25), "#f3dca2", Vector3(-0.02, 0.2, 0))
+			top.scale = Vector3(1, 1.1, 1)
+			_part(head, _cylinder(0.255, 0.05), look.shirt, Vector3(-0.02, 0.23, 0))
+		"beanie":
+			var bn := _part(head, _hemisphere(0.325), look.get("coat", look.pants), Vector3(-0.02, 0.05, 0))
+			bn.scale = Vector3(1, 1.15, 1)
+			_part(head, _sphere(0.08), C_WHITE, Vector3(-0.04, 0.42, 0))
+	if look.get("glasses", false):
+		for z in [-0.1, 0.1]:
+			var lens := _part(head, _cylinder(0.075, 0.02), "#3b3550", Vector3(0.29, 0.03, z))
+			lens.rotation.z = PI / 2
+		_part(head, _capsule(0.012, 0.06), "#3b3550", Vector3(0.3, 0.05, 0)).rotation.x = PI / 2
 	if look.has("backpack"):
 		var bag := _part(body, _capsule(0.14, 0.12), look.backpack, Vector3(-0.22, 0.65, 0))
 		bag.scale = Vector3(0.8, 1, 1.2)
+	if look.has("bag"):
+		# Sac en bandoulière sur la hanche gauche.
+		var strap := _part(body, _capsule(0.018, 0.5), look.bag, Vector3(0.02, 0.66, -0.02))
+		strap.rotation.x = 0.75
+		var sb := _part(body, _capsule(0.1, 0.06), look.bag, Vector3(0.02, 0.42, -0.26))
+		sb.scale = Vector3(0.7, 1, 1.1)
+	if look.get("phone", false):
+		_phone = _part(arm_r, _capsule(0.035, 0.06), "#3b3550", Vector3(0.05, -0.32, 0))
+		_phone.rotation.z = PI / 2
+	var build: float = look.get("build", 1.0)
+	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
 
 
@@ -138,6 +191,18 @@ static func _hemisphere(r: float) -> Mesh:
 		m.is_hemisphere = true
 		m.radial_segments = 16
 		m.rings = 4
+		_meshes[key] = m
+	return _meshes[key]
+
+
+static func _cone(r_top: float, r_bottom: float, h: float) -> Mesh:
+	var key := "cone:%s:%s:%s" % [r_top, r_bottom, h]
+	if not _meshes.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = r_top
+		m.bottom_radius = r_bottom
+		m.height = h
+		m.radial_segments = 16
 		_meshes[key] = m
 	return _meshes[key]
 
@@ -224,6 +289,23 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	body.rotation.z = -0.08 * minf(1.0, speed / 6.0)
 	pivot.rotation.z = fall * PI / 2.1
 	pivot.position.y = fall * 0.15
+	if sit > 0.0:
+		# Assis au bord du banc : jambes en avant, pieds qui pendent et se balancent un peu.
+		var swing_feet := sin(phase * 0.4) * 0.12
+		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.35 + swing_feet, sit)
+		leg_r.rotation.z = lerpf(leg_r.rotation.z, 1.35 - swing_feet, sit)
+		arm_l.rotation.z = lerpf(arm_l.rotation.z, 0.5, sit)
+		arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.5, sit)
+		pivot.position.y += sit * 0.2
+		pivot.position.x = -sit * 0.12
+	else:
+		pivot.position.x = 0.0
+	if _phone:
+		_phone.visible = phone_out
+	if _phone and phone_out and fall < 0.1 and swing <= 0 and aim <= 0:
+		# Le nez sur son téléphone.
+		arm_r.rotation.z = 1.25 + s * 0.05
+		arm_r.rotation.x = 0.35
 	# Coups et visée par-dessus la marche
 	if swing > 0:
 		swing = maxf(0.0, swing - delta * 4.0)

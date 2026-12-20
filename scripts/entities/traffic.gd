@@ -86,6 +86,10 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 			continue
 		if not _room_at(p, vehicles, 9.0) or world.blocked(p, 1.0):
 			continue
+		# Jamais en plein virage : un long véhicule y toucherait le réverbère du coin.
+		var total := lanes.length(lane)
+		if lanes.dir_at(lane, fposmod(s - 3.5, total)).dot(lanes.dir_at(lane, fposmod(s + 3.5, total))) < 0.99:
+			continue
 		var colors: Array = cfg.get("colors", ["#ff9fb2"])
 		# Deux voies par boucle ; chaque boucle (quartier) a son mélange de modèles.
 		var mixes: Array = cfg.get("mixes", [])

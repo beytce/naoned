@@ -33,6 +33,12 @@ const LINES := {
 	"gunfire": ["Il est armé !", "Sauve qui peut !", "Couchez-vous !", "Aaah !"],
 	"giveup": ["Pff… T'as de la chance.", "La prochaine fois…", "C'est ça, file !"],
 	"police_talk": ["Circulez, il n'y a rien à voir.", "Tout va bien, citoyen ?", "Je vous ai à l'œil.", "On ne traîne pas, on circule."],
+	# Bribes de conversation entre passants (rares, pour ne pas encombrer l'écran).
+	"chat": [
+		"… et là, il me dit : « Mirabelle Nouvelle » !", "Tu as vu le prix des sardines ?", "Ma voisine dit que…",
+		"Encore des travaux, rue du Nord.", "Les Lapins traînent de plus en plus par ici.", "Il paraît que le maire…",
+		"On se fait un café ?", "Mon neveu a vu un Chapeau-Melon armé.",
+	],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -68,6 +74,10 @@ var crimes: Array = []
 var _next_extra := EXTRA_ID
 ## Part des passants de jour (la nuit, moins de monde dehors).
 var crowd := 1.0
+## Places assises sur les bancs : [{pos, facing, approach, nodes (proches, accessibles), taken: Npc}].
+var seats: Array = []
+const SIT_SHARE := 0.25
+const CHAT_SHARE := 0.18
 
 
 func _init(w: ZoneWorld) -> void:
@@ -84,6 +94,16 @@ func _init(w: ZoneWorld) -> void:
 		npc.prev = n.id
 		npcs.append(npc)
 		add_child(npc)
+	_build_seats()
+	# Quelques habitants sont déjà assis au départ.
+	var sitters := 0
+	for npc in npcs:
+		if sitters >= seats.size() / 3 or rng.randf() > 0.3:
+			continue
+		var i := _free_seat_near(npc.pos2, 1000.0)
+		if i >= 0:
+			_sit(npc, i, 10.0 + rng.randf() * 30.0)
+			sitters += 1
 	for it in world.interiors:
 		var def: Dictionary = it.def
 		if not def.has("keeper"):
@@ -127,6 +147,90 @@ func _init(w: ZoneWorld) -> void:
 		who.collision_mask = 0
 		npcs.append(who)
 		add_child(who)
+
+
+## Deux places par banc, chacune reliée aux points de passage proches d'où l'on y va en ligne droite.
+func _build_seats() -> void:
+	for p: Dictionary in world.zone.get("props", []):
+		if p.type != "bench":
+			continue
+		var ry := -deg_to_rad(p.get("rot", 0.0))
+		var front := Vector2(sin(ry), cos(ry))
+		var side := Vector2(cos(ry), -sin(ry))
+		var c := Vector2(p.x, p.y)
+		for lx in [-0.45, 0.45]:
+			# On arrive par devant ; sinon (banc face à l'eau) par le bout du banc ou par derrière.
+			var near := []
+			var approach := Vector2.INF
+			for cand: Vector2 in [c + side * lx + front * 0.8, c + side * signf(lx) * 1.35, c + side * lx - front * 0.85]:
+				if world.blocked(cand, Npc.RADIUS):
+					continue
+				near.clear()
+				for id in world.nodes:
+					var np: Vector2 = world.nodes[id].pos
+					if np.distance_to(cand) < 10.0 and _clear_line(np, cand):
+						near.append(id)
+				if not near.is_empty():
+					approach = cand
+					break
+			if approach == Vector2.INF:
+				continue
+			seats.append({"pos": c + side * lx + front * 0.05, "facing": front.angle(), "approach": approach,
+				"nodes": near, "taken": null})
+
+
+func _clear_line(a: Vector2, b: Vector2) -> bool:
+	var steps := int(ceil(a.distance_to(b) / 0.3))
+	for k in steps + 1:
+		if world.blocked(a.lerp(b, float(k) / maxf(1.0, steps)), Npc.RADIUS * 0.9):
+			return false
+	return true
+
+
+## Place libre la plus proche (distance max dist), -1 sinon.
+func _free_seat_near(p: Vector2, dist: float, from_node := "") -> int:
+	var best := -1
+	for i in seats.size():
+		var st: Dictionary = seats[i]
+		if st.taken != null or (from_node != "" and not st.nodes.has(from_node)):
+			continue
+		var d: float = st.approach.distance_to(p)
+		if d < dist:
+			dist = d
+			best = i
+	return best
+
+
+func _sit(n: Npc, i: int, seconds: float) -> void:
+	var st: Dictionary = seats[i]
+	st.taken = n
+	n.seat = i
+	n.state = Npc.State.SIT
+	n.timer = seconds
+	n.pos2 = st.pos
+	n.facing = st.facing
+	n.vel2 = Vector2.ZERO
+	# Il ne se cogne plus au banc, mais reste touchable (coups, balles, voitures).
+	n.collision_mask = 0
+
+
+## Quitte son banc (fin de pause, ou dérangé : coup, voiture, fuite).
+func _leave_seat(n: Npc) -> void:
+	if n.seat < 0 or n.seat >= seats.size():
+		n.seat = -1
+		return
+	var st: Dictionary = seats[n.seat]
+	if st.taken == n:
+		st.taken = null
+	if n.collision_mask == 0:
+		n.pos2 = st.approach
+		n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+	n.seat = -1
+
+
+## Un passant libre pour faire une pause (ni agent, ni gang, ni conducteur descendu, ni personnage).
+func _idler(n: Npc) -> bool:
+	return not n.police and not n.extra and not n.has_meta("gang") and not n.has_meta("talk_lines") and n.alive
 
 
 ## Un membre de gang, sur un chemin de son territoire (loin du joueur, sauf au départ).
@@ -250,16 +354,31 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.model.rotation.y = -n.facing
 			n.model.animate(0, delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
+		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
+			_leave_seat(n)
+		if n.chat_with and n.state != Npc.State.CHAT:
+			n.chat_with = null
 		if n.state != Npc.State.CHASE:
 			_perceive(n, car, horn)
 			_think(n, delta, player)
-			_move(n, delta, player)
-		_contacts(n, player, vehicles)
+			if n.state == Npc.State.SIT:
+				n.vel2 = Vector2.ZERO
+				n.facing = seats[n.seat].facing
+			else:
+				_move(n, delta, player)
+		if n.state != Npc.State.SIT:
+			_contacts(n, player, vehicles)
 		if n.state == Npc.State.FIGHT:
 			_fight(n, delta, player, events)
 		n.model.rotation.y = -n.facing
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
-		n.model.animate(speed, delta, n.fall, 1.0 if n.state == Npc.State.TALK else 0.0)
+		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT else 0.0, delta * 4.0)
+		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT]
+		var wave := 1.0 if n.state == Npc.State.TALK else 0.0
+		if n.state == Npc.State.CHAT and int(n.timer / 1.6) % 2 == (n.id_number() % 2):
+			# Celui qui parle fait des gestes.
+			wave = 0.3
+		n.model.animate(speed, delta, n.fall, wave)
 	return events
 
 
@@ -480,7 +599,7 @@ func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
 	if horn and d < 10:
 		if on_sidewalk and d < 6:
 			_flee(n, car.pos2, LINES.flee, 2.5)
-		elif n.state == Npc.State.WALK or n.state == Npc.State.IDLE:
+		elif n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.SEEK]:
 			n.state = Npc.State.STARTLED
 			n.timer = 1.0
 			n.threat = car.pos2
@@ -505,6 +624,22 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 		Npc.State.IDLE, Npc.State.STARTLED, Npc.State.TALK:
 			if n.timer <= 0:
 				n.state = Npc.State.WALK
+		Npc.State.CHAT:
+			if n.timer <= 0 or n.chat_with == null or n.chat_with.state != Npc.State.CHAT:
+				n.state = Npc.State.WALK
+		Npc.State.SEEK:
+			var st: Dictionary = seats[n.seat]
+			if n.pos2.distance_to(st.approach) < 0.35:
+				_sit(n, n.seat, 12.0 + n.rng.randf() * 28.0)
+			elif n.timer <= 0:
+				n.state = Npc.State.WALK
+		Npc.State.SIT:
+			if n.timer <= 0:
+				var back: Array = seats[n.seat].nodes
+				_leave_seat(n)
+				n.state = Npc.State.WALK
+				n.target = back[n.rng.randi() % back.size()]
+				n.prev = ""
 		Npc.State.KNOCKED:
 			n.fall = minf(1.0, n.fall + delta * 6.0)
 			if n.timer <= 0:
@@ -534,11 +669,43 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 				n.prev = t.id
 				var pool: Array = options if not options.is_empty() else t.links
 				n.target = pool[n.rng.randi() % pool.size()]
+				if _idler(n) and n.rng.randf() < SIT_SHARE:
+					# Une pause sur un banc tout proche.
+					var i := _free_seat_near(n.pos2, 10.0, t.id)
+					if i >= 0:
+						seats[i].taken = n
+						n.seat = i
+						n.state = Npc.State.SEEK
+						n.timer = 12.0
+						return
+				if _idler(n) and n.rng.randf() < CHAT_SHARE and _start_chat(n):
+					return
 				if n.rng.randf() < 0.12:
 					n.state = Npc.State.IDLE
 					n.timer = 1.0 + n.rng.randf() * 2.5
 	if n.state != Npc.State.KNOCKED:
 		n.fall = maxf(0.0, n.fall - delta * 2.5)
+
+
+## Engage la conversation avec un passant tout proche qui marche ; false si personne.
+func _start_chat(n: Npc) -> bool:
+	for o: Npc in npcs:
+		if o == n or o.state != Npc.State.WALK or not _idler(o):
+			continue
+		var d := o.pos2.distance_to(n.pos2)
+		if d < 0.7 or d > 2.6:
+			continue
+		var t := 6.0 + n.rng.randf() * 7.0
+		for pair in [[n, o], [o, n]]:
+			var a: Npc = pair[0]
+			a.state = Npc.State.CHAT
+			a.timer = t
+			a.chat_with = pair[1]
+			a.vel2 = Vector2.ZERO
+		if n.rng.randf() < 0.4:
+			n.say(n.pick_line(LINES.chat), 2.6)
+		return true
+	return false
 
 
 func _move(n: Npc, delta: float, player: Player) -> void:
@@ -557,6 +724,11 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 	elif n.state == Npc.State.FLEE:
 		want = (n.pos2 - n.threat).normalized()
 		speed = 4.3
+	elif n.state == Npc.State.SEEK:
+		want = (seats[n.seat].approach - n.pos2).normalized()
+		speed = n.walk_speed
+	elif n.state == Npc.State.CHAT and n.chat_with:
+		n.facing = rotate_toward(n.facing, (n.chat_with.pos2 - n.pos2).angle(), 6.0 * delta)
 	if n.state == Npc.State.KNOCKED:
 		n.vel2 *= exp(-4.0 * delta)
 	else:
