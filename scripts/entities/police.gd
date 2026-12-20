@@ -140,6 +140,11 @@ func _report(kind: String, pos: Vector2, by_police: bool) -> void:
 				o.state = Npc.State.CHASE
 
 
+## Une alarme (braquage) prévient la police directement, sans témoin.
+func alarm(kind: String, pos: Vector2) -> void:
+	_report(kind, pos, false)
+
+
 ## Fin de la poursuite (semé, arrêté ou K.-O.) : tout le monde rentre.
 func clear() -> void:
 	points = 0.0

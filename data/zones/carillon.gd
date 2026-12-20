@@ -81,6 +81,8 @@ const ZONE := {
 				{"kind": "counter", "x": 35.2, "y": 14.5, "w": 3, "h": 0.8},
 			],
 			"keeper": {"x": 36.4, "y": 13.7, "name": "Monsieur Nougat", "greeting": "Bienvenue chez Nougat !"},
+			# Caisse que l'on peut braquer : ce qu'elle contient (au hasard entre les deux).
+			"robbery": {"cash_min": 150, "cash_max": 300},
 		},
 		{
 			"id": "poivre",
@@ -93,6 +95,8 @@ const ZONE := {
 			"door": {"side": "n", "at": 0.5, "width": 1.6},
 			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
 			"shop": "weapons",
+			# Pas de braquage ici : la marchande est mieux armée que toi.
+			"no_robbery": "Pose ça avant que je me fâche.",
 			"furniture": [
 				{"kind": "rack", "x": 7, "y": 31.2, "w": 0.7, "h": 6.2},
 				{"kind": "rack", "x": 16.3, "y": 31.2, "w": 0.7, "h": 6.2},

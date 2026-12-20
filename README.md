@@ -24,7 +24,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|---|---|
 | Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
 | Courir | Maj | B | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, voler une voiture, parler) | E | A | gros bouton rond |
+| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main) | E | A | gros bouton rond |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
 | Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |

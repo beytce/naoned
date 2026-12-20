@@ -36,6 +36,8 @@ func _run() -> void:
 	await _test_combat()
 	print("Police")
 	await _test_police()
+	print("Braquage")
+	_test_robbery()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -553,3 +555,57 @@ func _test_police() -> void:
 		"player": {"x": 1, "y": 2, "facing": 0},
 		"vehicles": [{"id": "p1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "police"}]}))
 	check(back.vehicles[0].style == "police", "la voiture de police volée est sauvegardée")
+
+
+func _test_robbery() -> void:
+	var R = preload("res://data/rules.gd")
+	var w := ZoneWorld.new(ZONE)
+	var shop: Dictionary = w.interiors.filter(func(i): return i.def.id == "nougat")[0]
+	var guns: Dictionary = w.interiors.filter(func(i): return i.def.id == "poivre")[0]
+	var rob := Robbery.new()
+	check(rob.robbable(shop) and not rob.robbable(guns), "on braque la supérette, pas l'armurerie")
+	var keeper := Npc.new(1, Vector2(36.4, 13.7), "", "Monsieur Nougat")
+	var player := Player.new()
+	player.give_weapon("knife")
+	player.weapon = "knife"
+	rob.start(shop, keeper)
+	check(keeper.has_meta("hands_up"), "le marchand lève les mains")
+	var cash := 0
+	var alarm_at := -1.0
+	var done := false
+	var t := 0.0
+	while t < R.ROBBERY_TIME + 1.0 and not done:
+		t += 0.1
+		for e in rob.update(0.1, player, shop):
+			match e.kind:
+				"cash": cash += e.amount
+				"alarm": alarm_at = t
+				"done": done = true
+	check(done and cash >= shop.def.robbery.cash_min and cash <= shop.def.robbery.cash_max, "la caisse est vidée (%d €)" % cash)
+	check(absf(alarm_at - R.ROBBERY_ALARM) < 0.15, "l'alarme sonne au bout de %.1f s" % alarm_at)
+	check(rob.empty(shop) and not keeper.has_meta("hands_up"), "ensuite la caisse est vide")
+	rob.update(R.ROBBERY_COOLDOWN + 1.0, player, null)
+	check(not rob.empty(shop), "la caisse se remplit avec le temps")
+	# Partir en courant : on garde ce qu'on a déjà.
+	rob.start(shop, keeper)
+	cash = 0
+	for e in rob.update(2.0, player, shop):
+		if e.kind == "cash":
+			cash += e.amount
+	var left := rob.update(0.1, player, null)
+	check(cash > 0 and cash < shop.def.robbery.cash_max and left.any(func(e): return e.kind == "left"), "partir tôt : on part avec moins (%d €)" % cash)
+	# Ranger son arme arrête aussi le braquage.
+	rob.update(R.ROBBERY_COOLDOWN + 1.0, player, null)
+	rob.start(shop, keeper)
+	player.weapon = "fists"
+	check(rob.update(0.1, player, shop).any(func(e): return e.kind == "left") and rob.active.is_empty(), "sans arme, le braquage s'arrête")
+	check(R.START_MONEY <= 100, "argent de départ : presque rien")
+	# Sauvegarde v4 : caisses vides.
+	var back := SaveManager.parse(JSON.stringify({"version": 4, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "shops_empty": {"nougat": 120.0, "bad": "x"}}))
+	check(back.shops_empty == {"nougat": 120.0}, "la sauvegarde garde les caisses vides")
+	var old := SaveManager.parse(JSON.stringify({"version": 3, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0, "money": 1500}}))
+	check(old.shops_empty.is_empty() and old.player.money == 1500, "une partie de l'étape 4 garde son argent")
+	keeper.free()
+	player.free()

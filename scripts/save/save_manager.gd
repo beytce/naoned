@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 3
+const VERSION := 4
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const DEFAULT_PATH := "user://save.json"
@@ -61,7 +61,18 @@ static func parse(text: String) -> Dictionary:
 		"player": _player(p),
 		"driving": driving,
 		"vehicles": vehicles,
+		# Version 4 : caisses braquées encore vides (id du commerce → secondes restantes).
+		"shops_empty": _shops(data.get("shops_empty")),
 	}
+
+
+static func _shops(raw) -> Dictionary:
+	var out := {}
+	if raw is Dictionary:
+		for k in raw:
+			if k is String and (raw[k] is float or raw[k] is int):
+				out[k] = clampf(float(raw[k]), 0.0, preload("res://data/rules.gd").ROBBERY_COOLDOWN)
+	return out
 
 
 ## Le joueur, avec des valeurs par défaut pour ce que les anciennes versions ne savaient pas.
@@ -103,7 +114,7 @@ func load_game() -> Dictionary:
 
 
 ## data : {zone, player: {x, y, facing, money, health, weapons, ammo, weapon}, driving,
-## vehicles: [{id, kind, name, color, x, y, heading, health}]}
+## vehicles: [{id, kind, name, color, x, y, heading, health, style}], shops_empty: {id: secondes}}
 func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION

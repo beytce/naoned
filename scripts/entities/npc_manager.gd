@@ -151,7 +151,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.bump_count = 0
 		if n.state == Npc.State.FIXED:
 			n.model.rotation.y = -n.facing
-			n.model.animate(0, delta)
+			n.model.animate(0, delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.state != Npc.State.CHASE:
 			_perceive(n, car, horn)

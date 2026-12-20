@@ -26,6 +26,7 @@ var hud: Hud
 var touch: TouchControls
 var menu: PauseMenu
 var saves := SaveManager.new()
+var robbery := Robbery.new()
 var sound := Sound.new()
 
 var _decor: WorldBuilder
@@ -271,6 +272,8 @@ func _physics_process(delta: float) -> void:
 	npcs.crimes.clear()
 	for e in police.update(delta, player, vehicles):
 		_police_event(e)
+	for e in robbery.update(delta, player, _interior):
+		_robbery_event(e)
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -318,6 +321,11 @@ func _weapons_input() -> void:
 				player.weapon = id
 	if player.weapon != before:
 		hud.toast(_weapon_text(), 1.2)
+		# Sortir une arme chez l'armurière : elle n'apprécie pas.
+		if _interior != null and _interior.def.has("no_robbery") and player.weapon != "fists":
+			var k := npcs.keeper_of(_interior)
+			if k:
+				k.say(_interior.def.no_robbery, 2.5, true)
 	if Controls.attacking() and player.attack_cooldown <= 0:
 		_attack()
 
@@ -395,6 +403,33 @@ func _wake_at(spot: Dictionary) -> void:
 	police.clear()
 	camera.snap(player.pos2)
 	hud.blackout(false)
+
+
+# ————————————————————————— Braquage —————————————————————————
+
+## Arme en main dans un commerce qui a une caisse : on peut le braquer.
+func _robbable_keeper() -> Npc:
+	if _interior == null or player.vehicle or player.weapon == "fists" or not robbery.robbable(_interior):
+		return null
+	return npcs.keeper_of(_interior)
+
+
+func _robbery_event(e: Dictionary) -> void:
+	match e.kind:
+		"cash":
+			player.money += int(e.amount)
+		"alarm":
+			police.alarm("robbery", e.pos)
+			hud.toast("L'alarme a sonné ! La police arrive.", 2.5)
+		"done":
+			sound.play("buy")
+			hud.toast("Caisse vidée : %d €. File !" % e.taken, 2.5)
+			_save()
+		"left":
+			if e.taken > 0:
+				sound.play("buy", -12.0)
+				hud.toast("Tu pars avec %d €." % e.taken, 2.0)
+			_save()
 
 
 # ————————————————————————— Police —————————————————————————
@@ -509,6 +544,11 @@ func _context() -> Array:
 		return ["Monter", "Monter dans " + free.label]
 	if _nearest_jackable():
 		return ["Voler", "Voler la voiture"]
+	if not robbery.active.is_empty():
+		return []
+	var robbed := _robbable_keeper()
+	if robbed:
+		return ["Braquer", "Braquer " + robbed.person_name]
 	var n := npcs.nearest_talkable(player.pos2)
 	if n:
 		if n.has_meta("shop"):
@@ -534,6 +574,13 @@ func _do_action() -> void:
 		npcs.alarm(j.pos2, 14.0, NpcManager.LINES.witness)
 		traffic.release(j)
 		_enter(j)
+		return
+	if not robbery.active.is_empty():
+		return
+	var robbed := _robbable_keeper()
+	if robbed:
+		robbed.facing = (player.pos2 - robbed.pos2).angle()
+		robbery.start(_interior, robbed)
 		return
 	var n := npcs.nearest_talkable(player.pos2)
 	if n and n.has_meta("shop"):
@@ -659,6 +706,8 @@ func _process(delta: float) -> void:
 		hud.set_status("Arrêté !", true)
 	elif police.arrest > 0:
 		hud.set_status("La police t'arrête ! Fuis !", true)
+	elif not robbery.active.is_empty():
+		hud.set_status("Braquage : %d €%s" % [robbery.active.taken, "  ·  alarme !" if robbery.active.alarm else ""], robbery.active.alarm)
 	elif player.stun_time > 0 and _busted < 0:
 		hud.set_status("Paralysé par le taser !", true)
 	elif car:
@@ -757,6 +806,7 @@ func snapshot() -> Dictionary:
 			"ammo": player.ammo, "weapon": player.weapon},
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
+		"shops_empty": robbery.cooldowns.duplicate(),
 	}
 
 
@@ -778,6 +828,7 @@ func _apply_save(s: Dictionary) -> void:
 		if found:
 			found.place(Vector2(sv.x, sv.y), sv.heading)
 			found.health = sv.health
+	robbery.cooldowns = s.get("shops_empty", {}).duplicate()
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
 	player.money = s.player.money

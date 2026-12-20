@@ -205,7 +205,7 @@ func _fade_children(n: Node, t: float) -> void:
 
 
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
-func animate(speed: float, delta: float, fall := 0.0, wave := 0.0) -> void:
+func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false) -> void:
 	var moving := minf(1.0, speed / 2.0)
 	phase += delta * (4.0 + speed * 2.4)
 	var s := sin(phase) * 0.7 * moving
@@ -231,3 +231,12 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0) -> void:
 		arm_r.rotation.x = 0.0
 	elif weapon in ["pistol", "shotgun", "taser"]:
 		arm_r.rotation.z = 0.5 + s * 0.3
+	if hands_up:
+		# Les mains en l'air (braquage), avec un petit tremblement.
+		var shake := sin(phase * 6.0) * 0.06
+		arm_l.rotation.z = 2.75 + shake
+		arm_r.rotation.z = 2.75 - shake
+		arm_l.rotation.x = 0.25
+		arm_r.rotation.x = -0.25
+	elif arm_l.rotation.x != 0.0 and swing <= 0:
+		arm_l.rotation.x = 0.0

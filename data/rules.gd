@@ -1,8 +1,8 @@
 ## RÈGLES DE JEU — santé, argent, conséquences. Des nombres à régler, en un seul endroit.
 
-## Argent de départ. Provisoire (décision du porteur) : 1 500 € pour essayer les armes avant que
-## l'argent se gagne ; ramené à presque rien à l'étape 5.
-const START_MONEY := 1500
+## Argent de départ : presque rien (étape 5, décision du porteur). L'argent se gagne en braquant.
+## Les parties déjà commencées gardent leur argent.
+const START_MONEY := 50
 
 const PLAYER_HEALTH := 100.0
 ## La santé remonte doucement après quelques secondes sans être touché.
@@ -34,6 +34,7 @@ const CRIMES := {
 	"steal_police": {"points": 40, "range": 18.0, "name": "Vol d'une voiture de police"},
 	"assault_police": {"points": 50, "range": 20.0, "name": "Agression d'un policier"},
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
+	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
 }
 ## Points pour atteindre 1, 2, 3, 4, 5 étoiles.
 const WANTED_STEPS := [20, 50, 110, 200, 320]
@@ -55,3 +56,11 @@ const ARREST_RANGE := 1.5
 const POLICE_GUN_FROM := 3
 const POLICE_TASER := {"range": 6.0, "cooldown": 2.6, "chance": 0.6, "stun": 2.2}
 const POLICE_PISTOL := {"range": 15.0, "cooldown": 1.3, "chance": 0.45, "damage": 8.0, "car_damage": 5.0}
+
+# ————————————————————————— Braquages (étape 5) —————————————————————————
+## On menace le marchand avec une arme (autre que les poings) : il vide la caisse petit à petit.
+const ROBBERY_TIME := 8.0
+## L'alarme sonne au bout de ce temps (la police est prévenue : 2 étoiles).
+const ROBBERY_ALARM := 3.5
+## Ensuite, la caisse est vide pendant ce temps (secondes de jeu).
+const ROBBERY_COOLDOWN := 240.0
