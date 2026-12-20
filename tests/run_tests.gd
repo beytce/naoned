@@ -40,6 +40,10 @@ func _run() -> void:
 	_test_robbery()
 	print("Garage clandestin")
 	_test_chop_shop()
+	print("Petits boulots")
+	_test_jobs()
+	print("Mini-carte")
+	_test_minimap()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -662,3 +666,111 @@ func _test_chop_shop() -> void:
 	var old := SaveManager.parse(JSON.stringify({"version": 4, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
 	check(old.garage_wait == 0.0, "une partie de l'étape précédente se relit")
+
+
+func _test_jobs() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	var data := preload("res://data/jobs.gd")
+	for c in ZONE.jobs.contacts:
+		check(data.CONTACTS.has(c.id), "%s a une fiche de boulots" % c.name)
+		check(w.is_sidewalk(Vector2(c.x, c.y)), "%s est sur le trottoir" % c.name)
+		check(npcs.contact(c.id) != null, "%s est là" % c.name)
+	check(npcs.contact(ZONE.chop_shop.keeper.contact) == npcs.garage_keeper(), "Gégé propose aussi des commandes")
+	for d in ZONE.jobs.drops:
+		check(not w.blocked(Vector2(d.x, d.y), 0.5), "lieu de livraison dégagé : " + d.name)
+	for hex in data.ORDER.colors:
+		check(ZONE.traffic.colors.has(hex), "la couleur commandée existe dans la circulation : " + data.ORDER.colors[hex])
+
+	var jobs := Jobs.new(ZONE)
+	var basile := Vector2(ZONE.jobs.contacts[0].x, ZONE.jobs.contacts[0].y)
+	var spawn := func(from: Vector2, who: String): return npcs.add_debtor(from, who, data.DEBT.talk)
+	# Livraison
+	jobs.rng.seed = 1
+	var r := {}
+	for i in 20:
+		r = jobs.talk("basile", basile, spawn)
+		if r.job.kind == "delivery":
+			break
+		jobs.abandon()
+		jobs.waits.clear()
+	check(r.job.kind == "delivery" and r.line != "", "Basile propose une livraison")
+	check(not jobs.available("basile") and not jobs.available("gege"), "un seul boulot à la fois")
+	check(jobs.talk("gege", basile, spawn).job.is_empty(), "les autres contacts attendent")
+	var t: Vector2 = jobs.target()
+	check(t.distance_to(basile) > 25.0, "on livre loin de Basile")
+	check(jobs.update(1.0, basile).is_empty(), "rien tant qu'on n'est pas arrivé")
+	var ev := jobs.update(0.1, t)
+	check(ev.size() == 1 and ev[0].kind == "paid" and ev[0].pay > 0, "paquet livré : payé %d €" % (ev[0].pay if ev.size() > 0 else 0))
+	check(not jobs.available("basile"), "Basile se repose un peu ensuite")
+	jobs.update(data.CONTACT_WAIT + 1.0, basile)
+	check(jobs.available("basile"), "puis il a du boulot à nouveau")
+	# Livraison trop lente
+	jobs.active = {}
+	for i in 20:
+		r = jobs.talk("basile", basile, spawn)
+		if r.job.kind == "delivery":
+			break
+		jobs.abandon()
+		jobs.waits.clear()
+	ev = jobs.update(r.job.time_left + 1.0, basile)
+	check(ev.size() == 1 and ev[0].kind == "failed", "trop tard : le boulot est raté")
+	# Dette
+	jobs.waits.clear()
+	for i in 20:
+		r = jobs.talk("basile", basile, spawn)
+		if r.job.kind == "debt":
+			break
+		jobs.abandon()
+		jobs.waits.clear()
+	check(r.job.kind == "debt", "Basile envoie secouer un débiteur")
+	var debtor: Npc = r.job.debtor
+	check(debtor != null and not debtor.brave and debtor.pos2.distance_to(basile) >= 22.0, "le débiteur se promène plus loin et ne se bat pas")
+	check(jobs.target() == debtor.pos2, "la carte suit le débiteur")
+	npcs.hurt(debtor, 8.0, debtor.pos2 + Vector2(1, 0))
+	ev = jobs.update(0.1, basile)
+	check(ev.size() == 1 and ev[0].kind == "paid" and ev[0].pay >= data.DEBT.pay_min, "un coup et il paie")
+	check(debtor.extra and not debtor.has_meta("talk_lines"), "ensuite c'est un passant comme les autres")
+	jobs.waits.clear()
+	for i in 20:
+		r = jobs.talk("basile", basile, spawn)
+		if r.job.kind == "debt":
+			break
+		jobs.abandon()
+		jobs.waits.clear()
+	npcs.hurt(r.job.debtor, 999.0, basile)
+	ev = jobs.update(0.1, basile)
+	check(ev.size() == 1 and ev[0].kind == "failed", "débiteur tué : boulot raté")
+	# Commande du garage
+	jobs.waits.clear()
+	r = jobs.talk("gege", basile, spawn)
+	check(r.job.kind == "order", "Gégé commande une voiture")
+	var chop := ChopShop.new(ZONE)
+	var c := chop.area.get_center()
+	var good := Vehicle.new({"id": "x1", "kind": "extra", "x": c.x, "y": c.y, "heading": 0, "color": r.job.color})
+	var other := "#ff9fb2" if r.job.color != "#ff9fb2" else "#9fc8ff"
+	var bad := Vehicle.new({"id": "x2", "kind": "extra", "x": c.x, "y": c.y, "heading": 0, "color": other})
+	check(jobs.order_matches(good.color) and not jobs.order_matches(bad.color), "il reconnaît la couleur commandée")
+	chop.sell(bad)
+	check(chop.refusal(good, 0, true) == "" and chop.refusal(bad, 0) != "", "la commande passe même si l'atelier est plein")
+	check(jobs.complete_order() == data.ORDER.bonus and jobs.active.is_empty(), "commande livrée : bonus payé")
+	good.free()
+	bad.free()
+	npcs.free()
+	# Sauvegarde
+	var back := SaveManager.parse(JSON.stringify({"version": 6, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "jobs_wait": {"basile": 30.0, "bad": "x"}}))
+	check(back.jobs_wait == {"basile": 30.0}, "la sauvegarde garde l'attente des contacts")
+	var old := SaveManager.parse(JSON.stringify({"version": 5, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "garage_wait": 10.0}))
+	check(old.jobs_wait.is_empty() and old.garage_wait == 10.0, "une partie de l'étape précédente se relit")
+
+
+func _test_minimap() -> void:
+	var places := Minimap.places_of(ZONE)
+	check(places.size() == ZONE.interiors.size() + 3, "la carte signale commerces, garage, dispensaire, commissariat")
+	var m := Minimap.new(ZONE)
+	m.set_state({"player": Vector2(40, 40), "heading": 0.0})
+	check(m._to_map(Vector2(40, 40)).is_equal_approx(m.size / 2.0), "le joueur est au centre de la carte")
+	check(m._to_map(Vector2(40, 30)).y < m.size.y / 2.0, "le nord est en haut")
+	m.free()

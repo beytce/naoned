@@ -51,6 +51,8 @@ func _init(zone_def: Dictionary) -> void:
 	var garage: Dictionary = zone.get("chop_shop", {})
 	if garage.has("keeper"):
 		colliders.append({"kind": "circle", "x": garage.keeper.x, "y": garage.keeper.y, "r": 0.35, "tag": "keeper"})
+	for c in zone.get("jobs", {}).get("contacts", []):
+		colliders.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.35, "tag": "keeper"})
 
 	for id in zone.walk_nodes:
 		var p: Array = zone.walk_nodes[id]

@@ -28,6 +28,12 @@ var menu: PauseMenu
 var saves := SaveManager.new()
 var robbery := Robbery.new()
 var chop := ChopShop.new(ZONE)
+var jobs := Jobs.new(ZONE)
+## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
+var _job_marks := {}
+var _job_arrow: MeshInstance3D
+var _minimap: Minimap
+var _places := Minimap.places_of(ZONE)
 var _in_garage := false
 var sound := Sound.new()
 
@@ -93,6 +99,8 @@ func _ready() -> void:
 	add_child(hud)
 	touch = TouchControls.new()
 	hud.add_child(touch)
+	_minimap = Minimap.new(ZONE)
+	hud.add_minimap(_minimap)
 	menu = PauseMenu.new()
 	add_child(menu)
 	menu.resumed.connect(_close_menu)
@@ -167,6 +175,8 @@ func _debug_command(args: Array) -> void:
 			police.points = 0.0 if int(parts[1]) <= 0 else float(RULES.WANTED_STEPS[int(parts[1]) - 1])
 			police.last_known = player.pos2
 			police.unseen_time = 0.0
+		"jobwait":
+			jobs.waits.clear()
 		"restart":
 			_restart()
 			return
@@ -180,7 +190,8 @@ func _debug_command(args: Array) -> void:
 		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
-		"unseen": police.unseen_time, "garage_wait": chop.wait, "pending": police.pending.size(), "stun": player.stun_time,
+		"unseen": police.unseen_time, "garage_wait": chop.wait, "job": _job_title(), "job_time": jobs.active.get("time_left", 0.0),
+		"job_target": [jobs.target().x, jobs.target().y] if jobs.target() != Vector2.INF else [], "pending": police.pending.size(), "stun": player.stun_time,
 		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
 		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
 		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
@@ -280,6 +291,8 @@ func _physics_process(delta: float) -> void:
 	for e in robbery.update(delta, player, _interior):
 		_robbery_event(e)
 	_garage(delta)
+	for e in jobs.update(delta, player.pos2):
+		_job_event(e)
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -451,32 +464,136 @@ func _garage(delta: float) -> void:
 	var gege := npcs.garage_keeper()
 	if not inside or gege == null:
 		return
-	var no := chop.refusal(car, police.stars)
+	var ordered := jobs.order_matches(car.color)
+	var no := chop.refusal(car, police.stars, ordered)
 	if no != "":
 		gege.say(no, 3.0, true)
+	elif ordered:
+		gege.say("C'est elle ! %d €, plus %d € pour la commande." % [chop.price(car), jobs.active.pay], 3.0, true)
 	else:
 		gege.say(gege.pick_line(ChopShop.LINES.offer) % chop.price(car), 3.0, true)
 
 
 func _can_sell() -> bool:
 	var car := player.vehicle
-	return car != null and chop.in_area(car) and absf(car.speed) < 2.0 and chop.refusal(car, police.stars) == ""
+	return car != null and chop.in_area(car) and absf(car.speed) < 2.0 \
+		and chop.refusal(car, police.stars, jobs.order_matches(car.color)) == ""
 
 
 func _sell_car() -> void:
 	var v := player.vehicle
-	var paid := chop.sell(v)
+	var bonus := jobs.complete_order() if jobs.order_matches(v.color) else 0
+	var paid := chop.sell(v) + bonus
 	_exit_vehicle()
 	police.vehicle_taken(v)
 	_remove_vehicle(v)
 	_in_garage = false
 	player.money += paid
 	sound.play("buy")
-	hud.toast("Voiture vendue : %d €" % paid, 2.5)
+	hud.toast("Voiture vendue : %d €%s" % [paid, " (commande livrée)" if bonus > 0 else ""], 2.5)
 	var gege := npcs.garage_keeper()
 	if gege:
 		gege.say(gege.pick_line(ChopShop.LINES.thanks), 2.5, true)
 	_save()
+
+
+# ————————————————————————— Petits boulots —————————————————————————
+
+func _talk_contact(n: Npc) -> void:
+	n.facing = (player.pos2 - n.pos2).angle()
+	var r := jobs.talk(n.get_meta("contact"), n.pos2,
+		func(from: Vector2, who: String): return npcs.add_debtor(player.pos2, who, Jobs.DATA.DEBT.talk))
+	n.say(r.line, 4.5, true)
+	if not r.job.is_empty():
+		sound.play("buy", -14.0)
+		hud.toast("Nouveau boulot : %s" % _job_title(), 3.0)
+
+
+func _job_title() -> String:
+	if jobs.active.is_empty():
+		return ""
+	match jobs.active.kind:
+		"delivery":
+			return "paquet à livrer %s" % jobs.active.place
+		"debt":
+			return "secouer %s" % jobs.active.place
+		"order":
+			return "voiture %s pour Gégé" % jobs.active.place
+	return ""
+
+
+func _job_event(e: Dictionary) -> void:
+	match e.kind:
+		"paid":
+			player.money += int(e.pay)
+			sound.play("buy")
+			if e.has("npc") and is_instance_valid(e.npc):
+				(e.npc as Npc).say(e.line, 2.5, true)
+			hud.toast("Boulot fait : +%d €" % e.pay, 2.5)
+			_save()
+		"failed":
+			sound.play("punch", -16.0)
+			hud.toast(e.reason, 3.0)
+
+
+## Repères du boulot : « ! » au-dessus des contacts libres, flèche qui flotte sur le but.
+func _job_markers() -> void:
+	for c: String in Jobs.DATA.CONTACTS:
+		var who := npcs.contact(c)
+		if who == null:
+			continue
+		if not _job_marks.has(c):
+			var l := Label3D.new()
+			l.text = "!"
+			l.font_size = 140
+			l.pixel_size = 0.011
+			l.outline_size = 22
+			l.modulate = Color("#ffcf5a")
+			l.outline_modulate = Color("#5a3d66")
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			add_child(l)
+			_job_marks[c] = l
+		var mark: Label3D = _job_marks[c]
+		mark.visible = jobs.available(c)
+		mark.position = who.position + Vector3(0, 3.0 + sin(_time * 4.0) * 0.12, 0)
+	if _job_arrow == null:
+		_job_arrow = MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.7
+		cone.bottom_radius = 0.0
+		cone.height = 1.2
+		_job_arrow.mesh = cone
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color("#ffcf5a")
+		m.no_depth_test = true
+		_job_arrow.material_override = m
+		add_child(_job_arrow)
+	var t := jobs.target()
+	_job_arrow.visible = t != Vector2.INF
+	if _job_arrow.visible:
+		var h := 3.0 if jobs.active.kind == "debt" else 1.6
+		_job_arrow.position = Vector3(t.x, h + sin(_time * 3.0) * 0.2, t.y)
+		_job_arrow.rotation.y = _time * 2.0
+
+
+func _update_minimap() -> void:
+	var car := player.vehicle
+	var contacts := []
+	for c: String in Jobs.DATA.CONTACTS:
+		var who := npcs.contact(c)
+		if who and jobs.available(c):
+			contacts.append(who.pos2)
+	_minimap.set_state({
+		"player": player.pos2,
+		"heading": car.heading if car else player.facing,
+		"officers": police.officers().filter(func(n): return n.alive).map(func(n): return n.pos2),
+		"units": police.units.filter(func(u): return is_instance_valid(u.v) and not (u.v as Vehicle).occupied).map(func(u): return (u.v as Vehicle).pos2),
+		"contacts": contacts,
+		"target": jobs.target(),
+		"places": _places,
+	})
 
 
 # ————————————————————————— Police —————————————————————————
@@ -602,7 +719,8 @@ func _context() -> Array:
 	if n:
 		if n.has_meta("shop"):
 			return ["Acheter", "Acheter chez " + n.person_name]
-		return ["Parler", "Parler à " + n.person_name if n.state == Npc.State.FIXED else "Parler"]
+		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
+		return ["Parler", "Parler à " + n.person_name if named else "Parler"]
 	return []
 
 
@@ -637,6 +755,8 @@ func _do_action() -> void:
 	var n := npcs.nearest_talkable(player.pos2)
 	if n and n.has_meta("shop"):
 		_open_shop(n)
+	elif n and n.has_meta("contact"):
+		_talk_contact(n)
 	elif n:
 		npcs.talk_to(n, player.pos2)
 
@@ -762,11 +882,15 @@ func _process(delta: float) -> void:
 		hud.set_status("Braquage : %d €%s" % [robbery.active.taken, "  ·  alarme !" if robbery.active.alarm else ""], robbery.active.alarm)
 	elif player.stun_time > 0 and _busted < 0:
 		hud.set_status("Paralysé par le taser !", true)
+	elif not jobs.active.is_empty() and not (car and car.health < Vehicle.SMOKE_AT):
+		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État de la voiture : %d %%" % ceili(car.health), car.health < Vehicle.SMOKE_AT)
 	else:
 		hud.set_status("")
 	hud.set_wanted(police.stars, police.stars > 0 and not police.seen)
+	_job_markers()
+	_update_minimap()
 	var siren_d := INF
 	for u in police.units:
 		if is_instance_valid(u.v) and (u.v as Vehicle).siren:
@@ -860,6 +984,7 @@ func snapshot() -> Dictionary:
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,
+		"jobs_wait": jobs.waits.duplicate(),
 	}
 
 
@@ -883,6 +1008,7 @@ func _apply_save(s: Dictionary) -> void:
 			found.health = sv.health
 	robbery.cooldowns = s.get("shops_empty", {}).duplicate()
 	chop.wait = float(s.get("garage_wait", 0.0))
+	jobs.waits = s.get("jobs_wait", {}).duplicate()
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
 	player.money = s.player.money

@@ -26,6 +26,9 @@ var _used := 0
 var _bubble_styles := {}
 var menu_button: Button
 var _wanted: WantedStars
+var _root: Control
+## Mini-carte (ajoutée par le jeu), en bas au milieu.
+var minimap: Control
 
 
 ## Niveau de recherche : cinq étoiles dessinées (pleines = recherché). Clignotent quand
@@ -70,6 +73,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var root := Control.new()
+	_root = root
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
@@ -173,6 +177,13 @@ void fragment() {
 	root.add_child(_wanted)
 
 
+## Place la mini-carte en bas de l'écran, au milieu (entre le joystick et les boutons).
+func add_minimap(m: Control) -> void:
+	minimap = m
+	_root.add_child(m)
+	_root.move_child(m, 1)
+
+
 static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
@@ -267,10 +278,22 @@ func _process(delta: float) -> void:
 	_toast.modulate.a = move_toward(_toast.modulate.a, 1.0 if _toast_time > 0 else 0.0, delta * 4)
 	_toast.reset_size()
 	# Sous le bandeau santé/argent s'il risque de le chevaucher.
-	var free := (view.x - _toast.size.x) / 2 > _stats.position.x + _stats.size.x + 8
-	var top := 16.0 if free else _stats.position.y + _stats.size.y + 10
+	var top := 16.0
+	for box: Control in [_stats, _status]:
+		if box.visible and (view.x - _toast.size.x) / 2 < box.position.x + box.size.x + 8:
+			top = maxf(top, box.position.y + box.size.y + 10)
 	_toast.position = Vector2((view.x - _toast.size.x) / 2, top)
-	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, view.y - _prompt.size.y - 26)
+	var bottom := view.y - 14
+	if minimap and minimap.visible:
+		minimap.position = Vector2((view.x - minimap.size.x) / 2, view.y - minimap.size.y - 14)
+		bottom = minimap.position.y - 10
+		# L'aide des commandes, en bas à gauche, monte au-dessus de la carte si elle la chevauche.
+		var help: Control = _help.get_meta("box")
+		var over := help.visible and help.size.x + 14 > minimap.position.x - 8
+		help.position.y = (minimap.position.y - 10 if over else view.y - 14) - help.size.y
+		if over:
+			bottom = help.position.y - 2
+	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, bottom - _prompt.size.y - 12)
 
 
 func begin_bubbles() -> void:
@@ -281,8 +304,8 @@ func begin_bubbles() -> void:
 func bubble(camera: Camera3D, world_pos: Vector3, text: String, shout: bool) -> void:
 	if camera.is_position_behind(world_pos):
 		return
-	var factor := get_tree().root.content_scale_factor
-	var screen := camera.unproject_position(world_pos) / factor
+	# Déjà dans les coordonnées de l'interface (le zoom de l'interface est pris en compte).
+	var screen := camera.unproject_position(world_pos)
 	var view := _bubbles.size
 	if screen.x < -50 or screen.y < -50 or screen.x > view.x + 50 or screen.y > view.y + 50:
 		return

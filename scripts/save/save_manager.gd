@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 5
+const VERSION := 6
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const DEFAULT_PATH := "user://save.json"
@@ -65,15 +65,22 @@ static func parse(text: String) -> Dictionary:
 		"shops_empty": _shops(data.get("shops_empty")),
 		# Version 5 : attente avant que le garage clandestin reprenne une voiture (secondes).
 		"garage_wait": clampf(float(data.garage_wait), 0.0, 3600.0) if _nums(data, ["garage_wait"]) else 0.0,
+		# Version 6 : attente avant qu'un contact repropose un petit boulot (id → secondes).
+		"jobs_wait": _waits(data.get("jobs_wait"), 600.0),
 	}
 
 
 static func _shops(raw) -> Dictionary:
+	return _waits(raw, RULES.ROBBERY_COOLDOWN)
+
+
+## Un dictionnaire id → secondes, nettoyé (valeurs entre 0 et top).
+static func _waits(raw, top: float) -> Dictionary:
 	var out := {}
 	if raw is Dictionary:
 		for k in raw:
 			if k is String and (raw[k] is float or raw[k] is int):
-				out[k] = clampf(float(raw[k]), 0.0, preload("res://data/rules.gd").ROBBERY_COOLDOWN)
+				out[k] = clampf(float(raw[k]), 0.0, top)
 	return out
 
 
@@ -117,7 +124,7 @@ func load_game() -> Dictionary:
 
 ## data : {zone, player: {x, y, facing, money, health, weapons, ammo, weapon}, driving,
 ## vehicles: [{id, kind, name, color, x, y, heading, health, style}], shops_empty: {id: secondes},
-## garage_wait: secondes}
+## garage_wait: secondes, jobs_wait: {contact: secondes}}
 func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION

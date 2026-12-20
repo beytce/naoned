@@ -16,7 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
-`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "carto x y" | "restart")` pour les essais automatiques (état dans `window.pmState`).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "carto x y" | "jobwait" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -24,7 +24,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|---|---|
 | Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
 | Courir | Maj | B | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage) | E | A | gros bouton rond |
+| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage, demander du boulot aux contacts marqués « ! ») | E | A | gros bouton rond |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
 | Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |
@@ -35,12 +35,12 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 | Dossier | Rôle |
 |---|---|
-| `data/weapons.gd`, `data/rules.gd` | Armes (prix, dégâts, portée) et réglages (santé, argent de départ, frais d'hôpital). |
+| `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps). |
 | `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). |
-| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police) : la logique de jeu. |
+| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`) : la logique de jeu. |
 | `scripts/render/` | Affichage : décor fusionné, figurines, voiture, caméra, effet maquette. |
-| `scripts/ui/` | Interface : bulles, messages, commandes tactiles, menu. |
+| `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |
@@ -57,6 +57,7 @@ Tout se passe dans `data/zones/carillon.gd` (x vers l'est, y vers le sud, en mè
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;
 - **une voiture garée** : une ligne dans `vehicles` (de préférence hors des voies de circulation) ;
 - **la circulation** : `traffic` donne le tour des rues (`ring`), le nombre de voitures, leurs vitesses et leurs couleurs ;
+- **un petit boulot** : un contact dans `jobs.contacts` (sa fiche dans `data/jobs.gd`), un lieu de livraison dans `jobs.drops` ;
 - **un trajet de passants** : des points dans `walk_nodes`, des liaisons dans `walk_links` (`=` à la fin dessine un passage piéton).
 
 Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés, voies de circulation dégagées, voitures garées hors des voies.

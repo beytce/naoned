@@ -34,12 +34,12 @@ const WEAPONS := {
 		"name": "Pistolet", "kind": "gun", "price": 400,
 		"damage": 34, "range": 22.0, "arc": 30, "cooldown": 0.35,
 		"ammo_start": 24, "ammo_pack": 24, "ammo_price": 40,
-		"about": "L'arme de base.",
+		"about": "Simple, précis, bruyant.",
 	},
 	"shotgun": {
 		"name": "Fusil à pompe", "kind": "gun", "price": 900,
 		"damage": 16, "range": 9.0, "arc": 30, "cooldown": 0.95, "pellets": 6, "spread": 22, "knock": true,
 		"ammo_start": 8, "ammo_pack": 8, "ammo_price": 50,
-		"about": "Dévastateur de près.",
+		"about": "Terrible de près, inutile de loin.",
 	},
 }

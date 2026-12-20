@@ -1,0 +1,131 @@
+class_name Minimap
+extends Control
+## Mini-carte en bas de l'écran, nord en haut, centrée sur le joueur.
+## Elle dessine la zone (sols, rues, maisons) d'après les données, puis ce que le jeu lui
+## donne à chaque image (set_state) : le joueur, la police, les contacts, le but du boulot.
+
+const C := preload("res://scripts/render/palette.gd")
+## Mètres visibles d'un bord à l'autre.
+const SPAN := 64.0
+const SIZE := 156.0
+
+var zone: Dictionary
+## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],
+##  target: Vector2 (ou INF), places: [{pos, letter, color}]}
+var state := {}
+var _t := 0.0
+var _font: Font
+
+
+func _init(z: Dictionary) -> void:
+	zone = z
+	name = "MiniCarte"
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(SIZE, SIZE)
+	size = custom_minimum_size
+	clip_contents = true
+	_font = ThemeDB.fallback_font
+
+
+## Points fixes à signaler (commerces, garage, hôpital, commissariat), d'après la zone.
+static func places_of(z: Dictionary) -> Array:
+	var out := []
+	for it in z.get("interiors", []):
+		var letter := "A" if it.get("shop", "") == "weapons" else "€"
+		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter,
+			"color": Color("#b9a4f0") if letter == "A" else Color("#8fd6c9")})
+	var g: Dictionary = z.get("chop_shop", {})
+	if not g.is_empty():
+		out.append({"pos": Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0), "letter": "G", "color": Color("#ffb38a")})
+	if z.has("hospital"):
+		out.append({"pos": Vector2(z.hospital.x, z.hospital.y), "letter": "+", "color": Color("#ff9fb2")})
+	if z.has("police_station"):
+		out.append({"pos": Vector2(z.police_station.x, z.police_station.y), "letter": "P", "color": Color("#9fc8ff")})
+	return out
+
+
+func set_state(s: Dictionary) -> void:
+	state = s
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+
+
+func _scale() -> float:
+	return SIZE / SPAN
+
+
+func _to_map(p: Vector2) -> Vector2:
+	var center: Vector2 = state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0))
+	return (p - center) * _scale() + size / 2.0
+
+
+func _rect(x: float, y: float, w: float, h: float) -> Rect2:
+	var a := _to_map(Vector2(x, y))
+	return Rect2(a, Vector2(w, h) * _scale())
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), C.WATER_DEEP)
+	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
+	draw_rect(_rect(0, 0, zone.width, zone.height), C.ASPHALT)
+	for g in zone.ground:
+		var col: Color = C.WATER if g.kind == "water" else (C.PLAZA if g.kind == "plaza" else C.SIDEWALK)
+		draw_rect(_rect(g.x, g.y, g.w, g.h), col)
+	for b in zone.buildings:
+		draw_rect(_rect(b.x, b.y, b.w, b.h), Color(b.color).darkened(0.08))
+	for it in zone.interiors:
+		draw_rect(_rect(it.x, it.y, it.w, it.h), Color(it.roof_color))
+	var g2: Dictionary = zone.get("chop_shop", {})
+	if not g2.is_empty():
+		draw_rect(_rect(g2.x, g2.y, g2.w, g2.h), Color("#d9cbe0"))
+
+	for p in state.get("places", []):
+		_badge(_to_map(p.pos), p.letter, p.color, 7.5)
+	for p: Vector2 in state.get("contacts", []):
+		_badge(_to_map(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
+	var blink := int(_t * 4.0) % 2 == 0
+	for p: Vector2 in state.get("units", []):
+		var c := _to_map(p)
+		draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color("#d4475a") if blink else Color("#6f86c9"))
+	for p: Vector2 in state.get("officers", []):
+		draw_circle(_to_map(p), 3.2, Color("#3d4a73"))
+
+	# But du boulot : un rond qui pulse, ou une flèche au bord s'il est hors de la carte.
+	var target: Vector2 = state.get("target", Vector2.INF)
+	if target != Vector2.INF:
+		var c := _to_map(target)
+		var inner := Rect2(Vector2(10, 10), size - Vector2(20, 20))
+		if inner.has_point(c):
+			draw_arc(c, 6.0 + 3.0 * absf(sin(_t * 3.0)), 0, TAU, 24, Color("#ffcf5a"), 3.0, true)
+			draw_circle(c, 3.5, Color("#ffcf5a"))
+		else:
+			var mid := size / 2.0
+			var dir := (c - mid).normalized()
+			var edge := mid + dir * minf(absf((mid.x - 9) / dir.x) if dir.x != 0 else INF, absf((mid.y - 9) / dir.y) if dir.y != 0 else INF)
+			var side := Vector2(-dir.y, dir.x)
+			draw_colored_polygon(PackedVector2Array([edge + dir * 7, edge - dir * 5 + side * 6, edge - dir * 5 - side * 6]), Color("#ffcf5a"))
+
+	# Le joueur : une flèche dans le sens où il regarde (ou roule).
+	var me := size / 2.0
+	var h: float = state.get("heading", 0.0)
+	var f := Vector2(cos(h), sin(h))
+	var s := Vector2(-f.y, f.x)
+	var pts := PackedVector2Array([me + f * 8, me - f * 5 + s * 5.5, me - f * 2, me - f * 5 - s * 5.5])
+	draw_colored_polygon(pts, C.ACCENT)
+	pts.append(pts[0])
+	draw_polyline(pts, C.WHITE, 1.6, true)
+	# Cadre
+	draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(C.INK, 0.55), false, 2.0)
+	var north := Vector2(size.x / 2.0, 9)
+	_badge(north, "N", C.PAPER, 6.5, C.INK)
+
+
+func _badge(c: Vector2, letter: String, color: Color, r: float, ink := C.INK) -> void:
+	draw_circle(c, r + 1.5, Color(C.INK, 0.6))
+	draw_circle(c, r, color)
+	var fs := int(r * 1.6)
+	var w := _font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	draw_string(_font, c + Vector2(-w.x / 2.0, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)

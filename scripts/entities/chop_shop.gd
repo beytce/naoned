@@ -6,7 +6,7 @@ extends RefCounted
 
 const LINES := {
 	"offer": ["Joli modèle. %d €, ça te va ?", "Je t'en donne %d €. Cash, pas de questions.", "%d €. C'est mon dernier prix."],
-	"thanks": ["Plaisir de faire affaire.", "Elle sera méconnaissable demain.", "Reviens quand tu veux. Discrètement."],
+	"thanks": ["Affaire conclue.", "Demain, sa propre mère ne la reconnaîtra pas.", "Reviens quand tu veux, par la porte de derrière."],
 	"talk": ["Amène-moi des voitures, je paie cash. Pas de questions.", "Plus elle est propre, plus je paie.", "Une voiture de police ? Ça, ça se paie bien."],
 }
 
@@ -41,13 +41,14 @@ func price(v: Vehicle) -> int:
 	return maxi(int(def.price_min), p)
 
 
-## Pourquoi le garagiste refuse ("" s'il accepte).
-func refusal(v: Vehicle, stars: int) -> String:
+## Pourquoi le garagiste refuse ("" s'il accepte). ordered : c'est la voiture qu'il a commandée
+## (il la prend même si l'atelier est plein).
+func refusal(v: Vehicle, stars: int, ordered := false) -> String:
 	if v.kind == "zone":
 		return "Celle-là, tout le quartier la connaît. Je n'y touche pas."
 	if stars > 0:
 		return "Pas avec les flics aux trousses ! Sème-les d'abord."
-	if wait > 0:
+	if wait > 0 and not ordered:
 		return "L'atelier est plein. Reviens dans %d min." % ceili(wait / 60.0)
 	return ""
 

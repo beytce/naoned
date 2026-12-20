@@ -121,8 +121,25 @@ const ZONE := {
 		"x": 66, "y": 53, "w": 10, "h": 6,
 		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
 		"door": {"x": 67.5, "w": 7},
-		"keeper": {"x": 71, "y": 49.95, "facing": 90, "name": "Gégé",
+		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
+		"keeper": {"x": 71, "y": 49.95, "facing": 90, "name": "Gégé", "contact": "gege",
 			"look": {"skin": "#b97c55", "shirt": "#8fb0c9", "pants": "#4f5d7a", "hair": "#2d2430", "hair_style": "beret", "scale": 1.08}},
+	},
+	# Petits boulots louches. contacts : ceux qui en proposent (un « ! » au-dessus de la tête).
+	# drops : où livrer un paquet (name complète « Porte ce paquet … »).
+	"jobs": {
+		"contacts": [
+			{"id": "basile", "x": 11, "y": 63.6, "facing": -90, "name": "Basile",
+				"look": {"skin": "#f6c8a4", "shirt": "#5a4d6e", "pants": "#2d2430", "hair": "#c98b4a", "hair_style": "short", "scale": 1.02}},
+		],
+		"drops": [
+			{"name": "devant l'armurerie", "x": 12, "y": 29.3},
+			{"name": "au pied de la fontaine", "x": 40, "y": 35.2},
+			{"name": "au coin nord-ouest, près du chantier", "x": 18.75, "y": 2.5},
+			{"name": "devant Chez Nougat", "x": 40, "y": 18.8},
+			{"name": "au kiosque du quai", "x": 73, "y": 62.2},
+			{"name": "au coin nord-est", "x": 78, "y": 18.75},
+		],
 	},
 	# Agents qui patrouillent à pied dans le quartier.
 	"police": {"patrols": 2},

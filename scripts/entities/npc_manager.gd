@@ -10,14 +10,14 @@ const LINES := {
 	"talk": [
 		"Nouveau en ville ? Méfie-toi des Chapeaux-Melon.",
 		"Le maire veut raser tout le quartier. Tu le crois, ça ?",
-		"Belle journée, hein ? Profites-en.",
+		"Il fait beau, hein ? Profites-en, ça ne dure jamais.",
 		"Chez Nougat, les prix ont encore grimpé.",
 		"Ne traîne pas sur les quais la nuit.",
 		"Tu cherches du boulot ? Ici, personne n'embauche.",
 		"J'ai vu un Lapin taguer la fontaine ce matin.",
 		"« Mirabelle Nouvelle »… mon œil.",
-		"On dit que tout s'achète, à Port-Mirabelle.",
-		"Tu as une tête de quelqu'un qui fuit quelque chose.",
+		"Ici, même le maire a un prix. Surtout le maire.",
+		"Toi, t'as pas l'air d'être venu en vacances.",
 	],
 	"bump": ["Hé !", "Attention !", "Ça va pas ?!", "Pardon ?!", "Oh !", "Regarde devant toi !"],
 	"angry": ["Lâche-moi !", "Mais il est fou !", "Arrête ça !"],
@@ -25,14 +25,14 @@ const LINES := {
 	"knocked": ["Aïe !", "Ouille !", "Mon dos !"],
 	"horn": ["Oh, ça va !", "Du calme !", "On a entendu !"],
 	"robbed": ["Au voleur !", "Ma voiture !", "Rends-moi ça !", "Hé ! C'est à moi !"],
-	"witness": ["Au voleur !", "Il vole une voiture !", "Appelez la police !", "Mon dieu !"],
+	"witness": ["Au voleur !", "Il vole une voiture !", "Appelez la police !", "Mon Dieu !"],
 	"wreck": ["Ma voiture !", "Elle est fichue…", "Tu vas me payer ça !"],
 	"hurt": ["Aïe !", "Arrête !", "Au secours !", "Mais t'es malade !"],
 	"fight": ["Tu vas voir !", "Viens là !", "Tu l'auras cherché !", "Je vais t'apprendre !"],
 	"brawl": ["Une bagarre !", "Arrêtez !", "Appelez la police !", "Oh là là !"],
 	"gunfire": ["Il est armé !", "Sauve qui peut !", "Couchez-vous !", "Aaah !"],
 	"giveup": ["Pff… T'as de la chance.", "La prochaine fois…", "C'est ça, file !"],
-	"police_talk": ["Circulez, il n'y a rien à voir.", "Tout va bien, citoyen ?", "Je vous ai à l'œil.", "Le quartier est calme. Pour l'instant."],
+	"police_talk": ["Circulez, il n'y a rien à voir.", "Tout va bien, citoyen ?", "Je vous ai à l'œil.", "On ne traîne pas, on circule."],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -105,11 +105,49 @@ func _init(w: ZoneWorld) -> void:
 		var mech := Npc.new(950, Vector2(g.x, g.y), "", g.name, g.get("look", KEEPER_LOOK))
 		mech.state = Npc.State.FIXED
 		mech.set_meta("garage", true)
+		if g.has("contact"):
+			mech.set_meta("contact", g.contact)
 		mech.facing = deg_to_rad(g.get("facing", 90))
 		mech.collision_layer = 0
 		mech.collision_mask = 0
 		npcs.append(mech)
 		add_child(mech)
+	# Ceux qui proposent des petits boulots.
+	for c: Dictionary in world.zone.get("jobs", {}).get("contacts", []):
+		var who := Npc.new(960 + npcs.size(), Vector2(c.x, c.y), "", c.name, c.get("look", KEEPER_LOOK))
+		who.state = Npc.State.FIXED
+		who.set_meta("contact", c.id)
+		who.facing = deg_to_rad(c.get("facing", 90))
+		who.collision_layer = 0
+		who.collision_mask = 0
+		npcs.append(who)
+		add_child(who)
+
+
+func contact(id: String) -> Npc:
+	for n in npcs:
+		if n.has_meta("contact") and n.get_meta("contact") == id:
+			return n
+	return null
+
+
+## Quelqu'un qui doit de l'argent : il se promène loin du joueur. lines : ce qu'il répond.
+func add_debtor(player_pos: Vector2, who: String, lines: Array) -> Npc:
+	var ids: Array = world.nodes.keys()
+	ids.shuffle()
+	for id in ids:
+		var node: Dictionary = world.nodes[id]
+		if node.pos.distance_to(player_pos) < 22.0:
+			continue
+		_next_extra += 1
+		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()], who)
+		n.prev = node.id
+		n.brave = false
+		n.set_meta("talk_lines", lines)
+		npcs.append(n)
+		add_child(n)
+		return n
+	return null
 
 
 func garage_keeper() -> Npc:
@@ -149,7 +187,8 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.state = Npc.State.TALK
 	n.timer = 3.0
 	n.vel2 = Vector2.ZERO
-	n.say(n.pick_line(LINES.police_talk if n.police else LINES.talk), 3.2, true)
+	var lines: Array = n.get_meta("talk_lines") if n.has_meta("talk_lines") else (LINES.police_talk if n.police else LINES.talk)
+	n.say(n.pick_line(lines), 3.2, true)
 
 
 ## Renvoie les coups portés au joueur ce tour-ci : [{npc}].
