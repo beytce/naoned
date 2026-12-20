@@ -6,8 +6,6 @@ const CURB := 0.15
 const C := preload("res://scripts/render/palette.gd")
 
 var _kit := MeshKit.new()
-## Ce qui s'allume la nuit (fenêtres éclairées, globes des réverbères) : un second maillage.
-var _glow := MeshKit.new()
 ## Halo au sol sous chaque réverbère, la nuit.
 var _pools: Array[Vector2] = []
 ## Matériaux qui brillent la nuit (lus par render/sky_light.gd).
@@ -42,7 +40,9 @@ func build() -> Node3D:
 	# Le plateau : la maquette posée sur la table.
 	var pad := 4.0
 	_kit.box(W / 2, -3.1, H / 2, W + pad * 2, 3, H + pad * 2, C.BOARD_EDGE, 0.8)  # sous la chaussée, pas au même niveau
+	_kit.pattern = P.asphalt
 	_kit.box(W / 2, -0.05, H / 2, W + pad * 2 - 0.4, 0.05, H + pad * 2 - 0.4, C.ASPHALT)
+	_kit.pattern = P.plain
 
 	# Pointillés au milieu des rues
 	for r in z.roads:
@@ -82,23 +82,18 @@ func build() -> Node3D:
 	var mesh := MeshInstance3D.new()
 	mesh.name = "DecorFixe"
 	mesh.mesh = _kit.build()
-	mesh.material_override = static_material()
+	var decor := ShaderMaterial.new()
+	decor.shader = DECOR_SHADER
+	mesh.material_override = decor
+	glow_materials.append(decor)
 	root.add_child(mesh)
-	if not _glow.is_empty():
-		var lit := MeshInstance3D.new()
-		lit.name = "DecorLumieres"
-		lit.mesh = _glow.build()
-		var m := ShaderMaterial.new()
-		m.shader = GLOW_SHADER
-		lit.material_override = m
-		glow_materials.append(m)
-		root.add_child(lit)
 	if not _pools.is_empty():
 		root.add_child(_pool_mesh())
 	return root
 
 
-const GLOW_SHADER := preload("res://scripts/render/night_glow.gdshader")
+const DECOR_SHADER := preload("res://scripts/render/decor.gdshader")
+const P := MeshKit.PATTERN
 const POOL_SHADER := preload("res://scripts/render/lamp_pool.gdshader")
 
 
@@ -193,9 +188,27 @@ func _ground(g: Dictionary) -> void:
 			x += 2
 		_kit.box(cx, CURB + 0.85, g.y - 0.15, g.w - 1, 0.1, 0.12, C.RAILING, 0.04)
 		return
+	if g.kind == "grass":
+		# Pelouse bordée : herbe, touffes et quelques fleurs.
+		_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
+		_kit.pattern = P.grass
+		_kit.box(cx, CURB - 0.02, cz, g.w - 0.3, 0.05, g.h - 0.3, C.GRASS)
+		var count := int(g.w * g.h * 0.6)
+		for k in count:
+			var tx: float = g.x + 0.4 + _rng.randf() * (g.w - 0.8)
+			var tz: float = g.y + 0.4 + _rng.randf() * (g.h - 0.8)
+			_kit.cylinder(tx, CURB, tz, 0.0, 0.1, 0.22 + _rng.randf() * 0.15, C.LEAVES[_rng.randi() % C.LEAVES.size()], 4)
+		_kit.pattern = P.plain
+		for k in int(g.w * g.h * 0.08):
+			var fx: float = g.x + 0.5 + _rng.randf() * (g.w - 1.0)
+			var fz: float = g.y + 0.5 + _rng.randf() * (g.h - 1.0)
+			_kit.sphere(fx, CURB + 0.2, fz, 0.09, C.FLOWERS[_rng.randi() % C.FLOWERS.size()], 1, 6)
+		return
 	var color: Color = C.PLAZA if g.kind == "plaza" else C.SIDEWALK
 	_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
+	_kit.pattern = P.cobble if g.kind == "plaza" else P.paving
 	_kit.box(cx, CURB - 0.02, cz, g.w - 0.3, 0.03, g.h - 0.3, color)
+	_kit.pattern = P.plain
 	if g.kind == "plaza":
 		# Dallage clair en rosace
 		_kit.cylinder(cx, CURB, cz, 6.5, 6.5, 0.02, C.PLAZA_TILE, 32)
@@ -226,6 +239,9 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 	var step := length / cols
 	var door_col := floori(cols / 2.0) if door else -1
 	var out := 0.06
+	var shutters: bool = b.get("shutters", absi(hash(b.id)) % 2 == 0)
+	var balcony: bool = absi(hash(b.id + side)) % 3 == 0
+	var shutter_color: Color = [Color("#7fb2dc"), Color("#5fb3a8"), Color("#e9897d"), Color("#a98bd6"), Color("#f2c46b")][absi(hash(b.id)) % 5]
 	for f in floors:
 		for c in cols:
 			var t := step * (c + 0.5)
@@ -244,8 +260,20 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 			_kit.shape(MeshKit.rounded_box(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
 			p = pos.call(t, out + 0.05)
 			# Un peu plus d'une fenêtre sur deux s'allume le soir.
-			var kit := _glow if _rng.randf() < 0.55 else _kit
-			kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			_kit.glow = 1.0 if _rng.randf() < 0.55 else 0.0
+			_kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			_kit.glow = 0.0
+			# Volets de couleur de part et d'autre, une maison sur deux.
+			if shutters:
+				for sx in [-0.62, 0.62]:
+					var q: Array = pos.call(t + sx, out + 0.04)
+					_kit.shape(MeshKit.rounded_box(0.34, 1.12, 0.08, 0.04, 1), Vector3(q[0], y + 0.02, q[1]), shutter_color, Vector3(0, q[2], 0))
+			# Balconnet en fer forgé au premier étage.
+			if f == 1 and balcony:
+				var q: Array = pos.call(t, out + 0.35)
+				_kit.shape(MeshKit.rounded_box(1.4, 0.1, 0.6, 0.03, 1), Vector3(q[0], y - 0.62, q[1]), C.STONE, Vector3(0, q[2], 0))
+				q = pos.call(t, out + 0.62)
+				_kit.shape(MeshKit.rounded_box(1.4, 0.5, 0.05, 0.02, 1), Vector3(q[0], y - 0.32, q[1]), C.METAL, Vector3(0, q[2], 0))
 			if (c + f) % 3 == 1:
 				p = pos.call(t, out + 0.18)
 				_kit.shape(MeshKit.rounded_box(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
@@ -257,8 +285,14 @@ func _building(b: Dictionary) -> void:
 	var cz: float = b.y + b.h / 2.0
 	var color := Color(b.color)
 	var roof_color := Color(b.roof_color)
-	_kit.box(cx, 0, cz, b.w + 0.2, 0.6, b.h + 0.2, shade(color, 0.88), 0.12)
+	_kit.pattern = P.plaster
+	_kit.box(cx, 0, cz, b.w + 0.2, 0.6, b.h + 0.2, shade(color, 0.82), 0.12)
 	_kit.box(cx, 0.1, cz, b.w, b.height - 0.1, b.h, color, 0.28)
+	# Bandeau d'étage et corniche : la façade se lit en étages, comme une vraie maison.
+	_kit.pattern = P.plain
+	if b.height > 5.5:
+		_kit.box(cx, 2.55, cz, b.w + 0.14, 0.16, b.h + 0.14, shade(color, 1.08), 0.05)
+	_kit.box(cx, b.height - 0.3, cz, b.w + 0.24, 0.3, b.h + 0.24, shade(color, 1.1), 0.08)
 	for side in ["n", "s", "e", "w"]:
 		_facade(b, side, b.get("door", "") == side, roof_color)
 	var top: float = b.height
@@ -269,17 +303,26 @@ func _building(b: Dictionary) -> void:
 			var length: float = (b.w if along_x else b.h) + over * 2
 			var width: float = (b.h if along_x else b.w) + over * 2
 			var h := minf(3.2, width * 0.42)
+			_kit.pattern = P.roof
 			_kit.shape(MeshKit.gable_arrays(length, width, h), Vector3(cx, top, cz), roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			_kit.pattern = P.plaster
 			if _rng.randf() < 0.6:
 				_kit.box(cx + (b.w * 0.25 if along_x else 0.0), top + h * 0.3, cz + (0.0 if along_x else b.h * 0.25), 0.7, 1.4, 0.7, shade(color, 0.8), 0.1)
 		"hip":
 			var h := minf(3.4, minf(b.w, b.h) * 0.45)
+			_kit.pattern = P.roof
 			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, h), Vector3(cx, top, cz), roof_color)
+			_kit.pattern = P.plain
 		_:
 			_kit.box(cx, top - 0.05, cz, b.w + 0.3, 0.35, b.h + 0.3, roof_color, 0.12)
 			_kit.box(cx, top + 0.3, cz, b.w - 0.6, 0.05, b.h - 0.6, shade(roof_color, 1.12))
 			_kit.box(cx + b.w * 0.2, top + 0.3, cz - b.h * 0.15, 1.6, 1.0, 1.2, C.STONE, 0.15)
 			_kit.cylinder(cx - b.w * 0.22, top + 0.3, cz + b.h * 0.1, 0.6, 0.6, 1.4, shade(roof_color, 0.9), 12)
+			# Toit-terrasse : quelques bacs de plantes.
+			_kit.pattern = P.leaves
+			for k in 3:
+				_kit.sphere(cx - b.w * 0.3 + k * 0.9, top + 0.65, cz + b.h * 0.32, 0.45, C.LEAVES[k % C.LEAVES.size()], 0.8, 8)
+			_kit.pattern = P.plain
 
 
 func _tree(x: float, z: float) -> void:
@@ -287,10 +330,15 @@ func _tree(x: float, z: float) -> void:
 	_kit.cylinder(x, CURB, z, 0.18 * s, 0.26 * s, 2.0 * s, C.TRUNK, 8)
 	var g1: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
 	var g2: Color = C.LEAVES[_rng.randi() % C.LEAVES.size()]
-	_kit.sphere(x, 2.6 * s, z, 1.25 * s, g1, 0.9, 14)
-	_kit.sphere(x + 0.6 * s, 2.3 * s, z + 0.3 * s, 0.85 * s, g2, 0.9, 12)
-	_kit.sphere(x - 0.5 * s, 2.4 * s, z - 0.35 * s, 0.8 * s, g2, 0.9, 12)
-	_kit.sphere(x - 0.1 * s, 3.4 * s, z + 0.1 * s, 0.75 * s, g1, 0.9, 12)
+	# Houppier en nuage : une grosse boule et des touffes tout autour, motif de feuillage.
+	_kit.pattern = P.leaves
+	_kit.sphere(x, 2.7 * s, z, 1.3 * s, g1, 0.85, 14)
+	for k in 7:
+		var a := k * TAU / 7.0 + _rng.randf() * 0.4
+		var r := (0.95 + _rng.randf() * 0.25) * s
+		_kit.sphere(x + cos(a) * r, (2.35 + _rng.randf() * 0.6) * s, z + sin(a) * r, (0.6 + _rng.randf() * 0.25) * s, g2 if k % 2 else g1, 0.85, 10)
+	_kit.sphere(x - 0.1 * s, 3.55 * s, z + 0.1 * s, 0.8 * s, shade(g1, 1.08), 0.85, 12)
+	_kit.pattern = P.plain
 
 
 func _prop(p: Dictionary) -> void:
@@ -308,15 +356,19 @@ func _prop(p: Dictionary) -> void:
 		"lamp":
 			_kit.cylinder(px, CURB, pz, 0.22, 0.26, 0.3, C.METAL, 10)
 			_kit.cylinder(px, CURB, pz, 0.07, 0.09, 3.6, C.METAL, 8)
-			_glow.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
+			_kit.glow = 1.0
+			_kit.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
+			_kit.glow = 0.0
 			_pools.append(Vector2(px, pz))
 			_kit.cylinder(px, CURB + 3.95, pz, 0.05, 0.36, 0.22, C.METAL, 10)
 		"bench":
 			for lx in [-0.75, 0.75]:
 				var l: Vector3 = local.call(lx, 0.0)
 				_kit.shape(MeshKit.rounded_box(0.12, 0.45, 0.5, 0.03, 1), l + Vector3(0, CURB + 0.22, 0), C.METAL, rot)
+			_kit.pattern = P.wood
 			_kit.shape(MeshKit.rounded_box(1.8, 0.1, 0.55, 0.04), local.call(0.0, 0.0) + Vector3(0, CURB + 0.48, 0), C.WOOD, rot)
 			_kit.shape(MeshKit.rounded_box(1.8, 0.45, 0.08, 0.04), local.call(0.0, -0.27) + Vector3(0, CURB + 0.8, 0), C.WOOD, rot)
+			_kit.pattern = P.plain
 		"fountain":
 			var r: float = p.get("size", 3.0)
 			_kit.cylinder(px, CURB, pz, r, r + 0.15, 0.6, C.STONE, 32)
@@ -375,6 +427,30 @@ func _prop(p: Dictionary) -> void:
 				var off: Vector2 = [Vector2(-0.4, -0.35), Vector2(0.4, 0.3), Vector2(-0.1, 0.1)][k]
 				var y0 := CURB + (0.0 if k < 2 else 0.7)
 				_kit.shape(MeshKit.rounded_box(0.75, 0.7, 0.75, 0.05, 1), local.call(off.x, off.y) + Vector3(0, y0 + 0.35, 0), shade(accent, 1.0 - k * 0.08), rot)
+		"bush":
+			var r: float = p.get("size", 0.7)
+			_kit.pattern = P.leaves
+			var gc: Color = C.LEAVES[absi(hash(Vector2(px, pz))) % C.LEAVES.size()]
+			_kit.sphere(px, CURB + r * 0.7, pz, r, gc, 0.8, 10)
+			_kit.sphere(px + r * 0.6, CURB + r * 0.5, pz + r * 0.2, r * 0.65, shade(gc, 0.92), 0.8, 8)
+			_kit.sphere(px - r * 0.55, CURB + r * 0.5, pz - r * 0.15, r * 0.6, shade(gc, 1.06), 0.8, 8)
+			_kit.pattern = P.plain
+			if p.has("color"):
+				for k in 5:
+					var a := k * 1.3
+					_kit.sphere(px + cos(a) * r * 0.8, CURB + r * 1.0, pz + sin(a) * r * 0.8, 0.1, accent, 1, 6)
+		"hedge":
+			var size: float = p.get("size", 4.0)
+			_kit.pattern = P.leaves
+			_kit.shape(MeshKit.rounded_box(size, 0.9, 0.8, 0.3, 2), local.call(0.0, 0.0) + Vector3(0, CURB + 0.45, 0), C.LEAVES[1], rot)
+			_kit.pattern = P.plain
+		"planter":
+			_kit.shape(MeshKit.rounded_box(1.2, 0.5, 1.2, 0.08, 1), Vector3(px, CURB + 0.25, pz), C.STONE, rot)
+			_kit.pattern = P.leaves
+			_kit.sphere(px, CURB + 0.7, pz, 0.5, C.LEAVES[0], 0.8, 10)
+			_kit.pattern = P.plain
+			for k in 4:
+				_kit.sphere(px + cos(k * 1.6) * 0.35, CURB + 0.95, pz + sin(k * 1.6) * 0.35, 0.09, accent, 1, 6)
 		"bollard":
 			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
 			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)

@@ -22,6 +22,7 @@ const ZONE := {
 		{"kind": "sidewalk", "x": 140, "y": 0, "w": 20, "h": 20},
 		{"kind": "sidewalk", "x": 80, "y": 28, "w": 20, "h": 24},
 		{"kind": "plaza", "x": 108, "y": 28, "w": 24, "h": 24},
+		{"kind": "grass", "x": 116.5, "y": 45, "w": 7, "h": 3.8},
 		{"kind": "sidewalk", "x": 140, "y": 28, "w": 20, "h": 24},
 		{"kind": "sidewalk", "x": 80, "y": 60, "w": 80, "h": 6},
 		# Les deux jetées, puis l'eau du port autour.
@@ -108,6 +109,11 @@ const ZONE := {
 		{"type": "stall", "x": 126, "y": 44, "rot": 270, "color": "#ff9fb2"},
 		{"type": "crates", "x": 120, "y": 33, "color": "#d9a77c"},
 		{"type": "tree", "x": 120, "y": 47},
+		{"type": "planter", "x": 112, "y": 32, "color": "#ffd27a"},
+		{"type": "planter", "x": 128.5, "y": 32, "color": "#ff9fb2"},
+		{"type": "bush", "x": 117.5, "y": 46.2, "size": 0.55, "color": "#ffffff"},
+		{"type": "planter", "x": 110, "y": 64.4, "color": "#9fc8ff"},
+		{"type": "planter", "x": 143, "y": 64.4, "color": "#ffb3c7"},
 		# Dépôt de conteneurs (rot 90 : posés nord-sud)
 		{"type": "container", "x": 147, "y": 35, "rot": 90, "color": "#ff9a8b"},
 		{"type": "container", "x": 151, "y": 35, "rot": 90, "color": "#9fc8ff"},

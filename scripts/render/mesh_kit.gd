@@ -6,6 +6,14 @@ extends RefCounted
 var _verts := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
+var _uvs := PackedVector2Array()
+## Motif dessiné par le shader du décor sur les formes ajoutées ensuite (voir PATTERN),
+## et 1 pour ce qui s'allume la nuit (fenêtres, globes des réverbères).
+var pattern := 0
+var glow := 0.0
+
+## Motifs du shader du décor (render/decor.gdshader).
+const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8}
 var _indices := PackedInt32Array()
 
 static var _cache := {}
@@ -25,6 +33,7 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 		_verts.append(xf * v[i])
 		_normals.append((nb * n[i]).normalized())
 		_colors.append(lin)
+		_uvs.append(Vector2(pattern, glow))
 	if idx == null or (idx as PackedInt32Array).is_empty():
 		for i in v.size():
 			_indices.append(base + i)
@@ -62,6 +71,7 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = _verts
 	arrays[Mesh.ARRAY_NORMAL] = _normals
 	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_TEX_UV] = _uvs
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

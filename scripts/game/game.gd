@@ -132,7 +132,7 @@ func _ready() -> void:
 	traffic.fill(vehicles, player.pos2, true)
 	camera.snap(player.pos2)
 	camera.current = true
-	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.city, ZONE.name], 3.0)
+	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
 		Controls.last_device = "touch"
@@ -226,10 +226,19 @@ func _setup_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#f4eefb")
 	env.ambient_light_energy = 0.74
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	# Rendu filmique : hautes lumières douces, halo sur ce qui brille (soleil, réverbères, fenêtres).
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.1
+	env.tonemap_white = 4.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
 	env.fog_light_color = Color("#d9ecf6")
-	env.fog_density = 0.0025
+	env.fog_density = 0.0012
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -895,7 +904,7 @@ func _process(delta: float) -> void:
 			label.modulate.a = iv.opacity
 		iv.fade.visible = iv.opacity > 0.03
 
-	_sky.apply(clock.darkness())
+	_sky.apply(clock.darkness(), clock.hour)
 	hud.set_clock(clock.text(), clock.is_night())
 	if _decor.water:
 		_decor.water.position.y = -0.55 + sin(_time * 1.2) * 0.04
@@ -977,6 +986,7 @@ func _set_quality(level: int) -> void:
 	# Pas de rendu en résolution réduite : en mode Compatibility il délave les couleurs.
 	RenderingServer.directional_shadow_atlas_set_size(2048 if level == 2 else 1024, true)
 	_sun.shadow_blur = 1.5 if level > 0 else 0.5
+	_env.glow_enabled = level > 0
 
 
 ## Baisse la qualité si l'appareil peine (jamais l'inverse en cours de partie).

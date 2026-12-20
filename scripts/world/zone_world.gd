@@ -33,7 +33,7 @@ func _init(zone_def: Dictionary) -> void:
 	for g in zone.ground:
 		if g.kind == "water":
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
-		elif g.kind == "sidewalk" or g.kind == "plaza":
+		elif g.kind in ["sidewalk", "plaza", "grass"]:
 			_walkable.append(Rect2(g.x, g.y, g.w, g.h))
 	for p in zone.props:
 		for c in prop_colliders(p):
@@ -108,6 +108,12 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_rect_around(c, 2.4, 1.6, rot, "stall"))
 		"barrier":
 			out.append(_rect_around(c, p.get("size", 4.0), 0.4, rot, "barrier"))
+		"bush":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": float(p.get("size", 0.7)) * 0.9, "tag": "bush"})
+		"planter":
+			out.append(_rect_around(c, 1.2, 1.2, rot, "planter"))
+		"hedge":
+			out.append(_rect_around(c, p.get("size", 4.0), 0.8, rot, "hedge"))
 		"container":
 			out.append(_rect_around(c, 6.0, 2.5, rot, "container"))
 		"crates":

@@ -23,8 +23,12 @@ void fragment() {
 		}
 		col = sum / 13.0;
 	}
+	// Étalonnage façon cinéma : contraste en S, ombres un peu bleutées, lumières chaudes, couleurs franches.
+	col = clamp(col, 0.0, 1.0);
+	col = mix(col, col * col * (3.0 - 2.0 * col), 0.5 * strength);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	col = mix(vec3(l), col, 1.05);
+	col += (vec3(-0.015, 0.0, 0.03) * (1.0 - l) + vec3(0.03, 0.012, -0.02) * l) * strength;
+	col = mix(vec3(l), col, 1.0 + 0.22 * strength);
 	float vig = smoothstep(1.15, 0.35, length(uv - 0.5));
 	col *= mix(0.9, 1.0, vig);
 	COLOR = vec4(col, 1.0);
