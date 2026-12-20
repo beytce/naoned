@@ -8,7 +8,7 @@
 # Matériaux (le jeu leur donne la couleur et le comportement) :
 #   paint (teinte de la voiture), glass (vitres), trim (plastique sombre), chrome, light_front,
 #   light_rear (phares et feux, s'allument la nuit), interior, seat, siren_red, siren_blue,
-#   sign (enseigne de taxi), tyre, hub, plate.
+#   sign (enseigne de taxi), tyre, hub, plate, basket (panier du vélo).
 import math
 import sys
 
@@ -245,6 +245,67 @@ def wheel(name="wheel"):
 	return b.finish()
 
 
+def tube(a, b, r, seg=8):
+	"""Tube arrondi entre deux points (cadre de vélo, guidon) : bouts en boule."""
+	a, b = Vector(a), Vector(b)
+	d = b - a
+	bm = bmesh.new()
+	bmesh.ops.create_cone(bm, cap_ends=False, segments=seg, radius1=r, radius2=r, depth=d.length)
+	rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4()
+	bm.transform(Matrix.Translation((a + b) / 2) @ rot)
+	for p in (a, b):
+		bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=5, radius=r, matrix=Matrix.Translation(p))
+	return bm
+
+
+def bike(name="bike_0"):
+	"""Vélo en libre-service façon jouet : cadre épais et rond, garde-boue, selle, panier.
+	Roues à part (rayon 0,4 en x = ±0,68)."""
+	b = Builder(name, 15, smooth_angle=0.75)
+	P = lambda x, z: (x, 0.0, z)
+	for a, c, r in [((0.6, 0.45), (-0.05, 0.82), 0.075), ((-0.05, 0.82), (-0.12, 0.4), 0.075),
+			((-0.12, 0.4), (-0.68, 0.4), 0.06), ((-0.05, 0.82), (-0.68, 0.4), 0.06), ((0.68, 0.4), (0.52, 1.08), 0.07)]:
+		b.add(tube(P(*a), P(*c), r), "paint", ao(WHITE, 0.3, 1.1))
+	for x in (0.68, -0.68):
+		bm = rbox(x - 0.33, x + 0.33, -0.11, 0.11, 0.8, 0.88, 0.04, 2)
+		b.add(bm, "paint", ao(WHITE, 0.3, 1.1))
+	# Pédalier et chaîne.
+	b.add(disc(-0.12, 0.09, 0.4, 0.13, 0.04, 14), "chrome", flat(WHITE))
+	b.add(rbox(-0.68, -0.12, 0.08, 0.12, 0.36, 0.44, 0.02, 1), "trim", flat(WHITE))
+	for s in (-1, 1):
+		b.add(rbox(-0.2, -0.04, s * 0.2 - 0.05, s * 0.2 + 0.05, 0.38 - s * 0.12, 0.42 - s * 0.12, 0.02, 1), "trim", flat(WHITE))
+	# Selle bombée.
+	b.add(tube((-0.05, 0, 0.82), (-0.07, 0, 0.92), 0.035), "chrome", flat(WHITE))
+	b.add(rbox(-0.28, 0.12, -0.11, 0.11, 0.9, 1.0, 0.05, 3, taper=(0.04, 0.0, 0.02)), "seat", ao(WHITE, 0.85, 1.0))
+	# Guidon, poignées, phare.
+	b.add(tube((0.52, -0.34, 1.1), (0.52, 0.34, 1.1), 0.035), "chrome", flat(WHITE))
+	for s in (-1, 1):
+		b.add(tube((0.52, s * 0.26, 1.1), (0.52, s * 0.4, 1.1), 0.055), "trim", flat(WHITE))
+	b.add(disc(0.66, 0, 1.0, 0.075, 0.08, 12, "x"), "light_front", flat(WHITE))
+	b.add(disc(-0.98, 0, 0.84, 0.05, 0.05, 10, "x"), "light_rear", flat(WHITE))
+	# Panier en osier peint (blanc) avec son rebord à la couleur de la flotte.
+	b.add(rbox(0.69, 1.07, -0.23, 0.23, 0.83, 1.12, 0.06, 2), "basket", ao(WHITE, 0.83, 1.12))
+	b.add(rbox(0.67, 1.09, -0.25, 0.25, 1.08, 1.15, 0.035, 2), "paint", flat(WHITE))
+	return b.finish()
+
+
+def scooter(name="scooter_0"):
+	"""Trottinette électrique : plateau épais au tapis antidérapant, colonne, guidon, phare.
+	Roues à part (rayon 0,2 en x = ±0,48)."""
+	b = Builder(name, 16, smooth_angle=0.75)
+	b.add(rbox(-0.55, 0.52, -0.17, 0.17, 0.19, 0.33, 0.06, 3), "paint", ao(WHITE, 0.2, 0.33))
+	b.add(rbox(-0.44, 0.4, -0.13, 0.13, 0.32, 0.345, 0.02, 1), "trim", flat(WHITE))
+	b.add(tube((0.48, 0, 0.3), (0.42, 0, 1.2), 0.055), "paint", ao(WHITE, 0.3, 1.2))
+	b.add(rbox(0.36, 0.5, -0.07, 0.07, 0.95, 1.12, 0.05, 2), "trim", flat(WHITE))
+	b.add(tube((0.42, -0.3, 1.22), (0.42, 0.3, 1.22), 0.035), "chrome", flat(WHITE))
+	for s in (-1, 1):
+		b.add(tube((0.42, s * 0.22, 1.22), (0.42, s * 0.34, 1.22), 0.05), "trim", flat(WHITE))
+	b.add(disc(0.51, 0, 1.03, 0.07, 0.06, 12, "x"), "light_front", flat(WHITE))
+	b.add(rbox(-0.68, -0.3, -0.1, 0.1, 0.4, 0.46, 0.03, 2), "paint", flat(WHITE))
+	b.add(disc(-0.68, 0, 0.42, 0.04, 0.04, 10, "x"), "light_rear", flat(WHITE))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	citadine()
@@ -255,6 +316,8 @@ def main():
 	police_bar()
 	taxi_sign()
 	wheel()
+	bike()
+	scooter()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

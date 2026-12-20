@@ -73,6 +73,7 @@ func _run() -> void:
 	_test_plants()
 	_test_clean_ground()
 	_test_facades()
+	_test_figurines()
 	print("Passants")
 	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
@@ -1174,6 +1175,19 @@ func _test_clean_ground() -> void:
 
 
 ## Les façades : éléments du kit Blender présents, mur mitoyen aveugle, étages réguliers.
+func _test_figurines() -> void:
+	for one in ["car_citadine", "car_berline", "car_camionnette", "car_pickup", "car_cabriolet", "wheel", "police_bar",
+			"taxi_sign", "bike_0", "scooter_0"]:
+		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
+	for one in ["head_0", "arm_0", "leg_0", "torso_tee", "hair_short", "glasses_0", "backpack_0", "bag_0", "phone_0",
+			"weapon_bat", "weapon_knife", "weapon_taser", "weapon_pistol", "weapon_shotgun"]:
+		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
+	# Chaque arme achetable a son modèle en main.
+	for id: String in preload("res://data/weapons.gd").ORDER:
+		if id != "fists":
+			check(PlantKit.has("weapon_" + id), "armes : %s a un modèle" % id)
+
+
 func _test_facades() -> void:
 	for one in ["window_0", "window_1", "shutters_0", "door_0", "door_1", "balcony_0", "chimney_0", "flowerbox_0"]:
 		check(PlantKit.has(one), "façades : le modèle %s existe" % one)

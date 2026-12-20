@@ -102,6 +102,9 @@ func build() -> Node3D:
 					_plant("bush", at.x, at.y, at.z, 0.8)
 				elif roll < 14:
 					_plant("flowers", at.x, at.y, at.z, 1.2)
+				elif roll < 32:
+					# Fleurs des prés semées dans l'herbe (blanches, bleues, roses).
+					_plant("daisies", at.x, at.y, at.z, 1.3)
 				else:
 					_plant("tuft", at.x, at.y, at.z, 1.15)
 			if not _kit.is_empty():

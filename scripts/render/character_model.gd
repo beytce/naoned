@@ -31,7 +31,7 @@ static var _mats := {}
 
 ## Assis (0 debout … 1 assis sur un banc) ; téléphone en main (le regarde en marchant).
 var sit := 0.0
-var _phone: MeshInstance3D
+var _phone: Node3D
 ## Le téléphone est sorti (rangé quand on court, se bat ou parle).
 var phone_out := true
 
@@ -83,22 +83,18 @@ func _init(look: Dictionary, xray := false) -> void:
 		hair_model = "hair_short"
 	_model(head, hair_model, hair_colors)
 	if look.get("glasses", false):
-		for z in [-0.1, 0.1]:
-			var lens := _part(head, _cylinder(0.075, 0.02), "#3b3550", Vector3(0.29, 0.03, z))
-			lens.rotation.z = PI / 2
-		_part(head, _capsule(0.012, 0.06), "#3b3550", Vector3(0.3, 0.05, 0)).rotation.x = PI / 2
+		_model(head, "glasses_0", {"frame": "#2f2a3a", "lens": "#a9d4ea"})
 	if look.has("backpack"):
-		var bag := _part(body, _capsule(0.14, 0.12), look.backpack, Vector3(-0.22, 0.65, 0))
-		bag.scale = Vector3(0.8, 1, 1.2)
+		var pack: Color = Color(look.backpack)
+		_model(body, "backpack_0", {"cloth": pack, "strap": pack.darkened(0.35)})
 	if look.has("bag"):
 		# Sac en bandoulière sur la hanche gauche.
-		var strap := _part(body, _capsule(0.018, 0.5), look.bag, Vector3(0.02, 0.66, -0.02))
-		strap.rotation.x = 0.75
-		var sb := _part(body, _capsule(0.1, 0.06), look.bag, Vector3(0.02, 0.42, -0.26))
-		sb.scale = Vector3(0.7, 1, 1.1)
+		var bag: Color = Color(look.bag)
+		_model(body, "bag_0", {"cloth": bag, "strap": bag.darkened(0.3)})
 	if look.get("phone", false):
-		_phone = _part(arm_r, _capsule(0.035, 0.06), "#3b3550", Vector3(0.05, -0.32, 0))
-		_phone.rotation.z = PI / 2
+		_phone = Node3D.new()
+		arm_r.add_child(_phone)
+		_model(_phone, "phone_0", {"case": "#2f2a3a", "screen": "#8fd6ff"})
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
@@ -209,6 +205,10 @@ static func _cylinder(r: float, h: float) -> Mesh:
 	return _meshes[key]
 
 
+## Couleurs des armes modelées (tools/blender/characters.py), par matériau.
+const WEAPON_COLORS := {"wood": "#c48e63", "grip": "#3b3550", "metal": "#4a4a55", "blade": "#dfe3ee", "accent": "#ffd84a"}
+
+
 ## Change l'objet tenu en main.
 func set_weapon(id: String) -> void:
 	if id == weapon and _held != null:
@@ -219,26 +219,8 @@ func set_weapon(id: String) -> void:
 	_held = Node3D.new()
 	_held.position = Vector3(0, -0.3, 0)
 	arm_r.add_child(_held)
-	match id:
-		"bat":
-			var b := _part(_held, _capsule(0.045, 0.62), "#d9a77c", Vector3(0, -0.3, 0))
-			b.scale = Vector3(1, 1, 1)
-			_part(_held, _capsule(0.07, 0.3), "#c48e63", Vector3(0, -0.6, 0))
-		"knife":
-			var blade := _part(_held, _capsule(0.025, 0.2), "#dfe3ee", Vector3(0.0, -0.2, 0))
-			blade.scale = Vector3(1, 1, 0.5)
-			_part(_held, _capsule(0.035, 0.06), "#5a4a6a", Vector3(0, -0.05, 0))
-		"taser":
-			var t := _part(_held, _capsule(0.06, 0.12), "#ffd84a", Vector3(0.08, -0.04, 0))
-			t.rotation.z = PI / 2
-		"pistol":
-			var g := _part(_held, _capsule(0.045, 0.16), "#4a4560", Vector3(0.1, -0.02, 0))
-			g.rotation.z = PI / 2
-		"shotgun":
-			var g := _part(_held, _capsule(0.05, 0.62), "#4a4560", Vector3(0.3, -0.02, 0))
-			g.rotation.z = PI / 2
-			var stock := _part(_held, _capsule(0.07, 0.16), "#b88462", Vector3(-0.06, -0.04, 0))
-			stock.rotation.z = PI / 2
+	if PlantKit.has("weapon_" + id):
+		_model(_held, "weapon_" + id, WEAPON_COLORS)
 
 
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".

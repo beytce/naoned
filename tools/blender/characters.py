@@ -9,7 +9,8 @@
 #   arm_0 : origine à l'épaule, le bras pend vers -z ; leg_0 : origine à la hanche, pied au sol (-0.36).
 # Matériaux (le jeu choisit la couleur selon l'apparence du personnage) :
 #   skin, eye, white, cheek, mouth, hair, cloth, cloth2 (manteau, capuche…), pants, shoe,
-#   hat, band, inner, tie.
+#   hat, band, inner, tie ; accessoires : frame, lens, strap, case, screen ;
+#   armes : wood, grip, metal, blade, accent.
 import math
 import random
 import sys
@@ -20,6 +21,7 @@ from mathutils import Vector, Matrix, noise
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from plants import lin, scale_col, Builder  # noqa: E402
+from vehicles import rbox  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "characters.glb"
 W = lin("#ffffff")
@@ -222,6 +224,105 @@ def leg():
 	return b.finish()
 
 
+# ————————————————————— Accessoires et armes —————————————————————
+# Mêmes repères que le jeu (Godot (x, y, z) = Blender (x, -z, y)) :
+#   glasses_0 : repère de la tête ; backpack_0, bag_0 : repère du corps (sol) ;
+#   phone_0 : repère du bras ; weapon_* : repère de la main (le bras pend vers -z, avant = +x).
+
+def plain(co, n):
+	return W
+
+
+def glasses():
+	b = Builder("glasses_0", 20, smooth_angle=0.75)
+	for s in (-1, 1):
+		b.add(bmesh_disc_x(0.08, 0.025, (0.285, s * 0.1, 0.03)), "frame", plain)
+		b.add(bmesh_disc_x(0.062, 0.03, (0.29, s * 0.1, 0.03)), "lens", plain)
+		b.add(tube((0.27, s * 0.17, 0.05), (0.12, s * 0.27, 0.06), 0.013, 0.013, 6), "frame", plain)
+	b.add(tube((0.29, -0.03, 0.05), (0.29, 0.03, 0.05), 0.014, 0.014, 6), "frame", plain)
+	return b.finish()
+
+
+def bmesh_disc_x(r, h, c, sub=12):
+	"""Disque dont l'axe regarde devant (+x)."""
+	bm = bmesh_disc(r, h, (0, 0, 0), sub)
+	bm.transform(Matrix.Translation(c) @ Matrix.Rotation(math.pi / 2, 4, "Y"))
+	return bm
+
+
+def backpack():
+	b = Builder("backpack_0", 21, smooth_angle=0.75)
+	b.add(rbox(-0.34, -0.14, -0.17, 0.17, 0.46, 0.84, 0.08, 3), "cloth", shade)
+	b.add(rbox(-0.39, -0.3, -0.12, 0.12, 0.5, 0.68, 0.05, 2), "cloth", shade)  # poche
+	b.add(rbox(-0.36, -0.2, -0.17, 0.17, 0.74, 0.86, 0.06, 2), "strap", shade)  # rabat
+	for s in (-1, 1):
+		b.add(tube((-0.2, s * 0.1, 0.86), (0.05, s * 0.1, 0.93), 0.022, 0.022, 6), "strap", plain)
+		b.add(tube((0.05, s * 0.1, 0.93), (0.17, s * 0.1, 0.6), 0.022, 0.022, 6), "strap", plain)
+	return b.finish()
+
+
+def satchel():
+	b = Builder("bag_0", 22, smooth_angle=0.75)
+	b.add(rbox(-0.1, 0.13, 0.21, 0.3, 0.3, 0.5, 0.04, 2), "cloth", shade)
+	b.add(rbox(-0.11, 0.14, 0.27, 0.32, 0.4, 0.52, 0.03, 2), "strap", shade)  # rabat
+	b.add(tube((0.15, 0.24, 0.5), (0.13, -0.12, 0.9), 0.02, 0.02, 6), "strap", plain)
+	b.add(tube((-0.13, 0.24, 0.5), (-0.12, -0.12, 0.9), 0.02, 0.02, 6), "strap", plain)
+	return b.finish()
+
+
+def phone():
+	b = Builder("phone_0", 23, smooth_angle=0.75)
+	b.add(rbox(-0.02, 0.13, -0.045, 0.045, -0.335, -0.31, 0.012, 2), "case", plain)
+	b.add(rbox(0.0, 0.11, -0.035, 0.035, -0.312, -0.305, 0.005, 1), "screen", plain)
+	return b.finish()
+
+
+def weapons():
+	b = Builder("weapon_bat", 24, smooth_angle=0.75)
+	b.add(ball((0, 0, 0.06), 0.05, 2, 1, 1, 0.5), "wood", shade)
+	b.add(tube((0, 0, 0.05), (0, 0, -0.32), 0.032, 0.04, 10), "grip", shade)
+	b.add(tube((0, 0, -0.3), (0, 0, -0.9), 0.042, 0.075, 12), "wood", shade)
+	b.finish()
+
+	b = Builder("weapon_knife", 25, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.03, -0.022, 0.022, -0.1, 0.03, 0.018, 2), "grip", shade)
+	b.add(rbox(-0.045, 0.045, -0.03, 0.03, -0.12, -0.1, 0.008, 1), "metal", plain)
+	bm = rbox(-0.03, 0.035, -0.006, 0.006, -0.33, -0.12, 0.004, 1, taper=None)
+	for v in bm.verts:
+		if v.co.z < -0.3:
+			v.co.x = min(v.co.x, -0.03 + (v.co.z + 0.33) * 2.0)
+	b.add(bm, "blade", plain)
+	b.finish()
+
+	b = Builder("weapon_taser", 26, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.2, -0.04, 0.04, -0.06, 0.03, 0.03, 2), "accent", shade)
+	b.add(rbox(-0.03, 0.05, -0.032, 0.032, -0.16, -0.03, 0.025, 2), "grip", shade)
+	b.add(rbox(0.19, 0.23, -0.035, 0.035, -0.05, 0.02, 0.012, 1), "grip", plain)
+	for s in (-1, 1):
+		b.add(tube((0.22, s * 0.018, -0.015), (0.25, s * 0.018, -0.015), 0.006, 0.006, 5), "metal", plain)
+	b.finish()
+
+	b = Builder("weapon_pistol", 27, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.22, -0.026, 0.026, -0.02, 0.045, 0.015, 2), "metal", shade)
+	bm = rbox(-0.03, 0.04, -0.024, 0.024, -0.16, -0.01, 0.015, 2)
+	bm.transform(Matrix.Translation((0.0, 0, -0.02)) @ Matrix.Rotation(-0.25, 4, "Y") @ Matrix.Translation((0.0, 0, 0.02)))
+	b.add(bm, "grip", shade)
+	b.add(tube((0.05, 0, -0.03), (0.08, 0, -0.06), 0.008, 0.008, 5), "metal", plain)
+	b.finish()
+
+	b = Builder("weapon_shotgun", 28, smooth_angle=0.75)
+	b.add(tube((-0.02, 0, 0.0), (0.64, 0, 0.0), 0.028, 0.028, 10), "metal", shade)
+	b.add(tube((0.0, 0, -0.045), (0.5, 0, -0.045), 0.022, 0.022, 8), "metal", shade)
+	b.add(rbox(0.28, 0.44, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)  # pompe
+	b.add(rbox(-0.08, 0.06, -0.034, 0.034, -0.07, 0.035, 0.02, 2), "metal", shade)  # boîte de culasse
+	bm = rbox(-0.34, -0.06, -0.034, 0.034, -0.12, 0.02, 0.03, 2, taper=None)
+	for v in bm.verts:
+		if v.co.x < -0.2 and v.co.z < -0.05:
+			v.co.z -= 0.05
+	b.add(bm, "wood", shade)
+	b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	head()
@@ -231,6 +332,11 @@ def main():
 		torso("torso_" + k, k)
 	arm()
 	leg()
+	glasses()
+	backpack()
+	satchel()
+	phone()
+	weapons()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

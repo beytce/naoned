@@ -63,7 +63,7 @@ func _init(color: Color, style := "citadine") -> void:
 ## Couleurs des matériaux des modèles Blender (tools/blender/vehicles.py), sauf la peinture.
 const PART_COLORS := {"trim": "#2b2c30", "chrome": "#dcdcd8", "light_front": "#fffbe0", "light_rear": "#ff8a8a",
 	"interior": "#3a3634", "seat": "#d8c3a0", "plate": "#f4f1e8", "hub": "#f1efe9", "tyre": "#26272b",
-	"siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0"}
+	"siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "basket": "#f2eadb"}
 
 
 ## Pose un modèle Blender : une pièce par matériau (peinture teintée, vitres, feux…).
@@ -137,38 +137,16 @@ func _build_pickup(color: Color) -> void:
 	_wheels([1.2, -1.2], 0.86, 0.4)
 
 
-## Vélo en libre-service, version jouet : gros pneus, cadre épais, garde-boue et panier.
+## Vélo en libre-service, version jouet (modèle Blender « bike_0 ») : cadre à la couleur de la flotte.
 func _build_bike(color: Color) -> void:
 	_two_wheel(0.68, 0.4, 0.16)
-	var frame := color
-	_paint.append(_stick(Vector3(0.6, 0.45, 0), Vector3(-0.05, 0.82, 0), 0.075, frame))
-	_paint.append(_stick(Vector3(-0.05, 0.82, 0), Vector3(-0.12, 0.4, 0), 0.075, frame))
-	_paint.append(_stick(Vector3(-0.12, 0.4, 0), Vector3(-0.68, 0.4, 0), 0.06, frame))
-	_paint.append(_stick(Vector3(-0.05, 0.82, 0), Vector3(-0.68, 0.4, 0), 0.06, frame))
-	_paint.append(_stick(Vector3(0.68, 0.4, 0), Vector3(0.52, 1.08, 0), 0.07, frame))
-	_stick(Vector3(0.52, 1.1, -0.34), Vector3(0.52, 1.1, 0.34), 0.05, C.METAL)
-	for z in [-0.34, 0.34]:
-		_part(body, MeshKit.sphere_arrays(0.07, 8), Color("#2e2f33"), Vector3(0.52, 1.1, z))
-	# Garde-boue à la couleur de la flotte.
-	for x in [0.68, -0.68]:
-		_paint.append(_part(body, MeshKit.rounded_box(0.62, 0.08, 0.22, 0.04, 1), color.lightened(0.15), Vector3(x, 0.84, 0)))
-	_part(body, MeshKit.rounded_box(0.38, 0.12, 0.22, 0.06, 2), Color("#2e2f33"), Vector3(-0.08, 0.94, 0))
-	_part(body, MeshKit.rounded_box(0.42, 0.3, 0.46, 0.06, 1), C.WHITE, Vector3(0.88, 0.98, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(0.44, 0.12, 0.48, 0.04, 1), color, Vector3(0.88, 1.0, 0)))
-	_part(body, MeshKit.sphere_arrays(0.07, 8), Color("#fffbe0"), Vector3(0.66, 1.0, 0))
+	_model("bike_0", body, color)
 
 
-## Trottinette électrique : plateau large, colonne, guidon, petites roues pleines.
+## Trottinette électrique (modèle Blender « scooter_0 ») : plateau, colonne, guidon, petites roues.
 func _build_scooter(color: Color) -> void:
 	_two_wheel(0.48, 0.2, 0.14)
-	_paint.append(_part(body, MeshKit.rounded_box(1.05, 0.14, 0.34, 0.06, 2), color, Vector3(0, 0.26, 0)))
-	_part(body, MeshKit.rounded_box(0.85, 0.03, 0.28, 0.01, 1), Color("#2e2f33"), Vector3(-0.02, 0.33, 0))
-	_paint.append(_stick(Vector3(0.48, 0.28, 0), Vector3(0.42, 1.22, 0), 0.06, color))
-	_stick(Vector3(0.42, 1.22, -0.3), Vector3(0.42, 1.22, 0.3), 0.045, C.METAL)
-	for z in [-0.3, 0.3]:
-		_part(body, MeshKit.sphere_arrays(0.065, 8), Color("#2e2f33"), Vector3(0.42, 1.22, z))
-	_part(body, MeshKit.sphere_arrays(0.08, 8), Color("#fffbe0"), Vector3(0.5, 1.02, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(0.36, 0.08, 0.2, 0.04, 1), color.lightened(0.15), Vector3(-0.48, 0.44, 0)))
+	_model("scooter_0", body, color)
 
 
 func _glass_part(arrays: Array, pos: Vector3) -> MeshInstance3D:
@@ -219,15 +197,6 @@ func _wheel(at: Vector3, r: float, width: float, front: bool) -> void:
 func _two_wheel(x: float, r: float, width: float) -> void:
 	_wheel(Vector3(x, r, 0), r, width, true)
 	_wheel(Vector3(-x, r, 0), r, width, false)
-
-
-## Tube droit entre deux points (cadre, guidon).
-func _stick(a: Vector3, b: Vector3, r: float, color: Color) -> MeshInstance3D:
-	var m := _part(body, MeshKit.cylinder_arrays(r, r, a.distance_to(b), 6), color, (a + b) / 2.0)
-	var dir := (b - a).normalized()
-	if absf(dir.dot(Vector3.UP)) < 0.999:
-		m.basis = Basis(Quaternion(Vector3.UP, dir))
-	return m
 
 
 ## Phares et feux arrière de tous les véhicules : allumés la nuit (matériaux partagés).

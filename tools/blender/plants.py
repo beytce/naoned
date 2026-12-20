@@ -181,85 +181,101 @@ def branch(b, start, end, r0, r1, col):
 	b.add(cone(r0, r1, d.length, 5, Matrix.Translation(start) @ rot), "bark", col)
 
 
+def tier(radius, height, lobes, xf, rng, lobe=0.2, sink=0.45):
+	"""Étage de feuillage façon maquette : dôme bombé, bord festonné en lobes réguliers
+	(vu du dessus, le contour fait des vagues), dessous un peu rentré."""
+	bm = bmesh.new()
+	seg = max(14, lobes * 3)
+	bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=8, radius=1.0)
+	phase = rng.uniform(0, math.tau)
+	off = Vector((rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-50, 50)))
+	for v in bm.verts:
+		d = v.co.normalized()
+		th = math.atan2(d.y, d.x)
+		# Les lobes ressortent surtout vers le bas du dôme (le bord), le sommet reste rond.
+		belt = max(0.0, 1.0 - abs(d.z + 0.15) * 1.4)
+		m = 1.0 + lobe * belt * (0.5 + 0.5 * math.cos(lobes * th + phase)) ** 1.6
+		m *= 1.0 + 0.05 * noise.noise(d * 1.7 + off)
+		z = d.z * (height / radius)
+		if z < 0:
+			z *= sink
+		v.co = Vector((d.x * m, d.y * m, z)) * radius
+	bm.transform(xf)
+	return bm
+
+
+def puff_tree(b, top, tiers, base, light, lobes=7):
+	"""Empile des étages de feuillage du plus large (bas) au plus petit (haut)."""
+	r = b.rng
+	zmax = max(z + h for z, rad, h in tiers)
+	crown(top + Vector((0, 0, zmax * 0.45)), max(rad for z, rad, h in tiers) * 1.25)
+	for i, (z, rad, h) in enumerate(tiers):
+		c = top + Vector((r.uniform(-0.08, 0.08), r.uniform(-0.08, 0.08), z))
+		b.add(tier(rad, h, max(4, lobes - i), Matrix.Translation(c) @ Matrix.Rotation(r.uniform(0, 6.3), 4, "Z"), r),
+			"leaves", foliage_color(base, light, r))
+
+
 def plane_tree(name, seed):
-	"""Platane : grand tronc à l'écorce tachetée, large houppier en touffes."""
+	"""Platane : tronc clair tacheté, gros houppier rond en trois étages bombés."""
 	b = Builder(name, seed)
 	r = b.rng
-	h = r.uniform(3.0, 3.6)
-	top = trunk(b, h, 0.24, 0.16, Vector((r.uniform(-0.05, 0.05), r.uniform(-0.05, 0.05))), 8,
-		bark_color(lin("#8f8a78"), lin("#c9c2a8")))
-	base, light = lin("#2f6f2a"), lin("#a8d85c")
-	for k in range(4):
-		a = k * math.tau / 4 + r.uniform(-0.4, 0.4)
-		end = top + Vector((math.cos(a) * 1.1, math.sin(a) * 1.1, r.uniform(0.6, 1.1)))
-		branch(b, top - Vector((0, 0, 0.3)), end, 0.11, 0.06, bark_color(lin("#8f8a78"), lin("#b8b098")))
-	crown(top + Vector((0, 0, 1.3)), 2.6)
-	clusters = [(Vector((0, 0, 1.4)), 1.35)]
-	for k in range(10):
-		a = k * math.tau / 10 + r.uniform(-0.3, 0.3)
-		d = r.uniform(1.0, 1.45)
-		clusters.append((Vector((math.cos(a) * d, math.sin(a) * d, r.uniform(0.6, 1.6))), r.uniform(0.85, 1.1)))
-	for k in range(4):
-		a = r.uniform(0, math.tau)
-		clusters.append((Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, r.uniform(2.0, 2.4))), r.uniform(0.7, 0.9)))
-	for c, rad in clusters:
-		b.add(blob(rad, 1, Matrix.Translation(top + c), r, 0.3, 0.85), "leaves", foliage_color(base, light, r))
+	h = r.uniform(2.4, 2.9)
+	col = bark_color(lin("#8f8a78"), lin("#c9c2a8"))
+	top = trunk(b, h, 0.26, 0.18, Vector((r.uniform(-0.04, 0.04), r.uniform(-0.04, 0.04))), 8, col)
+	for k in range(3):
+		a = k * math.tau / 3 + r.uniform(-0.4, 0.4)
+		branch(b, top - Vector((0, 0, 0.3)), top + Vector((math.cos(a) * 0.8, math.sin(a) * 0.8, 0.9)), 0.12, 0.07, col)
+	s = r.uniform(0.92, 1.08)
+	puff_tree(b, top, [(0.9, 2.25 * s, 1.25), (1.95, 1.7 * s, 1.0), (2.75, 1.0 * s, 0.75)],
+		lin("#2c6a28"), lin("#a2d45a"), 8)
 	return b.finish()
 
 
 def stone_pine(name, seed):
-	"""Pin parasol : tronc haut et penché, couronne plate en ombrelle."""
+	"""Pin parasol : tronc haut et penché, couronne plate en ombrelle à deux étages."""
 	b = Builder(name, seed)
 	r = b.rng
 	lean = Vector((r.uniform(-0.12, 0.12), r.uniform(-0.12, 0.12)))
-	top = trunk(b, r.uniform(4.2, 5.0), 0.2, 0.13, lean, 7, bark_color(lin("#7a3f28"), lin("#b0663e")))
-	base, light = lin("#2a602b"), lin("#86c24c")
-	crown(top + Vector((0, 0, 0.5)), 2.9)
+	top = trunk(b, r.uniform(4.0, 4.6), 0.2, 0.13, lean, 7, bark_color(lin("#7a3f28"), lin("#b0663e")))
 	for k in range(3):
 		a = k * math.tau / 3 + r.uniform(-0.3, 0.3)
-		end = top + Vector((math.cos(a) * 1.3, math.sin(a) * 1.3, 0.5))
-		branch(b, top - Vector((0, 0, 0.4)), end, 0.09, 0.05, bark_color(lin("#7a3f28"), lin("#98552f")))
-	b.add(blob(1.9, 1, Matrix.Translation(top + Vector((0, 0, 0.75))), r, 0.25, 0.38), "leaves", foliage_color(base, light, r))
-	for k in range(7):
-		a = k * math.tau / 7 + r.uniform(-0.3, 0.3)
-		d = r.uniform(1.5, 2.1)
-		b.add(blob(r.uniform(0.8, 1.05), 1, Matrix.Translation(top + Vector((math.cos(a) * d, math.sin(a) * d, r.uniform(0.45, 0.8)))), r, 0.3, 0.45),
-			"leaves", foliage_color(base, light, r))
+		branch(b, top - Vector((0, 0, 0.4)), top + Vector((math.cos(a) * 1.2, math.sin(a) * 1.2, 0.45)), 0.09, 0.05,
+			bark_color(lin("#7a3f28"), lin("#98552f")))
+	puff_tree(b, top, [(0.4, 2.6, 0.85), (1.05, 1.75, 0.75)], lin("#245a28"), lin("#86c24c"), 10)
 	return b.finish()
 
 
 def olive(name, seed):
-	"""Olivier : tronc court et tordu, feuillage gris-vert léger."""
+	"""Olivier : tronc court et tordu, trois petits dômes gris-vert."""
 	b = Builder(name, seed)
 	r = b.rng
 	col = bark_color(lin("#5e5446"), lin("#8f8574"))
-	top = trunk(b, r.uniform(1.3, 1.6), 0.24, 0.15, Vector((r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2))), 7, col)
-	base, light = lin("#4b6e3a"), lin("#b9d08a")
-	crown(top + Vector((0, 0, 0.6)), 1.8)
+	top = trunk(b, r.uniform(1.2, 1.5), 0.24, 0.15, Vector((r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2))), 7, col)
+	base, light = lin("#466a36"), lin("#b9d08a")
+	crown(top + Vector((0, 0, 0.6)), 1.9)
 	for k in range(3):
 		a = k * math.tau / 3 + r.uniform(-0.4, 0.4)
-		end = top + Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, r.uniform(0.5, 0.9)))
+		end = top + Vector((math.cos(a) * 0.75, math.sin(a) * 0.75, r.uniform(0.4, 0.7)))
 		branch(b, top - Vector((0, 0, 0.2)), end, 0.1, 0.05, col)
-		for j in range(2):
-			c = end + Vector((r.uniform(-0.5, 0.5), r.uniform(-0.5, 0.5), r.uniform(0.0, 0.6)))
-			b.add(blob(r.uniform(0.55, 0.8), 1, Matrix.Translation(c), r, 0.38, 0.75, 2.2), "leaves", foliage_color(base, light, r))
-	b.add(blob(0.8, 1, Matrix.Translation(top + Vector((0, 0, 1.0))), r, 0.38, 0.8, 2.2), "leaves", foliage_color(base, light, r))
+		b.add(tier(r.uniform(0.8, 0.95), 0.6, 5, Matrix.Translation(end + Vector((0, 0, 0.25))), r), "leaves", foliage_color(base, light, r))
+	b.add(tier(0.75, 0.55, 5, Matrix.Translation(top + Vector((0, 0, 1.15))), r), "leaves", foliage_color(base, light, r))
 	return b.finish()
 
 
 def cypress(name, seed):
-	"""Cyprès : colonne étroite en flamme."""
+	"""Cyprès : colonne de petits étages festonnés qui s'affinent vers la pointe."""
 	b = Builder(name, seed)
 	r = b.rng
-	h = r.uniform(5.0, 6.2)
+	h = r.uniform(5.0, 6.0)
 	b.add(cone(0.14, 0.1, 0.6, 6, Matrix()), "bark", solid(lin("#5a4636")))
-	base, light = lin("#1f4d24"), lin("#5fa041")
-	n = 5
+	base, light = lin("#1d4a22"), lin("#5fa041")
+	n = 6
+	crown(Vector((0, 0, h * 0.45)), h * 0.6)
 	for k in range(n):
 		t = k / (n - 1)
-		rad = 0.72 * (1.0 - t * 0.7) + 0.06
-		z = 1.0 + t * (h - 1.6)
-		b.add(blob(rad, 1, Matrix.Translation((r.uniform(-0.05, 0.05), r.uniform(-0.05, 0.05), z)), r, 0.2, 2.1, 2.4),
+		rad = 0.78 * (1.0 - t * 0.75) + 0.08
+		z = 0.75 + t * (h - 1.5)
+		b.add(tier(rad, rad * 1.15, 6, Matrix.Translation((0, 0, z)) @ Matrix.Rotation(k * 0.6, 4, "Z"), r, 0.2, 0.6),
 			"leaves", foliage_color(base, light, r))
 	return b.finish()
 
@@ -316,12 +332,8 @@ def bush(name, seed, flowers=None):
 	r = b.rng
 	base, light = lin("#2c6a2a"), lin("#98cd52")
 	crown((0, 0, 0.35), 1.0)
-	parts = [(Vector((0, 0, 0.45)), 0.6)]
-	for k in range(4):
-		a = k * math.tau / 4 + r.uniform(-0.4, 0.4)
-		parts.append((Vector((math.cos(a) * 0.45, math.sin(a) * 0.45, r.uniform(0.25, 0.45))), r.uniform(0.38, 0.5)))
-	for c, rad in parts:
-		b.add(blob(rad, 1, Matrix.Translation(c), r, 0.32, 0.85, 2.0), "leaves", foliage_color(base, light, r))
+	b.add(tier(0.78, 0.62, 7, Matrix.Translation((0, 0, 0.42)), r, 0.18, 0.6), "leaves", foliage_color(base, light, r))
+	b.add(tier(0.45, 0.38, 5, Matrix.Translation((r.uniform(-0.1, 0.1), r.uniform(-0.1, 0.1), 0.92)), r), "leaves", foliage_color(base, light, r))
 	if flowers:
 		fc = lin(flowers)
 		for k in range(14):
@@ -353,7 +365,7 @@ def tuft(name, seed, tall=0.45, blades=7, color=("#3a8a2a", "#b4e260")):
 		a = k * math.tau / blades + r.uniform(-0.3, 0.3)
 		h = tall * r.uniform(0.7, 1.15)
 		out = r.uniform(0.12, 0.3)
-		w = 0.055
+		w = 0.075
 		bm = bmesh.new()
 		v0 = bm.verts.new((-w, 0, 0))
 		v1 = bm.verts.new((w, 0, 0))
@@ -385,6 +397,35 @@ def flowers(name, seed, color):
 	for k in range(3):
 		b.add(blob(0.09, 0, Matrix.Translation((r.uniform(-0.1, 0.1), r.uniform(-0.1, 0.1), 0.05)) @ Matrix.Diagonal((1.3, 1.3, 0.5, 1)), r, 0.2),
 			"leaves", foliage_color(base, tip, r))
+	return b.finish()
+
+
+def daisies(name, seed, color):
+	"""Petites fleurs des prés posées dans l'herbe : corolles plates à cœur jaune."""
+	b = Builder(name, seed)
+	r = b.rng
+	fc = lin(color)
+	heart = lin("#f6c63a")
+	def corolla(c, rad, lobes, col, z):
+		# Disque plat à bord festonné (pétales), face vers le haut.
+		bm = bmesh.new()
+		mid = bm.verts.new(c + Vector((0, 0, z + rad * 0.25)))
+		ring = []
+		n = lobes * 2
+		for j in range(n):
+			pa = j * math.tau / n
+			rr = rad * (1.0 if j % 2 == 0 else 0.55)
+			ring.append(bm.verts.new(c + Vector((math.cos(pa) * rr, math.sin(pa) * rr, z))))
+		for j in range(n):
+			bm.faces.new((mid, ring[j], ring[(j + 1) % n]))
+		b.add(bm, "flower", solid(col))
+	for k in range(r.randint(4, 6)):
+		a = r.uniform(0, math.tau)
+		d = r.uniform(0.05, 0.3)
+		c = Vector((math.cos(a) * d, math.sin(a) * d, 0))
+		z = r.uniform(0.05, 0.12)
+		corolla(c, 0.075, 5, scale_col(fc, r.uniform(0.9, 1.05)), z)
+		corolla(c, 0.025, 3, heart, z + 0.012)
 	return b.finish()
 
 
@@ -427,6 +468,9 @@ def main():
 	flowers("flowers_1", 901, "#f7cf33")
 	flowers("flowers_2", 902, "#9a6fe0")
 	flowers("flowers_3", 903, "#eeebe4")
+	daisies("daisies_0", 920, "#f7f5ee")
+	daisies("daisies_1", 921, "#7d93f0")
+	daisies("daisies_2", 922, "#f2a6c8")
 	planter("planter_0", 950, "#ea3350")
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
