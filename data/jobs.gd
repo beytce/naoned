@@ -12,6 +12,17 @@ const CONTACTS := {
 		"busy": "Alors, c'est fait ? Je n'ai pas toute la journée.",
 		"rest": "Rien pour toi maintenant. Repasse plus tard.",
 	},
+	"gaston": {
+		"name": "Gaston",
+		"kinds": ["delivery", "debt"],
+		## Le bras droit des Chapeaux-Melon : il travaille de la fin de matinée au milieu de la nuit.
+		"hours": [10, 2],
+		"closed": "",
+		"busy": "Les Chapeaux-Melon n'aiment pas attendre.",
+		"rest": "Rien pour toi. Repasse plus tard, et sois discret.",
+		## Mieux payé que Basile : c'est le gang.
+		"pay_bonus": 1.4,
+	},
 	"gege": {
 		"name": "Gégé",
 		"kinds": ["order"],
@@ -41,8 +52,8 @@ const DEBT := {
 	"names": ["Lulu", "Fredo", "Mimi", "Toto la Bricole", "Nanard"],
 	"pay_min": 110, "pay_max": 190,
 	## Ce qu'il dit si on lui parle avant de le secouer.
-	"talk": ["Je n'ai rien sur moi, reviens demain !", "Basile ? Connais pas.", "C'est pas le moment, là."],
-	"paid": ["Arrête ! Tiens, prends tout !", "D'accord, d'accord ! Voilà l'argent !", "Dis à Basile que c'est réglé !"],
+	"talk": ["Je n'ai rien sur moi, reviens demain !", "Qui t'envoie ? Connais pas.", "C'est pas le moment, là."],
+	"paid": ["Arrête ! Tiens, prends tout !", "D'accord, d'accord ! Voilà l'argent !", "Dis-lui que c'est réglé !"],
 }
 
 ## Commande du garage : une voiture d'une couleur précise, payée en plus du prix normal.

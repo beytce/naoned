@@ -362,6 +362,19 @@ func _prop(p: Dictionary) -> void:
 				_kit.shape(MeshKit.rounded_box(size / n - 0.02, 0.35, 0.12, 0.04, 1), l + Vector3(0, 0.75, 0), C.WHITE if i % 2 else C.CORAL, rot)
 			for lx in [-size / 2 + 0.2, size / 2 - 0.2, 0.0]:
 				_kit.shape(MeshKit.rounded_box(0.12, 1.0, 0.5, 0.04, 1), local.call(lx, 0.0) + Vector3(0, 0.5, 0), C.METAL, rot)
+		"container":
+			# Conteneur de port : caisse rainurée, portes au bout.
+			_kit.shape(MeshKit.rounded_box(6.0, 2.6, 2.5, 0.08, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 1.3, 0), accent, rot)
+			for i in 9:
+				var lx := -2.6 + i * 0.65
+				for side in [-1.27, 1.27]:
+					_kit.shape(MeshKit.rounded_box(0.14, 2.3, 0.06, 0.02, 1), local.call(lx, side) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.85), rot)
+			_kit.shape(MeshKit.rounded_box(0.06, 2.4, 2.3, 0.02, 1), local.call(3.02, 0.0) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.75), rot)
+		"crates":
+			for k in 3:
+				var off: Vector2 = [Vector2(-0.4, -0.35), Vector2(0.4, 0.3), Vector2(-0.1, 0.1)][k]
+				var y0 := CURB + (0.0 if k < 2 else 0.7)
+				_kit.shape(MeshKit.rounded_box(0.75, 0.7, 0.75, 0.05, 1), local.call(off.x, off.y) + Vector3(0, y0 + 0.35, 0), shade(accent, 1.0 - k * 0.08), rot)
 		"bollard":
 			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
 			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)

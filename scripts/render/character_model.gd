@@ -68,6 +68,12 @@ func _init(look: Dictionary, xray := false) -> void:
 			_part(head, _hemisphere(0.32), look.shirt, Vector3(0, 0.04, 0))
 			var brim := _part(head, _cylinder(0.2, 0.04), look.shirt, Vector3(0.25, 0.06, 0))
 			brim.scale = Vector3(1.3, 1, 1.2)
+		"bowler":
+			# Chapeau melon : bord rond et calotte bombée, noirs.
+			_part(head, _cylinder(0.36, 0.04), "#2a2433", Vector3(-0.02, 0.2, 0))
+			var crown := _part(head, _hemisphere(0.25), "#2a2433", Vector3(-0.02, 0.22, 0))
+			crown.scale = Vector3(1, 1.25, 1)
+			_part(head, _cylinder(0.255, 0.05), "#b98aa0", Vector3(-0.02, 0.25, 0))
 		"beret":
 			var b := _part(head, _cylinder(0.29, 0.1), "#e9897d", Vector3(-0.03, 0.27, 0))
 			b.rotation.z = 0.2

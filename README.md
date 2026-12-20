@@ -16,7 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
-`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "carto x y" | "jobwait" | "restart")` pour les essais automatiques (état dans `window.pmState`).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "carto x y" | "jobwait" | "time h" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -36,10 +36,10 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | Dossier | Rôle |
 |---|---|
 | `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps). |
-| `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
+| `data/zones/`, `data/city.gd` | **La carte, en données** : un quartier = un fichier (rues, maisons, objets, chemins des passants, gang) ; `city.gd` assemble les quartiers en une seule ville. |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). |
 | `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`) : la logique de jeu. |
-| `scripts/render/` | Affichage : décor fusionné, figurines, voiture, caméra, effet maquette. |
+| `scripts/render/` | Affichage : décor fusionné, lumières du soir, ciel qui suit l'heure (`sky_light.gd`), figurines, voiture, caméra, effet maquette. |
 | `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
@@ -51,13 +51,15 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 ## Ajouter quelque chose à la carte
 
-Tout se passe dans `data/zones/carillon.gd` (x vers l'est, y vers le sud, en mètres) :
+Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd` :
 
 - **une maison** : une ligne dans `buildings` (position, taille, hauteur, couleur, type de toit, côté de la porte) ;
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;
 - **une voiture garée** : une ligne dans `vehicles` (de préférence hors des voies de circulation) ;
 - **la circulation** : `traffic` donne le tour des rues (`ring`), le nombre de voitures, leurs vitesses et leurs couleurs ;
 - **un petit boulot** : un contact dans `jobs.contacts` (sa fiche dans `data/jobs.gd`), un lieu de livraison dans `jobs.drops` ;
+- **un gang** : une ligne dans `gangs` (nom, nombre, territoire, tenue, répliques) ;
+- **des horaires** : `hours: [de, à]` sur un commerce ou un contact (`[17, 5]` = le soir et la nuit) ;
 - **un trajet de passants** : des points dans `walk_nodes`, des liaisons dans `walk_links` (`=` à la fin dessine un passage piéton).
 
 Les tests vérifient ensuite que la carte reste cohérente : point d'apparition libre, aucun chemin de passant qui traverse un mur, tous les chemins reliés, voies de circulation dégagées, voitures garées hors des voies.

@@ -114,6 +114,9 @@ func _init(w: ZoneWorld) -> void:
 		mech.collision_mask = 0
 		npcs.append(mech)
 		add_child(mech)
+	for g: Dictionary in world.zone.get("gangs", []):
+		for i in int(g.count):
+			_add_gang_member(g, Vector2(-1000, -1000), true)
 	# Ceux qui proposent des petits boulots.
 	for c: Dictionary in world.zone.get("jobs", {}).get("contacts", []):
 		var who := Npc.new(960 + npcs.size(), Vector2(c.x, c.y), "", c.name, c.get("look", KEEPER_LOOK))
@@ -124,6 +127,40 @@ func _init(w: ZoneWorld) -> void:
 		who.collision_mask = 0
 		npcs.append(who)
 		add_child(who)
+
+
+## Un membre de gang, sur un chemin de son territoire (loin du joueur, sauf au départ).
+func _add_gang_member(g: Dictionary, player_pos: Vector2, initial := false) -> Npc:
+	var turf := Rect2(g.area.x, g.area.y, g.area.w, g.area.h)
+	var ids: Array = world.nodes.keys().filter(func(id): return turf.has_point(world.nodes[id].pos))
+	if ids.is_empty():
+		return null
+	ids.sort()
+	for k in 12:
+		var node: Dictionary = world.nodes[ids[(randi() if not initial else (k * 7 + gang_count(g.id) * 13)) % ids.size()]]
+		if not initial and node.pos.distance_to(player_pos) < SPAWN_AWAY:
+			continue
+		_next_extra += 1
+		var look: Dictionary = Npc.random_look(RandomNumberGenerator.new())
+		look.merge(g.look, true)
+		var inside: Array = node.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
+		if inside.is_empty():
+			continue
+		var n := Npc.new(_next_extra, node.pos, inside[0], g.name, look)
+		n.prev = node.id
+		n.brave = true
+		n.set_meta("gang", g.id)
+		n.set_meta("turf", turf)
+		n.set_meta("talk_lines", g.talk)
+		n.set_meta("defend", g.get("defend", LINES.fight))
+		npcs.append(n)
+		add_child(n)
+		return n
+	return null
+
+
+func gang_count(id: String) -> int:
+	return npcs.filter(func(n): return n.alive and n.has_meta("gang") and n.get_meta("gang") == id).size()
 
 
 func contact(id: String) -> Npc:
@@ -326,7 +363,7 @@ func cull(player_pos: Vector2) -> void:
 
 
 func _regulars() -> Array:
-	return npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED and n.alive)
+	return npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED and n.alive and not n.has_meta("gang"))
 
 
 func _crowd_target() -> int:
@@ -355,6 +392,8 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		return
 	if by_player:
 		crimes.append({"kind": "assault_police" if n.police else "assault", "pos": n.pos2, "npc": n})
+		if n.has_meta("gang"):
+			_gang_defends(n, from)
 	if stun > 0 or knock:
 		n.state = Npc.State.KNOCKED
 		n.timer = stun if stun > 0 else 1.2
@@ -363,6 +402,20 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		return
 	n.vel2 = (n.pos2 - from).normalized() * 2.0
 	_react(n, from)
+
+
+## On frappe un membre du gang : ceux qui sont autour viennent le défendre.
+func _gang_defends(victim: Npc, from: Vector2) -> void:
+	for n in npcs:
+		if n == victim or not n.alive or not n.has_meta("gang") or n.get_meta("gang") != victim.get_meta("gang"):
+			continue
+		if n.pos2.distance_to(victim.pos2) > 18.0 or n.state == Npc.State.FIGHT:
+			continue
+		n.provoked = true
+		n.threat = from
+		n.say(n.pick_line(n.get_meta("defend")), 1.8, true)
+		n.state = Npc.State.FIGHT
+		n.timer = 20.0
 
 
 ## Après un coup : les courageux se battent, les autres s'enfuient.
@@ -391,6 +444,9 @@ func _die(n: Npc, from: Vector2) -> void:
 
 ## Un nouveau passant arrive sur un chemin loin du joueur (pour garder la rue vivante).
 func _replenish(player_pos: Vector2) -> void:
+	for g: Dictionary in world.zone.get("gangs", []):
+		if gang_count(g.id) < int(g.count):
+			_add_gang_member(g, player_pos)
 	if _regulars().size() >= _crowd_target():
 		return
 	var ids: Array = world.nodes.keys()
@@ -470,6 +526,11 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 			var t: Dictionary = world.nodes.get(n.target, {})
 			if not t.is_empty() and n.pos2.distance_to(t.pos) < 0.4:
 				var options: Array = t.links.filter(func(l): return l != n.prev)
+				# Un membre de gang ne quitte pas son territoire.
+				if n.has_meta("turf"):
+					var turf: Rect2 = n.get_meta("turf")
+					var inside := options.filter(func(l): return turf.has_point(world.nodes[l].pos))
+					options = inside if not inside.is_empty() else t.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
 				n.prev = t.id
 				var pool: Array = options if not options.is_empty() else t.links
 				n.target = pool[n.rng.randi() % pool.size()]

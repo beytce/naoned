@@ -108,6 +108,10 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_rect_around(c, 2.4, 1.6, rot, "stall"))
 		"barrier":
 			out.append(_rect_around(c, p.get("size", 4.0), 0.4, rot, "barrier"))
+		"container":
+			out.append(_rect_around(c, 6.0, 2.5, rot, "container"))
+		"crates":
+			out.append(_rect_around(c, 1.6, 1.6, rot, "crates"))
 		"bus_stop":
 			# Le dos de l'abri, à l'opposé de la direction où il regarde.
 			out.append(_rect_around(c + rotate_local(Vector2(0, -0.35), rot), 3.0, 0.3, rot, "bus_stop"))

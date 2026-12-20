@@ -2,7 +2,8 @@ extends SceneTree
 ## Tests automatiques. Lancer : godot --headless -s tests/run_tests.gd
 ## Code de sortie 0 si tout passe, 1 sinon.
 
-const ZONE := preload("res://data/zones/carillon.gd").ZONE
+## La ville entière (tous les quartiers) : les tests vérifient la carte assemblée.
+var ZONE: Dictionary = preload("res://data/city.gd").MAP
 const RULES := preload("res://data/rules.gd")
 
 var _failures := 0
@@ -47,6 +48,8 @@ func _run() -> void:
 	_test_minimap()
 	print("Jour et nuit")
 	_test_daynight()
+	print("Les Quais")
+	_test_quais()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -202,7 +205,7 @@ func _test_vehicle() -> void:
 func _test_lanes() -> void:
 	var w := ZoneWorld.new(ZONE)
 	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
-	check(lanes.lanes.size() == 2, "deux sens de circulation")
+	check(lanes.lanes.size() == 2 * ZONE.traffic.rings.size(), "deux sens de circulation par quartier")
 	check(is_equal_approx(lanes.length(0), 112.0) and is_equal_approx(lanes.length(1), 144.0), "voies intérieure et extérieure (%.0f m, %.0f m)" % [lanes.length(0), lanes.length(1)])
 	for li in 2:
 		var free := true
@@ -378,7 +381,7 @@ func _test_combat() -> void:
 		npcs.update(1.0 / 30, player, [], false)
 	check(not npcs.npcs.has(target), "le corps s'efface et disparaît")
 	npcs.cull(player.pos2)
-	check(npcs.npcs.filter(func(n): return n.state != Npc.State.FIXED).size() == ZONE.npc_count, "un nouveau passant arrive")
+	check(npcs._regulars().size() == ZONE.npc_count, "un nouveau passant arrive")
 	# Un passant peureux fuit, un courageux se bat et frappe le joueur.
 	var shy: Npc = npcs.npcs[1]
 	shy.brave = false
@@ -637,7 +640,7 @@ func _test_chop_shop() -> void:
 	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
 	var off_lane := true
 	for i in lanes.lanes.size():
-		off_lane = off_lane and absf(lanes.project(i, c).lat) > 4.0
+		off_lane = off_lane and lanes.point_at(i, lanes.project(i, c).s).distance_to(c) > 4.0
 	check(off_lane, "le garage est hors de la circulation")
 	var k: Dictionary = ZONE.chop_shop.keeper
 	check(w.is_sidewalk(Vector2(k.x, k.y)), "le garagiste est sur le trottoir")
@@ -812,4 +815,36 @@ func _test_daynight() -> void:
 	for i in 6:
 		npcs.cull(Vector2(-500, -500))
 	check(npcs._regulars().size() == npcs._crowd_target(), "la nuit, des passants rentrent chez eux (%d dehors)" % npcs._regulars().size())
+	npcs.free()
+
+
+func _test_quais() -> void:
+	var city := preload("res://data/city.gd")
+	check(ZONE.districts.size() == 2 and ZONE.width == 160.0, "la ville a deux quartiers côte à côte")
+	check(city.district_at(ZONE, Vector2(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, Vector2(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
+	var w := ZoneWorld.new(ZONE)
+	check(w.clear_path(Vector2(70, 24), Vector2(90, 24), 1.0), "la rue du nord relie les deux quartiers")
+	var roads := RoadGraph.new(ZONE.roads)
+	var r := roads.route(Vector2(24, 40), Vector2(120, 24))
+	check(not r.is_empty() and r[-1].distance_to(Vector2(120, 24)) < 6.0, "la police peut rouler jusqu'aux Quais")
+	var start := RoadGraph.shortest(w.nodes, "nm_door", "kj_1")
+	check(not start.is_empty(), "à pied, on va de Chez Nougat au bout de la jetée")
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var melons := npcs.npcs.filter(func(n): return n.has_meta("gang"))
+	check(melons.size() == ZONE.gangs[0].count, "%d Chapeaux-Melon dans les Quais" % melons.size())
+	var turf: Rect2 = melons[0].get_meta("turf")
+	var p := Player.new()
+	p.pos2 = Vector2(-50, -50)
+	for i in 600:
+		npcs.update(1.0 / 30, p, [], false)
+	check(melons.all(func(n): return turf.grow(2.0).has_point(n.pos2)), "ils ne quittent pas leur territoire")
+	var a: Npc = melons[0]
+	var b: Npc = melons[1]
+	b.pos2 = a.pos2 + Vector2(3, 0)
+	npcs.hurt(a, 5.0, a.pos2 + Vector2(-1, 0))
+	check(b.state == Npc.State.FIGHT, "frapper un Melon, c'est se battre avec ses amis")
+	check(npcs.contact("gaston") != null and preload("res://data/jobs.gd").CONTACTS.has("gaston"), "Gaston propose des boulots")
+	check(ZONE.interiors.any(func(it): return it.id == "sardine" and it.has("robbery")), "la poissonnerie se braque")
+	p.free()
 	npcs.free()

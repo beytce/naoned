@@ -1,7 +1,9 @@
 extends Node3D
 ## Chef d'orchestre : relie la carte, les entités, l'affichage, l'interface et la sauvegarde.
 
-const ZONE := preload("res://data/zones/carillon.gd").ZONE
+## La ville entière, assemblée à partir des quartiers (data/city.gd).
+const CITY := preload("res://data/city.gd")
+var ZONE: Dictionary = CITY.MAP
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const TILT_SHIFT := preload("res://scripts/render/tilt_shift.gdshader")
@@ -38,6 +40,7 @@ var _sky: SkyLight
 var _env: Environment
 ## Pour ne recalculer foule, circulation et horaires qu'au changement (jour ↔ nuit).
 var _night_was := -1
+var _district := ""
 var _places := Minimap.places_of(ZONE)
 var _in_garage := false
 var sound := Sound.new()
@@ -122,7 +125,8 @@ func _ready() -> void:
 
 	var restored := saves.load_game()
 	_reset_positions()
-	if not restored.is_empty() and restored.zone == ZONE.id:
+	# Les parties d'avant les Quais portent l'id du Vieux-Carillon : même carte, mêmes coordonnées.
+	if not restored.is_empty() and restored.zone in [ZONE.id, "carillon"]:
 		_apply_save(restored)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	traffic.fill(vehicles, player.pos2, true)
@@ -323,6 +327,11 @@ func _physics_process(delta: float) -> void:
 			_remove_vehicle(gone)
 		traffic.unstick(player.pos2, vehicles)
 		npcs.cull(player.pos2)
+		var here := CITY.district_at(ZONE, player.pos2)
+		if here != _district:
+			if _district != "" and here != "":
+				hud.toast(here, 2.5)
+			_district = here
 		_trim_extras()
 
 	var inside = null if player.vehicle else world.interior_at(player.pos2)

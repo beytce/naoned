@@ -64,6 +64,7 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 	if job.is_empty():
 		return {"line": c.rest, "job": {}}
 	job.contact = id
+	job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
 	active = job
 	return {"line": job.offer, "job": job}
 

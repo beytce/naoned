@@ -11,7 +11,8 @@
 
 const ZONE := {
 	"id": "carillon",
-	"name": "Place du Carillon",
+	"name": "Vieux-Carillon",
+	"area": {"x": 0, "y": 0, "w": 80, "h": 80},
 	"city": "Port-Mirabelle",
 	"width": 80,
 	"height": 80,
@@ -144,7 +145,7 @@ const ZONE := {
 		],
 	},
 	# Agents qui patrouillent à pied dans le quartier.
-	"police": {"patrols": 2},
+	"police": {"patrols": 3},
 
 	# Décor. rot : orientation en degrés (0 = face au sud). size : rayon ou largeur selon le type.
 	"props": [
@@ -181,8 +182,9 @@ const ZONE := {
 		{"type": "barrier", "x": 24, "y": 0.6, "size": 8, "rot": 0},
 		{"type": "barrier", "x": 56, "y": 0.6, "size": 8, "rot": 0},
 		{"type": "barrier", "x": 0.6, "y": 24, "size": 8, "rot": 90},
-		{"type": "barrier", "x": 79.4, "y": 24, "size": 8, "rot": 90},
+		# (à l'est, la rue du nord continue vers les Quais : data/zones/quais.gd)
 		{"type": "barrier", "x": 0.6, "y": 56, "size": 8, "rot": 90},
+		# La rue du sud reste fermée côté Carillon : le garage est au bout.
 		{"type": "barrier", "x": 79.4, "y": 56, "size": 8, "rot": 90},
 	],
 

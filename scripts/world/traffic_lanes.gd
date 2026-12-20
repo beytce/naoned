@@ -10,14 +10,17 @@ var lanes: Array[Dictionary] = []
 
 
 func _init(traffic: Dictionary, crossings: Array) -> void:
-	var ring: Array[Vector2] = []
-	for p in traffic.ring:
-		ring.append(Vector2(p[0], p[1]))
+	# Une boucle par quartier (« rings ») ; une zone seule peut n'en donner qu'une (« ring »).
+	var rings: Array = traffic.get("rings", [traffic.ring] if traffic.has("ring") else [])
 	var offset: float = traffic.get("lane_offset", 2.0)
-	var reversed := ring.duplicate()
-	reversed.reverse()
-	for path in [ring, reversed]:
-		lanes.append(_make_lane(_offset_loop(path, offset), crossings))
+	for raw in rings:
+		var ring: Array[Vector2] = []
+		for p in raw:
+			ring.append(Vector2(p[0], p[1]))
+		var reversed := ring.duplicate()
+		reversed.reverse()
+		for path in [ring, reversed]:
+			lanes.append(_make_lane(_offset_loop(path, offset), crossings))
 
 
 ## Décale une boucle vers la droite du sens de marche (coins en onglet).
