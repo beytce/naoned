@@ -20,7 +20,10 @@ static var _mats := {}
 static var _glass: StandardMaterial3D
 
 
-func _init(color: Color) -> void:
+var _lights: Array[MeshInstance3D] = []
+
+
+func _init(color: Color, police := false) -> void:
 	_color = color
 	add_child(body)
 	_paint.append(_part(body, MeshKit.rounded_box(3.0, 0.75, 1.7, 0.32, 3), color, Vector3(0, 0.62, 0)))
@@ -51,6 +54,15 @@ func _init(color: Color) -> void:
 				front_wheels.append(holder)
 
 
+	if police:
+		# Bandes bleues sur les portières et gyrophare sur le toit.
+		for z in [-0.86, 0.86]:
+			_part(body, MeshKit.rounded_box(1.6, 0.22, 0.04, 0.02, 1), Color("#6f86c9"), Vector3(0.1, 0.72, z))
+		_part(body, MeshKit.rounded_box(0.34, 0.12, 1.0, 0.05, 1), C.WHITE, Vector3(-0.25, 1.74, 0))
+		for z in [-0.28, 0.28]:
+			var l := _part(body, MeshKit.rounded_box(0.3, 0.16, 0.42, 0.06, 1), Color("#ff6b81") if z < 0 else Color("#6f9bff"), Vector3(-0.25, 1.84, z))
+			l.material_override = (l.material_override as StandardMaterial3D).duplicate()
+			_lights.append(l)
 	_smoke = _make_smoke()
 	add_child(_smoke)
 
@@ -161,3 +173,13 @@ func sync(v: Vehicle, delta: float) -> void:
 		body.rotation.z = 0.06
 	if v.wrecked:
 		body.position.y = -0.08
+	# Gyrophare : les deux feux s'allument tour à tour.
+	if not _lights.is_empty():
+		var on := v.siren and not v.wrecked
+		var t := Time.get_ticks_msec() / 160
+		for i in _lights.size():
+			var m := _lights[i].material_override as StandardMaterial3D
+			var lit := on and (t % 2 == i)
+			m.emission_enabled = lit
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 2.5 if lit else 0.0

@@ -1,0 +1,553 @@
+class_name Police
+extends Node
+## La police : niveau de recherche (étoiles), témoins qui appellent, agents à pied, voitures de police.
+## Décision du porteur (A) : un crime n'est connu que si un témoin le voit et appelle (on peut
+## encore l'en empêcher), ou si un policier le voit lui-même.
+## Pas d'affichage ici : update() renvoie des événements que le jeu montre (tirs, appels, arrestation).
+
+const RULES := preload("res://data/rules.gd")
+const LINES := {
+	"call": ["J'appelle la police !", "Allô, la police ?!", "Police ! Vite !"],
+	"halt": ["Police ! Pas un geste !", "Halte !", "On ne bouge plus !", "Les mains en l'air !"],
+	"spot": ["Il est là !", "Je le vois !", "Suspect en vue !"],
+	"arrest": ["On te tient !", "C'est fini pour toi !", "Au poste !"],
+}
+## Les voitures de police apparaissent entre ces distances du joueur (hors de sa vue).
+const SPAWN_MIN := 30.0
+const SPAWN_MAX := 58.0
+## Une voiture qui s'en va disparaît au-delà de cette distance.
+const GONE_AWAY := 44.0
+## Une voiture de police voit le joueur à cette distance.
+const CAR_SIGHT := 28.0
+const CAR_COLOR := "#f4f1fb"
+
+var world: ZoneWorld
+var npcs: NpcManager
+var roads: RoadGraph
+var spawn_vehicle: Callable
+var remove_vehicle: Callable
+var rng := RandomNumberGenerator.new()
+
+var points := 0.0
+## Un policier voit le joueur en ce moment.
+var seen := false
+var unseen_time := 0.0
+## Dernière position connue du joueur (ou du crime signalé).
+var last_known := Vector2.ZERO
+## Appels en cours : [{npc, kind, pos, t}].
+var pending: Array = []
+## Voitures envoyées : [{v, state: "drive"|"parked"|"leave", aboard, crew, route, repath, stuck, reverse}].
+var units: Array = []
+## Progression de l'arrestation (secondes passées à portée d'un agent).
+var arrest := 0.0
+var _cooldown := {}
+## Horloge de jeu (s'arrête quand le jeu est en pause).
+var _clock := 0.0
+var _sight_timer := 0.0
+var _spawn_timer := 0.0
+var _patrol_timer := 0.0
+var _next_officer := 5000
+var _next_car := 1
+
+
+func _init(w: ZoneWorld, people: NpcManager, spawner: Callable, remover: Callable) -> void:
+	name = "Police"
+	world = w
+	npcs = people
+	spawn_vehicle = spawner
+	remove_vehicle = remover
+	roads = RoadGraph.new(w.zone.get("roads", []))
+	rng.seed = 404
+	var ids: Array = world.nodes.keys()
+	ids.sort()
+	for i in int(w.zone.get("police", {}).get("patrols", 0)):
+		var node: Dictionary = world.nodes[ids[(i * 7 + 3) % ids.size()]]
+		_add_officer(node.pos, false)
+
+
+var stars: int:
+	get:
+		var s := 0
+		for step: int in RULES.WANTED_STEPS:
+			if points >= step:
+				s += 1
+		return s
+
+
+func officers() -> Array[Npc]:
+	var out: Array[Npc] = []
+	for n in npcs.npcs:
+		if n.police and n.alive:
+			out.append(n)
+	return out
+
+
+func is_unit(v: Vehicle) -> bool:
+	for u in units:
+		if u.v == v:
+			return true
+	return false
+
+
+# ————————————————————————— Crimes et témoins —————————————————————————
+
+## Le joueur commet un crime à pos. victim : la personne visée (elle peut aussi témoigner).
+func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
+	var def: Dictionary = RULES.CRIMES[kind]
+	var reach: float = def.range
+	# Un policier voit la scène : c'est su tout de suite.
+	for o in officers():
+		if o.state == Npc.State.KNOCKED:
+			continue
+		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT) and world.clear_path(o.pos2, pos, 0.05):
+			_report(kind, pos, true)
+			o.state = Npc.State.CHASE
+			o.say(o.pick_line(LINES.halt), 2.0, true)
+			return
+	# Déjà poursuivi et sous les yeux de la police : ça s'ajoute.
+	if stars > 0 and seen:
+		_report(kind, pos, true)
+		return
+	for p in pending:
+		if p.kind == kind:
+			return
+	# Le témoin le plus proche qui voit la scène part appeler.
+	var best: Npc = null
+	var bd := reach
+	for n in npcs.npcs:
+		if not n.alive or n.police or n.state == Npc.State.FIXED or n.state == Npc.State.KNOCKED:
+			continue
+		var d := n.pos2.distance_to(pos)
+		if d < bd and (n == victim or world.clear_path(n.pos2, pos, 0.05)):
+			bd = d
+			best = n
+	if best == null:
+		return
+	pending.append({"npc": best, "kind": kind, "pos": pos, "t": RULES.CALL_DELAY})
+	best.say(best.pick_line(LINES.call), 2.2, true)
+
+
+func _report(kind: String, pos: Vector2, by_police: bool) -> void:
+	if by_police and _clock - float(_cooldown.get(kind, -99.0)) < 2.5:
+		return
+	_cooldown[kind] = _clock
+	points = minf(RULES.WANTED_MAX_POINTS, points + float(RULES.CRIMES[kind].points))
+	last_known = pos
+	unseen_time = 0.0
+	if stars > 0:
+		for o in officers():
+			if o.state != Npc.State.KNOCKED and o.state != Npc.State.CHASE:
+				o.state = Npc.State.CHASE
+
+
+## Fin de la poursuite (semé, arrêté ou K.-O.) : tout le monde rentre.
+func clear() -> void:
+	points = 0.0
+	pending.clear()
+	arrest = 0.0
+	seen = false
+	for o in officers():
+		if o.state == Npc.State.CHASE:
+			npcs.back_to_patrol(o)
+		if o.has_meta("unit"):
+			o.remove_meta("unit")
+	for u in units.duplicate():
+		var v: Vehicle = u.v
+		if not is_instance_valid(v):
+			units.erase(u)
+			continue
+		if u.state == "drive" and u.aboard > 0:
+			u.state = "leave"
+			u.route = []
+			v.siren = false
+		else:
+			_abandon(u)
+
+
+## La voiture n'appartient plus à la police (garée vide, volée, en panne).
+func _abandon(u: Dictionary) -> void:
+	units.erase(u)
+	var v: Vehicle = u.v
+	if is_instance_valid(v):
+		v.siren = false
+		v.driver = {}
+		v.ai_controls = {}
+		v.kind = "extra"
+	for o in u.crew:
+		if is_instance_valid(o):
+			if o.has_meta("unit"):
+				o.remove_meta("unit")
+
+
+## Le joueur prend une voiture de police : c'est un crime, et elle ne fait plus partie des renforts.
+func vehicle_taken(v: Vehicle) -> void:
+	for u in units.duplicate():
+		if u.v == v:
+			_abandon(u)
+
+
+# ————————————————————————— Chaque tour —————————————————————————
+
+## Renvoie les événements à montrer : [{kind: "called"|"wanted"|"lost"|"zap"|"shot"|"busted", ...}].
+func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
+	var events := []
+	_clock += delta
+	var before := stars
+	# Les témoins appellent… s'ils en ont le temps.
+	for p in pending.duplicate():
+		var n: Npc = p.npc
+		if not is_instance_valid(n) or not n.alive:
+			pending.erase(p)
+			continue
+		if n.state == Npc.State.KNOCKED:
+			continue
+		p.t -= delta
+		if p.t <= 0:
+			pending.erase(p)
+			_report(p.kind, p.pos, false)
+			events.append({"kind": "called", "npc": n, "crime": p.kind})
+	if stars > before:
+		events.append({"kind": "wanted", "stars": stars})
+
+	_sight_timer -= delta
+	if _sight_timer <= 0:
+		_sight_timer = 0.2
+		_look(player)
+	if stars > 0:
+		if seen:
+			last_known = player.vehicle.pos2 if player.vehicle else player.pos2
+			unseen_time = 0.0
+		else:
+			unseen_time += delta
+			if unseen_time > RULES.LOSE_BASE + RULES.LOSE_PER_STAR * stars:
+				clear()
+				events.append({"kind": "lost"})
+
+	_spawn_timer -= delta
+	var active := units.filter(func(u): return u.state != "leave").size()
+	if stars > 0 and active < RULES.POLICE_CARS[stars] and _spawn_timer <= 0:
+		_spawn_timer = 3.0
+		_spawn_unit(player, vehicles)
+	for u in units.duplicate():
+		_unit(u, delta, player, vehicles)
+
+	for o in officers():
+		if o.state == Npc.State.CHASE:
+			if stars == 0:
+				npcs.back_to_patrol(o)
+			else:
+				_officer(o, delta, player, events)
+	_arrest(delta, player, events)
+	_keep_patrols(delta, player)
+	return events
+
+
+## Qui voit le joueur ? Les agents à portée sans mur entre eux, et les voitures en route.
+func _look(player: Player) -> void:
+	var target := player.vehicle.pos2 if player.vehicle else player.pos2
+	seen = false
+	if not player.alive:
+		return
+	for o in officers():
+		if o.state == Npc.State.KNOCKED:
+			o.set_meta("sees", false)
+			continue
+		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT and world.clear_path(o.pos2, target, 0.05)
+		if sees and stars > 0 and not o.get_meta("sees", false):
+			o.say(o.pick_line(LINES.spot), 1.6)
+		o.set_meta("sees", sees)
+		if sees:
+			seen = true
+			if stars > 0 and o.state != Npc.State.CHASE:
+				o.state = Npc.State.CHASE
+	for u in units:
+		var v: Vehicle = u.v
+		if is_instance_valid(v) and u.state == "drive" and v.pos2.distance_to(target) < CAR_SIGHT and world.clear_path(v.pos2, target, 0.05):
+			seen = true
+
+
+# ————————————————————————— Agents à pied —————————————————————————
+
+func _add_officer(p: Vector2, extra: bool) -> Npc:
+	_next_officer += 1
+	return npcs.add_officer(p, _next_officer, extra)
+
+
+## Garde les patrouilles au complet : un nouvel agent arrive loin du joueur.
+func _keep_patrols(delta: float, player: Player) -> void:
+	_patrol_timer -= delta
+	if _patrol_timer > 0:
+		return
+	_patrol_timer = 5.0
+	var want := int(world.zone.get("police", {}).get("patrols", 0))
+	var have := officers().filter(func(o): return not o.extra).size()
+	if have >= want or stars > 0:
+		return
+	var ids: Array = world.nodes.keys()
+	for k in 8:
+		var node: Dictionary = world.nodes[ids[rng.randi() % ids.size()]]
+		if node.pos.distance_to(player.pos2) > NpcManager.SPAWN_AWAY:
+			_add_officer(node.pos, false)
+			return
+
+
+func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
+	o.punch_cooldown = maxf(0.0, o.punch_cooldown - delta)
+	var car := player.vehicle
+	var player_at := car.pos2 if car else player.pos2
+	var sees: bool = o.get_meta("sees", false)
+	var target := player_at if sees else last_known
+	# Le suspect file en voiture : l'équipage remonte dans sa voiture de police.
+	var u = o.get_meta("unit") if o.has_meta("unit") else null
+	if u != null and car and o.pos2.distance_to(player_at) > 16.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
+		var veh: Vehicle = u.v
+		target = veh.pos2
+		if o.pos2.distance_to(veh.pos2) < 2.4:
+			_board(o, u)
+			return
+	var dist := o.pos2.distance_to(target)
+	var want := Vector2.ZERO
+	var close := 0.9 if not car else 2.0
+	if dist > close:
+		want = _toward(o, target)
+	var speed := RULES.OFFICER_SPEED if dist > 3.0 else 2.6
+	o.vel2 = o.vel2.lerp(want * speed, 1.0 - exp(-10.0 * delta))
+	if want != Vector2.ZERO:
+		o.facing = rotate_toward(o.facing, want.angle(), 10.0 * delta)
+	o.step_move(delta)
+	# Taser jusqu'à 2 étoiles, pistolet ensuite.
+	if not sees or not player.alive or o.punch_cooldown > 0:
+		return
+	var d := o.pos2.distance_to(player_at)
+	if stars < RULES.POLICE_GUN_FROM:
+		var tz: Dictionary = RULES.POLICE_TASER
+		if car == null and d < tz.range and player.stun_time <= 0:
+			o.punch_cooldown = tz.cooldown
+			o.facing = (player_at - o.pos2).angle()
+			var hit: bool = rng.randf() < tz.chance
+			if hit:
+				player.stun_time = tz.stun
+			o.say(o.pick_line(LINES.halt), 1.4)
+			events.append({"kind": "zap", "from": o.pos2, "to": player_at if hit else player_at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * 2.0, "hit": hit})
+	else:
+		var pg: Dictionary = RULES.POLICE_PISTOL
+		if d < pg.range:
+			o.punch_cooldown = pg.cooldown * (0.8 + rng.randf() * 0.4)
+			o.facing = (player_at - o.pos2).angle()
+			var hit: bool = rng.randf() < pg.chance
+			if hit:
+				if car:
+					car.shot(pg.car_damage)
+				else:
+					player.hurt(pg.damage)
+			var miss := Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * 3.0
+			events.append({"kind": "shot", "from": o.pos2, "to": player_at if hit else player_at + miss, "hit": hit and car == null, "npc": o})
+
+
+## Direction à suivre vers target : tout droit si rien ne gêne, sinon par les chemins des passants.
+func _toward(o: Npc, target: Vector2) -> Vector2:
+	if world.clear_path(o.pos2, target, 0.3):
+		return (target - o.pos2).normalized()
+	var t: float = o.get_meta("wp_t", 0.0) - get_physics_process_delta_time()
+	var wp: Vector2 = o.get_meta("wp", target)
+	if t <= 0 or o.pos2.distance_to(wp) < 0.6:
+		t = 0.6
+		var start := world.nearest_node(o.pos2, true)
+		var goal := world.nearest_node(target, true)
+		var chain := RoadGraph.shortest(world.nodes, start.id, goal.id)
+		wp = start.pos
+		# Le point de chemin visible le plus avancé.
+		for id: String in chain.slice(0, 4):
+			if world.clear_path(o.pos2, world.nodes[id].pos, 0.3):
+				wp = world.nodes[id].pos
+		if o.pos2.distance_to(wp) < 0.6 and chain.size() > 1:
+			wp = world.nodes[chain[1]].pos
+	o.set_meta("wp", wp)
+	o.set_meta("wp_t", t)
+	return (wp - o.pos2).normalized()
+
+
+## Arrestation : le joueur reste à portée d'un agent (à pied, ou dans une voiture arrêtée).
+func _arrest(delta: float, player: Player, events: Array) -> void:
+	var car := player.vehicle
+	var near := false
+	if player.alive and stars > 0 and (car == null or absf(car.speed) < 1.0):
+		var at := car.pos2 if car else player.pos2
+		var reach := RULES.ARREST_RANGE + (1.3 if car else 0.0)
+		for o in officers():
+			if o.state == Npc.State.CHASE and o.pos2.distance_to(at) < reach:
+				near = true
+				if arrest == 0.0:
+					o.say(o.pick_line(LINES.arrest), 1.5, true)
+				break
+	arrest = arrest + delta if near else maxf(0.0, arrest - delta * 2.0)
+	if arrest >= RULES.ARREST_TIME:
+		arrest = 0.0
+		events.append({"kind": "busted"})
+
+
+# ————————————————————————— Voitures de police —————————————————————————
+
+func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
+	for k in 20:
+		var e: Array = roads.edges[rng.randi() % roads.edges.size()]
+		var a: Vector2 = roads.nodes[e[0]].pos
+		var b: Vector2 = roads.nodes[e[1]].pos
+		var p := a.lerp(b, rng.randf())
+		var d := p.distance_to(player.pos2)
+		if d < SPAWN_MIN or d > SPAWN_MAX or world.blocked(p, 1.2):
+			continue
+		var free := true
+		for o in vehicles:
+			if o.pos2.distance_to(p) < 7.0:
+				free = false
+		if not free:
+			continue
+		var route := roads.route(p, player.pos2)
+		var heading := (route[0] - p).angle() if route[0].distance_to(p) > 1.0 else (b - a).angle()
+		var v: Vehicle = spawn_vehicle.call({
+			"id": "p%d" % _next_car, "name": "la voiture de police", "kind": "police", "style": "police",
+			"color": CAR_COLOR, "x": p.x, "y": p.y, "heading": rad_to_deg(heading),
+		})
+		_next_car += 1
+		v.driver = NpcManager.POLICE_LOOK
+		v.siren = true
+		units.append({"v": v, "state": "drive", "aboard": 2, "crew": [], "route": route, "repath": 1.0, "stuck": 0.0, "reverse": 0.0})
+		return
+
+
+func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]) -> void:
+	var v: Vehicle = u.v
+	if not is_instance_valid(v):
+		units.erase(u)
+		return
+	u.crew = u.crew.filter(func(o): return is_instance_valid(o) and o.alive)
+	if v.wrecked:
+		if u.aboard > 0:
+			_deploy(u)
+		_abandon(u)
+		return
+	match u.state:
+		"parked":
+			v.ai_controls = {}
+			v.siren = stars > 0
+			if u.crew.is_empty() and u.aboard == 0:
+				_abandon(u)
+		"leave":
+			v.siren = false
+			if v.pos2.distance_to(player.pos2) > GONE_AWAY:
+				units.erase(u)
+				remove_vehicle.call(v)
+				return
+			if u.route.is_empty():
+				u.route = roads.route(v.pos2, _far_point(player.pos2))
+			_follow(u, delta, vehicles, u.route.back(), 9.0)
+		"drive":
+			v.siren = true
+			var car := player.vehicle
+			var target := last_known
+			if v.pos2.distance_to(player.pos2) < CAR_SIGHT and world.clear_path(v.pos2, player.pos2, 0.05):
+				target = car.pos2 if car else player.pos2
+			var d := v.pos2.distance_to(target)
+			var slow_target := car == null or absf(car.speed) < 3.0
+			if d < 9.0 and slow_target:
+				_deploy(u)
+				return
+			u.repath -= delta
+			if u.repath <= 0 or u.route.is_empty():
+				u.repath = 1.0
+				u.route = roads.route(v.pos2, target)
+			# Tout près et en vue : droit dessus.
+			if d < 18.0 and world.clear_path(v.pos2, target, 1.0):
+				u.route = [target]
+			# On freine en arrivant (pas question d'emboutir un suspect arrêté).
+			var cruise := clampf((d - 8.0) * 0.9, 2.5, 12.0) if slow_target else 12.0
+			_follow(u, delta, vehicles, target, cruise)
+
+
+## Conduite le long de la route calculée (gyrophare : on double par la gauche si quelqu'un gêne).
+func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector2, cruise: float) -> void:
+	var v: Vehicle = u.v
+	var route: Array = u.route
+	while route.size() > 1 and v.pos2.distance_to(route[0]) < 4.0:
+		route.pop_front()
+	var aim: Vector2 = route[0] if not route.is_empty() else goal
+	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
+	var target_v := maxf(cruise * 0.4, cruise - 7.0 * clampf(absf(diff) / 1.2, 0.0, 1.0))
+	if route.size() > 1:
+		var turn := absf(angle_difference((route[0] - v.pos2).angle(), (route[1] - route[0]).angle()))
+		if turn > 0.6 and v.pos2.distance_to(route[0]) < 12.0:
+			target_v = minf(target_v, 5.5)
+	# Quelqu'un devant : on ralentit et on se décale.
+	var bias := 0.0
+	for o in vehicles:
+		if o == v:
+			continue
+		var rel := o.pos2 - v.pos2
+		var ahead := rel.dot(v.forward)
+		var lat := rel.dot(Vector2(-v.forward.y, v.forward.x))
+		if ahead > 0 and ahead < 8.0 and absf(lat) < 2.0:
+			target_v = minf(target_v, 3.0 if ahead < 5.0 else 6.0)
+			bias = -0.6 if lat >= 0 else 0.6
+	var steer := clampf(diff * 2.2 + bias, -1.0, 1.0)
+	if u.reverse > 0:
+		u.reverse -= delta
+		v.ai_controls = {"throttle": -0.8, "steer": -steer, "handbrake": false}
+		return
+	if absf(v.speed) < 0.5 and target_v > 2.0:
+		u.stuck += delta
+		if u.stuck > 1.5:
+			u.stuck = 0.0
+			u.reverse = 1.1
+	else:
+		u.stuck = 0.0
+	var err := target_v - v.speed
+	var throttle := clampf(err * 0.6, 0.15, 1.0) if err > 0 else clampf(err * 0.4, -1.0, 0.0)
+	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": false}
+
+
+## Les agents descendent de la voiture (de chaque côté si possible).
+func _deploy(u: Dictionary) -> void:
+	var v: Vehicle = u.v
+	v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true}
+	var left := v.left_side()
+	var spots := [v.pos2 + left * 1.7, v.pos2 - left * 1.7, v.pos2 - v.forward * 2.6, v.pos2 + v.forward * 2.6]
+	var placed := 0
+	for s: Vector2 in spots:
+		if placed >= u.aboard:
+			break
+		if world.blocked(s, 0.4):
+			continue
+		var o := _add_officer(s, true)
+		o.state = Npc.State.CHASE
+		o.facing = (s - v.pos2).angle()
+		o.set_meta("unit", u)
+		u.crew.append(o)
+		placed += 1
+	u.aboard = 0
+	u.state = "parked"
+	v.driver = {}
+
+
+## Un agent remonte dans sa voiture ; quand tout l'équipage est là, la voiture repart.
+func _board(o: Npc, u: Dictionary) -> void:
+	u.crew.erase(o)
+	u.aboard += 1
+	npcs.npcs.erase(o)
+	o.queue_free()
+	if u.crew.is_empty():
+		var v: Vehicle = u.v
+		v.driver = NpcManager.POLICE_LOOK
+		u.state = "drive"
+		u.route = []
+		u.repath = 0.0
+
+
+## Bout de route le plus loin du joueur (pour repartir).
+func _far_point(from: Vector2) -> Vector2:
+	var best := from
+	for id: String in roads.nodes:
+		var p: Vector2 = roads.nodes[id].pos
+		if p.distance_to(from) > best.distance_to(from):
+			best = p
+	return best

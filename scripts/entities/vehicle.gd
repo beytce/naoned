@@ -39,6 +39,9 @@ var steer := 0.0
 var slip := 0.0
 var impact := 0.0
 var occupied := false
+## Voiture de police (gyrophare) ; siren : gyrophare allumé.
+var police := false
+var siren := false
 var model: VehicleModel
 
 
@@ -61,7 +64,8 @@ func _init(def: Dictionary) -> void:
 	add_child(shape)
 	position = Vector3(def.x, 0, def.y)
 	rotation.y = -heading
-	model = VehicleModel.new(color)
+	police = def.get("style", "") == "police"
+	model = VehicleModel.new(color, police)
 	add_child(model)
 
 

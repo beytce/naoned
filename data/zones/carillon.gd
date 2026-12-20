@@ -106,6 +106,10 @@ const ZONE := {
 
 	# Où l'on se réveille après avoir été mis K.-O.
 	"hospital": {"x": 40, "y": 63, "facing": -90, "name": "Dispensaire du Port"},
+	# Arrêté par la police : on ressort ici (armes confisquées).
+	"police_station": {"x": 70, "y": 63, "facing": -90, "name": "Commissariat du Port"},
+	# Agents qui patrouillent à pied dans le quartier.
+	"police": {"patrols": 2},
 
 	# Décor. rot : orientation en degrés (0 = face au sud). size : rayon ou largeur selon le type.
 	"props": [

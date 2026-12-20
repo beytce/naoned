@@ -34,6 +34,8 @@ func _run() -> void:
 	await _test_traffic()
 	print("Combat")
 	await _test_combat()
+	print("Police")
+	await _test_police()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -403,3 +405,151 @@ func _test_combat() -> void:
 	check(p2.weapon == "shotgun", "changer d'arme fait le tour")
 	p2.free()
 	scene.queue_free()
+
+
+func _test_police() -> void:
+	var R = preload("res://data/rules.gd")
+	# Réseau des routes : carrefours reliés, chemins qui restent sur la chaussée.
+	var w := ZoneWorld.new(ZONE)
+	var roads := RoadGraph.new(ZONE.roads)
+	check(roads.nodes.size() >= 4 and roads.edges.size() >= 4, "réseau des routes construit (%d points)" % roads.nodes.size())
+	for pair in [[Vector2(24, 8), Vector2(56, 40)], [Vector2(5, 24), Vector2(70, 56)], [Vector2(56, 5), Vector2(24, 50)]]:
+		var r := roads.route(pair[0], pair[1])
+		var ok := r.size() >= 1 and (r.back() as Vector2).distance_to(pair[1]) < 1.0
+		var prev: Vector2 = pair[0]
+		for q: Vector2 in r:
+			ok = ok and w.clear_path(prev, q, 1.0)
+			prev = q
+		check(ok, "chemin par les routes de %s à %s" % [pair[0], pair[1]])
+
+	var scene := Node3D.new()
+	root.add_child(scene)
+	w.build_physics(scene)
+	var npcs := NpcManager.new(w)
+	scene.add_child(npcs)
+	var cars: Array[Vehicle] = []
+	var add_car := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		cars.append(v)
+		scene.add_child(v)
+		return v
+	var remove_car := func(v: Vehicle) -> void:
+		cars.erase(v)
+		v.queue_free()
+	var police := Police.new(w, npcs, add_car, remove_car)
+	scene.add_child(police)
+	check(police.officers().size() == ZONE.police.patrols, "des agents patrouillent")
+	var player := Player.new()
+	scene.add_child(player)
+	var far := Vector2(78, 62)
+	var hide_all := func() -> void:
+		for n in npcs.npcs:
+			if n.state != Npc.State.FIXED:
+				n.pos2 = far
+	var run := func(seconds: float) -> Array:
+		var ev := []
+		for i in int(seconds * 30):
+			ev.append_array(police.update(1.0 / 30, player, cars))
+		return ev
+
+	# Personne ne voit : rien ne se passe.
+	hide_all.call()
+	player.pos2 = Vector2(40, 30)
+	police.crime("assault", player.pos2)
+	run.call(5.0)
+	check(police.stars == 0 and police.pending.is_empty(), "sans témoin, la police ne sait rien")
+
+	# Un témoin voit, appelle au bout de quelques secondes.
+	var civ: Npc = npcs.npcs.filter(func(n): return not n.police and n.state != Npc.State.FIXED)[0]
+	civ.pos2 = Vector2(44, 30)
+	police.crime("assault", player.pos2)
+	check(police.pending.size() == 1 and police.stars == 0, "le témoin part appeler")
+	var ev: Array = run.call(R.CALL_DELAY + 0.3)
+	check(police.stars == 1 and ev.any(func(e): return e.kind == "called"), "après l'appel : 1 étoile")
+	police.clear()
+
+	# Le témoin est réduit au silence avant d'appeler.
+	police.crime("gunfire", player.pos2)
+	check(police.pending.size() == 1, "un témoin entend les coups de feu")
+	npcs.hurt(civ, 999, player.pos2)
+	npcs.crimes.clear()
+	run.call(R.CALL_DELAY + 0.3)
+	check(police.stars == 0, "témoin mort avant d'appeler : pas d'étoile")
+
+	# Un témoin derrière un mur ne voit rien (le joueur est dans la supérette, porte au sud).
+	var other: Npc = npcs.npcs.filter(func(n): return n.alive and not n.police and n.state != Npc.State.FIXED)[0]
+	other.pos2 = Vector2(36, 19)
+	police.crime("assault", Vector2(36, 9))
+	check(police.pending.is_empty(), "pas de témoin à travers un mur")
+	other.pos2 = far
+
+	# Un agent voit la scène : tout de suite recherché, il poursuit.
+	var cop: Npc = police.officers()[0]
+	cop.pos2 = Vector2(46, 30)
+	police.crime("assault", player.pos2)
+	check(police.stars >= 1 and cop.state == Npc.State.CHASE, "un agent voit : recherché tout de suite")
+
+	# Arrestation : l'agent est contre le joueur.
+	cop.pos2 = player.pos2 + Vector2(0.8, 0)
+	var busted := false
+	for i in 90:
+		await physics_frame
+		for e in police.update(1.0 / 60, player, cars):
+			busted = busted or e.kind == "busted"
+	check(busted, "l'agent au contact arrête le joueur")
+	police.clear()
+	check(police.stars == 0 and cop.state != Npc.State.CHASE, "fin de poursuite : l'agent reprend sa ronde")
+	var p2 := Player.new()
+	p2.give_weapon("pistol", 24)
+	p2.confiscate()
+	check(p2.weapons == ["fists"] and p2.ammo.is_empty(), "arrêté : armes confisquées")
+	p2.free()
+
+	# On sème la police quand plus personne ne nous voit.
+	for o in police.officers():
+		o.pos2 = far
+	police.points = R.WANTED_STEPS[0]
+	police.last_known = player.pos2
+	ev = run.call(R.LOSE_BASE + R.LOSE_PER_STAR + 1.0)
+	check(police.stars == 0 and ev.any(func(e): return e.kind == "lost"), "hors de vue assez longtemps : semé")
+	for v in cars.duplicate():
+		remove_car.call(v)
+	police.units.clear()
+
+	# Une voiture de police vient par les routes jusqu'au joueur et les agents descendent.
+	player.pos2 = Vector2(40, 24)
+	police.points = R.WANTED_STEPS[1]
+	police.last_known = player.pos2
+	police.seen = false
+	var deployed := false
+	var start_d := INF
+	for i in 60 * 30:
+		await physics_frame
+		police.update(1.0 / 60, player, cars)
+		for v in cars:
+			v.drive(1.0 / 60, v.ai_controls if not v.driver.is_empty() else {})
+		if i == 30 and not police.units.is_empty():
+			start_d = (police.units[0].v as Vehicle).pos2.distance_to(player.pos2)
+		if police.units.any(func(u): return u.state == "parked"):
+			deployed = true
+			break
+	check(start_d >= Police.SPAWN_MIN - 3.0, "la voiture de police arrive de loin (%.0f m)" % start_d)
+	check(deployed, "la voiture de police rejoint le joueur et les agents descendent")
+	if deployed:
+		var u: Dictionary = police.units.filter(func(u): return u.state == "parked")[0]
+		check(u.crew.size() == 2 and u.crew.all(func(o): return o.state == Npc.State.CHASE), "deux agents à pied poursuivent")
+	# Taser jusqu'à 2 étoiles : le joueur finit paralysé ou arrêté.
+	var stunned := false
+	for i in 60 * 8:
+		await physics_frame
+		for e in police.update(1.0 / 60, player, cars):
+			busted = e.kind == "busted"
+		stunned = stunned or player.stun_time > 0
+	check(stunned, "les agents utilisent le taser")
+	scene.queue_free()
+
+	# Sauvegarde : une voiture de police volée le reste.
+	var back := SaveManager.parse(JSON.stringify({"version": 3, "zone": "carillon", "driving": "p1",
+		"player": {"x": 1, "y": 2, "facing": 0},
+		"vehicles": [{"id": "p1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "police"}]}))
+	check(back.vehicles[0].style == "police", "la voiture de police volée est sauvegardée")

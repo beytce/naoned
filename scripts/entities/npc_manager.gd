@@ -32,6 +32,7 @@ const LINES := {
 	"brawl": ["Une bagarre !", "Arrêtez !", "Appelez la police !", "Oh là là !"],
 	"gunfire": ["Il est armé !", "Sauve qui peut !", "Couchez-vous !", "Aaah !"],
 	"giveup": ["Pff… T'as de la chance.", "La prochaine fois…", "C'est ça, file !"],
+	"police_talk": ["Circulez, il n'y a rien à voir.", "Tout va bien, citoyen ?", "Je vous ai à l'œil.", "Le quartier est calme. Pour l'instant."],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -54,8 +55,16 @@ const SPAWN_AWAY := 26.0
 const BODY_TIME := 4.0
 const FADE_TIME := 2.0
 
+## Uniforme des agents (la casquette prend la couleur de la chemise).
+const POLICE_LOOK := {
+	"skin": "#f6c8a4", "shirt": "#6f86c9", "pants": "#3d4a73", "hair": "#3d4a73",
+	"hair_style": "cap", "scale": 1.0,
+}
+
 var world: ZoneWorld
 var npcs: Array[Npc] = []
+## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
+var crimes: Array = []
 var _next_extra := EXTRA_ID
 
 
@@ -121,7 +130,7 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.state = Npc.State.TALK
 	n.timer = 3.0
 	n.vel2 = Vector2.ZERO
-	n.say(n.pick_line(LINES.talk), 3.2, true)
+	n.say(n.pick_line(LINES.police_talk if n.police else LINES.talk), 3.2, true)
 
 
 ## Renvoie les coups portés au joueur ce tour-ci : [{npc}].
@@ -144,9 +153,10 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.model.rotation.y = -n.facing
 			n.model.animate(0, delta)
 			continue
-		_perceive(n, car, horn)
-		_think(n, delta, player)
-		_move(n, delta, player)
+		if n.state != Npc.State.CHASE:
+			_perceive(n, car, horn)
+			_think(n, delta, player)
+			_move(n, delta, player)
 		_contacts(n, player, vehicles)
 		if n.state == Npc.State.FIGHT:
 			_fight(n, delta, player, events)
@@ -206,10 +216,34 @@ func add_driver(p: Vector2, look: Dictionary, threat: Vector2, lines: Array, pul
 	return n
 
 
+## Un agent de police. extra : arrivé en renfort (il repart une fois la poursuite finie).
+func add_officer(p: Vector2, seed_value: int, extra_unit: bool) -> Npc:
+	var n := Npc.new(seed_value, p, "", "Agent", POLICE_LOOK)
+	n.police = true
+	n.brave = true
+	n.extra = extra_unit
+	n.walk_speed = 1.3
+	var node := world.nearest_node(p, true)
+	n.target = node.id
+	npcs.append(n)
+	add_child(n)
+	return n
+
+
+## Remet un agent en patrouille (fin de poursuite).
+func back_to_patrol(n: Npc) -> void:
+	if not n.alive:
+		return
+	n.state = Npc.State.WALK
+	n.provoked = false
+	n.target = world.nearest_node(n.pos2, true).id
+	n.prev = ""
+
+
 ## Les passants qui voient la scène prennent peur.
 func alarm(at: Vector2, radius: float, lines: Array) -> void:
 	for n in npcs:
-		if n.state == Npc.State.FIXED:
+		if n.state == Npc.State.FIXED or n.police:
 			continue
 		if n.pos2.distance_to(at) < radius and not n.busy():
 			_flee(n, at, lines, 3.0)
@@ -234,7 +268,11 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		n.provoked = true
 	if n.health <= 0:
 		_die(n, from)
+		if by_player:
+			crimes.append({"kind": "murder_police" if n.police else "murder", "pos": n.pos2, "npc": n})
 		return
+	if by_player:
+		crimes.append({"kind": "assault_police" if n.police else "assault", "pos": n.pos2, "npc": n})
 	if stun > 0 or knock:
 		n.state = Npc.State.KNOCKED
 		n.timer = stun if stun > 0 else 1.2
@@ -247,6 +285,9 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 
 ## Après un coup : les courageux se battent, les autres s'enfuient.
 func _react(n: Npc, from: Vector2) -> void:
+	if n.police:
+		n.state = Npc.State.CHASE
+		return
 	if n.brave and n.provoked and n.health > RULES.NPC_HEALTH * 0.35:
 		if n.state != Npc.State.FIGHT:
 			n.say(n.pick_line(LINES.fight), 1.8, true)
@@ -268,7 +309,7 @@ func _die(n: Npc, from: Vector2) -> void:
 
 ## Un nouveau passant arrive sur un chemin loin du joueur (pour garder la rue vivante).
 func _replenish(player_pos: Vector2) -> void:
-	var regular := npcs.filter(func(n): return not n.extra and n.state != Npc.State.FIXED)
+	var regular := npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED)
 	if regular.size() >= int(world.zone.npc_count):
 		return
 	var ids: Array = world.nodes.keys()
@@ -331,7 +372,9 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 			n.fall = minf(1.0, n.fall + delta * 6.0)
 			if n.timer <= 0:
 				n.fall = 0.99
-				if n.provoked and n.brave and player.vehicle == null:
+				if n.police:
+					n.state = Npc.State.CHASE
+				elif n.provoked and n.brave and player.vehicle == null:
 					_react(n, player.pos2)
 				else:
 					_flee(n, n.threat, LINES.angry, 3.0)

@@ -16,7 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
-`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "restart")` pour les essais automatiques (état dans `window.pmState`).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -37,8 +37,8 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|
 | `data/weapons.gd`, `data/rules.gd` | Armes (prix, dégâts, portée) et réglages (santé, argent de départ, frais d'hôpital). |
 | `data/zones/` | **La carte, en données** : une zone = un fichier (rues, maisons, objets, chemins des passants). |
-| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation). |
-| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation : la logique de jeu. |
+| `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). |
+| `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police) : la logique de jeu. |
 | `scripts/render/` | Affichage : décor fusionné, figurines, voiture, caméra, effet maquette. |
 | `scripts/ui/` | Interface : bulles, messages, commandes tactiles, menu. |
 | `scripts/save/` | Sauvegarde locale versionnée. |

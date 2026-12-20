@@ -7,7 +7,7 @@ const RADIUS := 0.32
 
 const RULES := preload("res://data/rules.gd")
 
-enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD }
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE }
 
 const SKINS := ["#ffe0c7", "#f6c8a4", "#e0a77e", "#b97c55", "#8a5638", "#ffd9b8"]
 const SHIRTS := ["#ff9fb2", "#8fd6c9", "#b9a4f0", "#ffd27a", "#9fc8ff", "#ffb38a", "#c6e88f", "#f7a6e0"]
@@ -39,6 +39,8 @@ var brave := false
 var provoked := false
 ## Ajouté en cours de partie (conducteur descendu) : disparaît une fois loin du joueur.
 var extra := false
+## Agent de police (CHASE : en poursuite, piloté par la police et non par les passants).
+var police := false
 var punch_cooldown := 0.0
 ## Temps passé à terre une fois mort (la figurine s'efface ensuite).
 var dead_time := 0.0
@@ -103,7 +105,7 @@ func say(text: String, seconds := 2.2, force := false) -> void:
 
 
 func busy() -> bool:
-	return state in [State.FLEE, State.KNOCKED, State.FIGHT, State.DEAD]
+	return state in [State.FLEE, State.KNOCKED, State.FIGHT, State.DEAD, State.CHASE]
 
 
 var alive: bool:

@@ -32,6 +32,8 @@ var attack_cooldown := 0.0
 var since_hurt := 99.0
 ## K.-O. : temps écoulé depuis la chute (le joueur se réveille au dispensaire).
 var down_time := -1.0
+## Paralysé par un taser (secondes restantes).
+var stun_time := 0.0
 
 var alive: bool:
 	get: return down_time < 0
@@ -51,6 +53,13 @@ func give_weapon(id: String, start_ammo := 0) -> void:
 
 
 ## Arme suivante (step = 1) ou précédente (step = -1) parmi celles possédées.
+## Arrêté : armes et munitions confisquées (on garde ses poings).
+func confiscate() -> void:
+	weapons = ["fists"]
+	ammo = {}
+	weapon = "fists"
+
+
 func cycle_weapon(step: int) -> void:
 	var i := weapons.find(weapon)
 	weapon = weapons[posmod(i + step, weapons.size())]
@@ -70,6 +79,7 @@ func hurt(damage: float) -> void:
 func recover(delta: float) -> void:
 	since_hurt += delta
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	stun_time = maxf(0.0, stun_time - delta)
 	if alive and since_hurt > RULES.REGEN_DELAY:
 		health = minf(RULES.PLAYER_HEALTH, health + RULES.REGEN_PER_SECOND * delta)
 
@@ -105,7 +115,7 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		facing = vehicle.heading
 		vel2 = Vector2.ZERO
 		return
-	if not alive:
+	if not alive or stun_time > 0:
 		move = Vector2.ZERO
 	var target := move * (RUN if run else WALK)
 	vel2 = vel2.lerp(target, 1.0 - exp(-14.0 * delta))

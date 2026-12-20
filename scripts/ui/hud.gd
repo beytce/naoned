@@ -25,6 +25,42 @@ var _pool: Array[PanelContainer] = []
 var _used := 0
 var _bubble_styles := {}
 var menu_button: Button
+var _wanted: WantedStars
+
+
+## Niveau de recherche : cinq étoiles dessinées (pleines = recherché). Clignotent quand
+## la police a perdu ta trace et te cherche.
+class WantedStars extends Control:
+	var stars := 0
+	var blink := false
+	var _t := 0.0
+	var _shown := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size = Vector2(5 * 30 + 16, 40)
+		size = custom_minimum_size
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_shown = move_toward(_shown, 1.0 if stars > 0 else 0.0, delta * 2.0)
+		modulate.a = _shown * ((0.45 + 0.55 * absf(sin(_t * 4.0))) if blink else 1.0)
+		visible = _shown > 0.01
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_style_box(Hud.round_box(Color(Hud.C.PAPER, 0.94), 20), Rect2(Vector2.ZERO, size))
+		for i in 5:
+			var c := Vector2(20 + i * 30, size.y / 2)
+			var pts := PackedVector2Array()
+			for k in 10:
+				var r := 11.0 if k % 2 == 0 else 4.8
+				var a := -PI / 2 + k * PI / 5
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+			var on := i < stars
+			draw_colored_polygon(pts, Color("#ffcf5a") if on else Color("#e6dcef"))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(Hud.C.INK, 0.85 if on else 0.25), 1.6, true)
 
 
 func _init() -> void:
@@ -131,6 +167,11 @@ void fragment() {
 	menu_button.position = Vector2(-58, 12)
 	root.add_child(menu_button)
 
+	_wanted = WantedStars.new()
+	_wanted.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_wanted.position = Vector2(-58 - 12 - _wanted.size.x, 15)
+	root.add_child(_wanted)
+
 
 static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -193,6 +234,12 @@ func set_stats(health: float, money: int, weapon: String) -> void:
 	if _weapon.text != weapon:
 		_weapon.text = weapon
 	_stats.reset_size()
+
+
+## Étoiles de recherche (0 à 5). searching : la police a perdu ta trace (les étoiles clignotent).
+func set_wanted(stars: int, searching: bool) -> void:
+	_wanted.stars = stars
+	_wanted.blink = searching
 
 
 func flash_hurt() -> void:

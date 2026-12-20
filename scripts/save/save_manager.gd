@@ -51,6 +51,8 @@ static func parse(text: String) -> Dictionary:
 			"color": v.color if v.get("color") is String and Color.html_is_valid(v.color) else "#ffd66e",
 			"x": float(v.x), "y": float(v.y), "heading": float(v.heading),
 			"health": clampf(float(v.health), 0.0, 100.0) if _nums(v, ["health"]) else 100.0,
+			# Voiture de police volée (champ facultatif : les anciennes parties ne l'ont pas).
+			"style": "police" if v.get("style") == "police" else "",
 		})
 	return {
 		"version": VERSION,

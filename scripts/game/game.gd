@@ -17,6 +17,7 @@ var player: Player
 var vehicles: Array[Vehicle] = []
 var npcs: NpcManager
 var traffic: Traffic
+var police: Police
 var combat: Combat
 var effects: Effects
 var shop: ShopMenu
@@ -40,6 +41,8 @@ var _perf := {"warm": 2.0, "t": 0.0, "frames": 0}
 var _upkeep := 0.0
 var _wreck_told: Vehicle = null
 var _debug_cb: JavaScriptObject
+## Arrestation en cours (secondes écoulées), -1 sinon.
+var _busted := -1.0
 
 
 func _ready() -> void:
@@ -61,6 +64,8 @@ func _ready() -> void:
 	add_child(npcs)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
+	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
+	add_child(police)
 	combat = Combat.new(world)
 	effects = Effects.new()
 	add_child(effects)
@@ -150,6 +155,12 @@ func _debug_command(args: Array) -> void:
 		"give":
 			player.give_weapon(parts[1], 24)
 			player.weapon = parts[1]
+		"crime":
+			police.crime(parts[1], player.pos2)
+		"wanted":
+			police.points = 0.0 if int(parts[1]) <= 0 else float(RULES.WANTED_STEPS[int(parts[1]) - 1])
+			police.last_known = player.pos2
+			police.unseen_time = 0.0
 		"restart":
 			_restart()
 			return
@@ -162,6 +173,10 @@ func _debug_command(args: Array) -> void:
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
 		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
+		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
+		"unseen": police.unseen_time, "pending": police.pending.size(), "stun": player.stun_time,
+		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
+		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
 		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
 	JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
 
@@ -211,11 +226,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	player.recover(delta)
-	if not player.alive:
+	if _busted >= 0:
+		_arrested(delta)
+	elif not player.alive:
 		_knocked_out(delta)
-	elif Controls.just("action"):
+	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
-	if player.alive and player.vehicle == null:
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0:
 		_weapons_input()
 	var horn := false
 	if Controls.just("horn") and player.vehicle:
@@ -248,6 +265,12 @@ func _physics_process(delta: float) -> void:
 		sound.play("punch", -10.0)
 		effects.star(player.pos2)
 		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+	# Police : les crimes du tour (vus ou non), puis les agents et les voitures.
+	for c in npcs.crimes:
+		police.crime(c.kind, c.pos, c.npc)
+	npcs.crimes.clear()
+	for e in police.update(delta, player, vehicles):
+		_police_event(e)
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -327,6 +350,7 @@ func _attack() -> void:
 				effects.tracer(t[0], t[1])
 				effects.puff(t[1])
 			npcs.alarm(player.pos2, 22.0, NpcManager.LINES.gunfire)
+			police.crime("gunfire", player.pos2)
 		"stun":
 			sound.play("taser")
 			for t in res.traces:
@@ -355,12 +379,68 @@ func _knocked_out(delta: float) -> void:
 		player.health = RULES.PLAYER_HEALTH
 		player.down_time = -1.0
 		player.since_hurt = 99.0
-		player.pos2 = Vector2(h.x, h.y)
-		player.facing = deg_to_rad(h.facing)
-		player.vel2 = Vector2.ZERO
-		camera.snap(player.pos2)
-		hud.blackout(false)
+		_wake_at(h)
 		hud.toast("Réveil au %s. Frais : %d €" % [h.name, fee], 4.0)
+		_save()
+
+
+## Réveil quelque part (dispensaire, commissariat) : la poursuite est finie.
+func _wake_at(spot: Dictionary) -> void:
+	if player.vehicle:
+		_exit_vehicle()
+	player.pos2 = Vector2(spot.x, spot.y)
+	player.facing = deg_to_rad(spot.facing)
+	player.vel2 = Vector2.ZERO
+	player.stun_time = 0.0
+	police.clear()
+	camera.snap(player.pos2)
+	hud.blackout(false)
+
+
+# ————————————————————————— Police —————————————————————————
+
+func _police_event(e: Dictionary) -> void:
+	match e.kind:
+		"called":
+			hud.toast("Un témoin a appelé la police !", 2.5)
+		"wanted":
+			if e.stars >= 3 and not e.has("told"):
+				hud.toast("La police tire à vue !", 2.0)
+		"lost":
+			hud.toast("Tu as semé la police.", 2.5)
+		"zap":
+			sound.play("taser", -10.0)
+			effects.zap(e.from, e.to)
+			if e.hit:
+				hud.flash_hurt()
+		"shot":
+			sound.play("pistol", -12.0)
+			effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
+			effects.tracer(e.from, e.to)
+			(e.npc as Npc).model.attack("gun")
+			if e.hit:
+				hud.flash_hurt()
+				effects.star(player.pos2)
+		"busted":
+			if _busted < 0 and player.alive:
+				_busted = 0.0
+				if player.vehicle:
+					_exit_vehicle()
+
+
+## Arrêté : fondu, puis on ressort du commissariat sans ses armes.
+func _arrested(delta: float) -> void:
+	_busted += delta
+	player.stun_time = maxf(player.stun_time, 0.2)
+	if _busted > 1.2:
+		hud.blackout(true)
+	if _busted > 3.0:
+		_busted = -1.0
+		var st: Dictionary = ZONE.police_station
+		var had := player.weapons.size() > 1
+		player.confiscate()
+		_wake_at(st)
+		hud.toast("Arrêté. Sortie du %s%s" % [st.name, " : armes confisquées." if had else "."], 4.0)
 		_save()
 
 
@@ -411,7 +491,7 @@ func _nearest_jackable() -> Vehicle:
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
 	for v in vehicles:
-		if v.driver.is_empty() or absf(v.speed) > JACK_SPEED:
+		if v.driver.is_empty() or v.police or absf(v.speed) > JACK_SPEED:
 			continue
 		var d := v.pos2.distance_to(player.pos2)
 		if d < bd:
@@ -449,7 +529,8 @@ func _do_action() -> void:
 	if j:
 		# On ouvre la portière et on sort le conducteur : il tombe, puis s'enfuit en criant.
 		j.speed = 0.0
-		npcs.add_driver(_door_spot(j), j.driver, player.pos2, NpcManager.LINES.robbed, true)
+		var victim := npcs.add_driver(_door_spot(j), j.driver, player.pos2, NpcManager.LINES.robbed, true)
+		police.crime("carjack", j.pos2, victim)
 		npcs.alarm(j.pos2, 14.0, NpcManager.LINES.witness)
 		traffic.release(j)
 		_enter(j)
@@ -462,6 +543,11 @@ func _do_action() -> void:
 
 
 func _enter(v: Vehicle, save_now := true) -> void:
+	if v.police and save_now and not v.has_meta("stolen"):
+		v.set_meta("stolen", true)
+		police.vehicle_taken(v)
+		police.crime("steal_police", v.pos2)
+	v.kind = "extra" if v.kind == "police" else v.kind
 	player.vehicle = v
 	v.occupied = true
 	player.collision_layer = 0
@@ -514,9 +600,15 @@ func _process(delta: float) -> void:
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
 	player.model.set_weapon(player.weapon)
 	if not menu.is_open and not shop.is_open:
-		player.model.animate(player.speed(), delta, 0.0 if player.alive else minf(1.0, player.down_time * 4.0))
+		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
+		if player.stun_time > 0 and _busted < 0:
+			fall = maxf(fall, 0.85)
+		player.model.animate(player.speed(), delta, fall)
+	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
 		n.model.position.y = _ground_at(n.pos2) + 0.05
+		if n.police:
+			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (Player.LOOK if v == car else {}))
 		v.model.sync(v, delta)
@@ -563,10 +655,22 @@ func _process(delta: float) -> void:
 	hud.end_bubbles()
 	hud.set_stats(player.health, player.money, _weapon_text())
 	touch.weapon_label = WEAPONS[player.weapon].name
-	if car:
+	if _busted >= 0:
+		hud.set_status("Arrêté !", true)
+	elif police.arrest > 0:
+		hud.set_status("La police t'arrête ! Fuis !", true)
+	elif player.stun_time > 0 and _busted < 0:
+		hud.set_status("Paralysé par le taser !", true)
+	elif car:
 		hud.set_status("En panne" if car.wrecked else "État de la voiture : %d %%" % ceili(car.health), car.health < Vehicle.SMOKE_AT)
 	else:
 		hud.set_status("")
+	hud.set_wanted(police.stars, police.stars > 0 and not police.seen)
+	var siren_d := INF
+	for u in police.units:
+		if is_instance_valid(u.v) and (u.v as Vehicle).siren:
+			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
+	sound.siren(siren_d)
 	_auto_quality(delta)
 
 
@@ -639,10 +743,13 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind == "traffic":
+		if v.kind == "traffic" or v.kind == "police":
 			continue
-		list.append({"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
-			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health})
+		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
+			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
+		if v.police:
+			entry.style = "police"
+		list.append(entry)
 	return {
 		"zone": ZONE.id,
 		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
@@ -665,7 +772,9 @@ func _apply_save(s: Dictionary) -> void:
 				found = v
 		if found == null and sv.kind == "extra":
 			found = _add_vehicle({"id": sv.id, "name": sv.name, "kind": "extra", "color": sv.color,
-				"x": sv.x, "y": sv.y, "heading": rad_to_deg(sv.heading)})
+				"x": sv.x, "y": sv.y, "heading": rad_to_deg(sv.heading), "style": sv.get("style", "")})
+			if found.police:
+				found.set_meta("stolen", true)
 		if found:
 			found.place(Vector2(sv.x, sv.y), sv.heading)
 			found.health = sv.health

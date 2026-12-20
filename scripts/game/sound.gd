@@ -7,6 +7,7 @@ const RATE := 22050
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
+var _siren: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -15,6 +16,10 @@ func _ready() -> void:
 		"horn": _horn(), "punch": _punch(), "pistol": _shot(0.16, 0.55), "shotgun": _shot(0.32, 0.8),
 		"taser": _buzz(), "buy": _chime(),
 	}
+	_siren = AudioStreamPlayer.new()
+	_siren.stream = _siren_loop()
+	_siren.volume_db = -80.0
+	add_child(_siren)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -8.0
@@ -30,6 +35,17 @@ func play(id: String, volume_db := -8.0) -> void:
 	p.stream = _streams[id]
 	p.volume_db = volume_db
 	p.play()
+
+
+## Sirène de police : distance de la voiture la plus proche (INF = aucune, on coupe).
+func siren(distance: float) -> void:
+	if distance > 45.0:
+		if _siren.playing:
+			_siren.stop()
+		return
+	_siren.volume_db = lerpf(-12.0, -34.0, clampf(distance / 45.0, 0.0, 1.0))
+	if not _siren.playing:
+		_siren.play()
 
 
 func honk() -> void:
@@ -105,3 +121,20 @@ static func _chime() -> AudioStreamWAV:
 			var t := float(i) / RATE
 			s.append(sin(TAU * note * t) * exp(-t * 14.0) * 0.6)
 	return _wav(s)
+
+
+## « Pin-pon » doux qui tourne en boucle : deux notes qui alternent.
+static func _siren_loop() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	var phase := 0.0
+	for note in [740.0, 554.0]:
+		for i in int(RATE * 0.5):
+			var t := float(i) / RATE
+			phase += note / RATE
+			var tri := absf(fmod(phase, 1.0) * 4.0 - 2.0) - 1.0
+			s.append(tri * 0.55 * minf(1.0, t / 0.02) * minf(1.0, (0.5 - t) / 0.02))
+	var w := _wav(s)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = s.size()
+	return w
