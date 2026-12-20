@@ -70,6 +70,8 @@ func build() -> Node3D:
 		_prop(p)
 	for it in _world.interiors:
 		interiors.append(_interior(it))
+	if z.has("chop_shop"):
+		_chop_shop(z.chop_shop)
 
 	var mesh := MeshInstance3D.new()
 	mesh.name = "DecorFixe"
@@ -77,6 +79,43 @@ func build() -> Node3D:
 	mesh.material_override = static_material()
 	root.add_child(mesh)
 	return root
+
+
+## Garage clandestin : rideau de fer et enseigne sur la façade, aire peinte où se garer.
+func _chop_shop(g: Dictionary) -> void:
+	# L'aire : sol plus clair, bordure à rayures roses et jaunes.
+	var cx: float = g.x + g.w / 2.0
+	var cz: float = g.y + g.h / 2.0
+	_kit.box(cx, 0.0, cz, g.w, 0.025, g.h, Color("#d6cfe6"))
+	var t := 0.0
+	var i := 0
+	while t < g.w:
+		var col := Color("#ffb3c7") if i % 2 == 0 else Color("#ffe08a")
+		_kit.box(g.x + t + 0.5, 0.0, g.y + 0.2, 1.0, 0.035, 0.4, col)
+		_kit.box(g.x + t + 0.5, 0.0, g.y + g.h - 0.2, 1.0, 0.035, 0.4, col)
+		t += 1.0
+		i += 1
+	# Rideau de fer (sur la façade sud du bâtiment derrière le garagiste).
+	var face := 49.5
+	for b in _world.zone.buildings:
+		if Rect2(b.x, b.y, b.w, b.h).has_point(Vector2(g.door.x + 0.5, g.keeper.y - 1.0)):
+			face = b.y + b.h
+	var dx: float = g.door.x + g.door.w / 2.0
+	_kit.box(dx, CURB, face + 0.06, g.door.w, 3.0, 0.14, Color("#c9c3d9"), 0.04)
+	var y := CURB + 0.3
+	while y < CURB + 3.0:
+		_kit.box(dx, y, face + 0.14, g.door.w - 0.2, 0.05, 0.04, Color("#a39dba"))
+		y += 0.35
+	# Enseigne
+	_kit.box(dx, CURB + 3.25, face + 0.12, g.door.w * 0.8, 0.8, 0.16, Color("#4f5d7a"), 0.08)
+	var label := Label3D.new()
+	label.text = g.sign
+	label.font_size = 96
+	label.pixel_size = 0.0055
+	label.modulate = Color("#ffe08a")
+	label.outline_size = 0
+	label.position = Vector3(dx, CURB + 3.65, face + 0.22)
+	root.add_child(label)
 
 
 func _ground(g: Dictionary) -> void:

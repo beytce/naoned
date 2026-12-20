@@ -60,7 +60,8 @@ const ZONE := {
 		# Pâté est
 		{"id": "em1", "x": 62.5, "y": 30.5, "w": 8, "h": 9, "height": 8, "color": "#b8ead3", "roof": "gable", "roof_color": "#5fb3a8", "door": "n"},
 		{"id": "em2", "x": 71, "y": 30.5, "w": 8.5, "h": 9, "height": 6, "color": "#ffd0b0", "roof": "hip", "roof_color": "#e9897d", "door": "n"},
-		{"id": "em3", "x": 62.5, "y": 40, "w": 17, "h": 9.5, "height": 7, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "s"},
+		# em3 : l'atelier du garage clandestin (rideau de fer côté rue, voir chop_shop).
+		{"id": "em3", "x": 62.5, "y": 40, "w": 17, "h": 9.5, "height": 7, "color": "#f9b9c6", "roof": "gable", "roof_color": "#e9897d", "door": "n"},
 	],
 
 	# Bâtiments où l'on entre. door.at : position de la porte le long du mur (0 → 1).
@@ -112,6 +113,17 @@ const ZONE := {
 	"hospital": {"x": 40, "y": 63, "facing": -90, "name": "Dispensaire du Port"},
 	# Arrêté par la police : on ressort ici (armes confisquées).
 	"police_station": {"x": 70, "y": 63, "facing": -90, "name": "Commissariat du Port"},
+	# Garage clandestin : on y revend les voitures volées. x, y, w, h : l'aire où se garer
+	# (le bout de rue fermé, hors circulation). Prix pour une voiture intacte, réduit selon les dégâts.
+	# wait : secondes avant que l'atelier reprenne une voiture.
+	"chop_shop": {
+		"id": "garage", "name": "Garage Clé-de-Douze", "sign": "CLÉ-DE-DOUZE",
+		"x": 66, "y": 53, "w": 10, "h": 6,
+		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
+		"door": {"x": 67.5, "w": 7},
+		"keeper": {"x": 71, "y": 49.95, "facing": 90, "name": "Gégé",
+			"look": {"skin": "#b97c55", "shirt": "#8fb0c9", "pants": "#4f5d7a", "hair": "#2d2430", "hair_style": "beret", "scale": 1.08}},
+	},
 	# Agents qui patrouillent à pied dans le quartier.
 	"police": {"patrols": 2},
 
@@ -136,7 +148,7 @@ const ZONE := {
 		{"type": "lamp", "x": 10, "y": 19.6}, {"type": "lamp", "x": 70, "y": 19.6},
 		{"type": "lamp", "x": 10, "y": 28.4}, {"type": "lamp", "x": 70, "y": 28.4},
 		{"type": "lamp", "x": 19.6, "y": 40}, {"type": "lamp", "x": 60.4, "y": 40},
-		{"type": "lamp", "x": 10, "y": 51.6}, {"type": "lamp", "x": 70, "y": 51.6},
+		{"type": "lamp", "x": 10, "y": 51.6}, {"type": "lamp", "x": 63.5, "y": 51.6},
 		{"type": "lamp", "x": 24, "y": 60.4}, {"type": "lamp", "x": 56, "y": 60.4},
 		# Le quai
 		{"type": "tree", "x": 8, "y": 64.5},

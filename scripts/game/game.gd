@@ -27,6 +27,8 @@ var touch: TouchControls
 var menu: PauseMenu
 var saves := SaveManager.new()
 var robbery := Robbery.new()
+var chop := ChopShop.new(ZONE)
+var _in_garage := false
 var sound := Sound.new()
 
 var _decor: WorldBuilder
@@ -149,6 +151,9 @@ func _debug_command(args: Array) -> void:
 			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
 		"act":
 			_do_action()
+		"carto":
+			if player.vehicle:
+				player.vehicle.place(Vector2(float(parts[1]), float(parts[2])), 0.0)
 		"face":
 			player.facing = deg_to_rad(float(parts[1]))
 		"hurt":
@@ -175,7 +180,7 @@ func _debug_command(args: Array) -> void:
 		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
-		"unseen": police.unseen_time, "pending": police.pending.size(), "stun": player.stun_time,
+		"unseen": police.unseen_time, "garage_wait": chop.wait, "pending": police.pending.size(), "stun": player.stun_time,
 		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
 		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
 		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
@@ -274,6 +279,7 @@ func _physics_process(delta: float) -> void:
 		_police_event(e)
 	for e in robbery.update(delta, player, _interior):
 		_robbery_event(e)
+	_garage(delta)
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -432,6 +438,47 @@ func _robbery_event(e: Dictionary) -> void:
 			_save()
 
 
+# ————————————————————————— Garage clandestin —————————————————————————
+
+## On arrive sur l'aire du garage : le garagiste fait son offre (ou refuse).
+func _garage(delta: float) -> void:
+	chop.update(delta)
+	var car := player.vehicle
+	var inside := car != null and chop.in_area(car)
+	if inside == _in_garage:
+		return
+	_in_garage = inside
+	var gege := npcs.garage_keeper()
+	if not inside or gege == null:
+		return
+	var no := chop.refusal(car, police.stars)
+	if no != "":
+		gege.say(no, 3.0, true)
+	else:
+		gege.say(gege.pick_line(ChopShop.LINES.offer) % chop.price(car), 3.0, true)
+
+
+func _can_sell() -> bool:
+	var car := player.vehicle
+	return car != null and chop.in_area(car) and absf(car.speed) < 2.0 and chop.refusal(car, police.stars) == ""
+
+
+func _sell_car() -> void:
+	var v := player.vehicle
+	var paid := chop.sell(v)
+	_exit_vehicle()
+	police.vehicle_taken(v)
+	_remove_vehicle(v)
+	_in_garage = false
+	player.money += paid
+	sound.play("buy")
+	hud.toast("Voiture vendue : %d €" % paid, 2.5)
+	var gege := npcs.garage_keeper()
+	if gege:
+		gege.say(gege.pick_line(ChopShop.LINES.thanks), 2.5, true)
+	_save()
+
+
 # ————————————————————————— Police —————————————————————————
 
 func _police_event(e: Dictionary) -> void:
@@ -537,6 +584,8 @@ func _nearest_jackable() -> Vehicle:
 
 ## Ce que ferait le bouton d'action maintenant : [libellé court, phrase] ou [].
 func _context() -> Array:
+	if _can_sell():
+		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
 	if player.vehicle:
 		return ["Descendre", "Descendre de " + player.vehicle.label]
 	var free := _nearest_free_vehicle()
@@ -558,6 +607,9 @@ func _context() -> Array:
 
 
 func _do_action() -> void:
+	if _can_sell():
+		_sell_car()
+		return
 	if player.vehicle:
 		_exit_vehicle()
 		return
@@ -807,6 +859,7 @@ func snapshot() -> Dictionary:
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
+		"garage_wait": chop.wait,
 	}
 
 
@@ -829,6 +882,7 @@ func _apply_save(s: Dictionary) -> void:
 			found.place(Vector2(sv.x, sv.y), sv.heading)
 			found.health = sv.health
 	robbery.cooldowns = s.get("shops_empty", {}).duplicate()
+	chop.wait = float(s.get("garage_wait", 0.0))
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
 	player.money = s.player.money

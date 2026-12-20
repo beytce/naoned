@@ -16,7 +16,7 @@ tools/export_web.sh                     # version navigateur dans build/web (mod
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
 `?q=0`, `?q=1` ou `?q=2` dans l'adresse fixe la qualité graphique (essais de fluidité).
-`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "restart")` pour les essais automatiques (état dans `window.pmState`).
+`?debug` expose `window.pmDebug("tp x y" | "act" | "state" | "face deg" | "hurt n" | "give arme" | "crime type" | "wanted n" | "carto x y" | "restart")` pour les essais automatiques (état dans `window.pmState`).
 
 ## Commandes
 
@@ -24,7 +24,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 |---|---|---|---|
 | Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
 | Courir | Maj | B | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main) | E | A | gros bouton rond |
+| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage) | E | A | gros bouton rond |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
 | Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
 | Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |

@@ -38,6 +38,8 @@ func _run() -> void:
 	await _test_police()
 	print("Braquage")
 	_test_robbery()
+	print("Garage clandestin")
+	_test_chop_shop()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -609,3 +611,54 @@ func _test_robbery() -> void:
 	check(old.shops_empty.is_empty() and old.player.money == 1500, "une partie de l'étape 4 garde son argent")
 	keeper.free()
 	player.free()
+
+
+func _test_chop_shop() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var chop := ChopShop.new(ZONE)
+	check(chop.enabled(), "le quartier a un garage clandestin")
+	var c := chop.area.get_center()
+	check(not w.blocked(c, 1.6) and not w.is_sidewalk(c), "l'aire du garage est sur la chaussée, dégagée")
+	var roads := RoadGraph.new(ZONE.roads)
+	var r := roads.route(Vector2(56, 40), c)
+	var prev := Vector2(56, 40)
+	var ok := true
+	for q: Vector2 in r:
+		ok = ok and w.clear_path(prev, q, 1.0)
+		prev = q
+	check(ok and prev.distance_to(c) < 3.5, "on rejoint le garage en voiture")
+	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
+	var off_lane := true
+	for i in lanes.lanes.size():
+		off_lane = off_lane and absf(lanes.project(i, c).lat) > 4.0
+	check(off_lane, "le garage est hors de la circulation")
+	var k: Dictionary = ZONE.chop_shop.keeper
+	check(w.is_sidewalk(Vector2(k.x, k.y)), "le garagiste est sur le trottoir")
+	check(w.clear_path(w.nodes.em_c.pos, w.nodes.em_d.pos, Npc.RADIUS), "le garagiste ne bloque pas les passants")
+	var npcs := NpcManager.new(w)
+	check(npcs.garage_keeper() != null and npcs.garage_keeper().person_name == k.name, "le garagiste est là")
+	npcs.free()
+	var stolen := Vehicle.new({"id": "x1", "kind": "extra", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
+	check(chop.in_area(stolen) and chop.refusal(stolen, 0) == "", "il achète une voiture volée")
+	check(chop.price(stolen) == ZONE.chop_shop.price, "prix d'une voiture intacte : %d €" % chop.price(stolen))
+	stolen.health = 50.0
+	check(chop.price(stolen) == int(ZONE.chop_shop.price / 2.0 / 10.0 + 0.5) * 10, "abîmée de moitié : moitié prix")
+	stolen.health = 0.0
+	check(chop.price(stolen) == ZONE.chop_shop.price_min, "une épave vaut le minimum")
+	var cop := Vehicle.new({"id": "p1", "kind": "extra", "style": "police", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
+	check(chop.price(cop) == ZONE.chop_shop.price_police, "une voiture de police vaut plus")
+	var bulle := Vehicle.new({"id": "bulle", "kind": "zone", "x": c.x, "y": c.y, "heading": 0, "color": "#ffffff"})
+	check(chop.refusal(bulle, 0) != "", "il refuse les voitures du quartier")
+	check(chop.refusal(cop, 2) != "", "il refuse si la police te poursuit")
+	chop.sell(cop)
+	check(chop.refusal(stolen, 0) != "", "ensuite, l'atelier est plein un moment")
+	chop.update(ZONE.chop_shop.wait + 1.0)
+	check(chop.refusal(stolen, 0) == "", "puis il reprend des voitures")
+	for v in [stolen, cop, bulle]:
+		v.free()
+	var back := SaveManager.parse(JSON.stringify({"version": 5, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "garage_wait": 75.0}))
+	check(back.garage_wait == 75.0, "la sauvegarde garde l'attente du garage")
+	var old := SaveManager.parse(JSON.stringify({"version": 4, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}}))
+	check(old.garage_wait == 0.0, "une partie de l'étape précédente se relit")

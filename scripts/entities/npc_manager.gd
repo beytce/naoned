@@ -98,6 +98,25 @@ func _init(w: ZoneWorld) -> void:
 		keeper.collision_mask = 0
 		npcs.append(keeper)
 		add_child(keeper)
+	# Le garagiste, devant son atelier.
+	var garage: Dictionary = world.zone.get("chop_shop", {})
+	if garage.has("keeper"):
+		var g: Dictionary = garage.keeper
+		var mech := Npc.new(950, Vector2(g.x, g.y), "", g.name, g.get("look", KEEPER_LOOK))
+		mech.state = Npc.State.FIXED
+		mech.set_meta("garage", true)
+		mech.facing = deg_to_rad(g.get("facing", 90))
+		mech.collision_layer = 0
+		mech.collision_mask = 0
+		npcs.append(mech)
+		add_child(mech)
+
+
+func garage_keeper() -> Npc:
+	for n in npcs:
+		if n.has_meta("garage"):
+			return n
+	return null
 
 
 func keeper_of(interior: Dictionary) -> Npc:
@@ -125,7 +144,7 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.facing = (player_pos - n.pos2).angle()
 	if n.state == Npc.State.FIXED:
-		n.say(n.pick_line(LINES.keeper), 3.0, true)
+		n.say(n.pick_line(ChopShop.LINES.talk if n.has_meta("garage") else LINES.keeper), 3.0, true)
 		return
 	n.state = Npc.State.TALK
 	n.timer = 3.0
