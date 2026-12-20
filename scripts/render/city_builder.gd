@@ -36,6 +36,7 @@ func _init(w: ZoneWorld) -> void:
 			poly.append(Vector2(p[0], p[1]))
 		_landuse.append({"poly": poly, "kind": String(l.kind), "color": l.get("color", "")})
 	_build_corners()
+	_build_shapes()
 
 
 # ———————————————————————— Le sol ————————————————————————
@@ -103,6 +104,405 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 	return out
 
 
+# ———————————————————————— Le sol découpé ————————————————————————
+# Toutes les surfaces au sol sont des polygones (chaussées, bordures de granit, trottoirs, ruelles,
+# escaliers, places, jardins…). Chaque case de 1 m de la grille du terrain est découpée par ces
+# polygones, dans l'ordre des priorités : une surface prend sa part, la suivante prend ce qui reste.
+# Résultat : aucun chevauchement, des bords nets qui suivent les courbes, une seule hauteur par point.
+
+## Ordre de priorité des surfaces (la première servie gagne).
+const LAYERS := ["road", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk"]
+## Largeur de la bordure de granit le long des chaussées.
+const CURBSTONE := 0.28
+const CURB_STONE_COLOR := Color("#bcb6ab")
+const SHAPE_CELL := 4.0
+
+## Formes au sol : {poly: PackedVector2Array, layer: String, box: Rect2, color: Color}
+var _shapes: Array[Dictionary] = []
+## Case (4 m) → indices de _shapes.
+var _shape_grid := {}
+
+
+func _add_shape(poly: PackedVector2Array, layer: String, color := Color.TRANSPARENT) -> void:
+	if poly.size() < 3:
+		return
+	var box := Rect2(poly[0], Vector2.ZERO)
+	for q in poly:
+		box = box.expand(q)
+	var index := _shapes.size()
+	_shapes.append({"poly": poly, "layer": layer, "box": box, "color": color, "rank": LAYERS.find(layer), "id": index})
+	for gx in range(floori(box.position.x / SHAPE_CELL), floori(box.end.x / SHAPE_CELL) + 1):
+		for gy in range(floori(box.position.y / SHAPE_CELL), floori(box.end.y / SHAPE_CELL) + 1):
+			var key := Vector2i(gx, gy)
+			if not _shape_grid.has(key):
+				_shape_grid[key] = []
+			_shape_grid[key].append(index)
+
+
+## Rubans des rues (un quadrilatère par mètre de rue), coins des carrefours, zones des données.
+func _build_shapes() -> void:
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		var pts: PackedVector2Array = st.points
+		if pts.size() < 2:
+			continue
+		var half := float(st.half)
+		var road := StreetNet.is_road(st)
+		var lefts: Array[Vector2] = []
+		for k in pts.size():
+			var dir := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
+			lefts.append(StreetNet.left_of(dir))
+		# Ruban découpé en tronçons de quelques mètres (contour : bord gauche puis bord droit à rebours).
+		var ribbon := func(k0: int, k1: int, w: float) -> PackedVector2Array:
+			var poly := PackedVector2Array()
+			for k in range(k0, k1 + 1):
+				poly.append(pts[k] + lefts[k] * w)
+			for k in range(k1, k0 - 1, -1):
+				poly.append(pts[k] - lefts[k] * w)
+			return poly
+		var chunk := 4
+		var k0 := 0
+		while k0 < pts.size() - 1:
+			var k1 := mini(k0 + chunk, pts.size() - 1)
+			if road:
+				_add_shape(ribbon.call(k0, k1, half), "road")
+				_add_shape(ribbon.call(k0, k1, half + CURBSTONE), "curbstone")
+				_add_shape(ribbon.call(k0, k1, half + StreetNet.SIDEWALK), "sidewalk")
+			else:
+				_add_shape(ribbon.call(k0, k1, half), "stairs" if st.kind == "stairs" else "alley")
+			k0 = k1
+	for k in _corners:
+		_add_shape(k.fan, "road")
+		var arc: PackedVector2Array = k.arc
+		if arc.is_empty():
+			continue
+		# Bordure de granit qui suit l'arc du coin.
+		var band := PackedVector2Array(arc)
+		for m in range(arc.size() - 1, -1, -1):
+			band.append(k.o + (arc[m] - k.o).normalized() * maxf(0.05, float(k.r) - CURBSTONE))
+		_add_shape(band, "curbstone")
+		# Trottoir du coin, entre l'arc et son centre.
+		var walk := PackedVector2Array(arc)
+		for m in range(arc.size() - 1, -1, -1):
+			walk.append(k.o + (arc[m] - k.o).normalized() * maxf(0.2, float(k.r) - StreetNet.SIDEWALK))
+		_add_shape(walk, "sidewalk")
+	for l in _landuse:
+		var layer: String = l.kind if l.kind in LAYERS else "quay"
+		_add_shape(l.poly, layer, Color(l.color) if l.color != "" else Color.TRANSPARENT)
+
+
+## Formes de chaque case de 4 m, déjà rangées par priorité (calculé une fois par case).
+var _sorted_cache := {}
+
+
+func _bucket(key: Vector2i) -> Array:
+	if not _sorted_cache.has(key):
+		var list: Array = []
+		for index: int in _shape_grid.get(key, []):
+			list.append(_shapes[index])
+		list.sort_custom(func(x, y): return x.rank < y.rank)
+		_sorted_cache[key] = list
+	return _sorted_cache[key]
+
+
+## Formes qui touchent r, rangées par priorité.
+func _shapes_near(r: Rect2) -> Array:
+	var g0 := Vector2i(floori(r.position.x / SHAPE_CELL), floori(r.position.y / SHAPE_CELL))
+	var g1 := Vector2i(floori((r.end.x - 0.0001) / SHAPE_CELL), floori((r.end.y - 0.0001) / SHAPE_CELL))
+	var out: Array = []
+	if g0 == g1:
+		for sh: Dictionary in _bucket(g0):
+			if (sh.box as Rect2).intersects(r, true):
+				out.append(sh)
+		return out
+	var seen := {}
+	for gx in range(g0.x, g1.x + 1):
+		for gy in range(g0.y, g1.y + 1):
+			for sh: Dictionary in _bucket(Vector2i(gx, gy)):
+				var id: int = sh.id
+				if seen.has(id):
+					continue
+				seen[id] = true
+				if (sh.box as Rect2).intersects(r, true):
+					out.append(sh)
+	out.sort_custom(func(x, y): return x.rank < y.rank)
+	return out
+
+
+## Surface au point p : la forme la plus prioritaire qui le contient (vide = sol nu).
+func layer_at(p: Vector2) -> Dictionary:
+	for sh: Dictionary in _shapes_near(Rect2(p, Vector2.ZERO).grow(0.01)):
+		if Geometry2D.is_point_in_polygon(p, sh.poly):
+			return sh
+	return {}
+
+
+## Sol nu (hors rues et zones) : [hauteur, couleur, motif]. Jardins plus secs en montant, rochers
+## dans les pentes fortes, sable mouillé puis fond marin sous l'eau.
+func _ground_look(p: Vector2, hv: float) -> Array:
+	if hv < Terrain.WET:
+		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
+	if terrain.slope(p).length() > 0.55:
+		return [hv + CURB, LIMESTONE, P.stone]
+	return [hv + CURB, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+
+
+## Comme _ground_look, à partir de la hauteur et de la pente déjà connues.
+func _ground_look_v(hv: float, slope: float) -> Array:
+	if hv < Terrain.WET:
+		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
+	if slope > 0.55:
+		return [hv + CURB, LIMESTONE, P.stone]
+	return [hv + CURB, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+
+
+## Apparence d'une surface : [couleur, motif, hauteur au-dessus du terrain].
+func _layer_look(sh: Dictionary) -> Array:
+	match String(sh.layer):
+		"road": return [C.ASPHALT, P.asphalt, 0.0]
+		"curbstone": return [CURB_STONE_COLOR, P.stone, CURB]
+		"sidewalk": return [C.SIDEWALK, P.paving, CURB]
+		"alley": return [ALLEY, P.cobble, CURB]
+		"stairs": return [C.STONE, P.steps, CURB]
+		"plaza": return [C.PLAZA, P.cobble, CURB]
+		"sand": return [C.SAND, P.plain, CURB]
+		"yard": return [YARD, P.paving, CURB]
+		"grass": return [C.GRASS, P.grass, CURB]
+		"boardwalk": return [C.WOOD, P.wood, CURB]
+		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.plain, CURB]
+	return [QUAY_FLOOR, P.stone, CURB]
+
+
+## Découpe une case du terrain entre les surfaces et dessine chaque morceau.
+func _cell(cell: Rect2) -> void:
+	var rest: Array = [PackedVector2Array([cell.position, Vector2(cell.end.x, cell.position.y), cell.end, Vector2(cell.position.x, cell.end.y)])]
+	for sh: Dictionary in _shapes_near(cell):
+		if rest.is_empty():
+			break
+		var layer: String = sh.layer
+		var poly: PackedVector2Array = sh.poly
+		# Case entièrement dans la forme (cas le plus courant) : pas de découpe.
+		if rest.size() == 1 and (rest[0] as PackedVector2Array).size() == 4 and _covers(poly, cell):
+			if not (layer == "sidewalk" and terrain.is_wet(cell.get_center())):
+				_piece(rest[0], sh)
+				return
+		var next: Array = []
+		for piece: PackedVector2Array in rest:
+			for part: PackedVector2Array in Geometry2D.intersect_polygons(piece, poly):
+				# Trottoir dans l'eau (quais) : on laisse le sol nu.
+				if layer == "sidewalk" and terrain.is_wet(_centroid(part)):
+					next.append(part)
+					continue
+				_piece(part, sh)
+			next.append_array(_clip(piece, poly, 0))
+		rest = next
+	for piece: PackedVector2Array in rest:
+		_piece(piece, {})
+
+
+## Vrai si la case est entièrement dans poly (ses 4 coins dedans, aucun sommet de poly dans la case).
+func _covers(poly: PackedVector2Array, cell: Rect2) -> bool:
+	for c in [cell.position, Vector2(cell.end.x, cell.position.y), cell.end, Vector2(cell.position.x, cell.end.y)]:
+		if not Geometry2D.is_point_in_polygon(c, poly):
+			return false
+	for q in poly:
+		if cell.has_point(q):
+			return false
+	return true
+
+
+## piece moins poly, sans trou : si poly tombe entièrement dedans, on coupe piece en deux d'abord.
+func _clip(piece: PackedVector2Array, poly: PackedVector2Array, depth: int) -> Array:
+	var parts := Geometry2D.clip_polygons(piece, poly)
+	var holed := false
+	var cw := Geometry2D.is_polygon_clockwise(piece)
+	for part: PackedVector2Array in parts:
+		if Geometry2D.is_polygon_clockwise(part) != cw:
+			holed = true
+	if not holed:
+		return parts
+	if depth > 3:
+		return parts.filter(func(q): return Geometry2D.is_polygon_clockwise(q) == cw)
+	var box := Rect2(piece[0], Vector2.ZERO)
+	for q in piece:
+		box = box.expand(q)
+	var c := _centroid(poly)
+	var halves: Array[Rect2] = [Rect2(box.position, Vector2(c.x - box.position.x, box.size.y)), Rect2(Vector2(c.x, box.position.y), Vector2(box.end.x - c.x, box.size.y))]
+	var out := []
+	for h in halves:
+		var rect := PackedVector2Array([h.position, Vector2(h.end.x, h.position.y), h.end, Vector2(h.position.x, h.end.y)])
+		for sub: PackedVector2Array in Geometry2D.intersect_polygons(piece, rect):
+			out.append_array(_clip(sub, poly, depth + 1))
+	return out
+
+
+static func _centroid(poly: PackedVector2Array) -> Vector2:
+	var c := Vector2.ZERO
+	for q in poly:
+		c += q
+	return c / maxf(1.0, poly.size())
+
+
+## Hauteur du terrain et normale en un point (les coins de cases reviennent quatre fois : en mémoire).
+var _vcache := {}
+
+
+func _vertex(q: Vector2) -> Array:
+	var key := Vector2i(roundi(q.x * 512.0), roundi(q.y * 512.0))
+	var hit = _vcache.get(key)
+	if hit != null:
+		return hit
+	var hv := terrain.height(q)
+	var sl := terrain.slope(q)
+	var out := [hv, Vector3(-sl.x, 1.0, -sl.y).normalized(), sl.length()]
+	_vcache[key] = out
+	return out
+
+
+## Dessine un morceau de surface (sh vide : sol nu) posé sur le relief ; bordure le long des chaussées.
+func _piece(raw: PackedVector2Array, sh: Dictionary) -> void:
+	for poly: PackedVector2Array in _simple(raw):
+		_simple_piece(poly, sh)
+
+
+## Le découpage rend parfois un contour « pincé » (deux régions qui se touchent en un point, le même
+## point deux fois) : on le sépare en contours simples, sans points en double.
+static func _simple(raw: PackedVector2Array) -> Array:
+	var poly := PackedVector2Array()
+	for q in raw:
+		if poly.is_empty() or poly[poly.size() - 1].distance_squared_to(q) > 1e-8:
+			poly.append(q)
+	while poly.size() > 1 and poly[0].distance_squared_to(poly[poly.size() - 1]) <= 1e-8:
+		poly.remove_at(poly.size() - 1)
+	if poly.size() < 3:
+		return []
+	for i in poly.size():
+		for j in range(i + 2, poly.size()):
+			if poly[i].distance_squared_to(poly[j]) <= 1e-8:
+				var a := poly.slice(i, j)
+				var b := poly.slice(j)
+				b.append_array(poly.slice(0, i))
+				var out := _simple(a)
+				out.append_array(_simple(b))
+				return out
+	return [poly]
+
+
+func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
+	var count := poly.size()
+	if count < 3:
+		return
+	var idx: PackedInt32Array
+	if count == 4 and _is_box(poly):
+		idx = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	else:
+		idx = Geometry2D.triangulate_polygon(poly)
+		if idx.is_empty():
+			# Contour un peu dégénéré (points alignés, doublons) : Delaunay, triangles dans le contour.
+			var uniq := PackedVector2Array()
+			var map := PackedInt32Array()
+			for q in poly:
+				var found := -1
+				for u in uniq.size():
+					if uniq[u].distance_squared_to(q) <= 1e-8:
+						found = u
+						break
+				if found < 0:
+					found = uniq.size()
+					uniq.append(q)
+				map.append(found)
+			var first := PackedInt32Array()
+			first.resize(uniq.size())
+			for k in range(map.size() - 1, -1, -1):
+				first[map[k]] = k
+			var all := Geometry2D.triangulate_delaunay(uniq)
+			for t in range(0, all.size(), 3):
+				var ta := uniq[all[t]]
+				var tb := uniq[all[t + 1]]
+				var tc := uniq[all[t + 2]]
+				if Geometry2D.is_point_in_polygon((ta + tb + tc) / 3.0, poly) and Geometry2D.is_point_in_polygon((ta * 4.0 + tb + tc) / 6.0, poly) \
+						and Geometry2D.is_point_in_polygon((ta + tb * 4.0 + tc) / 6.0, poly) and Geometry2D.is_point_in_polygon((ta + tb + tc * 4.0) / 6.0, poly):
+					idx.append_array([first[all[t]], first[all[t + 1]], first[all[t + 2]]])
+	if idx.is_empty():
+		return
+	var look := [] if sh.is_empty() else _layer_look(sh)
+	var ys := PackedFloat32Array()
+	var cols := PackedColorArray()
+	var nrm := PackedVector3Array()
+	ys.resize(count)
+	cols.resize(count)
+	nrm.resize(count)
+	var pat := 0
+	for k in count:
+		var vx: Array = _vertex(poly[k])
+		var hv: float = vx[0]
+		nrm[k] = vx[1]
+		if look.is_empty():
+			var g := _ground_look_v(hv, vx[2])
+			ys[k] = g[0]
+			cols[k] = g[1]
+			if k == 0:
+				pat = g[2]
+		else:
+			ys[k] = hv + float(look[2])
+			cols[k] = look[0]
+	if not look.is_empty():
+		pat = look[1]
+	var verts := PackedVector3Array()
+	var vn := PackedVector3Array()
+	var vc := PackedColorArray()
+	var vp := PackedFloat32Array()
+	for t in range(0, idx.size(), 3):
+		var i0 := idx[t]
+		var i1 := idx[t + 1]
+		var i2 := idx[t + 2]
+		var a := Vector3(poly[i0].x, ys[i0], poly[i0].y)
+		var b := Vector3(poly[i1].x, ys[i1], poly[i1].y)
+		var c3 := Vector3(poly[i2].x, ys[i2], poly[i2].y)
+		# Godot montre la face dont les sommets tournent dans le sens des aiguilles d'une montre.
+		if (b - a).cross(c3 - a).y > 0.0:
+			var tmp := i1
+			i1 = i2
+			i2 = tmp
+		for k: int in [i0, i1, i2]:
+			verts.append(Vector3(poly[k].x, ys[k], poly[k].y))
+			vn.append(nrm[k])
+			vc.append(cols[k])
+			vp.append(pat)
+	kit.add_triangles(verts, vn, vc, vp)
+	if not sh.is_empty() and sh.layer == "road":
+		_curbs(poly)
+
+
+static func _is_box(poly: PackedVector2Array) -> bool:
+	return is_equal_approx(poly[0].y, poly[1].y) and is_equal_approx(poly[1].x, poly[2].x) \
+		and is_equal_approx(poly[2].y, poly[3].y) and is_equal_approx(poly[3].x, poly[0].x)
+
+
+## Bordures : face verticale le long des côtés d'un morceau de chaussée qui ne touchent pas une autre
+## chaussée (de la chaussée jusqu'au niveau du trottoir).
+func _curbs(poly: PackedVector2Array) -> void:
+	var cw := Geometry2D.is_polygon_clockwise(poly)
+	for e in poly.size():
+		var a := poly[e]
+		var b := poly[(e + 1) % poly.size()]
+		if a.distance_squared_to(b) < 1e-6:
+			continue
+		var d := (b - a).normalized()
+		# Normale vers l'extérieur du morceau.
+		var out := Vector2(d.y, -d.x) if not cw else Vector2(-d.y, d.x)
+		var m := (a + b) / 2.0 + out * 0.04
+		var there := layer_at(m)
+		if not there.is_empty() and there.layer == "road":
+			continue
+		if terrain.is_wet(m):
+			continue
+		var ha := terrain.height(a)
+		var hb := terrain.height(b)
+		_quad(Vector3(a.x, ha + CURB, a.y), Vector3(b.x, hb + CURB, b.y), Vector3(b.x, hb - 0.02, b.y), Vector3(a.x, ha - 0.02, a.y),
+			Vector3(-out.x, 0, -out.y), CURB_STONE_COLOR.darkened(0.08), P.plain)
+
+
 ## Le sol d'un quartier : une grille de triangles qui suit le relief, et les flancs de la maquette
 ## là où le quartier ne touche pas un autre quartier.
 func ground(r: Rect2, near: Dictionary) -> void:
@@ -114,47 +514,16 @@ func ground(r: Rect2, near: Dictionary) -> void:
 	var j1 := mini(terrain.rows - 1, roundi((r.end.y - o.y) / st))
 	var nx := i1 - i0 + 1
 	var ny := j1 - j0 + 1
+	# Le sol découpé, case par case : chaque morceau appartient à une seule surface.
+	for j in range(j0, j1):
+		for i in range(i0, i1):
+			_cell(Rect2(o.x + i * st, o.y + j * st, st, st))
+	# Hauteurs du bord (pour les flancs).
 	var ys := PackedFloat32Array()
-	var cols := PackedColorArray()
-	var pats := PackedInt32Array()
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
-			var s := _surface(o + Vector2(i, j) * st, terrain.at(i, j))
-			ys.append(s[0])
-			cols.append(s[1])
-			pats.append(s[2])
-	var vy := func(i: int, j: int) -> float:
-		return ys[clampi(j, 0, ny - 1) * nx + clampi(i, 0, nx - 1)]
-	var normals := PackedVector3Array()
-	for j in ny:
-		for i in nx:
-			var dx: float = vy.call(i + 1, j) - vy.call(i - 1, j)
-			var dz: float = vy.call(i, j + 1) - vy.call(i, j - 1)
-			normals.append(Vector3(-dx, 2.0 * st, -dz).normalized())
-	var verts := PackedVector3Array()
-	var nrm := PackedVector3Array()
-	var colors := PackedColorArray()
-	var tpat := PackedFloat32Array()
-	for j in ny - 1:
-		for i in nx - 1:
-			var a := j * nx + i
-			var b := a + 1
-			var c := a + nx
-			var d := c + 1
-			for tri in [[a, b, d], [a, d, c]]:
-				var pa: int = pats[tri[0]]
-				var pb: int = pats[tri[1]]
-				var pc: int = pats[tri[2]]
-				# Un seul motif par triangle (le plus fréquent) : pas de motif « entre deux ».
-				var tp := pa if (pa == pb or pa == pc) else (pb if pb == pc else pa)
-				for k: int in tri:
-					var gi := i0 + k % nx
-					var gj := j0 + k / nx
-					verts.append(Vector3(o.x + gi * st, ys[k], o.y + gj * st))
-					nrm.append(normals[k])
-					colors.append(cols[k])
-					tpat.append(tp)
-	kit.add_triangles(verts, nrm, colors, tpat)
+			var p := o + Vector2(i, j) * st
+			ys.append(_ground_look(p, terrain.at(i, j))[0])
 	# Flancs de la maquette (bleu sous la mer, bord du plateau ailleurs).
 	for side in ["n", "s", "e", "w"]:
 		if near.get(side, false):
@@ -294,112 +663,36 @@ func _tri(a: Vector3, b: Vector3, c: Vector3, color: Color, pat: int) -> void:
 	kit.add_triangles(verts, nrm, PackedColorArray([color, color, color]), PackedFloat32Array([pat, pat, pat]))
 
 
-## Carrefours dont le centre est dans r : la chaussée remplit les coins jusqu'à la bordure arrondie,
-## et le trottoir suit l'arc (bordure comprise).
-func junctions(r: Rect2) -> void:
-	for k in _corners:
-		var c: Vector2 = net.nodes[k.node]
-		if not r.has_point(c):
-			continue
-		var fan: PackedVector2Array = k.fan
-		var h := func(p: Vector2) -> float:
-			return terrain.height(p) + 0.02
-		for m in range(1, fan.size() - 1):
-			_tri(Vector3(fan[0].x, h.call(fan[0]), fan[0].y), Vector3(fan[m].x, h.call(fan[m]), fan[m].y),
-				Vector3(fan[m + 1].x, h.call(fan[m + 1]), fan[m + 1].y), C.ASPHALT, P.asphalt)
-		var arc: PackedVector2Array = k.arc
-		if arc.is_empty():
-			continue
-		var o: Vector2 = k.o
-		var inner := maxf(0.2, float(k.r) - StreetNet.SIDEWALK)
-		var top := CURB + 0.01
-		for m in arc.size() - 1:
-			var a := arc[m]
-			var b := arc[m + 1]
-			var ia := o + (a - o).normalized() * inner
-			var ib := o + (b - o).normalized() * inner
-			if terrain.is_wet(a) or terrain.is_wet(ia):
-				continue
-			var ha := terrain.height(a)
-			var hb := terrain.height(b)
-			_quad(Vector3(a.x, ha + top, a.y), Vector3(b.x, hb + top, b.y), Vector3(ib.x, terrain.height(ib) + top, ib.y),
-				Vector3(ia.x, terrain.height(ia) + top, ia.y), Vector3.UP, C.SIDEWALK, P.paving)
-			var mid := (a + b) / 2.0
-			var face := Vector3(mid.x - o.x, 0, mid.y - o.y).normalized()
-			_quad(Vector3(a.x, ha + top, a.y), Vector3(b.x, hb + top, b.y), Vector3(b.x, hb - 0.3, b.y), Vector3(a.x, ha - 0.3, a.y),
-				face, C.CURB_SIDE, P.plain)
-
-
-## Les rues dont le milieu est dans r.
+## Marquage des rues dont le milieu est dans r : pointillés au milieu, posés sur la pente.
 func streets(r: Rect2) -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		var pts: PackedVector2Array = st.points
-		if pts.size() < 2 or not r.has_point(pts[pts.size() / 2]):
+		if pts.size() < 2 or not r.has_point(pts[pts.size() / 2]) or not StreetNet.is_road(st):
 			continue
-		var half := float(st.half)
-		var road := StreetNet.is_road(st)
-		var own: String = st.id
-		var other := func(s: Dictionary) -> bool:
-			return StreetNet.is_road(s) and s.id != own
-		var cum: PackedFloat32Array = st.cum
-		var lefts: Array[Vector2] = []
-		for k in pts.size():
-			var dir := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
-			lefts.append(StreetNet.left_of(dir))
-		for k in pts.size() - 1:
-			var a := pts[k]
-			var b := pts[k + 1]
-			var la := lefts[k]
-			var lb := lefts[k + 1]
-			var ha := terrain.height(a)
-			var hb := terrain.height(b)
-			var n := (Vector3(b.x - a.x, hb - ha, b.y - a.y)).cross(Vector3(la.x, 0, la.y)).normalized()
-			if n.y < 0:
-				n = -n
-			if not road:
-				var lift := CURB + 0.03
-				var stairs: bool = st.kind == "stairs"
-				_quad(Vector3(a.x + la.x * half, ha + lift, a.y + la.y * half), Vector3(b.x + lb.x * half, hb + lift, b.y + lb.y * half),
-					Vector3(b.x - lb.x * half, hb + lift, b.y - lb.y * half), Vector3(a.x - la.x * half, ha + lift, a.y - la.y * half),
-					n, C.STONE if stairs else ALLEY, P.steps if stairs else P.cobble)
-				continue
-			_quad(Vector3(a.x + la.x * half, ha, a.y + la.y * half), Vector3(b.x + lb.x * half, hb, b.y + lb.y * half),
-				Vector3(b.x - lb.x * half, hb, b.y - lb.y * half), Vector3(a.x - la.x * half, ha, a.y - la.y * half),
-				n, C.ASPHALT, P.asphalt)
-			# Trottoirs et bordures, sauf là où passe une autre rue (carrefours) ou dans l'eau.
-			for side: float in [1.0, -1.0]:
-				var ia := a + la * side * half
-				var ib := b + lb * side * half
-				var oa := a + la * side * (half + StreetNet.SIDEWALK)
-				var ob := b + lb * side * (half + StreetNet.SIDEWALK)
-				var mid := (ia + ob) / 2.0
-				if terrain.is_wet(mid) or terrain.is_wet(oa) or terrain.is_wet(ob):
-					continue
-				var cut_a: float = _trims.get("%d|a|%d" % [index, int(side)], -1.0)
-				var cut_b: float = _trims.get("%d|b|%d" % [index, int(side)], -1.0)
-				if cut_a >= 0.0 or cut_b >= 0.0:
-					# Coin arrondi : le trottoir droit s'arrête où commence l'arc.
-					if (cut_a >= 0.0 and cum[k] < cut_a - 0.05) or (cut_b >= 0.0 and cum[k + 1] > float(st.length) - cut_b + 0.05):
-						continue
-				var hit := net.nearest(mid, other)
-				if not hit.is_empty() and hit.d < float(net.streets[hit.street].half) + 0.2 \
-						and not (cut_a >= 0.0 and cum[k] < float(st.length) / 2.0) and not (cut_b >= 0.0 and cum[k] >= float(st.length) / 2.0):
-					continue
-				var top := CURB + 0.01
-				_quad(Vector3(ia.x, ha + top, ia.y), Vector3(ib.x, hb + top, ib.y), Vector3(ob.x, hb + top, ob.y), Vector3(oa.x, ha + top, oa.y),
-					n, C.SIDEWALK, P.paving)
-				var face := Vector3(-la.x * side, 0, -la.y * side)
-				_quad(Vector3(ia.x, ha + top, ia.y), Vector3(ib.x, hb + top, ib.y), Vector3(ib.x, hb - 0.3, ib.y), Vector3(ia.x, ha - 0.3, ia.y),
-					face, C.CURB_SIDE, P.plain)
-		# Pointillés au milieu, sauf aux abords des carrefours.
-		if road and half >= 2.8:
-			var s := 5.0
-			while s < float(st.length) - 6.0:
-				var p := net.point_at(index, s + 0.75)
-				var d := net.dir_at(index, s + 0.75)
-				kit.box(p.x, terrain.height(p) + 0.005, p.y, 1.5, 0.02, 0.18, C.MARKING, 0.0, -d.angle())
-				s += 3.0
+		if float(st.half) < 2.8:
+			continue
+		var s := 5.0
+		while s < float(st.length) - 6.0:
+			var p := net.point_at(index, s + 0.75)
+			var d := net.dir_at(index, s + 0.75)
+			# Pas de pointillés dans les virages serrés (ils partiraient en biais).
+			var bend := absf(net.dir_at(index, maxf(0.0, s - 1.5)).angle_to(net.dir_at(index, minf(float(st.length), s + 3.0))))
+			if bend < deg_to_rad(14.0):
+				paint(p, d, 1.5, 0.18, C.MARKING)
+			s += 3.0
+
+
+## Peinture au sol : rectangle (long × large) centré en p, dans le sens d, collé au relief.
+func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color) -> void:
+	var l := StreetNet.left_of(d) * width / 2.0
+	var f := d * length / 2.0
+	var q := [p - f + l, p + f + l, p + f - l, p - f - l]
+	var v: Array[Vector3] = []
+	for c: Vector2 in q:
+		v.append(Vector3(c.x, terrain.height(c) + 0.012, c.y))
+	var sl := terrain.slope(p)
+	_quad(v[0], v[1], v[2], v[3], Vector3(-sl.x, 1.0, -sl.y).normalized(), color, P.plain)
 
 
 # ———————————————————————— Le rivage ————————————————————————

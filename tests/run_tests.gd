@@ -71,6 +71,8 @@ func _run() -> void:
 	await _test_city()
 	await _test_pralines()
 	_test_plants()
+	_test_clean_ground()
+	_test_facades()
 	print("Passants")
 	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
@@ -1129,3 +1131,60 @@ func _test_plants() -> void:
 			green += 1
 	check(top > 4.0 and top < 9.0, "plantes : un platane mesure entre 4 et 9 m (%.1f m)" % top)
 	check(green > 100, "plantes : le feuillage a ses couleurs (sommets verts : %d)" % green)
+
+
+## Le sol des rues : chaque case est partagée entre les surfaces sans trou ni chevauchement.
+func _test_clean_ground() -> void:
+	var world := ZoneWorld.new(load("res://data/city.gd").MAP)
+	var city := CityBuilder.new(world)
+	var bad := 0
+	var tested := 0
+	var roads := 0
+	# Des cases le long des rues (là où tout se croise) : aires des morceaux = aire de la case.
+	for st: Dictionary in world.net.streets.slice(0, 40):
+		var pts: PackedVector2Array = st.points
+		for k in range(0, pts.size(), 7):
+			var cell := Rect2(Vector2(floorf(pts[k].x), floorf(pts[k].y)), Vector2.ONE)
+			city.kit = MeshKit.new()
+			city._cell(cell)
+			if city.kit.is_empty():
+				bad += 1
+				continue
+			var arrays := city.kit.build().surface_get_arrays(0)
+			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var area := 0.0
+			for t in range(0, v.size(), 3):
+				# Seulement les morceaux couchés (les bordures debout n'ont pas d'aire au sol).
+				var a := Vector2(v[t].x, v[t].z)
+				var b := Vector2(v[t + 1].x, v[t + 1].z)
+				var c := Vector2(v[t + 2].x, v[t + 2].z)
+				area += absf((b - a).cross(c - a)) / 2.0
+				if int(uv[t].x) == MeshKit.PATTERN.asphalt:
+					roads += 1
+			tested += 1
+			if absf(area - 1.0) > 0.02:
+				bad += 1
+	check(tested > 50, "sol : %d cases vérifiées le long des rues" % tested)
+	check(bad == 0, "sol : aucune case avec trou ou chevauchement (%d en défaut)" % bad)
+	check(roads > 0, "sol : la chaussée est dessinée")
+	var c0: Vector2 = world.net.streets[0].points[world.net.streets[0].points.size() / 2]
+	var under := city.layer_at(c0)
+	check(not under.is_empty() and under.layer == "road", "sol : le milieu d'une rue est de la chaussée")
+
+
+## Les façades : éléments du kit Blender présents, mur mitoyen aveugle, étages réguliers.
+func _test_facades() -> void:
+	for one in ["window_0", "window_1", "shutters_0", "door_0", "door_1", "balcony_0", "chimney_0", "flowerbox_0"]:
+		check(PlantKit.has(one), "façades : le modèle %s existe" % one)
+	var st := WorldBuilder.storeys({"height": 10.0, "generated": true})
+	check(st[0] == 2 and is_equal_approx(st[1], 0.15 + 3.4 + 6.0 + 0.3), "façades : une maison de 10 m a un rez-de-chaussée et deux étages")
+	# Deux maisons collées : pas de fenêtre sur le mur entre les deux.
+	var zone: Dictionary = ZONE.duplicate(true)
+	zone.buildings = [
+		{"id": "a", "x": 5, "y": 5, "w": 8, "h": 8, "height": 7, "color": "#e0d0b0", "roof": "flat", "roof_color": "#777777", "door": "s"},
+		{"id": "b", "x": 13.3, "y": 5, "w": 8, "h": 8, "height": 7, "color": "#e0d0b0", "roof": "flat", "roof_color": "#777777", "door": "s"}]
+	var wb := WorldBuilder.new(ZoneWorld.new(zone))
+	wb._bc = Vector2(9, 9)
+	check(wb._blind(Vector2(14.0, 9)), "façades : le mur collé à la maison voisine est aveugle")
+	check(not wb._blind(Vector2(9, 14.0)), "façades : le mur sur la rue garde ses fenêtres")

@@ -89,7 +89,6 @@ func build() -> Node3D:
 			city.kit = _kit
 			city.ground(rect, ZoneWorld.neighbours(z, d))
 			city.streets(rect)
-			city.junctions(rect)
 			city.shores(rect)
 			# Végétation spontanée : touffes d'herbe, fleurs et buissons dans les jardins et sur les talus.
 			var decor_kit := _kit
@@ -118,8 +117,16 @@ func build() -> Node3D:
 			_board(rect, ZoneWorld.neighbours(z, d))
 		for r in bk.roads:
 			_road_marks(r)
+		var drawn: Array[Vector2] = []
 		for pair in bk.crossings:
-			_lift((pair[0] + pair[1]) / 2.0)
+			var mid: Vector2 = (pair[0] + pair[1]) / 2.0
+			if drawn.any(func(q): return q.distance_to(mid) < 1.5):
+				continue
+			drawn.append(mid)
+			if int(d.get("format", 1)) == 2 and _world.terrain.active():
+				_crossing_draped(city, pair)
+				continue
+			_lift(mid)
 			_crossing(pair)
 		_unlift()
 		for g in bk.ground:
@@ -236,6 +243,21 @@ func _crossing(pair: Array) -> void:
 		var p := a + Vector2.from_angle(ang) * d
 		if not _world.is_sidewalk(p):
 			_kit.box(p.x, 0, p.y, 0.4, 0.02, 2.4, C.MARKING, 0.0, -ang)
+		d += 0.75
+
+
+## Passage piéton peint sur la chaussée en relief : bandes seulement sur l'asphalte.
+func _crossing_draped(city: CityBuilder, pair: Array) -> void:
+	var a: Vector2 = pair[0]
+	var b: Vector2 = pair[1]
+	var dir := (b - a).normalized()
+	var along := StreetNet.left_of(dir)
+	var d := 0.3
+	while d < a.distance_to(b):
+		var p := a + dir * d
+		var under := city.layer_at(p)
+		if not under.is_empty() and under.layer == "road":
+			city.paint(p, along, 2.4, 0.4, C.MARKING)
 		d += 0.75
 
 
@@ -398,74 +420,128 @@ static func shade(c: Variant, k: float) -> Color:
 	return Color.from_hsv(col.h, col.s, clampf(col.v * k, 0, 1))
 
 
-## Fenêtres et porte sur une façade.
-func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
+# ———————————————————————— Les maisons ————————————————————————
+# Règles d'une façade crédible : rez-de-chaussée de 3,4 m puis étages de 3 m, fenêtres alignées en
+# travées régulières, porte sur la rue, mur aveugle là où une autre maison est collée (mitoyen),
+# faîtage parallèle à la rue, génoise sous les tuiles, gouttières aux angles. Éléments modelés
+# dans Blender (tools/blender/buildings.py).
+
+const GROUND_FLOOR := 3.4
+const FLOOR := 3.0
+const BAY := 2.5
+## Teintes de volets par style de quartier (vert provençal, gris bleuté, gris clair, brun, sauge…).
+const SHUTTER_COLORS := {
+	"panier": ["#6f8a6a", "#7f93a3", "#b9b6ad", "#8a6a4f", "#9aab8c", "#5f7f86"],
+	"port": ["#7f93a3", "#b9b6ad", "#8c8f8a"],
+	"cours": ["#b9b6ad", "#9ea3a3"],
+	"biscuit": ["#8c8f8a", "#7f93a3"],
+	"pralines": ["#b9b6ad", "#9ea3a3", "#d9d6cf"],
+	"plage": ["#7f93a3", "#e9e6df", "#9aab8c", "#6f8fa8"],
+}
+const DOOR_COLORS := ["#5a4030", "#3f4a52", "#6a7a6c", "#7a3f33", "#2f3a46", "#8b6b4a"]
+
+## Centre et angle (radians) de la maison en cours : pour retrouver les positions dans le monde.
+var _bc := Vector2.ZERO
+var _brot := 0.0
+var _bid := ""
+
+
+## Vrai si, à l'endroit local p (devant un mur), une autre maison ou un mur est collé.
+func _blind(p: Vector2) -> bool:
+	var w := _bc + (p - _bc).rotated(_brot)
+	for c in _world.colliders_near(w, 0.55):
+		if (c.tag == "building" or c.tag == "wall") and ZoneWorld.push_out(w, 0.55, c) != Vector2.ZERO:
+			return true
+	return false
+
+
+## Étages au-dessus du rez-de-chaussée et hauteur des murs d'une maison.
+static func storeys(b: Dictionary) -> Array:
+	var up := float(b.height) - CURB - GROUND_FLOOR - 0.3
+	var n := maxi(0, roundi(up / FLOOR)) if b.get("generated", false) else maxi(0, floori(up / FLOOR + 0.25))
+	var top: float = CURB + GROUND_FLOOR + n * FLOOR + 0.3 if b.get("generated", false) else float(b.height)
+	return [n, top]
+
+
+## Une façade : travées régulières, porte au milieu côté rue, rien du tout sur un mur mitoyen.
+func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 	var horizontal := side == "n" or side == "s"
 	var length: float = b.w if horizontal else b.h
-	var pos := func(t: float, dz: float) -> Array:
+	var place := func(t: float, out: float) -> Array:
 		match side:
-			"s": return [b.x + t, b.y + b.h + dz, 0.0]
-			"n": return [b.x + t, b.y - dz, PI]
-			"e": return [b.x + b.w + dz, b.y + t, PI / 2]
-			_: return [b.x - dz, b.y + t, -PI / 2]
-	var floors := maxi(1, floori((b.height - 0.8) / 2.6))
-	var cols := maxi(1, floori((length - 1) / 2.4))
-	var step := length / cols
-	var door_col := floori(cols / 2.0) if door else -1
-	var out := 0.06
-	var shutters: bool = b.get("shutters", absi(hash(b.id)) % 2 == 0)
-	var balcony: bool = absi(hash(b.id + side)) % 3 == 0
-	var shutter_color: Color = [Color("#6f8a6a"), Color("#7f93a3"), Color("#b9b6ad"), Color("#8a6a4f"), Color("#9aab8c")][absi(hash(b.id)) % 5]
-	# Maisons générées (des dizaines) : mêmes façades, en formes simples (moins de triangles).
-	var lite: bool = b.get("generated", false)
-	var rb := func(w: float, h: float, d: float, r: float, seg := 1) -> Array:
-		return MeshKit.rounded_box(w, h, d, 0.0 if lite else r, seg)
-	for f in floors:
-		for c in cols:
-			var t := step * (c + 0.5)
-			if f == 0 and c == door_col:
-				var p: Array = pos.call(t, out)
-				_kit.shape(rb.call(1.25, 2.25, 0.16, 0.06), Vector3(p[0], CURB + 1.12, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
-				p = pos.call(t, out + 0.05)
-				_kit.shape(rb.call(1.0, 2.0, 0.14, 0.08), Vector3(p[0], CURB + 1.05, p[1]), C.DOOR, Vector3(0, p[2], 0))
-				p = pos.call(t, out + 0.45)
-				_kit.shape(rb.call(1.7, 0.14, 0.9, 0.06), Vector3(p[0], CURB + 2.45, p[1]), accent, Vector3(0, p[2], 0))
-				continue
-			var y := CURB + 1.5 + f * 2.6
-			if y + 0.7 > b.height:
-				continue
-			var p: Array = pos.call(t, out)
-			_kit.shape(rb.call(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
-			p = pos.call(t, out + 0.05)
-			# Un peu plus d'une fenêtre sur deux s'allume le soir.
-			_kit.glow = 1.0 if _rng.randf() < 0.55 else 0.0
-			_kit.shape(rb.call(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.WINDOW_GLASS, Vector3(0, p[2], 0))
-			_kit.glow = 0.0
-			# Volets de couleur de part et d'autre, une maison sur deux.
+			"s": return [Vector2(b.x + t, b.y + b.h + out), 0.0]
+			"n": return [Vector2(b.x + b.w - t, b.y - out), PI]
+			"e": return [Vector2(b.x + b.w + out, b.y + b.h - t), PI / 2]
+			_: return [Vector2(b.x - out, b.y + t), -PI / 2]
+	var put := func(model: String, t: float, y: float, paint := {}, lit := false, out := 0.0) -> void:
+		var at: Array = place.call(t, out)
+		var q: Vector2 = at[0]
+		PlantKit.place(_kit, model, Vector3(q.x, y, q.y), at[1], Vector3.ONE, 1.0, paint, lit)
+	var n_bays := maxi(1, floori((length - 1.0) / BAY))
+	var span := (length - 1.0) / n_bays
+	var bays: Array[float] = []
+	for k in n_bays:
+		bays.append(0.5 + span * (k + 0.5))
+	var levels: int = look.floors
+	var y0 := CURB
+	var door_bay := n_bays / 2 if door else -1
+	var shutters: bool = look.shutters and span >= 2.2
+	var paint := {"shutter": look.shutter_color, "door": look.door_color}
+	var blind := 0
+	for k in n_bays:
+		var t: float = bays[k]
+		var probe: Array = place.call(t, 1.0)
+		if not door and _blind(probe[0]):
+			blind += 1
+			continue
+		# Rez-de-chaussée : la porte, ou une fenêtre haute à volets pleins.
+		if k == door_bay:
+			put.call("door_1" if look.wide_door else "door_0", t, y0, paint)
+			put.call("lantern_0", t + (0.95 if look.wide_door else 0.8), y0 + 2.5, {}, true)
+		else:
+			put.call("window_0", t, y0 + 1.0, paint, _rng.randf() < 0.45)
 			if shutters:
-				for sx in [-0.62, 0.62]:
-					var q: Array = pos.call(t + sx, out + 0.04)
-					_kit.shape(rb.call(0.34, 1.12, 0.08, 0.04, 1), Vector3(q[0], y + 0.02, q[1]), shutter_color, Vector3(0, q[2], 0))
-			# Balconnet en fer forgé au premier étage.
-			if f == 1 and balcony:
-				var q: Array = pos.call(t, out + 0.35)
-				_kit.shape(rb.call(1.4, 0.1, 0.6, 0.03, 1), Vector3(q[0], y - 0.62, q[1]), C.STONE, Vector3(0, q[2], 0))
-				q = pos.call(t, out + 0.62)
-				_kit.shape(rb.call(1.4, 0.5, 0.05, 0.02, 1), Vector3(q[0], y - 0.32, q[1]), C.METAL, Vector3(0, q[2], 0))
-			if (c + f) % 3 == 1 and not lite:
-				p = pos.call(t, out + 0.18)
-				_kit.shape(rb.call(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
-				_kit.shape(rb.call(0.9, 0.18, 0.26, 0.08, 1), Vector3(p[0], y - 0.52, p[1]), accent, Vector3(0, p[2], 0))
+				put.call("shutters_flat_0", t, y0 + 1.0, paint)
+		# Étages.
+		for f in levels:
+			var level := y0 + GROUND_FLOOR + f * FLOOR
+			var tall: bool = look.tall_windows and f < 2
+			var lit := _rng.randf() < 0.55
+			var balcony: bool = f == 0 and door and look.balcony and (k == door_bay or (n_bays >= 4 and (k == 0 or k == n_bays - 1)))
+			if tall or balcony:
+				put.call("window_1", t, level + 0.1, paint, lit)
+				if shutters:
+					put.call("shutters_1", t, level + 0.1, paint)
+				if balcony:
+					put.call("balcony_0", t, level + 0.02)
+			else:
+				put.call("window_0", t, level + 0.9, paint, lit)
+				if shutters:
+					put.call("shutters_0", t, level + 0.9, paint)
+				var roll := absi(hash(_bid + side + str(k) + str(f))) % 100
+				if roll < look.flowers:
+					put.call("flowerbox_0" if roll % 2 == 0 else "flowerbox_1", t, level + 0.9)
+				elif roll > 93 and not door:
+					put.call("ac_0", t, level + 0.05)
+	# Gouttières aux deux angles de la façade sur rue.
+	if door:
+		for t in [0.12, length - 0.12]:
+			var at: Array = place.call(t, 0.08)
+			var q: Vector2 = at[0]
+			_kit.cylinder(q.x, 0.0, q.y, 0.055, 0.055, look.top - 0.1, Color("#8e8e89"), 6)
 
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
 ## de pierre jusqu'au point le plus bas du terrain.
 func _place_building(b: Dictionary) -> void:
 	var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+	_bc = c
+	_brot = 0.0
 	if not _world.is_curved(c):
 		_building(b)
 		return
 	var rot := deg_to_rad(float(b.get("rot", 0.0)))
+	_brot = rot
 	var off: Vector2 = {"s": Vector2(0, b.h / 2.0 + 0.6), "n": Vector2(0, -b.h / 2.0 - 0.6),
 		"e": Vector2(b.w / 2.0 + 0.6, 0), "w": Vector2(-b.w / 2.0 - 0.6, 0)}.get(String(b.get("door", "s")), Vector2.ZERO)
 	var lift := _world.relief_at(c + off.rotated(rot))
@@ -490,48 +566,101 @@ func _building(b: Dictionary) -> void:
 	var cz: float = b.y + b.h / 2.0
 	var color := Color(b.color)
 	var roof_color := Color(b.roof_color)
+	var h := absi(hash(b.id))
+	_bid = String(b.id)
+	var st: Array = storeys(b)
+	var top: float = st[1]
+	var style := _style if SHUTTER_COLORS.has(_style) else "panier"
+	var shutter_list: Array = SHUTTER_COLORS[style]
+	var look := {
+		"floors": st[0], "top": top,
+		"shutters": b.get("shutters", style != "biscuit" and h % 5 != 0),
+		"shutter_color": Color(shutter_list[(h / 7) % shutter_list.size()]),
+		"door_color": Color(DOOR_COLORS[(h / 3) % DOOR_COLORS.size()]),
+		"wide_door": b.w >= 9.0 and h % 2 == 0,
+		"tall_windows": style in ["cours", "pralines"] or (style == "panier" and h % 3 == 0),
+		"balcony": style != "biscuit" and h % 3 != 1,
+		"flowers": 16 if style in ["panier", "plage", "pralines"] else 5,
+	}
+	# Murs : arêtes nettes, soubassement de pierre, bandeau au-dessus du rez-de-chaussée.
 	_kit.pattern = P.plaster
-	_kit.box(cx, 0, cz, b.w + 0.2, 0.6, b.h + 0.2, shade(color, 0.82), 0.12)
-	_kit.box(cx, 0.1, cz, b.w, b.height - 0.1, b.h, color, 0.28)
-	# Bandeau d'étage et corniche : la façade se lit en étages, comme une vraie maison.
+	_kit.box(cx, 0.1, cz, b.w, top - 0.1, b.h, color)
+	_kit.pattern = P.stone
+	_kit.box(cx, -0.3, cz, b.w + 0.08, 0.3 + CURB + 0.55, b.h + 0.08, shade(color, 0.78).lerp(C.STONE, 0.5))
 	_kit.pattern = P.plain
-	if b.height > 5.5:
-		_kit.box(cx, 2.55, cz, b.w + 0.14, 0.16, b.h + 0.14, shade(color, 1.08), 0.05)
-	_kit.box(cx, b.height - 0.3, cz, b.w + 0.24, 0.3, b.h + 0.24, shade(color, 1.1), 0.08)
+	var band := shade(color, 1.07).lerp(C.STONE, 0.3)
+	if st[0] > 0:
+		_kit.box(cx, CURB + GROUND_FLOOR - 0.12, cz, b.w + 0.1, 0.14, b.h + 0.1, band)
 	for side in ["n", "s", "e", "w"]:
-		_facade(b, side, b.get("door", "") == side, roof_color)
-	var top: float = b.height
+		_facade(b, side, b.get("door", "") == side, look)
 	var over := 0.35
 	match b.roof:
 		"gable":
-			var along_x: bool = b.w >= b.h
+			# Faîtage parallèle à la rue (à la façade de la porte).
+			var door_side := String(b.get("door", ""))
+			var along_x: bool = door_side in ["s", "n"] or (door_side == "" and b.w >= b.h)
 			var length: float = (b.w if along_x else b.h) + over * 2
-			var width: float = (b.h if along_x else b.w) + over * 2
-			var h := minf(3.2, width * 0.42)
+			var half: float = (b.h if along_x else b.w) / 2.0
+			var rise := minf(2.6, half * 0.55)
+			# Le toit est abaissé pour que sa sous-face touche le haut des murs (pas de jour).
+			var drop := rise * over / (half + over)
+			var base := top - drop
+			_genoise(cx, cz, b.w, b.h, top, along_x, roof_color)
 			_kit.pattern = P.roof
-			_kit.shape(MeshKit.gable_arrays(length, width, h), Vector3(cx, top, cz), roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			_kit.shape(MeshKit.gable_arrays(length, (half + over) * 2, rise, false), Vector3(cx, base, cz), roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			# Pignons : le mur monte en triangle sous le toit.
 			_kit.pattern = P.plaster
-			if _rng.randf() < 0.6:
-				_kit.box(cx + (b.w * 0.25 if along_x else 0.0), top + h * 0.3, cz + (0.0 if along_x else b.h * 0.25), 0.7, 1.4, 0.7, shade(color, 0.8), 0.1)
+			_kit.shape(MeshKit.gable_ends(length - over * 2, half * 2, rise - drop - 0.02), Vector3(cx, top, cz), color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			_kit.pattern = P.plain
+			var cs := Vector2((b.w * 0.28) if along_x else 0.0, 0.0 if along_x else b.h * 0.28) * (1.0 if h % 2 == 0 else -1.0)
+			PlantKit.place(_kit, "chimney_0", Vector3(cx + cs.x, base + rise * 0.55, cz + cs.y), 0.0 if along_x else PI / 2)
 		"spire":
 			var r := minf(b.w, b.h) * 0.62
 			_kit.pattern = P.roof
 			_kit.cylinder(cx, top, cz, 0.0, r, r * 3.2, roof_color, 8)
 			_kit.pattern = P.plain
-			_kit.sphere(cx, top + r * 3.2 + 0.15, cz, 0.18, Color("#ffd25e"), 1, 8)
+			_kit.sphere(cx, top + r * 3.2 + 0.15, cz, 0.18, Color("#c9a44a"), 1, 8)
 		"hip":
-			var h := minf(3.4, minf(b.w, b.h) * 0.45)
+			var half := minf(b.w, b.h) / 2.0
+			var rise := minf(3.0, half * 0.55)
+			var drop := rise * over / (half + over)
+			_genoise(cx, cz, b.w, b.h, top, true, roof_color)
+			_genoise(cx, cz, b.w, b.h, top, false, roof_color)
 			_kit.pattern = P.roof
-			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, h), Vector3(cx, top, cz), roof_color)
+			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, rise), Vector3(cx, top - drop, cz), roof_color)
 			_kit.pattern = P.plain
+			PlantKit.place(_kit, "chimney_0", Vector3(cx + b.w * 0.2, top - drop + rise * 0.45, cz - b.h * 0.12), 0.0)
 		_:
-			_kit.box(cx, top - 0.05, cz, b.w + 0.3, 0.35, b.h + 0.3, roof_color, 0.12)
-			_kit.box(cx, top + 0.3, cz, b.w - 0.6, 0.05, b.h - 0.6, shade(roof_color, 1.12))
-			_kit.box(cx + b.w * 0.2, top + 0.3, cz - b.h * 0.15, 1.6, 1.0, 1.2, C.STONE, 0.15)
-			_kit.cylinder(cx - b.w * 0.22, top + 0.3, cz + b.h * 0.1, 0.6, 0.6, 1.4, shade(roof_color, 0.9), 12)
-			# Toit-terrasse : quelques bacs de plantes.
-			for k in 3:
-				PlantKit.place(_kit, "planter_0", Vector3(cx - b.w * 0.3 + k * 0.9, top + 0.3, cz + b.h * 0.32), k * 1.7, Vector3.ONE * 0.8)
+			# Toit-terrasse : acrotère avec couvertine de pierre, sol gravillonné, quelques équipements.
+			var gravel := Color("#a19d95")
+			_kit.box(cx, top - 0.05, cz, b.w - 0.1, 0.06, b.h - 0.1, gravel)
+			_kit.pattern = P.plaster
+			for e in [[0.0, -b.h / 2.0 + 0.1, b.w, 0.2], [0.0, b.h / 2.0 - 0.1, b.w, 0.2], [-b.w / 2.0 + 0.1, 0.0, 0.2, b.h], [b.w / 2.0 - 0.1, 0.0, 0.2, b.h]]:
+				_kit.box(cx + e[0], top, cz + e[1], e[2], 0.5, e[3], color)
+			_kit.pattern = P.plain
+			_kit.box(cx, top + 0.5, cz, b.w + 0.08, 0.06, b.h + 0.08, C.STONE)
+			_kit.box(cx, top + 0.5, cz, b.w - 0.32, 0.07, b.h - 0.32, gravel)
+			PlantKit.place(_kit, "ac_0", Vector3(cx + b.w * 0.22, top, cz - b.h * 0.18), PI / 2)
+			if h % 2 == 0:
+				_kit.box(cx - b.w * 0.2, top, cz + b.h * 0.15, 1.4, 1.2, 1.4, shade(color, 0.92))
+			if h % 3 == 0:
+				for k in 3:
+					PlantKit.place(_kit, "planter_0", Vector3(cx - b.w * 0.3 + k * 0.9, top, cz + b.h * 0.32), k * 1.7, Vector3.ONE * 0.8)
+
+
+## Génoise : deux rangs de tuiles en encorbellement sous l'avancée du toit, le long des deux murs
+## parallèles au faîtage (along_x : murs nord et sud).
+func _genoise(cx: float, cz: float, w: float, d: float, top: float, along_x: bool, roof_color: Color) -> void:
+	var tile := roof_color.lerp(Color("#c9a58a"), 0.35)
+	for sgn in [-1.0, 1.0]:
+		if along_x:
+			var z: float = cz + sgn * d / 2.0
+			_kit.box(cx, top - 0.3, z + sgn * 0.05, w + 0.1, 0.13, 0.12, tile.darkened(0.08))
+			_kit.box(cx, top - 0.17, z + sgn * 0.11, w + 0.22, 0.13, 0.24, tile)
+		else:
+			var x: float = cx + sgn * w / 2.0
+			_kit.box(x + sgn * 0.05, top - 0.3, cz, 0.12, 0.13, d + 0.1, tile.darkened(0.08))
+			_kit.box(x + sgn * 0.11, top - 0.17, cz, 0.24, 0.13, d + 0.22, tile)
 
 
 ## Arbre modelé dans Blender : essence choisie selon le quartier (ou imposée), taille et teinte variées.

@@ -45,8 +45,10 @@ def material(name):
 class Builder:
 	"""Accumule des morceaux (bmesh) avec une couleur par coin de face et un matériau par face."""
 
-	def __init__(self, name, seed):
+	def __init__(self, name, seed, flat=False):
 		self.name = name
+		# flat : arêtes vives (façades) — normale de la face pour la couleur et l'éclairage.
+		self.flat = flat
 		self.bm = bmesh.new()
 		self.rng = random.Random(seed)
 		self.slots = []
@@ -67,7 +69,7 @@ class Builder:
 			self.mats.append(idx)
 			for loop in f.loops:
 				# Normale du sommet (et non de la face) : dégradés lisses, pas de facettes.
-				self.colors.append((*color_fn(loop.vert.co, loop.vert.normal), 1.0))
+				self.colors.append((*color_fn(loop.vert.co, f.normal if self.flat else loop.vert.normal), 1.0))
 		me = bpy.data.meshes.new("tmp")
 		piece.to_mesh(me)
 		piece.free()
@@ -86,7 +88,7 @@ class Builder:
 			attr.data[i].color = c
 		me.color_attributes.active_color = attr
 		for i, p in enumerate(me.polygons):
-			p.use_smooth = True
+			p.use_smooth = not self.flat
 			p.material_index = self.mats[i]
 		ob = bpy.data.objects.new(self.name, me)
 		bpy.context.scene.collection.objects.link(ob)
@@ -429,4 +431,5 @@ def main():
 		print("  ", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
 
 
-main()
+if __name__ == "__main__":
+	main()

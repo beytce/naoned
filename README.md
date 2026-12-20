@@ -12,7 +12,7 @@ godot --path . --editor                 # ouvrir le projet dans l'éditeur (F5 p
 godot --path .                          # jouer directement
 godot --headless -s tests/run_tests.gd  # tests (carte, collisions, voiture, sauvegarde)
 tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
-tools/blender/build.sh                  # refait les modèles Blender (assets/models/plants.glb) ; module bpy requis
+tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb) ; module bpy requis
 ```
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.

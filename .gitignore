@@ -3,3 +3,4 @@ build/
 export_credentials.cfg
 .DS_Store
 .blender/
+__pycache__/

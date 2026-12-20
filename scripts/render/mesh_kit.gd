@@ -50,24 +50,39 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 
 
 ## Ajoute un modèle qui porte ses propres couleurs par sommet, déjà linéaires (modèles Blender).
-func add_vertex_colored(arrays: Array, xf: Transform3D, tint := 1.0) -> void:
+func add_vertex_colored(arrays: Array, xf: Transform3D, tint := 1.0, paint := Color.WHITE) -> void:
 	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var cols = arrays[Mesh.ARRAY_COLOR]
 	var idx = arrays[Mesh.ARRAY_INDEX]
 	var base := _verts.size()
+	var count := v.size()
 	xf = frame * xf
-	var nb := xf.basis.inverse().transposed()
 	var g := ground if ground != 0.0 else xf.origin.y
-	for i in v.size():
-		_verts.append(xf * v[i])
-		_normals.append((nb * n[i]).normalized())
-		var c: Color = cols[i] if cols != null and not (cols as PackedColorArray).is_empty() else Color.WHITE
-		_colors.append(Color(c.r * tint, c.g * tint, c.b * tint, 1.0))
-		_uvs.append(Vector2(pattern, glow))
-		_uv2s.append(Vector2(g, 0))
+	# Opérations sur tableaux entiers (rapide) : la ville pose des milliers de fenêtres.
+	_verts.append_array(xf * v)
+	var nrm := Transform3D(xf.basis.inverse().transposed(), Vector3.ZERO) * n
+	_normals.append_array(nrm)
+	var k := Color(tint * paint.r, tint * paint.g, tint * paint.b, 1.0)
+	if cols != null and not (cols as PackedColorArray).is_empty():
+		if k == Color.WHITE:
+			_colors.append_array(cols)
+		else:
+			for c: Color in cols:
+				_colors.append(Color(c.r * k.r, c.g * k.g, c.b * k.b, 1.0))
+	else:
+		var white := PackedColorArray()
+		white.resize(count)
+		white.fill(k)
+		_colors.append_array(white)
+	var uv := PackedVector2Array()
+	uv.resize(count)
+	uv.fill(Vector2(pattern, glow))
+	_uvs.append_array(uv)
+	uv.fill(Vector2(g, 0))
+	_uv2s.append_array(uv)
 	if idx == null or (idx as PackedInt32Array).is_empty():
-		for i in v.size():
+		for i in count:
 			_indices.append(base + i)
 	else:
 		for i: int in idx:
@@ -169,8 +184,8 @@ static func hip_arrays(w: float, d: float, h: float) -> Array:
 
 
 ## Toit à deux pentes : faîte le long de X, posé à y = 0.
-static func gable_arrays(length: float, width: float, h: float) -> Array:
-	var key := "gable:%s:%s:%s" % [length, width, h]
+static func gable_arrays(length: float, width: float, h: float, ends := true) -> Array:
+	var key := "gable:%s:%s:%s:%s" % [length, width, h, ends]
 	if not _cache.has(key):
 		var l := length / 2
 		var wd := width / 2
@@ -180,7 +195,20 @@ static func gable_arrays(length: float, width: float, h: float) -> Array:
 		var d := Vector3(-l, 0, wd)
 		var e := Vector3(-l, h, 0)
 		var f := Vector3(l, h, 0)
-		var tris := [[a, b, f], [a, f, e], [d, e, f], [d, f, c], [a, e, d], [b, c, f]]
+		var tris := [[a, b, f], [a, f, e], [d, e, f], [d, f, c]]
+		if ends:
+			tris.append_array([[a, e, d], [b, c, f]])
+		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return _cache[key]
+
+
+## Pignons d'un toit à deux pentes (faîte le long de X) : deux triangles de mur aux bouts, posés à y = 0.
+static func gable_ends(length: float, width: float, h: float) -> Array:
+	var key := "gable_ends:%s:%s:%s" % [length, width, h]
+	if not _cache.has(key):
+		var l := length / 2
+		var wd := width / 2
+		var tris := [[Vector3(-l, 0, -wd), Vector3(-l, 0, wd), Vector3(-l, h, 0)], [Vector3(l, 0, -wd), Vector3(l, 0, wd), Vector3(l, h, 0)]]
 		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
 	return _cache[key]
 
