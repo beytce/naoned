@@ -33,6 +33,11 @@ var jobs := Jobs.new(ZONE)
 var _job_marks := {}
 var _job_arrow: MeshInstance3D
 var _minimap: Minimap
+var clock := DayClock.new()
+var _sky: SkyLight
+var _env: Environment
+## Pour ne recalculer foule, circulation et horaires qu'au changement (jour ↔ nuit).
+var _night_was := -1
 var _places := Minimap.places_of(ZONE)
 var _in_garage := false
 var sound := Sound.new()
@@ -64,6 +69,8 @@ func _ready() -> void:
 	_decor = WorldBuilder.new(world)
 	add_child(_decor.build())
 	world.build_physics(self)
+	_sky = SkyLight.new(_env, _sun)
+	_sky.glow_materials = _decor.glow_materials
 
 	player = Player.new()
 	add_child(player)
@@ -177,6 +184,8 @@ func _debug_command(args: Array) -> void:
 			police.unseen_time = 0.0
 		"jobwait":
 			jobs.waits.clear()
+		"time":
+			clock.hour = fposmod(float(parts[1]), 24.0)
 		"restart":
 			_restart()
 			return
@@ -190,7 +199,8 @@ func _debug_command(args: Array) -> void:
 		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
-		"unseen": police.unseen_time, "garage_wait": chop.wait, "job": _job_title(), "job_time": jobs.active.get("time_left", 0.0),
+		"unseen": police.unseen_time, "garage_wait": chop.wait, "job": _job_title(), "hour": clock.hour, "night": clock.is_night(),
+		"traffic": traffic.drivers.size(), "crowd": npcs._regulars().size(), "job_time": jobs.active.get("time_left", 0.0),
 		"job_target": [jobs.target().x, jobs.target().y] if jobs.target() != Vector2.INF else [], "pending": police.pending.size(), "stun": player.stun_time,
 		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
 		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
@@ -206,6 +216,7 @@ func _scale_ui() -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Palette.SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -242,6 +253,8 @@ func _physics_process(delta: float) -> void:
 	if menu.is_open or shop.is_open:
 		return
 	_time += delta
+	clock.advance(delta)
+	_daytime()
 	player.recover(delta)
 	if _busted >= 0:
 		_arrested(delta)
@@ -305,6 +318,9 @@ func _physics_process(delta: float) -> void:
 	if _upkeep > 1.0:
 		_upkeep = 0.0
 		traffic.fill(vehicles, player.pos2)
+		var gone := traffic.thin(player.pos2)
+		if gone:
+			_remove_vehicle(gone)
 		traffic.unstick(player.pos2, vehicles)
 		npcs.cull(player.pos2)
 		_trim_extras()
@@ -312,7 +328,9 @@ func _physics_process(delta: float) -> void:
 	var inside = null if player.vehicle else world.interior_at(player.pos2)
 	if inside != _interior:
 		_interior = inside
-		if inside:
+		if inside and not clock.is_open(inside.def.get("hours", [])):
+			hud.toast("%s : fermé. Ouvre à %d h." % [inside.def.name, int(inside.def.hours[0])], 2.5)
+		elif inside:
 			hud.toast(inside.def.name, 2.0)
 			var keeper := npcs.keeper_of(inside)
 			if keeper:
@@ -430,7 +448,8 @@ func _wake_at(spot: Dictionary) -> void:
 func _robbable_keeper() -> Npc:
 	if _interior == null or player.vehicle or player.weapon == "fists" or not robbery.robbable(_interior):
 		return null
-	return npcs.keeper_of(_interior)
+	var k := npcs.keeper_of(_interior)
+	return k if k and k.visible else null
 
 
 func _robbery_event(e: Dictionary) -> void:
@@ -576,6 +595,29 @@ func _job_markers() -> void:
 		var h := 3.0 if jobs.active.kind == "debt" else 1.6
 		_job_arrow.position = Vector3(t.x, h + sin(_time * 3.0) * 0.2, t.y)
 		_job_arrow.rotation.y = _time * 2.0
+
+
+# ————————————————————————— Jour et nuit —————————————————————————
+
+## Ce qui change avec l'heure : horaires des marchands et des contacts, foule, circulation, vue.
+func _daytime() -> void:
+	jobs.hour = clock.hour
+	for it in world.interiors:
+		var k := npcs.keeper_of(it)
+		if k:
+			npcs.set_present(k, clock.is_open(it.def.get("hours", [])))
+	for c: String in Jobs.DATA.CONTACTS:
+		var who := npcs.contact(c)
+		# Gégé reste au garage (il achète à toute heure) ; Basile ne sort qu'à ses heures.
+		if who and not who.has_meta("garage"):
+			npcs.set_present(who, jobs.on_duty(c) or jobs.active.get("contact", "") == c)
+	var night := 1 if clock.is_night() else 0
+	if night == _night_was:
+		return
+	_night_was = night
+	npcs.crowd = RULES.NIGHT_CROWD if night else 1.0
+	traffic.density = RULES.NIGHT_CROWD if night else 1.0
+	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
 
 func _update_minimap() -> void:
@@ -844,6 +886,8 @@ func _process(delta: float) -> void:
 			label.modulate.a = iv.opacity
 		iv.fade.visible = iv.opacity > 0.03
 
+	_sky.apply(clock.darkness())
+	hud.set_clock(clock.text(), clock.is_night())
 	if _decor.water:
 		_decor.water.position.y = -0.55 + sin(_time * 1.2) * 0.04
 
@@ -985,6 +1029,7 @@ func snapshot() -> Dictionary:
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,
 		"jobs_wait": jobs.waits.duplicate(),
+		"hour": clock.hour,
 	}
 
 
@@ -1009,6 +1054,7 @@ func _apply_save(s: Dictionary) -> void:
 	robbery.cooldowns = s.get("shops_empty", {}).duplicate()
 	chop.wait = float(s.get("garage_wait", 0.0))
 	jobs.waits = s.get("jobs_wait", {}).duplicate()
+	clock.hour = float(s.get("hour", RULES.START_HOUR))
 	player.pos2 = Vector2(s.player.x, s.player.y)
 	player.facing = s.player.facing
 	player.money = s.player.money

@@ -6,6 +6,12 @@ const CURB := 0.15
 const C := preload("res://scripts/render/palette.gd")
 
 var _kit := MeshKit.new()
+## Ce qui s'allume la nuit (fenêtres éclairées, globes des réverbères) : un second maillage.
+var _glow := MeshKit.new()
+## Halo au sol sous chaque réverbère, la nuit.
+var _pools: Array[Vector2] = []
+## Matériaux qui brillent la nuit (lus par render/sky_light.gd).
+var glow_materials: Array[ShaderMaterial] = []
 var _rng := RandomNumberGenerator.new()
 var _world: ZoneWorld
 var root := Node3D.new()
@@ -78,7 +84,52 @@ func build() -> Node3D:
 	mesh.mesh = _kit.build()
 	mesh.material_override = static_material()
 	root.add_child(mesh)
+	if not _glow.is_empty():
+		var lit := MeshInstance3D.new()
+		lit.name = "DecorLumieres"
+		lit.mesh = _glow.build()
+		var m := ShaderMaterial.new()
+		m.shader = GLOW_SHADER
+		lit.material_override = m
+		glow_materials.append(m)
+		root.add_child(lit)
+	if not _pools.is_empty():
+		root.add_child(_pool_mesh())
 	return root
+
+
+const GLOW_SHADER := preload("res://scripts/render/night_glow.gdshader")
+const POOL_SHADER := preload("res://scripts/render/lamp_pool.gdshader")
+
+
+## Halos des réverbères : un carré par réverbère, dessiné en un seul maillage.
+func _pool_mesh() -> MeshInstance3D:
+	var verts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var r := 4.2
+	for p in _pools:
+		var y := (CURB if _world.is_sidewalk(p) else 0.0) + 0.03
+		var a := Vector3(p.x - r, y, p.y - r)
+		var b := Vector3(p.x + r, y, p.y - r)
+		var c := Vector3(p.x + r, y, p.y + r)
+		var d := Vector3(p.x - r, y, p.y + r)
+		verts.append_array([a, b, c, a, c, d])
+		uvs.append_array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mi := MeshInstance3D.new()
+	mi.name = "HalosReverberes"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	m.shader = POOL_SHADER
+	mi.material_override = m
+	glow_materials.append(m)
+	return mi
 
 
 ## Garage clandestin : rideau de fer et enseigne sur la façade, aire peinte où se garer.
@@ -192,7 +243,9 @@ func _facade(b: Dictionary, side: String, door: bool, accent: Color) -> void:
 			var p: Array = pos.call(t, out)
 			_kit.shape(MeshKit.rounded_box(1.05, 1.3, 0.14, 0.07, 1), Vector3(p[0], y, p[1]), C.WINDOW_FRAME, Vector3(0, p[2], 0))
 			p = pos.call(t, out + 0.05)
-			_kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
+			# Un peu plus d'une fenêtre sur deux s'allume le soir.
+			var kit := _glow if _rng.randf() < 0.55 else _kit
+			kit.shape(MeshKit.rounded_box(0.8, 1.05, 0.12, 0.06, 1), Vector3(p[0], y + 0.02, p[1]), C.GLASS, Vector3(0, p[2], 0))
 			if (c + f) % 3 == 1:
 				p = pos.call(t, out + 0.18)
 				_kit.shape(MeshKit.rounded_box(1.0, 0.22, 0.32, 0.08, 1), Vector3(p[0], y - 0.72, p[1]), C.WOOD_DARK, Vector3(0, p[2], 0))
@@ -255,7 +308,8 @@ func _prop(p: Dictionary) -> void:
 		"lamp":
 			_kit.cylinder(px, CURB, pz, 0.22, 0.26, 0.3, C.METAL, 10)
 			_kit.cylinder(px, CURB, pz, 0.07, 0.09, 3.6, C.METAL, 8)
-			_kit.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
+			_glow.sphere(px, CURB + 3.75, pz, 0.32, C.LAMP_GLOW, 1, 12)
+			_pools.append(Vector2(px, pz))
 			_kit.cylinder(px, CURB + 3.95, pz, 0.05, 0.36, 0.22, C.METAL, 10)
 		"bench":
 			for lx in [-0.75, 0.75]:

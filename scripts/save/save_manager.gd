@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 6
+const VERSION := 7
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const DEFAULT_PATH := "user://save.json"
@@ -67,6 +67,8 @@ static func parse(text: String) -> Dictionary:
 		"garage_wait": clampf(float(data.garage_wait), 0.0, 3600.0) if _nums(data, ["garage_wait"]) else 0.0,
 		# Version 6 : attente avant qu'un contact repropose un petit boulot (id → secondes).
 		"jobs_wait": _waits(data.get("jobs_wait"), 600.0),
+		# Version 7 : l'heure qu'il est dans la ville (les anciennes parties reprennent le matin).
+		"hour": fposmod(float(data.hour), 24.0) if _nums(data, ["hour"]) else RULES.START_HOUR,
 	}
 
 
@@ -124,7 +126,7 @@ func load_game() -> Dictionary:
 
 ## data : {zone, player: {x, y, facing, money, health, weapons, ammo, weapon}, driving,
 ## vehicles: [{id, kind, name, color, x, y, heading, health, style}], shops_empty: {id: secondes},
-## garage_wait: secondes, jobs_wait: {contact: secondes}}
+## garage_wait: secondes, jobs_wait: {contact: secondes}, hour: heure 0-24}
 func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION

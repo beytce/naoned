@@ -96,6 +96,8 @@ const ZONE := {
 			"door": {"side": "n", "at": 0.5, "width": 1.6},
 			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
 			"shop": "weapons",
+			# Horaires d'ouverture (de, à) ; sans horaires, ouvert jour et nuit (Chez Nougat).
+			"hours": [8, 20],
 			# Pas de braquage ici : la marchande est mieux armée que toi.
 			"no_robbery": "Pose ça avant que je me fâche.",
 			"furniture": [

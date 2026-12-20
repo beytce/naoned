@@ -16,6 +16,8 @@ var active := {}
 ## Attente avant qu'un contact repropose un boulot (id → secondes).
 var waits := {}
 var rng := RandomNumberGenerator.new()
+## Heure de la journée (le jeu la met à jour) : certains contacts ont des horaires.
+var hour := 12.0
 
 
 func _init(z: Dictionary) -> void:
@@ -29,7 +31,12 @@ func contact_name(id: String) -> String:
 
 ## Le contact a-t-il un boulot à proposer maintenant ?
 func available(id: String) -> bool:
-	return DATA.CONTACTS.has(id) and active.is_empty() and float(waits.get(id, 0.0)) <= 0.0
+	return DATA.CONTACTS.has(id) and active.is_empty() and float(waits.get(id, 0.0)) <= 0.0 and on_duty(id)
+
+
+## Le contact travaille-t-il à cette heure ?
+func on_duty(id: String) -> bool:
+	return DayClock.open_at(hour, DATA.CONTACTS.get(id, {}).get("hours", []))
 
 
 ## On parle au contact : renvoie {line, job} (job vide si rien de neuf).
@@ -40,6 +47,8 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 		return {"line": "", "job": {}}
 	if not active.is_empty():
 		return {"line": c.busy if active.contact == id else c.rest, "job": {}}
+	if not on_duty(id) and c.get("closed", "") != "":
+		return {"line": c.closed, "job": {}}
 	if not available(id):
 		return {"line": c.rest, "job": {}}
 	var kinds: Array = c.kinds

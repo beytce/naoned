@@ -18,6 +18,8 @@ const LOOK_FAR := 24.0
 const SPAWN_AWAY := 26.0
 
 var world: ZoneWorld
+## Part de la circulation de jour (la nuit : moins de voitures).
+var density := 1.0
 var lanes: TrafficLanes
 var cfg: Dictionary
 ## Un conducteur : {v, lane, offset, wait, honk_cd, stuck, reverse, overtake (Vehicle ou null)}.
@@ -74,7 +76,7 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 	if not enabled():
 		return
 	var tries := 0
-	while drivers.size() < int(cfg.get("cars", 0)) and tries < 40:
+	while drivers.size() < wanted() and tries < 40:
 		tries += 1
 		var lane := _emptiest_lane()
 		var s := rng.randf() * lanes.length(lane)
@@ -94,6 +96,23 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		v.driver = Npc.random_look(rng)
 		v.speed = float(cfg.get("cruise", 8.0)) * 0.6
 		drivers.append(_new_driver(v, lane))
+
+
+## Nombre de voitures voulu (moins la nuit).
+func wanted() -> int:
+	return maxi(1, int(round(float(cfg.get("cars", 0)) * density)))
+
+
+## Trop de voitures (la nuit tombe) : renvoie une voiture loin du joueur à retirer, ou null.
+func thin(away_from: Vector2) -> Vehicle:
+	if drivers.size() <= wanted():
+		return null
+	for d in drivers:
+		var v: Vehicle = d.v
+		if v.pos2.distance_to(away_from) > SPAWN_AWAY:
+			drivers.erase(d)
+			return v
+	return null
 
 
 func _new_driver(v: Vehicle, lane: int) -> Dictionary:

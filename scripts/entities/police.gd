@@ -22,6 +22,8 @@ const CAR_SIGHT := 28.0
 const CAR_COLOR := "#f4f1fb"
 
 var world: ZoneWorld
+## Portée de la vue (1 le jour, moins la nuit) : témoins et policiers.
+var sight := 1.0
 var npcs: NpcManager
 var roads: RoadGraph
 var spawn_vehicle: Callable
@@ -94,12 +96,12 @@ func is_unit(v: Vehicle) -> bool:
 ## Le joueur commet un crime à pos. victim : la personne visée (elle peut aussi témoigner).
 func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 	var def: Dictionary = RULES.CRIMES[kind]
-	var reach: float = def.range
+	var reach: float = def.range * sight
 	# Un policier voit la scène : c'est su tout de suite.
 	for o in officers():
 		if o.state == Npc.State.KNOCKED:
 			continue
-		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT) and world.clear_path(o.pos2, pos, 0.05):
+		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT * sight) and world.clear_path(o.pos2, pos, 0.05):
 			_report(kind, pos, true)
 			o.state = Npc.State.CHASE
 			o.say(o.pick_line(LINES.halt), 2.0, true)
@@ -257,7 +259,7 @@ func _look(player: Player) -> void:
 		if o.state == Npc.State.KNOCKED:
 			o.set_meta("sees", false)
 			continue
-		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT and world.clear_path(o.pos2, target, 0.05)
+		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and world.clear_path(o.pos2, target, 0.05)
 		if sees and stars > 0 and not o.get_meta("sees", false):
 			o.say(o.pick_line(LINES.spot), 1.6)
 		o.set_meta("sees", sees)

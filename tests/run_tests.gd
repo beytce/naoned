@@ -3,6 +3,7 @@ extends SceneTree
 ## Code de sortie 0 si tout passe, 1 sinon.
 
 const ZONE := preload("res://data/zones/carillon.gd").ZONE
+const RULES := preload("res://data/rules.gd")
 
 var _failures := 0
 var _count := 0
@@ -44,6 +45,8 @@ func _run() -> void:
 	_test_jobs()
 	print("Mini-carte")
 	_test_minimap()
+	print("Jour et nuit")
+	_test_daynight()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -683,6 +686,8 @@ func _test_jobs() -> void:
 		check(ZONE.traffic.colors.has(hex), "la couleur commandée existe dans la circulation : " + data.ORDER.colors[hex])
 
 	var jobs := Jobs.new(ZONE)
+	# Le soir : Basile est là (Gégé, lui, prend ses commandes en journée).
+	jobs.hour = 18.0
 	var basile := Vector2(ZONE.jobs.contacts[0].x, ZONE.jobs.contacts[0].y)
 	var spawn := func(from: Vector2, who: String): return npcs.add_debtor(from, who, data.DEBT.talk)
 	# Livraison
@@ -774,3 +779,37 @@ func _test_minimap() -> void:
 	check(m._to_map(Vector2(40, 40)).is_equal_approx(m.size / 2.0), "le joueur est au centre de la carte")
 	check(m._to_map(Vector2(40, 30)).y < m.size.y / 2.0, "le nord est en haut")
 	m.free()
+
+
+func _test_daynight() -> void:
+	var c := DayClock.new()
+	check(c.hour == RULES.START_HOUR and c.darkness() == 0.0 and not c.is_night(), "une partie commence en plein jour")
+	c.advance(RULES.DAY_LENGTH / 2.0)
+	check(is_equal_approx(c.hour, fposmod(RULES.START_HOUR + 12.0, 24.0)), "une demi-journée passe en %d s" % int(RULES.DAY_LENGTH / 2.0))
+	check(DayClock.darkness_at(23.0) == 1.0 and DayClock.darkness_at(3.0) == 1.0, "il fait nuit à 23 h et à 3 h")
+	var dusk := DayClock.darkness_at(RULES.NIGHT_FROM - RULES.DUSK / 2.0)
+	check(dusk > 0.3 and dusk < 0.7, "au crépuscule, entre les deux")
+	check(DayClock.open_at(10.0, [8, 20]) and not DayClock.open_at(22.0, [8, 20]), "l'armurerie ouvre en journée")
+	check(DayClock.open_at(23.0, [17, 5]) and DayClock.open_at(2.0, [17, 5]) and not DayClock.open_at(12.0, [17, 5]), "Basile sort le soir et la nuit")
+	check(DayClock.open_at(3.0, []), "sans horaires : ouvert tout le temps")
+	c.hour = 21.75
+	check(c.text() == "21 h 45", "l'heure s'affiche : " + c.text())
+	var jobs := Jobs.new(ZONE)
+	jobs.hour = 12.0
+	check(not jobs.available("basile") and jobs.available("gege"), "à midi, Basile n'est pas là, Gégé prend des commandes")
+	jobs.hour = 22.0
+	check(jobs.available("basile") and not jobs.available("gege"), "à 22 h, c'est l'inverse")
+	check(jobs.talk("gege", Vector2.ZERO, func(_a, _b): return null).line != "", "Gégé explique que les commandes, c'est en journée")
+	var back := SaveManager.parse(JSON.stringify({"version": 7, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "hour": 22.5}))
+	check(back.hour == 22.5, "la sauvegarde garde l'heure")
+	var old := SaveManager.parse(JSON.stringify({"version": 6, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}}))
+	check(old.hour == RULES.START_HOUR, "une ancienne partie reprend le matin")
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	npcs.crowd = RULES.NIGHT_CROWD
+	for i in 6:
+		npcs.cull(Vector2(-500, -500))
+	check(npcs._regulars().size() == npcs._crowd_target(), "la nuit, des passants rentrent chez eux (%d dehors)" % npcs._regulars().size())
+	npcs.free()

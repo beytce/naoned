@@ -64,3 +64,17 @@ const ROBBERY_TIME := 8.0
 const ROBBERY_ALARM := 3.5
 ## Ensuite, la caisse est vide pendant ce temps (secondes de jeu).
 const ROBBERY_COOLDOWN := 240.0
+
+# ————————————————————————— Jour et nuit (étape 6) —————————————————————————
+## Durée d'une journée complète (24 h de jeu), en secondes réelles : 18 min.
+const DAY_LENGTH := 1080.0
+## Heure au début d'une nouvelle partie.
+const START_HOUR := 9.0
+## La nuit : de NIGHT_FROM à NIGHT_TO (heures). Aube et crépuscule durent DUSK heures autour.
+const NIGHT_FROM := 21.0
+const NIGHT_TO := 6.0
+const DUSK := 1.5
+## La nuit, on voit moins loin : témoins et policiers remarquent un crime de moins loin.
+const NIGHT_SIGHT := 0.6
+## La nuit, moins de monde dehors (part des passants et des voitures de jour).
+const NIGHT_CROWD := 0.5

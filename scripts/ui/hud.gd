@@ -27,6 +27,8 @@ var _bubble_styles := {}
 var menu_button: Button
 var _wanted: WantedStars
 var _root: Control
+var _clock: PanelContainer
+var _clock_label: Label
 ## Mini-carte (ajoutée par le jeu), en bas au milieu.
 var minimap: Control
 
@@ -171,6 +173,14 @@ void fragment() {
 	menu_button.position = Vector2(-58, 12)
 	root.add_child(menu_button)
 
+	# L'heure, sous le bouton du menu.
+	_clock = pill(Color(C.PAPER, 0.94))
+	_clock_label = _label(_clock, 15, C.INK)
+	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_clock.position = Vector2(-12, 66)
+	root.add_child(_clock)
+
 	_wanted = WantedStars.new()
 	_wanted.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_wanted.position = Vector2(-58 - 12 - _wanted.size.x, 15)
@@ -251,6 +261,17 @@ func set_stats(health: float, money: int, weapon: String) -> void:
 func set_wanted(stars: int, searching: bool) -> void:
 	_wanted.stars = stars
 	_wanted.blink = searching
+
+
+## L'heure (« 21 h 05 »), en couleurs de nuit quand il fait nuit.
+func set_clock(text: String, night: bool) -> void:
+	var t := ("Nuit · " if night else "") + text
+	if _clock_label.text != t:
+		_clock_label.text = t
+		_clock.add_theme_stylebox_override("panel", round_box(Color("#3d4a73", 0.94) if night else Color(C.PAPER, 0.94), 30))
+		_clock_label.add_theme_color_override("font_color", C.PAPER if night else C.INK)
+		_clock.reset_size()
+	_clock.position.x = _root.size.x - 12 - _clock.size.x
 
 
 func flash_hurt() -> void:

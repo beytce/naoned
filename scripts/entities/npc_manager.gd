@@ -66,6 +66,8 @@ var npcs: Array[Npc] = []
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
 var _next_extra := EXTRA_ID
+## Part des passants de jour (la nuit, moins de monde dehors).
+var crowd := 1.0
 
 
 func _init(w: ZoneWorld) -> void:
@@ -169,7 +171,7 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 	var best: Npc = null
 	var bd := range_m
 	for n in npcs:
-		if n.busy():
+		if n.busy() or not n.visible:
 			continue
 		# Le marchand se parle par-dessus son comptoir : un peu plus loin.
 		var d := n.pos2.distance_to(p) - (1.4 if n.state == Npc.State.FIXED else 0.0)
@@ -310,10 +312,32 @@ func alarm(at: Vector2, radius: float, lines: Array) -> void:
 ## Retire les passants ajoutés partis loin du joueur (ils ont quitté le quartier).
 func cull(player_pos: Vector2) -> void:
 	_replenish(player_pos)
+	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():
-		if n.extra and not n.busy() and n.pos2.distance_to(player_pos) > CULL_DISTANCE:
+		if n.busy() or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
+			continue
+		# La nuit tombe : des habitants rentrent chez eux (loin des yeux du joueur).
+		var home := extra_regulars > 0 and _regulars().has(n) and not n.has_meta("talk_lines")
+		if n.extra or home:
+			if home:
+				extra_regulars -= 1
 			npcs.erase(n)
 			n.queue_free()
+
+
+func _regulars() -> Array:
+	return npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED and n.alive)
+
+
+func _crowd_target() -> int:
+	return maxi(2, int(round(float(world.zone.npc_count) * crowd)))
+
+
+## Montre ou cache un personnage fixe (marchand ou contact hors de ses horaires).
+func set_present(n: Npc, present: bool) -> void:
+	n.visible = present
+	if not present and n.bubble_text != "":
+		n.bubble_text = ""
 
 
 ## Un passant prend un coup. from : d'où vient le coup. by_player : c'est le joueur qui frappe.
@@ -367,8 +391,7 @@ func _die(n: Npc, from: Vector2) -> void:
 
 ## Un nouveau passant arrive sur un chemin loin du joueur (pour garder la rue vivante).
 func _replenish(player_pos: Vector2) -> void:
-	var regular := npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED)
-	if regular.size() >= int(world.zone.npc_count):
+	if _regulars().size() >= _crowd_target():
 		return
 	var ids: Array = world.nodes.keys()
 	for k in 8:

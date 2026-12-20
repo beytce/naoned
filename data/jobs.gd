@@ -6,12 +6,18 @@ const CONTACTS := {
 	"basile": {
 		"name": "Basile",
 		"kinds": ["delivery", "debt"],
+		## Horaires (de, à) : Basile ne sort que le soir et la nuit.
+		"hours": [17, 5],
+		"closed": "",
 		"busy": "Alors, c'est fait ? Je n'ai pas toute la journée.",
 		"rest": "Rien pour toi maintenant. Repasse plus tard.",
 	},
 	"gege": {
 		"name": "Gégé",
 		"kinds": ["order"],
+		## Les commandes, c'est en journée (il achète les voitures à toute heure).
+		"hours": [8, 20],
+		"closed": "Les commandes, c'est en journée. Repasse demain.",
 		"busy": "Ma commande, elle arrive ?",
 		"rest": "L'atelier tourne déjà. Repasse plus tard.",
 	},
