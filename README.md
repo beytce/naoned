@@ -51,7 +51,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 ## Ajouter quelque chose à la carte
 
-Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd` :
+Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`, `biscuit.gd`, `plage.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd` :
 
 - **une maison** : une ligne dans `buildings` (position, taille, hauteur, couleur, type de toit, côté de la porte) ;
 - **un arbre, un banc, un réverbère…** : une ligne dans `props` ;

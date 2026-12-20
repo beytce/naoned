@@ -23,17 +23,24 @@ var _walkable: Array[Rect2] = []
 
 func _init(zone_def: Dictionary) -> void:
 	zone = zone_def
-	var W: float = zone.width
-	var H: float = zone.height
-	# Bords de la zone
-	for r in [Rect2(-2, -2, W + 4, 2), Rect2(-2, H, W + 4, 2), Rect2(-2, 0, 2, H), Rect2(W, 0, 2, H)]:
-		_add_rect(r, "bounds")
+	# Bords de la ville : un mur invisible sur chaque côté de quartier qui ne touche pas un autre quartier.
+	for d in districts_of(zone):
+		var r := Rect2(d.x, d.y, d.w, d.h)
+		var near := neighbours(zone, d)
+		if not near.n:
+			_add_rect(Rect2(r.position.x - 2, r.position.y - 2, r.size.x + 4, 2), "bounds")
+		if not near.s:
+			_add_rect(Rect2(r.position.x - 2, r.end.y, r.size.x + 4, 2), "bounds")
+		if not near.w:
+			_add_rect(Rect2(r.position.x - 2, r.position.y, 2, r.size.y), "bounds")
+		if not near.e:
+			_add_rect(Rect2(r.end.x, r.position.y, 2, r.size.y), "bounds")
 	for b in zone.buildings:
 		_add_rect(Rect2(b.x, b.y, b.w, b.h), "building")
 	for g in zone.ground:
 		if g.kind == "water":
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
-		elif g.kind in ["sidewalk", "plaza", "grass"]:
+		elif g.kind in ["sidewalk", "plaza", "grass", "sand", "court", "boardwalk"]:
 			_walkable.append(Rect2(g.x, g.y, g.w, g.h))
 	for p in zone.props:
 		for c in prop_colliders(p):
@@ -118,6 +125,36 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_rect_around(c, 6.0, 2.5, rot, "container"))
 		"crates":
 			out.append(_rect_around(c, 1.6, 1.6, rot, "crates"))
+		"palm":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.3, "tag": "tree"})
+		"parasol":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.1, "tag": "parasol"})
+		"lifeguard":
+			out.append(_rect_around(c, 2.0, 2.0, rot, "lifeguard"))
+		"volley":
+			var half: float = float(p.get("size", 7.0)) / 2.0
+			for sx in [-half, half]:
+				var q := c + rotate_local(Vector2(sx, 0), rot)
+				out.append({"kind": "circle", "x": q.x, "y": q.y, "r": 0.12, "tag": "pole"})
+		"icecream":
+			out.append(_rect_around(c, 1.6, 1.0, rot, "cart"))
+		"hut":
+			out.append(_rect_around(c, 2.1, 2.1, rot, "hut"))
+		"fence":
+			out.append(_rect_around(c, p.get("size", 6.0), 0.2, rot, "fence"))
+		"dumpster":
+			out.append(_rect_around(c, 1.9, 1.2, rot, "dumpster"))
+		"hoop":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.15, "tag": "pole"})
+		"ramp":
+			out.append(_rect_around(c, 3.0, 3.0, rot, "ramp"))
+		"billboard":
+			var third: float = float(p.get("size", 6.0)) / 3.0
+			for sx in [-third, third]:
+				var q := c + rotate_local(Vector2(sx, 0), rot)
+				out.append({"kind": "circle", "x": q.x, "y": q.y, "r": 0.15, "tag": "pole"})
+		"picnic":
+			out.append(_rect_around(c, 1.9, 1.8, rot, "picnic"))
 		"bus_stop":
 			# Le dos de l'abri, à l'opposé de la direction où il regarde.
 			out.append(_rect_around(c + rotate_local(Vector2(0, -0.35), rot), 3.0, 0.3, rot, "bus_stop"))
@@ -159,6 +196,39 @@ func _build_interior(def: Dictionary) -> Dictionary:
 # ———————————————————————— Questions sur le monde ————————————————————————
 
 ## Trottoir ou place (là où les passants se sentent en sécurité).
+## Les quartiers (rectangles) de la carte ; une zone seule = un rectangle de 0 à sa taille.
+static func districts_of(z: Dictionary) -> Array:
+	var list: Array = z.get("districts", [])
+	if list.is_empty():
+		return [{"id": z.get("id", "zone"), "x": 0.0, "y": 0.0, "w": float(z.width), "h": float(z.height)}]
+	return list
+
+
+## Côtés d'un quartier collés à un autre quartier : {n, s, e, w}.
+static func neighbours(z: Dictionary, d: Dictionary) -> Dictionary:
+	var r := Rect2(d.x, d.y, d.w, d.h)
+	var c := r.get_center()
+	var probe := {"n": Vector2(c.x, r.position.y - 1), "s": Vector2(c.x, r.end.y + 1),
+		"w": Vector2(r.position.x - 1, c.y), "e": Vector2(r.end.x + 1, c.y)}
+	var out := {}
+	for side in probe:
+		out[side] = false
+		for o in districts_of(z):
+			if Rect2(o.x, o.y, o.w, o.h).has_point(probe[side]):
+				out[side] = true
+	return out
+
+
+## Index du quartier qui contient p (0 s'il n'y en a pas).
+static func district_index(z: Dictionary, p: Vector2) -> int:
+	var list := districts_of(z)
+	for i in list.size():
+		var d: Dictionary = list[i]
+		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
+			return i
+	return 0
+
+
 func is_sidewalk(p: Vector2) -> bool:
 	for r in _walkable:
 		if r.has_point(p):

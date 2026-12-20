@@ -258,6 +258,9 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 	var half_len: float = v.spec.length / 2.0
 	var best := {"dist": INF, "player": false, "vehicle": null}
 	var consider := func(p: Vector2, r: float, width: float, is_player: bool, veh: Vehicle) -> void:
+		# Loin à vol d'oiseau : rien à voir (une rue d'un autre quartier peut prolonger la nôtre).
+		if v.pos2.distance_to(p) > LOOK_FAR + 2.0:
+			return
 		var q := lanes.project(lane, p)
 		var ds := lanes.ahead(lane, s, q.s)
 		if ds > LOOK_FAR or absf(q.lat - d.offset) > width:
@@ -275,8 +278,12 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 		var o_w: float = o.spec.width / 2.0
 		var f: Vector2 = o.forward * (o.spec.length / 2.0 - o_w)
 		var is_player := o == player.vehicle
-		consider.call(o.pos2 + f, o_w, car_w + o_w + 0.25, is_player, o)
-		consider.call(o.pos2 - f, o_w, car_w + o_w + 0.25, is_player, o)
+		# Une voiture d'en face qui tourne sur l'autre voie ne nous barre la route que si elle
+		# empiète vraiment sur la nôtre (sinon deux longs véhicules se bloquent dans les virages).
+		var oncoming: bool = not is_player and o.forward.dot(v.forward) < -0.2
+		var reach: float = (o_w + 0.35) if oncoming else (car_w + o_w + 0.25)
+		consider.call(o.pos2 + f, o_w, reach, is_player, o)
+		consider.call(o.pos2 - f, o_w, reach, is_player, o)
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
 	for n in npcs:
@@ -308,7 +315,7 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 func _oncoming_clear(d: Dictionary, s: float, vehicles: Array[Vehicle]) -> bool:
 	var v: Vehicle = d.v
 	for o in vehicles:
-		if o == v or o == d.overtake:
+		if o == v or o == d.overtake or o.pos2.distance_to(v.pos2) > 40.0:
 			continue
 		var q := lanes.project(d.lane, o.pos2)
 		var ds := lanes.ahead(d.lane, s, q.s)

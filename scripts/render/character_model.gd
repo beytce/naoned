@@ -110,6 +110,16 @@ func _init(look: Dictionary, xray := false) -> void:
 			var top := _part(head, _hemisphere(0.25), "#f3dca2", Vector3(-0.02, 0.2, 0))
 			top.scale = Vector3(1, 1.1, 1)
 			_part(head, _cylinder(0.255, 0.05), look.shirt, Vector3(-0.02, 0.23, 0))
+		"bunny":
+			# Capuche à oreilles de lapin (le gang des Lapins).
+			var hood := _part(head, _hemisphere(0.33), look.get("hood", look.shirt), Vector3(-0.03, 0.03, 0))
+			hood.scale = Vector3(1, 1.1, 1)
+			for z in [-0.12, 0.12]:
+				var ear := _part(head, _capsule(0.07, 0.3), look.get("hood", look.shirt), Vector3(-0.08, 0.5, z))
+				ear.rotation.x = z * 1.6
+				ear.scale = Vector3(0.6, 1, 1)
+				var inner := _part(head, _capsule(0.035, 0.22), "#ffb3c7", Vector3(-0.04, 0.5, z * 1.05))
+				inner.rotation.x = z * 1.6
 		"beanie":
 			var bn := _part(head, _hemisphere(0.325), look.get("coat", look.pants), Vector3(-0.02, 0.05, 0))
 			bn.scale = Vector3(1, 1.15, 1)

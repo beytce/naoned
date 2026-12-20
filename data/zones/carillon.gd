@@ -189,12 +189,8 @@ const ZONE := {
 		{"type": "planter", "x": 58, "y": 64.4, "color": "#ffb3c7"},
 		{"type": "bush", "x": 54, "y": 64.5, "size": 0.6, "color": "#ffffff"},
 		{"type": "bush", "x": 20, "y": 64.5, "size": 0.6},
-		# Chantiers au bout des rues (limites de la zone pour l'instant)
-		{"type": "barrier", "x": 24, "y": 0.6, "size": 8, "rot": 0},
-		{"type": "barrier", "x": 56, "y": 0.6, "size": 8, "rot": 0},
-		{"type": "barrier", "x": 0.6, "y": 24, "size": 8, "rot": 90},
-		# (à l'est, la rue du nord continue vers les Quais : data/zones/quais.gd)
-		{"type": "barrier", "x": 0.6, "y": 56, "size": 8, "rot": 90},
+		# Les rues continuent : au nord vers la Zone Biscuit, à l'ouest vers la Plage des Guimauves,
+		# à l'est (rue du nord) vers les Quais.
 		# La rue du sud reste fermée côté Carillon : le garage est au bout.
 		{"type": "barrier", "x": 79.4, "y": 56, "size": 8, "rot": 90},
 	],

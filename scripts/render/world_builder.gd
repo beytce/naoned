@@ -14,6 +14,8 @@ var _rng := RandomNumberGenerator.new()
 var _world: ZoneWorld
 var root := Node3D.new()
 var water: MeshInstance3D
+## Toutes les étendues d'eau (elles ondulent doucement).
+var waters: Array[MeshInstance3D] = []
 ## Intérieurs : {interior, fade: Node3D, mats: Array[StandardMaterial3D], opacity: float}
 var interiors: Array[Dictionary] = []
 
@@ -35,63 +37,104 @@ static func static_material() -> StandardMaterial3D:
 
 func build() -> Node3D:
 	var z := _world.zone
-	var W: float = z.width
-	var H: float = z.height
-	# Le plateau : la maquette posée sur la table.
-	var pad := 4.0
-	_kit.box(W / 2, -3.1, H / 2, W + pad * 2, 3, H + pad * 2, C.BOARD_EDGE, 0.8)  # sous la chaussée, pas au même niveau
-	_kit.pattern = P.asphalt
-	_kit.box(W / 2, -0.05, H / 2, W + pad * 2 - 0.4, 0.05, H + pad * 2 - 0.4, C.ASPHALT)
-	_kit.pattern = P.plain
-
-	# Pointillés au milieu des rues
+	var cells := ZoneWorld.districts_of(z)
+	# Chaque élément va dans le maillage de son quartier : un maillage par quartier,
+	# que le moteur n'affiche pas quand il est hors de l'écran (fluide sur téléphone).
+	var buckets := []
+	for i in cells.size():
+		buckets.append({"roads": [], "crossings": [], "ground": [], "buildings": [], "props": [], "rentals": [], "interiors": [], "chop": []})
+	var put := func(key: String, item: Variant, p: Vector2) -> void:
+		buckets[ZoneWorld.district_index(z, p)][key].append(item)
 	for r in z.roads:
-		if r.dir == "h":
-			var x: float = r.x + 1
-			while x < r.x + r.w - 1:
-				_kit.box(x + 0.75, 0, r.y + r.h / 2.0, 1.5, 0.02, 0.18, C.MARKING)
-				x += 3
-		else:
-			var y: float = r.y + 1
-			while y < r.y + r.h - 1:
-				_kit.box(r.x + r.w / 2.0, 0, y + 0.75, 0.18, 0.02, 1.5, C.MARKING)
-				y += 3
-	# Passages piétons : bandes là où le chemin traverse la chaussée
+		put.call("roads", r, Vector2(r.x + r.w / 2.0, r.y + r.h / 2.0))
 	for pair in _world.crossings:
-		var a: Vector2 = pair[0]
-		var b: Vector2 = pair[1]
-		var ang := (b - a).angle()
-		var d := 0.3
-		while d < a.distance_to(b):
-			var p := a + Vector2.from_angle(ang) * d
-			if not _world.is_sidewalk(p):
-				_kit.box(p.x, 0, p.y, 0.4, 0.02, 2.4, C.MARKING, 0.0, -ang)
-			d += 0.75
-
+		put.call("crossings", pair, (pair[0] + pair[1]) / 2.0)
 	for g in z.ground:
-		_ground(g)
-	for b in z.buildings:
-		_building(b)
+		put.call("ground", g, Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0))
+	for bd in z.buildings:
+		put.call("buildings", bd, Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
 	for p in z.props:
-		_prop(p)
+		put.call("props", p, Vector2(p.x, p.y))
 	for st in z.get("rentals", []):
-		_station(st)
+		put.call("rentals", st, Vector2(st.x, st.y))
 	for it in _world.interiors:
-		interiors.append(_interior(it))
+		put.call("interiors", it, Vector2(it.def.x + it.def.w / 2.0, it.def.y + it.def.h / 2.0))
 	if z.has("chop_shop"):
-		_chop_shop(z.chop_shop)
-
-	var mesh := MeshInstance3D.new()
-	mesh.name = "DecorFixe"
-	mesh.mesh = _kit.build()
+		put.call("chop", z.chop_shop, Vector2(z.chop_shop.x, z.chop_shop.y))
 	var decor := ShaderMaterial.new()
 	decor.shader = DECOR_SHADER
-	mesh.material_override = decor
 	glow_materials.append(decor)
-	root.add_child(mesh)
+	for i in cells.size():
+		_kit = MeshKit.new()
+		var d: Dictionary = cells[i]
+		var bk: Dictionary = buckets[i]
+		_board(Rect2(d.x, d.y, d.w, d.h), ZoneWorld.neighbours(z, d))
+		for r in bk.roads:
+			_road_marks(r)
+		for pair in bk.crossings:
+			_crossing(pair)
+		for g in bk.ground:
+			_ground(g)
+		for bd in bk.buildings:
+			_building(bd)
+		for p in bk.props:
+			_prop(p)
+		for st in bk.rentals:
+			_station(st)
+		for it in bk.interiors:
+			interiors.append(_interior(it))
+		for g in bk.chop:
+			_chop_shop(g)
+		var mesh := MeshInstance3D.new()
+		mesh.name = "Decor_%s" % d.id
+		mesh.mesh = _kit.build()
+		mesh.material_override = decor
+		root.add_child(mesh)
 	if not _pools.is_empty():
 		root.add_child(_pool_mesh())
 	return root
+
+
+## Le plateau de la maquette sous un quartier ; il déborde un peu sur les côtés sans voisin.
+func _board(r: Rect2, near: Dictionary) -> void:
+	var pad := 4.0
+	var x0 := r.position.x - (0.0 if near.w else pad)
+	var x1 := r.end.x + (0.0 if near.e else pad)
+	var y0 := r.position.y - (0.0 if near.n else pad)
+	var y1 := r.end.y + (0.0 if near.s else pad)
+	var cx := (x0 + x1) / 2.0
+	var cz := (y0 + y1) / 2.0
+	_kit.box(cx, -3.1, cz, x1 - x0, 3, y1 - y0, C.BOARD_EDGE, 0.0 if near.values().has(true) else 0.8)
+	_kit.pattern = P.asphalt
+	_kit.box(cx, -0.05, cz, x1 - x0 - (0.0 if near.w or near.e else 0.4), 0.05, y1 - y0 - (0.0 if near.n or near.s else 0.4), C.ASPHALT)
+	_kit.pattern = P.plain
+
+
+## Pointillés au milieu d'une rue.
+func _road_marks(r: Dictionary) -> void:
+	if r.dir == "h":
+		var x: float = r.x + 1
+		while x < r.x + r.w - 1:
+			_kit.box(x + 0.75, 0, r.y + r.h / 2.0, 1.5, 0.02, 0.18, C.MARKING)
+			x += 3
+	else:
+		var y: float = r.y + 1
+		while y < r.y + r.h - 1:
+			_kit.box(r.x + r.w / 2.0, 0, y + 0.75, 0.18, 0.02, 1.5, C.MARKING)
+			y += 3
+
+
+## Passage piéton : bandes là où le chemin traverse la chaussée.
+func _crossing(pair: Array) -> void:
+	var a: Vector2 = pair[0]
+	var b: Vector2 = pair[1]
+	var ang := (b - a).angle()
+	var d := 0.3
+	while d < a.distance_to(b):
+		var p := a + Vector2.from_angle(ang) * d
+		if not _world.is_sidewalk(p):
+			_kit.box(p.x, 0, p.y, 0.4, 0.02, 2.4, C.MARKING, 0.0, -ang)
+		d += 0.75
 
 
 const DECOR_SHADER := preload("res://scripts/render/decor.gdshader")
@@ -182,6 +225,12 @@ func _ground(g: Dictionary) -> void:
 		water.material_override = m
 		water.position = Vector3(cx, -0.55, cz)
 		root.add_child(water)
+		waters.append(water)
+		if g.get("shore", "") == "beach":
+			# Plage : le sable descend en pente douce dans l'eau, avec un liseré d'écume.
+			_kit.box(cx, -1.2, g.y + 0.6, g.w, 1.35, 1.6, C.SAND_WET, 0.6)
+			_kit.box(cx, -0.5, g.y + 1.6, g.w, 0.04, 0.35, C.FOAM, 0.15)
+			return
 		# Mur du quai et garde-corps le long du bord nord
 		_kit.box(cx, -0.9, g.y + 0.25, g.w, 0.9 + CURB, 0.5, C.QUAY_WALL)
 		var x: float = g.x + 1
@@ -205,6 +254,30 @@ func _ground(g: Dictionary) -> void:
 			var fx: float = g.x + 0.5 + _rng.randf() * (g.w - 1.0)
 			var fz: float = g.y + 0.5 + _rng.randf() * (g.h - 1.0)
 			_kit.sphere(fx, CURB + 0.2, fz, 0.09, C.FLOWERS[_rng.randi() % C.FLOWERS.size()], 1, 6)
+		return
+	if g.kind == "sand":
+		_kit.box(cx, -0.25, cz, g.w, 0.25 + CURB, g.h, C.SAND_WET, 0.3)
+		_kit.box(cx, CURB - 0.03, cz, g.w - 0.2, 0.04, g.h - 0.2, C.SAND)
+		# Petits creux, coquillages et galets.
+		for k in int(g.w * g.h * 0.05):
+			var sx: float = g.x + 0.5 + _rng.randf() * (g.w - 1.0)
+			var sz: float = g.y + 0.5 + _rng.randf() * (g.h - 1.0)
+			_kit.sphere(sx, CURB, sz, 0.06 + _rng.randf() * 0.06, [C.SAND_WET, C.WHITE, Color("#f7b9c4")][_rng.randi() % 3], 0.5, 6)
+		return
+	if g.kind == "court":
+		_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
+		_kit.box(cx, CURB - 0.02, cz, g.w - 0.3, 0.04, g.h - 0.3, Color(g.get("color", C.COURT)))
+		var lw := 0.12
+		for side in [[cx, g.y + 1.0, g.w - 2.0, lw], [cx, g.y + g.h - 1.0, g.w - 2.0, lw], [g.x + 1.0, cz, lw, g.h - 2.0], [g.x + g.w - 1.0, cz, lw, g.h - 2.0], [cx, cz, g.w - 2.0, lw]]:
+			_kit.box(side[0], CURB + 0.01, side[1], side[2], 0.02, side[3], C.COURT_LINE)
+		_kit.cylinder(cx, CURB + 0.01, cz, 1.8, 1.8, 0.02, C.COURT_LINE, 24)
+		_kit.cylinder(cx, CURB + 0.02, cz, 1.65, 1.65, 0.02, Color(g.get("color", C.COURT)), 24)
+		return
+	if g.kind == "boardwalk":
+		_kit.box(cx, -0.25, cz, g.w, 0.25 + CURB, g.h, C.WOOD_DARK, 0.05)
+		_kit.pattern = P.wood
+		_kit.box(cx, CURB - 0.02, cz, g.w - 0.1, 0.05, g.h - 0.1, C.WOOD)
+		_kit.pattern = P.plain
 		return
 	var color: Color = C.PLAZA if g.kind == "plaza" else C.SIDEWALK
 	_kit.box(cx, -0.2, cz, g.w, 0.2 + CURB, g.h, C.CURB_SIDE, 0.12)
@@ -478,6 +551,142 @@ func _prop(p: Dictionary) -> void:
 		"bollard":
 			_kit.cylinder(px, CURB, pz, 0.16, 0.2, 0.8, C.METAL, 10)
 			_kit.sphere(px, CURB + 0.8, pz, 0.16, C.METAL, 1, 8)
+		"palm":
+			# Palmier : tronc courbé en anneaux, grandes palmes, noix de coco.
+			var lean := Vector2.from_angle(float(absi(hash(Vector2(px, pz))) % 628) / 100.0) * 0.12
+			var top := Vector3(px, CURB, pz)
+			for k in 9:
+				_kit.cylinder(top.x, top.y, top.z, 0.16 - k * 0.008, 0.19 - k * 0.008, 0.5, C.WOOD_DARK if k % 2 else C.WOOD, 8)
+				top += Vector3(lean.x * (1 + k * 0.25), 0.5, lean.y * (1 + k * 0.25))
+			_kit.pattern = P.leaves
+			for k in 7:
+				var a := k * TAU / 7.0 + 0.3
+				var dir := Vector3(cos(a), 0, sin(a))
+				_kit.shape(MeshKit.sphere_arrays(0.5, 8), top + dir * 0.95 + Vector3(0, -0.15, 0), C.LEAVES[k % 2],
+					Vector3(0, -a, -0.35), Vector3(2.2, 0.18, 0.7))
+			_kit.pattern = P.plain
+			for k in 3:
+				_kit.sphere(top.x + cos(k * 2.1) * 0.22, top.y - 0.15, top.z + sin(k * 2.1) * 0.22, 0.14, Color("#8a5a3a"), 1, 8)
+		"parasol":
+			_kit.cylinder(px, CURB, pz, 0.04, 0.04, 2.3, C.WHITE, 6)
+			for k in 8:
+				var a := k * TAU / 8.0
+				_kit.shape(MeshKit.cylinder_arrays(0.0, 1.35, 0.45, 3), Vector3(px, CURB + 2.15, pz), C.WHITE if k % 2 else accent, Vector3(0, a, 0), Vector3(1, 1, 1))
+			_kit.sphere(px, CURB + 2.4, pz, 0.08, accent, 1, 6)
+		"towel":
+			_kit.shape(MeshKit.rounded_box(1.8, 0.03, 0.9, 0.02, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.01, 0), accent, rot)
+			for lx in [-0.5, 0.0, 0.5]:
+				_kit.shape(MeshKit.rounded_box(0.18, 0.035, 0.92, 0.0, 1), local.call(lx, 0.0) + Vector3(0, CURB + 0.012, 0), C.WHITE, rot)
+		"lifeguard":
+			# Poste de surveillance sur pilotis, rouge et blanc.
+			for c in [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]:
+				var l: Vector3 = local.call(c[0], c[1])
+				_kit.cylinder(l.x, CURB, l.z, 0.08, 0.1, 2.2, C.WHITE, 6)
+			_kit.shape(MeshKit.rounded_box(2.0, 0.15, 2.0, 0.05, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 2.25, 0), C.WOOD, rot)
+			_kit.shape(MeshKit.rounded_box(1.6, 1.2, 1.4, 0.08, 1), local.call(0.0, -0.15) + Vector3(0, CURB + 2.9, 0), Color("#f26d6d"), rot)
+			_kit.shape(MeshKit.rounded_box(1.65, 0.25, 1.45, 0.04, 1), local.call(0.0, -0.15) + Vector3(0, CURB + 3.1, 0), C.WHITE, rot)
+			_kit.shape(MeshKit.hip_arrays(2.1, 2.0, 0.6), local.call(0.0, -0.1) + Vector3(0, CURB + 3.5, 0), C.WHITE, rot)
+			for k in 6:
+				_kit.shape(MeshKit.rounded_box(0.9, 0.06, 0.18, 0.02, 1), local.call(0.0, 1.05 + k * 0.22) + Vector3(0, CURB + 2.1 - k * 0.36, 0), C.WOOD, rot)
+			_kit.cylinder(local.call(0.85, -0.85).x, CURB + 2.3, local.call(0.85, -0.85).z, 0.03, 0.03, 2.0, C.METAL, 4)
+			_kit.shape(MeshKit.rounded_box(0.05, 0.5, 0.8, 0.0, 1), local.call(0.85, -0.45) + Vector3(0, CURB + 4.0, 0), Color("#ffd25e"), rot)
+		"volley":
+			var size: float = p.get("size", 7.0)
+			for lx in [-size / 2.0, size / 2.0]:
+				var l: Vector3 = local.call(lx, 0.0)
+				_kit.cylinder(l.x, CURB, l.z, 0.06, 0.06, 2.5, C.WHITE, 6)
+			_kit.shape(MeshKit.rounded_box(size, 0.7, 0.03, 0.0, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 2.0, 0), Color("#5d5672"), rot)
+			_kit.shape(MeshKit.rounded_box(size, 0.08, 0.05, 0.0, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 2.38, 0), C.WHITE, rot)
+		"icecream":
+			# Triporteur à glaces avec son parasol.
+			_kit.shape(MeshKit.rounded_box(1.5, 0.9, 0.85, 0.12, 2), local.call(0.0, 0.0) + Vector3(0, CURB + 0.7, 0), C.WHITE, rot)
+			_kit.shape(MeshKit.rounded_box(1.52, 0.25, 0.87, 0.06, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.45, 0), accent, rot)
+			for lx in [-0.5, 0.5]:
+				var w: Vector3 = local.call(lx, 0.45)
+				_kit.shape(MeshKit.cylinder_arrays(0.22, 0.22, 0.08, 12), w + Vector3(0, CURB + 0.22, 0), C.METAL, Vector3(PI / 2, ry, 0))
+			for k in 3:
+				_kit.sphere(local.call(-0.4 + k * 0.4, 0.0).x, CURB + 1.25, local.call(-0.4 + k * 0.4, 0.0).z, 0.13, [Color("#ffc2d4"), Color("#fff0b3"), Color("#c9f0d8")][k], 1, 8)
+			_kit.cylinder(px, CURB + 1.1, pz, 0.03, 0.03, 1.4, C.WHITE, 6)
+			for k in 8:
+				_kit.shape(MeshKit.cylinder_arrays(0.0, 0.9, 0.3, 3), Vector3(px, CURB + 2.4, pz), C.WHITE if k % 2 else accent, Vector3(0, k * TAU / 8.0, 0))
+		"hut":
+			# Cabine de plage rayée.
+			_kit.shape(MeshKit.rounded_box(2.0, 2.2, 2.0, 0.06, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 1.1, 0), C.WHITE, rot)
+			for i in 5:
+				_kit.shape(MeshKit.rounded_box(0.2, 2.2, 2.04, 0.0, 1), local.call(-0.8 + i * 0.4, 0.0) + Vector3(0, CURB + 1.1, 0), accent, rot)
+			_kit.shape(MeshKit.gable_arrays(2.3, 2.3, 0.7), local.call(0.0, 0.0) + Vector3(0, CURB + 2.2, 0), shade(accent, 0.85), rot)
+			_kit.shape(MeshKit.rounded_box(0.8, 1.6, 0.06, 0.04, 1), local.call(0.0, 1.03) + Vector3(0, CURB + 0.85, 0), C.WOOD, rot)
+		"chimney":
+			var h: float = p.get("size", 14.0)
+			var base: float = p.get("base", 0.0)
+			_kit.cylinder(px, base, pz, 0.7, 0.95, h, C.BRICK, 14)
+			for k in 2:
+				_kit.cylinder(px, base + h - 2.2 + k * 1.0, pz, 0.74, 0.74, 0.4, C.WHITE, 14)
+			_kit.cylinder(px, base + h, pz, 0.75, 0.75, 0.25, C.METAL, 14)
+		"fence":
+			# Grillage : poteaux, lisses, croisillons.
+			var size: float = p.get("size", 6.0)
+			var n := maxi(1, roundi(size / 2.0))
+			for i in n + 1:
+				var l: Vector3 = local.call(-size / 2.0 + i * size / n, 0.0)
+				_kit.cylinder(l.x, CURB, l.z, 0.05, 0.05, 2.0, C.METAL, 6)
+			for hgt in [0.3, 1.0, 1.9]:
+				_kit.shape(MeshKit.rounded_box(size, 0.05, 0.05, 0.0, 1), local.call(0.0, 0.0) + Vector3(0, CURB + hgt, 0), C.METAL, rot)
+			for i in n:
+				var mid: Vector3 = local.call(-size / 2.0 + (i + 0.5) * size / n, 0.0)
+				for sgn in [-1.0, 1.0]:
+					_kit.shape(MeshKit.rounded_box(size / n * 1.15, 0.03, 0.03, 0.0, 1), mid + Vector3(0, CURB + 1.0, 0), Color("#a9b2c8"), Vector3(0, ry, sgn * 0.75))
+		"dumpster":
+			_kit.shape(MeshKit.rounded_box(1.8, 1.1, 1.1, 0.08, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.6, 0), accent, rot)
+			_kit.shape(MeshKit.rounded_box(1.86, 0.1, 1.16, 0.04, 1), local.call(0.0, -0.05) + Vector3(0, CURB + 1.2, 0), shade(accent, 0.75), Vector3(0.12, ry, 0))
+			for lx in [-0.65, 0.65]:
+				var w: Vector3 = local.call(lx, 0.5)
+				_kit.sphere(w.x, CURB + 0.1, w.z, 0.1, C.METAL, 1, 6)
+		"hoop":
+			var l: Vector3 = local.call(0.0, 0.0)
+			_kit.cylinder(l.x, CURB, l.z, 0.08, 0.1, 3.0, C.METAL, 8)
+			_kit.shape(MeshKit.rounded_box(0.1, 1.0, 1.6, 0.04, 1), local.call(0.35, 0.0) + Vector3(0, CURB + 3.2, 0), C.WHITE, rot)
+			_kit.shape(MeshKit.rounded_box(0.11, 0.4, 0.5, 0.0, 1), local.call(0.36, 0.0) + Vector3(0, CURB + 3.05, 0), accent, rot)
+			var ring: Vector3 = local.call(0.7, 0.0)
+			_kit.cylinder(ring.x, CURB + 2.95, ring.z, 0.25, 0.25, 0.04, Color("#ff8a4a"), 12)
+		"ramp":
+			# Rampe de skate en marches arrondies.
+			for k in 5:
+				_kit.shape(MeshKit.rounded_box(0.6, 0.3 + k * 0.28, 3.0, 0.05, 1), local.call(-1.2 + k * 0.6, 0.0) + Vector3(0, CURB + (0.3 + k * 0.28) / 2.0, 0), shade(accent, 1.0 - k * 0.04), rot)
+			_kit.shape(MeshKit.rounded_box(0.08, 0.08, 3.0, 0.03, 1), local.call(1.5, 0.0) + Vector3(0, CURB + 1.75, 0), C.METAL, rot)
+		"mural":
+			# Grande fresque peinte sur un mur (bulles de couleur, à plat contre la façade).
+			var size: float = p.get("size", 6.0)
+			var hgt: float = p.get("height", 3.0)
+			_kit.shape(MeshKit.rounded_box(size, hgt, 0.05, 0.0, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.3 + hgt / 2.0, 0), Color("#3d3550"), rot)
+			var palette := [Color("#ff9fb2"), Color("#ffd27a"), Color("#8fd6c9"), Color("#b9a4f0"), Color("#9fc8ff"), Color("#f26d6d")]
+			var r2 := RandomNumberGenerator.new()
+			r2.seed = absi(hash(Vector2(px, pz)))
+			for k in int(size * 2.5):
+				var lx := -size / 2.0 + 0.4 + r2.randf() * (size - 0.8)
+				var ly := 0.6 + r2.randf() * (hgt - 0.6)
+				var rr := 0.25 + r2.randf() * 0.45
+				_kit.shape(MeshKit.sphere_arrays(rr, 8), local.call(lx, 0.04) + Vector3(0, CURB + ly, 0), palette[r2.randi() % palette.size()], rot, Vector3(1, 1, 0.12))
+		"billboard":
+			var size: float = p.get("size", 6.0)
+			for lx in [-size / 3.0, size / 3.0]:
+				var l: Vector3 = local.call(lx, 0.0)
+				_kit.cylinder(l.x, CURB, l.z, 0.1, 0.12, 4.0, C.METAL, 8)
+			_kit.shape(MeshKit.rounded_box(size, 2.6, 0.2, 0.06, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 5.2, 0), C.WHITE, rot)
+			_kit.glow = 0.35
+			_kit.shape(MeshKit.rounded_box(size - 0.4, 2.2, 0.05, 0.04, 1), local.call(0.0, 0.12) + Vector3(0, CURB + 5.2, 0), accent, rot)
+			_kit.glow = 0.0
+			_kit.shape(MeshKit.sphere_arrays(0.7, 10), local.call(-size / 4.0, 0.16) + Vector3(0, CURB + 5.2, 0), C.WHITE, rot, Vector3(1, 1, 0.1))
+			for k in 3:
+				_kit.shape(MeshKit.rounded_box(size * 0.35, 0.22, 0.05, 0.05, 1), local.call(size / 6.0, 0.16) + Vector3(0, CURB + 5.8 - k * 0.45, 0), C.WHITE, rot)
+		"picnic":
+			_kit.pattern = P.wood
+			_kit.shape(MeshKit.rounded_box(1.8, 0.08, 0.8, 0.03, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.75, 0), C.WOOD, rot)
+			for lz in [-0.7, 0.7]:
+				_kit.shape(MeshKit.rounded_box(1.8, 0.07, 0.3, 0.03, 1), local.call(0.0, lz) + Vector3(0, CURB + 0.45, 0), C.WOOD, rot)
+			_kit.pattern = P.plain
+			for lx in [-0.7, 0.7]:
+				_kit.shape(MeshKit.rounded_box(0.08, 0.75, 1.6, 0.02, 1), local.call(lx, 0.0) + Vector3(0, CURB + 0.37, 0), C.WOOD_DARK, rot)
 		"kiosk":
 			var r: float = p.get("size", 1.2)
 			_kit.cylinder(px, CURB, pz, r, r, 2.2, accent, 16)

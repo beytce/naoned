@@ -52,6 +52,8 @@ func _run() -> void:
 	_test_quais()
 	print("Véhicules et libre-service")
 	_test_rides()
+	print("La grande ville")
+	await _test_city()
 	print("Passants")
 	await _test_crowd()
 	print("%d vérifications, %d en échec" % [_count, _failures])
@@ -824,7 +826,7 @@ func _test_daynight() -> void:
 
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
-	check(ZONE.districts.size() == 2 and ZONE.width == 160.0, "la ville a deux quartiers côte à côte")
+	check(ZONE.districts.size() == 4 and ZONE.width == 160.0, "la ville a quatre quartiers")
 	check(city.district_at(ZONE, Vector2(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, Vector2(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
 	check(w.clear_path(Vector2(70, 24), Vector2(90, 24), 1.0), "la rue du nord relie les deux quartiers")
@@ -835,7 +837,7 @@ func _test_quais() -> void:
 	check(not start.is_empty(), "à pied, on va de Chez Nougat au bout de la jetée")
 	var npcs := NpcManager.new(w)
 	root.add_child(npcs)
-	var melons := npcs.npcs.filter(func(n): return n.has_meta("gang"))
+	var melons := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "melon")
 	check(melons.size() == ZONE.gangs[0].count, "%d Chapeaux-Melon dans les Quais" % melons.size())
 	var turf: Rect2 = melons[0].get_meta("turf")
 	var p := Player.new()
@@ -960,5 +962,29 @@ func _test_crowd() -> void:
 		npcs.update(0.05, player, [] as Array[Vehicle], false)
 	check(a.state != Npc.State.CHAT and a.chat_with == null, "puis ils reprennent leur chemin")
 	player.queue_free()
+	npcs.queue_free()
+	await process_frame
+
+
+func _test_city() -> void:
+	var city := preload("res://data/city.gd")
+	check(city.district_at(ZONE, Vector2(-40, 40)) == "Plage des Guimauves" and city.district_at(ZONE, Vector2(40, -40)) == "Zone Biscuit", "la Plage à l'ouest, la Zone Biscuit au nord")
+	var w := ZoneWorld.new(ZONE)
+	check(w.clear_path(Vector2(10, 24), Vector2(-10, 24), 1.0) and w.clear_path(Vector2(10, 56), Vector2(-10, 56), 1.0), "deux rues relient le Vieux-Carillon à la Plage")
+	check(w.clear_path(Vector2(24, 10), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 10), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
+	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -1.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
+	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 77), 0.3) and not w.blocked(Vector2(-40, 77), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
+	var roads := RoadGraph.new(ZONE.roads)
+	for goal in [Vector2(-40, 56), Vector2(40, -56)]:
+		var r := roads.route(Vector2(40, 24), goal)
+		check(not r.is_empty() and r[-1].distance_to(goal) < 6.0, "la police roule jusqu'à %s" % city.district_at(ZONE, goal))
+	check(not RoadGraph.shortest(w.nodes, "nm_door", "g_pier").is_empty() and not RoadGraph.shortest(w.nodes, "nm_door", "bnm_mid").is_empty(), "à pied : de Chez Nougat à la jetée de la plage et au Terrier")
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var lapins := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "lapins")
+	check(lapins.size() == 5, "%d Lapins dans la Zone Biscuit" % lapins.size())
+	check(lapins.all(func(n): return city.district_at(ZONE, n.pos2) == "Zone Biscuit"), "les Lapins commencent chez eux")
+	var names: Array = w.interiors.map(func(it): return it.def.name)
+	check(names.has("Glacier Chamallow") and names.has("L'Épicerie Sablée"), "deux nouveaux commerces : le glacier et l'épicerie de nuit")
 	npcs.queue_free()
 	await process_frame

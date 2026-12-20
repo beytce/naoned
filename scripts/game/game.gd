@@ -929,8 +929,8 @@ func _process(delta: float) -> void:
 
 	_sky.apply(clock.darkness(), clock.hour)
 	hud.set_clock(clock.text(), clock.is_night())
-	if _decor.water:
-		_decor.water.position.y = -0.55 + sin(_time * 1.2) * 0.04
+	for wm in _decor.waters:
+		wm.position.y = -0.55 + sin(_time * 1.2) * 0.04
 
 	var vel := car.forward * car.speed if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")

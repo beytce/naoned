@@ -82,7 +82,7 @@ const ZONE := {
 	# Le gang du quartier : ses membres ne quittent pas leur territoire et se défendent entre eux.
 	"gangs": [
 		{"id": "melon", "name": "Chapeau-Melon", "count": 4, "area": {"x": 80, "y": 0, "w": 80, "h": 80},
-			"look": {"shirt": "#4a4060", "pants": "#2d2430", "hair": "#2d2430", "hair_style": "bowler", "scale": 1.05},
+			"look": {"shirt": "#4a4060", "pants": "#2d2430", "hair": "#2d2430", "hair_style": "bowler", "scale": 1.05, "outfit": "suit", "tie": "#b98aa0"},
 			"talk": ["Ici, c'est chez les Chapeaux-Melon.", "On t'a à l'œil, l'ami.", "Circule. Ce quai est à nous.", "Gaston cherche des gens sérieux. T'en es ?"],
 			"defend": ["Touche pas aux Melons !", "Tu vas le regretter !", "Les gars, on s'en occupe !"]},
 	],

@@ -70,9 +70,17 @@ func _rect(x: float, y: float, w: float, h: float) -> Rect2:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), C.WATER_DEEP)
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
-	draw_rect(_rect(0, 0, zone.width, zone.height), C.ASPHALT)
+	for d in ZoneWorld.districts_of(zone):
+		draw_rect(_rect(d.x, d.y, d.w, d.h), C.ASPHALT)
 	for g in zone.ground:
-		var col: Color = C.WATER if g.kind == "water" else (C.PLAZA if g.kind == "plaza" else C.SIDEWALK)
+		var col: Color = C.SIDEWALK
+		match g.kind:
+			"water": col = C.WATER
+			"plaza": col = C.PLAZA
+			"sand": col = C.SAND
+			"grass": col = C.GRASS
+			"court": col = Color(g.get("color", C.COURT))
+			"boardwalk": col = C.WOOD
 		draw_rect(_rect(g.x, g.y, g.w, g.h), col)
 	for b in zone.buildings:
 		draw_rect(_rect(b.x, b.y, b.w, b.h), Color(b.color).darkened(0.08))
