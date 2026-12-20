@@ -102,8 +102,15 @@ Pour Port-Mirabelle, ça veut dire :
 
 ## 5. Ordre conseillé
 1. **Échelle 1:1 + ville chargée par morceaux** : tout le reste en dépend (les nouveaux lieux
-   auront leur vraie taille dès le départ).
+   auront leur vraie taille dès le départ). ✅ Livré (étape 14.1).
 2. **Pack de petits détails de réalisme** (feux, portières, mobilier qui se renverse, animaux, terrasses).
 3. **Agrandissement de la ville** quartier par quartier, avec un nouveau lieu majeur à chaque fois :
    commissariat, magasin de vêtements, station-service, gare…
 4. **Téléphone et histoire**, puis **logement** et **voitures à soi**.
+
+## 6. Personnalisation du personnage (demande du porteur, à prévoir)
+- Choix au début de la partie et en cours de jeu : coiffure et couleur des cheveux, couleur de peau,
+  haut, bas, chaussures, chapeau, lunettes, sac.
+- Magasin de vêtements (déjà dans la liste des commerces) et coiffeur pour changer de tenue.
+- La tenue choisie est sauvegardée ; plus tard, la tenue peut jouer sur la police (se changer
+  pour être moins reconnu après un crime).

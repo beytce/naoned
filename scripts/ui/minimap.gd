@@ -6,7 +6,7 @@ extends Control
 
 const C := preload("res://scripts/render/palette.gd")
 ## Mètres visibles d'un bord à l'autre.
-const SPAN := 64.0
+const SPAN := 110.0
 const SIZE := 156.0
 
 var zone: Dictionary
@@ -75,15 +75,32 @@ func _poly(pts: PackedVector2Array) -> PackedVector2Array:
 
 
 ## Quartiers en courbes : la mer, les places et la plage, puis les rues (chaussées, ruelles, escaliers).
-func _draw_curved() -> void:
+## Rectangle englobant (mis en cache) : on ne dessine que ce qui est dans la vue.
+var _boxes := {}
+
+
+func _box(key: Variant, pts: PackedVector2Array) -> Rect2:
+	if not _boxes.has(key):
+		var r := Rect2(pts[0], Vector2.ZERO)
+		for q in pts:
+			r = r.expand(q)
+		_boxes[key] = r.grow(8.0)
+	return _boxes[key]
+
+
+func _draw_curved(view: Rect2) -> void:
 	var terrain: Terrain = zone.get("terrain", null)
 	var net: StreetNet = zone.get("net", null)
 	if terrain == null or net == null or not terrain.active():
 		return
+	var li := 0
 	for l: Dictionary in zone.get("landuse", []):
+		li += 1
 		var pts := PackedVector2Array()
 		for p in l.poly:
 			pts.append(Vector2(p[0], p[1]))
+		if not _box("l%d" % li, pts).intersects(view):
+			continue
 		var col: Color = {"plaza": C.PLAZA, "sand": C.SAND, "yard": Color("#d9d3e3"), "grass": C.GRASS, "boardwalk": C.WOOD,
 			"court": Color(l.get("color", C.COURT.to_html()))}.get(String(l.kind), C.STONE)
 		draw_colored_polygon(_poly(pts), col)
@@ -92,7 +109,7 @@ func _draw_curved() -> void:
 	var k := _scale()
 	for road in [false, true]:
 		for st in net.streets:
-			if StreetNet.is_road(st) != road:
+			if StreetNet.is_road(st) != road or not _box(st.id, st.points).intersects(view):
 				continue
 			var col := C.ASPHALT if road else (C.STONE if st.kind == "stairs" else Color("#f1dfcf"))
 			draw_polyline(_poly(st.points), col, float(st.width) * k, true)
@@ -108,7 +125,8 @@ func _draw() -> void:
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
 		draw_rect(_rect(d.x, d.y, d.w, d.h), C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
-	_draw_curved()
+	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0)
+	_draw_curved(view)
 	for g in zone.ground:
 		var col: Color = C.SIDEWALK
 		match g.kind:
@@ -119,7 +137,6 @@ func _draw() -> void:
 			"court": col = Color(g.get("color", C.COURT))
 			"boardwalk": col = C.WOOD
 		draw_rect(_rect(g.x, g.y, g.w, g.h), col)
-	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0)
 	for b in zone.buildings:
 		if not view.has_point(Vector2(b.x, b.y)):
 			continue

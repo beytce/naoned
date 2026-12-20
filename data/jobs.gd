@@ -40,9 +40,9 @@ const CONTACT_WAIT := 45.0
 ## Livraison : porter un paquet quelque part avant la fin du temps.
 const DELIVERY := {
 	"offer": "Porte ce paquet %s. Tu as %d secondes, et tu ne l'ouvres pas.",
-	"base": 50, "per_meter": 1.6,
+	"base": 50, "per_meter": 0.55,
 	## Temps : de quoi y aller en courant, plus une marge.
-	"time_base": 18.0, "time_per_meter": 0.32,
+	"time_base": 20.0, "time_per_meter": 0.25,
 	"reach": 3.2,
 }
 

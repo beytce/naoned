@@ -19,17 +19,44 @@ const DISTRICTS := [
 	preload("res://data/zones/pralines.gd"),
 ]
 
+## Échelle : les quartiers sont dessinés au tiers (une unité des fichiers = 3 m). À l'assemblage,
+## la ville est agrandie : les positions ×SCALE, le relief ×HILL_SCALE en hauteur, les rues à leur
+## vraie largeur. Ce qui a déjà sa vraie taille la garde : boutiques et leurs meubles (déplacés en bloc),
+## monuments (un peu agrandis, ×LANDMARK, avec ce qui est posé dedans ou contre eux).
+const SCALE := 3.0
+const HILL_SCALE := 2.0
+const LANDMARK := 1.6
+const LANDMARK_HEIGHT := 1.3
+## Largeur du trottoir avant (après : StreetNet.SIDEWALK).
+const OLD_SIDEWALK := 1.8
+
 ## Listes mises bout à bout d'un quartier à l'autre.
 const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve"]
 ## Parties du relief mises bout à bout.
 const RELIEF := ["hills", "water", "flats"]
 
-static var MAP: Dictionary = build()
+## La ville complète, préparée la première fois qu'on la demande.
+static var MAP: Dictionary:
+	get:
+		if _map.is_empty():
+			_map = build()
+		return _map
+static var _map := {}
 
 
-static func build() -> Dictionary:
-	var first: Dictionary = DISTRICTS[0].ZONE
-	var city: Dictionary = first.duplicate(true)
+static func build(generate := true) -> Dictionary:
+	# Largeurs d'origine de toutes les rues (un objet peut être posé le long d'une rue d'un autre quartier).
+	var old_streets := {}
+	var old_map := {"street_nodes": {}, "streets": []}
+	for script in DISTRICTS:
+		for st: Dictionary in script.ZONE.get("streets", []):
+			old_streets[st.id] = st
+			old_map.streets.append(st)
+		old_map.street_nodes.merge(script.ZONE.get("street_nodes", {}))
+	# Les rues d'avant (au tiers) : pour garder chaque boutique au bord de sa rue.
+	_old_net = StreetNet.new(old_map)
+	# Le premier quartier donne le reste (départ, hôpital, commissariat, garage…), déjà en mètres réels.
+	var city: Dictionary = to_real(DISTRICTS[0].ZONE.duplicate(true), old_streets)
 	city.id = "port-mirabelle"
 	city.name = "Port-Mirabelle"
 	city.districts = []
@@ -50,7 +77,7 @@ static func build() -> Dictionary:
 	var width := 0.0
 	var height := 0.0
 	for script in DISTRICTS:
-		var z: Dictionary = script.ZONE.duplicate(true)
+		var z: Dictionary = to_real(script.ZONE.duplicate(true), old_streets)
 		for key in LISTS:
 			city[key].append_array(z.get(key, []))
 		city.walk_nodes.merge(z.get("walk_nodes", {}))
@@ -81,7 +108,9 @@ static func build() -> Dictionary:
 	city.height = height
 	if curved.size != Vector2.ZERO:
 		city.relief.bounds = [curved.position.x, curved.position.y, curved.size.x, curved.size.y]
-	city = CityGen.prepare(city)
+	if not generate:
+		return city
+	city = _prepared(city)
 	# Boucles de circulation des quartiers en courbes : une suite de carrefours.
 	for lp: Dictionary in loops:
 		rings.append((city.net as StreetNet).loop_path(lp.nodes))
@@ -97,6 +126,257 @@ static func build() -> Dictionary:
 	city.traffic.cars = cars
 	city.npc_count = npc_count
 	return city
+
+
+# ———————————————————————— Ville préparée à l'avance ————————————————————————
+# Générer les maisons, le relief et les chemins de toute la ville prend une vingtaine de secondes :
+# c'est fait une fois par tools/bake_city.gd, enregistré dans BAKED, et relu au lancement. Si les
+# données des quartiers ou la génération ont changé depuis (clé différente), on régénère.
+
+const BAKED := "res://data/generated/city.bin"
+
+
+static func source_key(raw: Dictionary) -> String:
+	return "%d-%d" % [var_to_str(raw).hash(), CityGen.VERSION]
+
+
+static func _prepared(raw: Dictionary) -> Dictionary:
+	var baked := load_baked()
+	if not baked.is_empty() and baked.get("key", "") == source_key(raw):
+		var z: Dictionary = baked.map
+		z.net = StreetNet.new(z)
+		z.terrain = Terrain.from_data(baked.terrain)
+		return z
+	push_warning("Ville préparée absente ou périmée : génération complète (lancer tools/bake_city.gd).")
+	return CityGen.prepare(raw)
+
+
+static func load_baked() -> Dictionary:
+	if not FileAccess.file_exists(BAKED):
+		return {}
+	var f := FileAccess.open_compressed(BAKED, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return {}
+	var d: Variant = f.get_var()
+	return d if d is Dictionary else {}
+
+
+## La ville préparée, prête à enregistrer (sans les objets réseau et relief, refaits au chargement).
+static func bake_data() -> Dictionary:
+	var raw := build(false)
+	var z := CityGen.prepare(raw)
+	var map := z.duplicate()
+	map.erase("net")
+	map.erase("terrain")
+	return {"key": source_key(raw), "map": map, "terrain": (z.terrain as Terrain).to_data()}
+
+
+# ———————————————————————— Passage à la vraie taille ————————————————————————
+
+## Largeur réelle d'une rue dessinée à la largeur w : chaussée ×1,45 (6 m → 8,7 m), ruelles et escaliers ×1,4.
+static func real_width(w: float, kind: String) -> float:
+	return snappedf(w * (1.4 if kind in ["alley", "stairs"] else 1.45), 0.1)
+
+
+## Décalage depuis l'axe d'une rue : sur la chaussée, proportionnel ; sur le trottoir, à la même place
+## sur le nouveau trottoir ; au-delà, un peu écarté.
+static func real_offset(off: float, st: Dictionary) -> float:
+	var w0: float = float(st.get("width", 6.0))
+	var w1 := real_width(w0, String(st.get("kind", "road")))
+	var a := absf(off)
+	var b: float
+	if a <= w0 / 2.0:
+		b = a * w1 / w0
+	elif a <= w0 / 2.0 + OLD_SIDEWALK:
+		b = w1 / 2.0 + (a - w0 / 2.0) * StreetNet.SIDEWALK / OLD_SIDEWALK
+	else:
+		b = w1 / 2.0 + StreetNet.SIDEWALK + (a - w0 / 2.0 - OLD_SIDEWALK) * 1.5
+	return snappedf(signf(off) * b, 0.01)
+
+
+## Un quartier dessiné au tiers → en mètres réels (voir SCALE).
+static var _old_net: StreetNet
+
+
+## Où mettre une boutique : sa porte reste au bord de sa rue (même place sur le trottoir élargi).
+## Rend le décalage à appliquer à toute la boutique (elle garde sa taille).
+static func _shop_shift(it: Dictionary, old_streets: Dictionary) -> Vector2:
+	var k := SCALE
+	var door: Dictionary = it.get("door", {"side": "s", "at": 0.5})
+	var at := float(door.get("at", 0.5))
+	var d: Vector2 = {"s": Vector2(it.x + it.w * at, it.y + it.h + 0.2), "n": Vector2(it.x + it.w * at, it.y - 0.2),
+		"e": Vector2(it.x + it.w + 0.2, it.y + it.h * at), "w": Vector2(it.x - 0.2, it.y + it.h * at)}[String(door.side)]
+	var center_shift := Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0) * (k - 1.0)
+	if _old_net == null:
+		return center_shift
+	var n := _old_net.nearest(d, Callable(StreetNet, "is_road"))
+	if n.is_empty():
+		return center_shift
+	var st: Dictionary = _old_net.streets[n.street]
+	var out: Vector2 = (d - n.point).normalized() if n.d > 0.01 else Vector2.ZERO
+	var off := real_offset(n.d, old_streets.get(st.id, {"width": st.width}))
+	return n.point * k + out * off - d
+
+
+static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
+	var k := SCALE
+	# Monuments : groupes de bâtiments qui se touchent (église + clocher), agrandis autour de leur centre.
+	var groups := []
+	for b: Dictionary in z.get("buildings", []):
+		var r := Rect2(b.x, b.y, b.w, b.h) if not b.has("rot") else Rect2(b.cx - b.w / 2.0, b.cy - b.h / 2.0, b.w, b.h)
+		var joined := []
+		for g: Dictionary in groups:
+			if g.rect.grow(1.0).intersects(r):
+				joined.append(g)
+		var g2 := {"rect": r, "s": LANDMARK, "items": [b]}
+		for g: Dictionary in joined:
+			g2.rect = g2.rect.merge(g.rect)
+			g2.items.append_array(g.items)
+			groups.erase(g)
+		groups.append(g2)
+	# Boutiques : déplacées sans changer de taille (meubles, marchand et porte suivent).
+	for it: Dictionary in z.get("interiors", []):
+		groups.append({"rect": Rect2(it.x, it.y, it.w, it.h), "s": 1.0, "items": [], "interior": it,
+			"shift": _shop_shift(it, old_streets)})
+	var g_shop: Dictionary = z.get("chop_shop", {})
+	if not g_shop.is_empty():
+		groups.append({"rect": Rect2(g_shop.x, g_shop.y, g_shop.w, g_shop.h), "s": LANDMARK, "items": []})
+	# Un point posé dans un groupe (ou tout contre) suit le groupe ; ailleurs, ×k.
+	var move := func(x: float, y: float) -> Vector2:
+		var p := Vector2(x, y)
+		for g: Dictionary in groups:
+			# Devant une boutique (jusqu'à 2,5 m) : on la suit, comme le marchand.
+			if (g.rect as Rect2).grow(2.5 if g.has("shift") else 1.0).has_point(p):
+				if g.has("shift"):
+					return p + g.shift
+				var c: Vector2 = (g.rect as Rect2).get_center()
+				return c * k + (p - c) * float(g.s)
+		return p * k
+	var move_item := func(d: Dictionary) -> void:
+		if d.has("x") and d.has("y") and not d.has("on"):
+			var p: Vector2 = move.call(float(d.x), float(d.y))
+			d.x = snappedf(p.x, 0.01)
+			d.y = snappedf(p.y, 0.01)
+		if d.has("on") and d.has("offset") and old_streets.has(d.on):
+			d.offset = real_offset(float(d.offset), old_streets[d.on])
+	var scale_pts := func(pts: Array) -> Array:
+		var out := []
+		for q in pts:
+			out.append([snappedf(float(q[0]) * k, 0.01), snappedf(float(q[1]) * k, 0.01)])
+		return out
+	var a: Dictionary = z.area
+	z.area = {"x": a.x * k, "y": a.y * k, "w": a.w * k, "h": a.h * k}
+	for key in ["width", "height"]:
+		if z.has(key):
+			z[key] = float(z[key]) * k
+	# Bâtiments et boutiques
+	for g: Dictionary in groups:
+		var c: Vector2 = (g.rect as Rect2).get_center()
+		var s: float = g.s
+		for b: Dictionary in g.items:
+			if b.has("rot"):
+				var bc: Vector2 = c * k + (Vector2(b.cx, b.cy) - c) * s
+				b.cx = bc.x
+				b.cy = bc.y
+			else:
+				var p: Vector2 = c * k + (Vector2(b.x, b.y) - c) * s
+				b.x = snappedf(p.x, 0.01)
+				b.y = snappedf(p.y, 0.01)
+			b.w = snappedf(float(b.w) * s, 0.01)
+			b.h = snappedf(float(b.h) * s, 0.01)
+			b.height = snappedf(float(b.height) * LANDMARK_HEIGHT, 0.1)
+	for g: Dictionary in groups:
+		if not g.has("interior"):
+			continue
+		var it: Dictionary = g.interior
+		var shift: Vector2 = g.shift
+		it.x = snappedf(it.x + shift.x, 0.01)
+		it.y = snappedf(it.y + shift.y, 0.01)
+		for f: Dictionary in it.get("furniture", []):
+			f.x = snappedf(f.x + shift.x, 0.01)
+			f.y = snappedf(f.y + shift.y, 0.01)
+		if it.has("keeper"):
+			it.keeper.x = snappedf(it.keeper.x + shift.x, 0.01)
+			it.keeper.y = snappedf(it.keeper.y + shift.y, 0.01)
+	if not g_shop.is_empty():
+		var c := Rect2(g_shop.x, g_shop.y, g_shop.w, g_shop.h).get_center()
+		var door_x: float = c.x * k + (float(g_shop.door.x) - c.x) * LANDMARK
+		var p := c * k - Vector2(g_shop.w, g_shop.h) * LANDMARK / 2.0
+		move_item.call(g_shop.keeper)
+		g_shop.x = snappedf(p.x, 0.01)
+		g_shop.y = snappedf(p.y, 0.01)
+		g_shop.w = snappedf(g_shop.w * LANDMARK, 0.01)
+		g_shop.h = snappedf(g_shop.h * LANDMARK, 0.01)
+		g_shop.door.x = snappedf(door_x, 0.01)
+		g_shop.door.w = snappedf(float(g_shop.door.w) * LANDMARK, 0.01)
+	# Rues
+	for id in z.get("street_nodes", {}):
+		var q: Array = z.street_nodes[id]
+		z.street_nodes[id] = [snappedf(float(q[0]) * k, 0.01), snappedf(float(q[1]) * k, 0.01)]
+	for st: Dictionary in z.get("streets", []):
+		if st.has("via"):
+			st.via = scale_pts.call(st.via)
+		st.width = real_width(float(st.get("width", 6.0)), String(st.get("kind", "road")))
+	# Relief
+	var relief: Dictionary = z.get("relief", {})
+	for hl: Dictionary in relief.get("hills", []):
+		for key in ["x", "y", "radius", "flat"]:
+			if hl.has(key):
+				hl[key] = float(hl[key]) * k
+		hl.top = float(hl.top) * HILL_SCALE
+	for w: Dictionary in relief.get("water", []):
+		w.poly = scale_pts.call(w.poly)
+	for f: Dictionary in relief.get("flats", []):
+		if f.has("rect"):
+			var r: Array = f.rect
+			f.rect = [r[0] * k, r[1] * k, r[2] * k, r[3] * k]
+		if f.has("poly"):
+			f.poly = scale_pts.call(f.poly)
+		if f.has("h"):
+			f.h = float(f.h) * HILL_SCALE
+		f.blend = float(f.get("blend", 3.0)) * 2.0
+		if f.has("at"):
+			f.at = [f.at[0] * k, f.at[1] * k]
+	# Sols : les places débordent un peu (les rues passent par-dessus), pour rejoindre les trottoirs élargis.
+	for lu: Dictionary in z.get("landuse", []):
+		var poly := PackedVector2Array()
+		for q in lu.poly:
+			poly.append(Vector2(q[0], q[1]) * k)
+		if lu.get("kind", "") == "plaza":
+			var grown := Geometry2D.offset_polygon(poly, 3.5)
+			if not grown.is_empty():
+				poly = grown[0]
+		var pts := []
+		for q in poly:
+			pts.append([snappedf(q.x, 0.01), snappedf(q.y, 0.01)])
+		lu.poly = pts
+	# Tout ce qui est posé quelque part
+	for key in ["spawn", "hospital", "police_station"]:
+		if z.has(key):
+			move_item.call(z[key])
+	for key in ["props", "vehicles", "rentals"]:
+		for d: Dictionary in z.get(key, []):
+			move_item.call(d)
+			if key == "props" and d.get("type", "") == "fountain" and d.has("size"):
+				d.size = float(d.size) * LANDMARK
+	var jobs: Dictionary = z.get("jobs", {})
+	for key in ["contacts", "drops"]:
+		for d: Dictionary in jobs.get(key, []):
+			move_item.call(d)
+	for gang: Dictionary in z.get("gangs", []):
+		var ga: Dictionary = gang.area
+		gang.area = {"x": ga.x * k, "y": ga.y * k, "w": ga.w * k, "h": ga.h * k}
+	var tr: Dictionary = z.get("traffic", {})
+	if tr.has("lane_offset"):
+		tr.lane_offset = float(tr.lane_offset) * 1.35
+	for key in ["cruise", "corner"]:
+		if tr.has(key):
+			tr[key] = float(tr[key]) * 1.35
+	for id in z.get("walk_nodes", {}):
+		var q: Array = z.walk_nodes[id]
+		var p: Vector2 = move.call(float(q[0]), float(q[1]))
+		z.walk_nodes[id] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01)]
+	return z
 
 
 ## Le quartier où se trouve un point ("" hors de la ville).

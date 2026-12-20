@@ -19,6 +19,20 @@ func _street_pt(w: ZoneWorld, id: String, t: float, off := 0.0) -> Vector2:
 
 
 ## Réseau des routes des voitures de police (routes droites et rues en courbes).
+## Devant la supérette Chez Nougat (porte au sud) : x du milieu de la porte, y de la façade.
+## Les essais de combat et de police se placent par rapport à elle.
+func _nougat() -> Vector2:
+	for it: Dictionary in ZONE.interiors:
+		if it.id == "nougat":
+			return Vector2(it.x + it.w / 2.0, it.y + it.h)
+	return Vector2.ZERO
+
+
+## Un point de l'ancienne carte (au tiers) en mètres réels : pour les essais posés « en gros ».
+func _old(x: float, y: float) -> Vector2:
+	return Vector2(x, y) * preload("res://data/city.gd").SCALE
+
+
 func _roads(w: ZoneWorld) -> RoadGraph:
 	var r := RoadGraph.new(ZONE.roads)
 	r.add_net(w.net)
@@ -76,6 +90,7 @@ func _run() -> void:
 	_test_figurines()
 	print("Passants")
 	await _test_crowd()
+	_test_real_scale()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -125,8 +140,8 @@ func _test_zone() -> void:
 	check(w.is_sidewalk(Vector2(40, 40)) and not w.is_sidewalk(_street_pt(w, "ring_n", 0.5))
 		and w.is_sidewalk(_street_pt(w, "ring_n", 0.5, 3.0 + StreetNet.SIDEWALK / 2.0)), "trottoir et chaussée bien distingués")
 	# Le relief : la place du Carillon est en haut de la colline, le port au niveau de la mer.
-	check(w.relief_at(Vector2(34, 42)) > 4.0 and absf(w.relief_at(_street_pt(w, "quai_o", 0.5))) < 1.0, "la place est en hauteur, les quais en bas")
-	check(w.terrain.is_wet(Vector2(110, 70)) and w.blocked(Vector2(110, 70), 0.3), "on ne marche pas dans le port")
+	check(w.relief_at(_old(34, 42)) > 4.0 and absf(w.relief_at(_street_pt(w, "quai_o", 0.5))) < 1.0, "la place est en hauteur, les quais en bas")
+	check(w.terrain.is_wet(_old(110, 70)) and w.blocked(_old(110, 70), 0.3), "on ne marche pas dans le port")
 	var steep := 0.0
 	for st in w.net.streets:
 		if StreetNet.is_road(st):
@@ -296,10 +311,10 @@ func _test_traffic() -> void:
 	scene.add_child(traffic)
 	var player := Player.new()
 	scene.add_child(player)
-	player.pos2 = Vector2(40, 40)
+	player.pos2 = _old(40, 40)
 	var npcs: Array[Npc] = []
 	traffic.fill(vehicles, player.pos2, true)
-	check(traffic.drivers.size() == ZONE.traffic.cars, "%d voitures en circulation" % traffic.drivers.size())
+	check(traffic.drivers.size() == traffic.wanted() and traffic.wanted() >= 12, "%d voitures en circulation" % traffic.drivers.size())
 	var step := func(seconds: float) -> Array:
 		var events := []
 		for i in int(seconds * 60):
@@ -331,7 +346,7 @@ func _test_traffic() -> void:
 			crashes += 1
 	check(slowest > 150.0, "toutes les voitures roulent (la moins rapide : %.0f m en 40 s)" % slowest)
 	check(crashes == 0, "aucun accrochage entre habitants (%d)" % crashes)
-	check(worst_lat < 2.2, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
+	check(worst_lat < 2.9, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
 
 	# Un piéton sur la chaussée : la voiture s'arrête avant lui et klaxonne.
 	var d0: Dictionary = traffic.drivers[0]
@@ -343,7 +358,7 @@ func _test_traffic() -> void:
 	var gap := car.pos2.distance_to(spot) - Vehicle.SPEC.length / 2.0 - Player.RADIUS
 	check(absf(car.speed) < 0.3 and gap > 0.3, "s'arrête devant le joueur (écart %.1f m)" % gap)
 	check(events.any(func(e): return e.kind == "honk" and e.v == car), "klaxonne quand on lui barre la route")
-	player.pos2 = Vector2(40, 40)
+	player.pos2 = _old(40, 40)
 
 	# Un passant qui s'engage sur un passage piéton : on s'arrête avant les bandes.
 	var lane: int = d0.lane
@@ -400,26 +415,27 @@ func _test_combat() -> void:
 	var world := ZoneWorld.new(ZONE)
 	world.build_physics(scene)
 	var combat := Combat.new(world)
-	var a := Npc.new(1, Vector2(40, 33), "")
-	var b := Npc.new(2, Vector2(36, 30), "")
+	var nf := _nougat()
+	var a := Npc.new(1, nf + Vector2(6, 10), "")
+	var b := Npc.new(2, nf + Vector2(2, 7), "")
 	scene.add_child(a)
 	scene.add_child(b)
 	var list: Array = [a, b]
 	# Visée : devant soi oui, derrière non.
-	check(combat.auto_target(Vector2(40, 30.5), PI / 2, W.WEAPONS.pistol, list) == a, "vise le passant devant soi")
-	check(combat.auto_target(Vector2(40, 30.5), -PI / 2, W.WEAPONS.pistol, list) == null, "ne vise pas derrière soi")
-	check(combat.auto_target(Vector2(40, 30.5), PI / 2, W.WEAPONS.fists, list) == null, "les poings ne portent pas à 2,5 m")
+	check(combat.auto_target(nf + Vector2(6, 7.5), PI / 2, W.WEAPONS.pistol, list) == a, "vise le passant devant soi")
+	check(combat.auto_target(nf + Vector2(6, 7.5), -PI / 2, W.WEAPONS.pistol, list) == null, "ne vise pas derrière soi")
+	check(combat.auto_target(nf + Vector2(6, 7.5), PI / 2, W.WEAPONS.fists, list) == null, "les poings ne portent pas à 2,5 m")
 	# Une balle s'arrête au premier mur (la supérette est au nord de la rue).
-	var hit := combat.trace(Vector2(36, 26), Vector2(0, -1), 22.0, [], [])
-	check(hit.end.y > 22.0 and hit.end.y < 23.5, "la balle s'arrête sur le mur (y = %.1f)" % hit.end.y)
-	check(combat.auto_target(Vector2(36, 26), -PI / 2, W.WEAPONS.pistol, [Npc.new(3, Vector2(36, 16), "")]) == null, "on ne vise pas à travers un mur")
+	var hit := combat.trace(nf + Vector2(2, 3), Vector2(0, -1), 22.0, [], [])
+	check(hit.end.y > nf.y - 1.0 and hit.end.y < nf.y + 0.5, "la balle s'arrête sur le mur (y = %.1f)" % (hit.end.y - nf.y))
+	check(combat.auto_target(nf + Vector2(2, 3), -PI / 2, W.WEAPONS.pistol, [Npc.new(3, nf + Vector2(2, -7), "")]) == null, "on ne vise pas à travers un mur")
 	# Deux balles de pistolet : le passant tombe et ne se relève pas.
 	var npcs := NpcManager.new(world)
 	scene.add_child(npcs)
 	var target: Npc = npcs.npcs[0]
 	target.brave = false
-	target.pos2 = Vector2(40, 34)
-	var from := Vector2(40, 31)
+	target.pos2 = nf + Vector2(6, 11)
+	var from := nf + Vector2(6, 8)
 	for k in 2:
 		var res := combat.strike(from, PI / 2, "pistol", [target], [])
 		check(res.hits.size() == 1 and res.hits[0].npc == target, "le tir %d touche" % (k + 1))
@@ -430,7 +446,7 @@ func _test_combat() -> void:
 	# Le corps s'efface puis disparaît.
 	var player := Player.new()
 	scene.add_child(player)
-	player.pos2 = Vector2(70, 62)
+	player.pos2 = nf + Vector2(30, 0)
 	for i in int((NpcManager.BODY_TIME + NpcManager.FADE_TIME + 0.5) * 30):
 		npcs.update(1.0 / 30, player, [], false)
 	check(not npcs.npcs.has(target), "le corps s'efface et disparaît")
@@ -457,7 +473,7 @@ func _test_combat() -> void:
 	check(tough.state != Npc.State.FIGHT, "il abandonne quand le joueur s'éloigne")
 	# Taser : immobilise sans blesser.
 	var calm: Npc = npcs.npcs[3]
-	calm.pos2 = Vector2(35, 33.2)
+	calm.pos2 = nf + Vector2(1, 10.2)
 	calm.state = Npc.State.IDLE
 	var before := calm.health
 	var zap := combat.strike(calm.pos2 + Vector2(-4, 0), 0.0, "taser", [calm], [])
@@ -511,7 +527,8 @@ func _test_police() -> void:
 	check(police.officers().size() == ZONE.police.patrols, "des agents patrouillent")
 	var player := Player.new()
 	scene.add_child(player)
-	var far := Vector2(78, 62)
+	var nf := _nougat()
+	var far := nf + Vector2(60, 40)
 	var hide_all := func() -> void:
 		for n in npcs.npcs:
 			if n.state != Npc.State.FIXED:
@@ -524,14 +541,14 @@ func _test_police() -> void:
 
 	# Personne ne voit : rien ne se passe.
 	hide_all.call()
-	player.pos2 = Vector2(40, 30)
+	player.pos2 = nf + Vector2(6, 7)
 	police.crime("assault", player.pos2)
 	run.call(5.0)
 	check(police.stars == 0 and police.pending.is_empty(), "sans témoin, la police ne sait rien")
 
 	# Un témoin voit, appelle au bout de quelques secondes.
 	var civ: Npc = npcs.npcs.filter(func(n): return not n.police and n.state != Npc.State.FIXED)[0]
-	civ.pos2 = Vector2(44, 30)
+	civ.pos2 = nf + Vector2(10, 7)
 	police.crime("assault", player.pos2)
 	check(police.pending.size() == 1 and police.stars == 0, "le témoin part appeler")
 	var ev: Array = run.call(R.CALL_DELAY + 0.3)
@@ -548,14 +565,14 @@ func _test_police() -> void:
 
 	# Un témoin derrière un mur ne voit rien (le joueur est dans la supérette, porte au sud).
 	var other: Npc = npcs.npcs.filter(func(n): return n.alive and not n.police and n.state != Npc.State.FIXED)[0]
-	other.pos2 = Vector2(36, 19)
-	police.crime("assault", Vector2(36, 9))
+	other.pos2 = nf + Vector2(2, -4)
+	police.crime("assault", nf + Vector2(2, -14))
 	check(police.pending.is_empty(), "pas de témoin à travers un mur")
 	other.pos2 = far
 
 	# Un agent voit la scène : tout de suite recherché, il poursuit.
 	var cop: Npc = police.officers()[0]
-	cop.pos2 = Vector2(46, 30)
+	cop.pos2 = nf + Vector2(12, 7)
 	police.crime("assault", player.pos2)
 	check(police.stars >= 1 and cop.state == Npc.State.CHASE, "un agent voit : recherché tout de suite")
 
@@ -588,9 +605,13 @@ func _test_police() -> void:
 
 	# Une voiture de police vient par les routes jusqu'au joueur et les agents descendent.
 	player.pos2 = _street_pt(w, "ring_n", 0.5, 3.0 + StreetNet.SIDEWALK / 2.0)
+	# Les agents à pied sont loin : c'est la voiture qui doit venir.
+	for o in police.officers():
+		o.pos2 = far
 	police.points = R.WANTED_STEPS[1]
 	police.last_known = player.pos2
 	police.seen = false
+	police.unseen_time = 0.0
 	var deployed := false
 	var start_d := INF
 	for i in 60 * 30:
@@ -619,7 +640,7 @@ func _test_police() -> void:
 	scene.queue_free()
 
 	# Sauvegarde : une voiture de police volée le reste.
-	var back := SaveManager.parse(JSON.stringify({"version": 8, "zone": "carillon", "driving": "p1",
+	var back := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "p1",
 		"player": {"x": 1, "y": 2, "facing": 0},
 		"vehicles": [{"id": "p1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "police"}]}))
 	check(back.vehicles[0].style == "police", "la voiture de police volée est sauvegardée")
@@ -889,7 +910,7 @@ func _test_daynight() -> void:
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
 	check(ZONE.districts.size() == 5, "la ville a cinq quartiers")
-	check(city.district_at(ZONE, Vector2(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, Vector2(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
+	check(city.district_at(ZONE, _old(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, _old(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
 	var roads := _roads(w)
 	var goal := _street_pt(w, "quai_e1", 0.5)
@@ -983,7 +1004,7 @@ func _test_rides() -> void:
 	check(loose.fallen, "un deux-roues garé que l'on percute tombe")
 	loose.free()
 	# Sauvegarde : le modèle est gardé.
-	var saved := SaveManager.parse(JSON.stringify({"version": 8, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
+	var saved := SaveManager.parse(JSON.stringify({"version": 9, "zone": "port", "player": {"x": 1, "y": 2, "facing": 0, "money": 5, "health": 50},
 		"vehicles": [{"id": "x1", "kind": "extra", "x": 3, "y": 4, "heading": 0, "style": "trottinette"}]}))
 	check(not saved.is_empty() and saved.vehicles[0].style == "trottinette", "la sauvegarde garde le modèle (trottinette)")
 	for v in made:
@@ -1050,12 +1071,17 @@ func _test_crowd() -> void:
 
 func _test_city() -> void:
 	var city := preload("res://data/city.gd")
-	check(city.district_at(ZONE, Vector2(-40, 40)) == "Plage des Guimauves" and city.district_at(ZONE, Vector2(40, -40)) == "Zone Biscuit", "la Plage à l'ouest, la Zone Biscuit au nord")
+	check(city.district_at(ZONE, _old(-40, 40)) == "Plage des Guimauves" and city.district_at(ZONE, _old(40, -40)) == "Zone Biscuit", "la Plage à l'ouest, la Zone Biscuit au nord")
 	var w := ZoneWorld.new(ZONE)
-	check(w.clear_path(Vector2(10, 24), Vector2(-10, 24), 1.0) and w.clear_path(Vector2(10, 56), Vector2(-10, 56), 1.0), "deux rues relient le Vieux-Carillon à la Plage")
-	check(w.clear_path(Vector2(24, 2), Vector2(24, -10), 1.0) and w.clear_path(Vector2(56, 2), Vector2(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
-	check(w.blocked(Vector2(104, -1.5), 0.5) and w.blocked(Vector2(-40, -81.5), 0.5) and w.blocked(Vector2(-81.5, 40), 0.5), "la ville a des bords là où il n'y a pas de quartier")
-	check(w.is_sidewalk(Vector2(-40, 68)) and w.blocked(Vector2(-60, 84), 0.3) and not w.blocked(Vector2(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
+	var west_ok := true
+	for id in ["petitpuits", "corail"]:
+		# Du début de la rue (côté Vieux-Carillon) jusqu'à 30 m dans la Plage, tout droit.
+		var edge := _street_pt(w, id, 0.0)
+		west_ok = west_ok and w.clear_path(_street_pt(w, id, 0.2), edge, 1.0) and w.clear_path(edge, edge + Vector2(-30, 0), 1.0)
+	check(west_ok, "deux rues relient le Vieux-Carillon à la Plage")
+	check(w.clear_path(_old(24, 2), _old(24, -10), 1.0) and w.clear_path(_old(56, 2), _old(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
+	check(w.blocked(Vector2(312, -1.5), 0.5) and w.blocked(Vector2(-120, -241.5), 0.5) and w.blocked(Vector2(-241.5, 120), 0.5), "la ville a des bords là où il n'y a pas de quartier")
+	check(w.is_sidewalk(_old(-40, 68)) and w.blocked(_old(-60, 84), 0.3) and not w.blocked(_old(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
 	var roads := _roads(w)
 	for goal in [_street_pt(w, "prom2", 0.5), _street_pt(w, "gaufrettes1", 0.6)]:
 		var r := roads.route(_street_pt(w, "ring_n", 0.5), goal)
@@ -1068,7 +1094,7 @@ func _test_city() -> void:
 	var lapins := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "lapins")
 	check(lapins.size() == 5, "%d Lapins dans la Zone Biscuit" % lapins.size())
 	check(lapins.all(func(n): return city.district_at(ZONE, n.pos2) == "Zone Biscuit"), "les Lapins commencent chez eux")
-	check(w.terrain.height(Vector2(8, -58)) > 3.0 and w.terrain.height(Vector2(-42, 8)) > 3.0, "la butte des barres et la colline des villas sont en hauteur")
+	check(w.terrain.height(_old(8, -58)) > 3.0 and w.terrain.height(_old(-42, 8)) > 3.0, "la butte des barres et la colline des villas sont en hauteur")
 	for dn in ["Zone Biscuit", "Plage des Guimauves"]:
 		var gen: Array = ZONE.buildings.filter(func(b): return b.get("generated", false) and city.district_at(ZONE, Vector2(b.cx, b.cy)) == dn)
 		check(gen.size() > 15, "%s : %d maisons générées le long des rues" % [dn, gen.size()])
@@ -1207,6 +1233,45 @@ func _test_figurines() -> void:
 	for id: String in preload("res://data/weapons.gd").ORDER:
 		if id != "fists":
 			check(PlantKit.has("weapon_" + id), "armes : %s a un modèle" % id)
+
+
+## Taille réelle : la ville préparée à l'avance est à jour, le décor se construit par carreaux.
+func _test_real_scale() -> void:
+	var CITY = preload("res://data/city.gd")
+	var baked: Dictionary = CITY.load_baked()
+	check(not baked.is_empty() and baked.get("key", "") == CITY.source_key(CITY.build(false)),
+		"la ville préparée (data/generated/city.bin) est à jour : sinon lancer tools/bake_city.gd")
+	check(ZONE.width > 450.0 and ZONE.height > 300.0, "la ville fait plusieurs centaines de mètres (%d × %d m)" % [ZONE.width, ZONE.height])
+	var berline: Dictionary = preload("res://data/vehicles.gd").spec("berline")
+	check(berline.length > 4.3 and berline.length < 5.0, "une berline mesure entre 4,3 et 5 m")
+	check(CharacterModel.SCALE > 1.6 and CharacterModel.SCALE < 1.9, "un personnage mesure environ 1,75 m")
+	var w := ZoneWorld.new(ZONE)
+	var wb := WorldBuilder.new(w)
+	var root := wb.build()
+	var spawn := Vector2(ZONE.spawn.x, ZONE.spawn.y)
+	wb.build_around(spawn)
+	check(wb.detailed_count() >= 1, "le décor détaillé est construit autour du départ (%d carreaux)" % wb.detailed_count())
+	var far_count := 0
+	for c in root.get_children():
+		if c.name.begins_with("Loin_"):
+			far_count += 1
+	check(far_count > 20, "toute la ville a sa maquette simplifiée (%d carreaux)" % far_count)
+	# Un pas de construction reste court ; loin du départ, le détail est libéré.
+	var worst := 0
+	for i in 40:
+		var t0 := Time.get_ticks_usec()
+		wb.update(spawn, 4000)
+		worst = maxi(worst, Time.get_ticks_usec() - t0)
+	check(worst < 60000, "construire le décor ne bloque pas le jeu (%.0f ms au pire)" % (worst / 1000.0))
+	var away := spawn + Vector2(0, -300) if spawn.y > 0 else spawn + Vector2(0, 300)
+	wb.update(away, 0)
+	var near_start := false
+	for key: Vector2i in wb._tiles:
+		var t: Dictionary = wb._tiles[key]
+		if t.node != null and not is_same(t, wb._current) and WorldBuilder._rect_distance(t.rect, spawn) < 10.0:
+			near_start = true
+	check(not near_start, "loin du départ, son décor détaillé est libéré")
+	root.free()
 
 
 func _test_facades() -> void:

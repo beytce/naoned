@@ -71,7 +71,7 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 
 func _delivery(from: Vector2) -> Dictionary:
 	var drops: Array = zone.get("jobs", {}).get("drops", [])
-	var far := drops.filter(func(d): return from.distance_to(Vector2(d.x, d.y)) > 25.0)
+	var far := drops.filter(func(d): return from.distance_to(Vector2(d.x, d.y)) > 60.0)
 	if far.is_empty():
 		return {}
 	var d: Dictionary = far[rng.randi() % far.size()]

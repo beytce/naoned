@@ -49,11 +49,11 @@ const LOSE_PER_STAR := 5.0
 ## Voitures de police envoyées selon les étoiles (index = nombre d'étoiles).
 const POLICE_CARS := [0, 1, 1, 2, 3, 3]
 ## Un policier voit à cette distance (s'il n'y a pas de mur entre vous).
-const POLICE_SIGHT := 24.0
-const OFFICER_SPEED := 4.6
+const POLICE_SIGHT := 34.0
+const OFFICER_SPEED := 5.8
 ## Arrestation : rester à portée d'un policier pendant ce temps.
 const ARREST_TIME := 1.1
-const ARREST_RANGE := 1.5
+const ARREST_RANGE := 1.8
 ## Jusqu'à 2 étoiles, les policiers utilisent le taser ; à partir de 3, ils tirent.
 const POLICE_GUN_FROM := 3
 const POLICE_TASER := {"range": 6.0, "cooldown": 2.6, "chance": 0.6, "stun": 2.2}

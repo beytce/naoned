@@ -130,6 +130,9 @@ func _ready() -> void:
 	# Les parties d'avant les Quais portent l'id du Vieux-Carillon : même carte, mêmes coordonnées.
 	if not restored.is_empty() and restored.zone in [ZONE.id, "carillon"]:
 		_apply_save(restored)
+	# Le décor détaillé autour du joueur, tout de suite ; le reste se construit en jouant.
+	_decor.build_around(player.pos2)
+	npcs.gather(player.pos2)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	traffic.fill(vehicles, player.pos2, true)
 	rentals.refill(vehicles, player.pos2, true)
@@ -171,6 +174,7 @@ func _debug_command(args: Array) -> void:
 			if player.vehicle:
 				_exit_vehicle()
 			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
+			_decor.build_around(player.pos2)
 		"act":
 			_do_action()
 		"carto":
@@ -257,7 +261,7 @@ func _setup_environment() -> void:
 	_sun.shadow_normal_bias = 1.0
 	_sun.shadow_blur = 1.5
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 70.0
+	_sun.directional_shadow_max_distance = 90.0
 	# Soleil du sud-ouest, haut dans le ciel : les ombres tombent vers le nord-est, derrière les objets.
 	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(200), 0)
 	add_child(_sun)
@@ -420,7 +424,7 @@ func _attack() -> void:
 			for t in res.traces:
 				effects.tracer(t[0], t[1])
 				effects.puff(t[1])
-			npcs.alarm(player.pos2, 22.0, NpcManager.LINES.gunfire)
+			npcs.alarm(player.pos2, 30.0, NpcManager.LINES.gunfire)
 			police.crime("gunfire", player.pos2)
 		"stun":
 			sound.play("taser")
@@ -465,6 +469,8 @@ func _wake_at(spot: Dictionary) -> void:
 	player.stun_time = 0.0
 	police.clear()
 	camera.snap(player.pos2)
+	# Écran noir : on en profite pour construire le décor autour du réveil.
+	_decor.build_around(player.pos2)
 	hud.blackout(false)
 
 
@@ -826,7 +832,7 @@ func _do_action() -> void:
 		j.speed = 0.0
 		var victim := npcs.add_driver(_door_spot(j), j.driver, player.pos2, NpcManager.LINES.robbed, true)
 		police.crime("carjack", j.pos2, victim)
-		npcs.alarm(j.pos2, 14.0, NpcManager.LINES.witness)
+		npcs.alarm(j.pos2, 18.0, NpcManager.LINES.witness)
 		traffic.release(j)
 		_enter(j)
 		return
@@ -907,8 +913,15 @@ func _ground_at(p: Vector2) -> float:
 
 # ————————————————————————— Affichage —————————————————————————
 
+## Temps de construction du décor par image (microsecondes) : le détail des carreaux proches.
+const DECOR_BUDGET := 5000
+
+
 func _process(delta: float) -> void:
 	var car := player.vehicle
+	# On construit d'abord là où l'on va (un peu devant le joueur).
+	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
+	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
 	player.model.set_weapon(player.weapon)
@@ -1023,6 +1036,7 @@ func _on_quality(level: int) -> void:
 func _set_quality(level: int) -> void:
 	_quality = level
 	# Qualité basse : on retire l'herbe en touffes (beaucoup de petits triangles).
+	_decor.grass_visible = level > 0
 	for g in _decor.grass_meshes:
 		g.visible = level > 0
 	_tilt.visible = level > 0

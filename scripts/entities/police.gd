@@ -13,12 +13,12 @@ const LINES := {
 	"arrest": ["On te tient !", "C'est fini pour toi !", "Au poste !"],
 }
 ## Les voitures de police apparaissent entre ces distances du joueur (hors de sa vue).
-const SPAWN_MIN := 30.0
-const SPAWN_MAX := 58.0
+const SPAWN_MIN := 45.0
+const SPAWN_MAX := 85.0
 ## Une voiture qui s'en va disparaît au-delà de cette distance.
-const GONE_AWAY := 44.0
+const GONE_AWAY := 70.0
 ## Une voiture de police voit le joueur à cette distance.
-const CAR_SIGHT := 28.0
+const CAR_SIGHT := 40.0
 const CAR_COLOR := "#f4f1fb"
 
 var world: ZoneWorld
@@ -307,7 +307,7 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 	var target := player_at if sees else last_known
 	# Le suspect file en voiture : l'équipage remonte dans sa voiture de police.
 	var u = o.get_meta("unit") if o.has_meta("unit") else null
-	if u != null and car and o.pos2.distance_to(player_at) > 16.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
+	if u != null and car and o.pos2.distance_to(player_at) > 22.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
 		var veh: Vehicle = u.v
 		target = veh.pos2
 		if o.pos2.distance_to(veh.pos2) < 2.4:
@@ -467,7 +467,7 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				target = car.pos2 if car else player.pos2
 			var d := v.pos2.distance_to(target)
 			var slow_target := car == null or absf(car.speed) < 3.0
-			if d < 9.0 and slow_target:
+			if d < 10.0 and slow_target:
 				_deploy(u)
 				return
 			u.repath -= delta
@@ -475,10 +475,10 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				u.repath = 1.0
 				u.route = roads.route(v.pos2, target)
 			# Tout près et en vue : droit dessus.
-			if d < 18.0 and world.clear_path(v.pos2, target, 1.0):
+			if d < 30.0 and world.clear_path(v.pos2, target, 1.0):
 				u.route = [target]
 			# On freine en arrivant (pas question d'emboutir un suspect arrêté).
-			var cruise := clampf((d - 8.0) * 0.9, 2.5, 12.0) if slow_target else 12.0
+			var cruise := clampf((d - 9.0) * 0.9, 2.5, 16.0) if slow_target else 16.0
 			_follow(u, delta, vehicles, target, cruise)
 
 
@@ -486,15 +486,15 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector2, cruise: float) -> void:
 	var v: Vehicle = u.v
 	var route: Array = u.route
-	while route.size() > 1 and v.pos2.distance_to(route[0]) < 4.0:
+	while route.size() > 1 and v.pos2.distance_to(route[0]) < 5.0:
 		route.pop_front()
 	var aim: Vector2 = route[0] if not route.is_empty() else goal
 	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
 	var target_v := maxf(cruise * 0.4, cruise - 7.0 * clampf(absf(diff) / 1.2, 0.0, 1.0))
 	if route.size() > 1:
 		var turn := absf(angle_difference((route[0] - v.pos2).angle(), (route[1] - route[0]).angle()))
-		if turn > 0.6 and v.pos2.distance_to(route[0]) < 12.0:
-			target_v = minf(target_v, 5.5)
+		if turn > 0.6 and v.pos2.distance_to(route[0]) < 16.0:
+			target_v = minf(target_v, 7.0)
 	# Quelqu'un devant : on ralentit et on se décale.
 	var bias := 0.0
 	for o in vehicles:
@@ -503,8 +503,8 @@ func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector
 		var rel := o.pos2 - v.pos2
 		var ahead := rel.dot(v.forward)
 		var lat := rel.dot(Vector2(-v.forward.y, v.forward.x))
-		if ahead > 0 and ahead < 8.0 and absf(lat) < 2.0:
-			target_v = minf(target_v, 3.0 if ahead < 5.0 else 6.0)
+		if ahead > 0 and ahead < 11.0 and absf(lat) < 2.4:
+			target_v = minf(target_v, 3.0 if ahead < 6.5 else 7.0)
 			bias = -0.6 if lat >= 0 else 0.6
 	var steer := clampf(diff * 2.2 + bias, -1.0, 1.0)
 	if u.reverse > 0:

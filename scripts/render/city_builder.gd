@@ -273,10 +273,127 @@ func _layer_look(sh: Dictionary) -> Array:
 	return [QUAY_FLOOR, P.stone, CURB]
 
 
+## Taille (en cases) des blocs de sol posés d'un coup quand une seule surface les couvre.
+const BLOCK := 8
+
+
+## La surface qui couvre tout le bloc ({} : sol nu, rien ne le touche), null si le bloc est partagé.
+func _block_owner(shapes: Array, box: Rect2) -> Variant:
+	var corners := PackedVector2Array([box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)])
+	for sh: Dictionary in shapes:
+		var poly: PackedVector2Array = sh.poly
+		if Geometry2D.intersect_polygons(corners, poly).is_empty():
+			continue
+		if not _covers(poly, box):
+			return null
+		if sh.layer == "sidewalk":
+			# Trottoir au bord de l'eau : chaque case décide (sol nu dans l'eau).
+			var o := terrain.origin
+			var y := box.position.y + 0.5
+			while y < box.end.y:
+				var x := box.position.x + 0.5
+				while x < box.end.x:
+					if terrain.is_wet(Vector2(x, y)):
+						return null
+					x += Terrain.STEP
+				y += Terrain.STEP
+		return sh
+	return {}
+
+
+## Les formes réduites à leur partie dans r (moins de sommets : découpe des cases bien plus rapide).
+func _clipped(shapes: Array, r: Rect2) -> Array:
+	var box := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var out := []
+	for sh: Dictionary in shapes:
+		var poly: PackedVector2Array = sh.poly
+		if (sh.box as Rect2).encloses(r) or poly.size() <= 8:
+			if poly.size() <= 8:
+				out.append(sh)
+				continue
+		for part: PackedVector2Array in Geometry2D.intersect_polygons(poly, box):
+			if Geometry2D.is_polygon_clockwise(part) != Geometry2D.is_polygon_clockwise(poly):
+				continue
+			var c := sh.duplicate()
+			c.poly = part
+			var b := Rect2(part[0], Vector2.ZERO)
+			for q in part:
+				b = b.expand(q)
+			c.box = b
+			out.append(c)
+	return out
+
+
+## Un bloc de cases : d'un coup s'il n'a qu'une surface, sinon coupé en quatre, jusqu'à la case.
+func _ground_block(bi: int, bj: int, ni: int, nj: int, shapes: Array) -> void:
+	var o := terrain.origin
+	var st := Terrain.STEP
+	var box := Rect2(o.x + bi * st, o.y + bj * st, ni * st, nj * st)
+	var owner = _block_owner(shapes, box)
+	if owner != null:
+		_grid(bi, bj, ni, nj, owner)
+		return
+	if ni <= 1 and nj <= 1:
+		_cell(box, shapes)
+		return
+	var hi := maxi(1, ni / 2)
+	var hj := maxi(1, nj / 2)
+	for part: Array in [[bi, bj, hi, hj], [bi + hi, bj, ni - hi, hj], [bi, bj + hj, hi, nj - hj], [bi + hi, bj + hj, ni - hi, nj - hj]]:
+		if part[2] <= 0 or part[3] <= 0:
+			continue
+		var sub := Rect2(o.x + part[0] * st, o.y + part[1] * st, part[2] * st, part[3] * st)
+		var inside := shapes.filter(func(x): return (x.box as Rect2).intersects(sub, true))
+		_ground_block(part[0], part[1], part[2], part[3], inside)
+
+
+## Pose ni × nj cases du terrain à partir de la case (i0, j0), toutes de la surface sh ({} : sol nu).
+func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
+	var o := terrain.origin
+	var st := Terrain.STEP
+	var look := [] if sh.is_empty() else _layer_look(sh)
+	# Sommets de la grille : hauteur, normale, couleur, motif.
+	var w := ni + 1
+	var pos := PackedVector3Array()
+	var nrm := PackedVector3Array()
+	var col := PackedColorArray()
+	var pat := PackedFloat32Array()
+	for j in nj + 1:
+		for i in w:
+			var q := o + Vector2(i0 + i, j0 + j) * st
+			var vx: Array = _vertex(q)
+			var hv: float = vx[0]
+			nrm.append(vx[1])
+			if look.is_empty():
+				var g := _ground_look_v(hv, vx[2])
+				pos.append(Vector3(q.x, g[0], q.y))
+				col.append(g[1])
+				pat.append(g[2])
+			else:
+				pos.append(Vector3(q.x, hv + float(look[2]), q.y))
+				col.append(look[0])
+				pat.append(look[1])
+	var verts := PackedVector3Array()
+	var vn := PackedVector3Array()
+	var vc := PackedColorArray()
+	var vp := PackedFloat32Array()
+	for j in nj:
+		for i in ni:
+			var a := j * w + i
+			var quad := [a, a + 1, a + w + 1, a, a + w + 1, a + w]
+			for k: int in quad:
+				verts.append(pos[k])
+				vn.append(nrm[k])
+				vc.append(col[k])
+				vp.append(pat[a])
+	kit.add_triangles(verts, vn, vc, vp)
+
+
 ## Découpe une case du terrain entre les surfaces et dessine chaque morceau.
-func _cell(cell: Rect2) -> void:
+## near : les formes autour (déjà rangées par priorité), pour ne pas les rechercher à chaque case.
+func _cell(cell: Rect2, near: Variant = null) -> void:
 	var rest: Array = [PackedVector2Array([cell.position, Vector2(cell.end.x, cell.position.y), cell.end, Vector2(cell.position.x, cell.end.y)])]
-	for sh: Dictionary in _shapes_near(cell):
+	var shapes: Array = _shapes_near(cell) if near == null else near
+	for sh: Dictionary in shapes:
 		if rest.is_empty():
 			break
 		var layer: String = sh.layer
@@ -352,8 +469,20 @@ func _vertex(q: Vector2) -> Array:
 	var hit = _vcache.get(key)
 	if hit != null:
 		return hit
-	var hv := terrain.height(q)
-	var sl := terrain.slope(q)
+	var hv: float
+	var sl: Vector2
+	# Sommet de la grille du terrain (cas le plus courant) : lecture directe, pente par différences centrées
+	# (même résultat que terrain.slope, bien plus rapide).
+	var gx := (q.x - terrain.origin.x) / Terrain.STEP
+	var gy := (q.y - terrain.origin.y) / Terrain.STEP
+	var i := roundi(gx)
+	var j := roundi(gy)
+	if absf(gx - i) < 1e-4 and absf(gy - j) < 1e-4 and i > 0 and j > 0 and i < terrain.cols - 1 and j < terrain.rows - 1:
+		hv = terrain.at(i, j)
+		sl = Vector2(terrain.at(i + 1, j) - terrain.at(i - 1, j), terrain.at(i, j + 1) - terrain.at(i, j - 1)) / (2.0 * Terrain.STEP)
+	else:
+		hv = terrain.height(q)
+		sl = terrain.slope(q)
 	var out := [hv, Vector3(-sl.x, 1.0, -sl.y).normalized(), sl.length()]
 	_vcache[key] = out
 	return out
@@ -515,9 +644,13 @@ func ground(r: Rect2, near: Dictionary) -> void:
 	var nx := i1 - i0 + 1
 	var ny := j1 - j0 + 1
 	# Le sol découpé, case par case : chaque morceau appartient à une seule surface.
-	for j in range(j0, j1):
-		for i in range(i0, i1):
-			_cell(Rect2(o.x + i * st, o.y + j * st, st, st))
+	# Par blocs de BLOCK cases : un bloc couvert par une seule surface (ou sans aucune) est posé d'un coup.
+	for bj in range(j0, j1, BLOCK):
+		for bi in range(i0, i1, BLOCK):
+			var ni := mini(BLOCK, i1 - bi)
+			var nj := mini(BLOCK, j1 - bj)
+			var box := Rect2(o.x + bi * st, o.y + bj * st, ni * st, nj * st)
+			_ground_block(bi, bj, ni, nj, _clipped(_shapes_near(box), box.grow(0.5)))
 	# Hauteurs du bord (pour les flancs).
 	var ys := PackedFloat32Array()
 	for j in range(j0, j1 + 1):

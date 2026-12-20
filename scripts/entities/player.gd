@@ -7,8 +7,8 @@ const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
 
 const LAYER := 2
 const RADIUS := 0.35
-const WALK := 3.2
-const RUN := 6.2
+const WALK := 2.4
+const RUN := 6.8
 
 const LOOK := {
 	"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a",

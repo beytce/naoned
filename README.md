@@ -12,6 +12,7 @@ godot --path . --editor                 # ouvrir le projet dans l'éditeur (F5 p
 godot --path .                          # jouer directement
 godot --headless -s tests/run_tests.gd  # tests (carte, collisions, voiture, sauvegarde)
 tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
+godot --headless -s tools/bake_city.gd  # prépare la ville (data/generated/city.bin) : à relancer après tout changement de carte
 tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb, vehicles.glb, characters.glb, street_kit.glb) ; module bpy requis
 ```
 
@@ -52,7 +53,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 ## Ajouter quelque chose à la carte
 
-Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`, `biscuit.gd`, `plage.gd`, `pralines.gd`), en coordonnées de la ville (x vers l'est, y vers le sud, en mètres). Un nouveau quartier = un fichier + une ligne dans `data/city.gd`.
+Tout se passe dans `data/zones/` : un fichier par quartier (`carillon.gd`, `quais.gd`, `biscuit.gd`, `plage.gd`, `pralines.gd`), en coordonnées de la ville (x vers l'est, y vers le sud), **dessinées au tiers** : `data/city.gd` passe tout à la taille réelle (×3). Après un changement, relancer `tools/bake_city.gd`. Un nouveau quartier = un fichier + une ligne dans `data/city.gd`.
 
 Deux façons de dessiner un quartier :
 

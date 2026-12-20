@@ -2,8 +2,8 @@ class_name CharacterModel
 extends Node3D
 ## Personnage façon figurine : grosse tête, petit corps, membres ronds. Regarde vers +X.
 
-## Les personnages sont un peu plus grands que nature, comme des figurines.
-const SCALE := 1.25
+## Taille réelle (1,75 m environ) ; tête un peu grosse, façon figurine.
+const SCALE := 1.73
 const C_WHITE := "#fffaf3"
 
 var pivot := Node3D.new()

@@ -54,9 +54,9 @@ const KEEPER_LOOK := {
 ## Les passants ajoutés en cours de partie ont un numéro à partir d'ici.
 const EXTRA_ID := 1000
 ## Au-delà de cette distance du joueur, un passant ajouté disparaît (hors de l'écran).
-const CULL_DISTANCE := 34.0
+const CULL_DISTANCE := 55.0
 ## Un nouveau passant n'arrive qu'à cette distance du joueur.
-const SPAWN_AWAY := 26.0
+const SPAWN_AWAY := 40.0
 ## Mort : temps à terre, puis temps pour s'effacer.
 const BODY_TIME := 4.0
 const FADE_TIME := 2.0
@@ -280,7 +280,7 @@ func add_debtor(player_pos: Vector2, who: String, lines: Array) -> Npc:
 	ids.shuffle()
 	for id in ids:
 		var node: Dictionary = world.nodes[id]
-		if node.pos.distance_to(player_pos) < 22.0:
+		if node.pos.distance_to(player_pos) < 32.0:
 			continue
 		_next_extra += 1
 		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()], who)
@@ -466,8 +466,66 @@ func alarm(at: Vector2, radius: float, lines: Array) -> void:
 
 
 ## Retire les passants ajoutés partis loin du joueur (ils ont quitté le quartier).
+## La ville est grande : les habitants vivent autour du joueur. Un passant à plus de RECYCLE_AWAY
+## revient près de lui (entre SPAWN_AWAY et NEAR_MAX, hors de sa vue).
+const RECYCLE_AWAY := 110.0
+const NEAR_MAX := 75.0
+
+
+## Un point de chemin entre min_d et max_d de p (au hasard), {} s'il n'y en a pas.
+func _node_near(p: Vector2, min_d: float, max_d: float) -> Dictionary:
+	var found := []
+	var r := ceili(max_d / ZoneWorld.CELL)
+	var cx := floori(p.x / ZoneWorld.CELL)
+	var cy := floori(p.y / ZoneWorld.CELL)
+	for x in range(cx - r, cx + r + 1):
+		for y in range(cy - r, cy + r + 1):
+			for id: String in world._node_cells.get(Vector2i(x, y), []):
+				var node: Dictionary = world.nodes[id]
+				var d: float = node.pos.distance_to(p)
+				if d >= min_d and d <= max_d and not node.links.is_empty():
+					found.append(node)
+	return {} if found.is_empty() else found[randi() % found.size()]
+
+
+## Pose un passant sur un point de chemin, en marche vers un voisin.
+func _move_to(n: Npc, node: Dictionary) -> void:
+	_leave_seat(n)
+	if n.chat_with != null and is_instance_valid(n.chat_with):
+		n.chat_with.chat_with = null
+	n.chat_with = null
+	n.pos2 = node.pos + Vector2(randf() - 0.5, randf() - 0.5)
+	n.prev = node.id
+	n.target = node.links[randi() % node.links.size()]
+	n.state = Npc.State.WALK
+	n.timer = 0.0
+	n.vel2 = Vector2.ZERO
+
+
+## Au chargement : les habitants se rassemblent autour du joueur.
+func gather(player_pos: Vector2) -> void:
+	for n: Npc in _regulars():
+		if n.pos2.distance_to(player_pos) <= NEAR_MAX:
+			continue
+		var node := _node_near(player_pos, 6.0, NEAR_MAX)
+		if not node.is_empty():
+			_move_to(n, node)
+
+
 func cull(player_pos: Vector2) -> void:
 	_replenish(player_pos)
+	# Les passants trop loin reviennent près du joueur (quelques-uns à chaque fois).
+	var moved := 0
+	for n: Npc in _regulars():
+		if moved >= 4:
+			break
+		if n.busy() or n.has_meta("talk_lines") or n.pos2.distance_to(player_pos) <= RECYCLE_AWAY:
+			continue
+		var node := _node_near(player_pos, SPAWN_AWAY, NEAR_MAX)
+		if node.is_empty():
+			break
+		_move_to(n, node)
+		moved += 1
 	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():
 		if n.busy() or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
@@ -585,11 +643,10 @@ func _replenish(player_pos: Vector2) -> void:
 			_add_gang_member(g, player_pos)
 	if _regulars().size() >= _crowd_target():
 		return
-	var ids: Array = world.nodes.keys()
 	for k in 8:
-		var node: Dictionary = world.nodes[ids[randi() % ids.size()]]
-		if node.pos.distance_to(player_pos) < SPAWN_AWAY:
-			continue
+		var node := _node_near(player_pos, SPAWN_AWAY, NEAR_MAX)
+		if node.is_empty():
+			return
 		_next_extra += 1
 		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()])
 		n.prev = node.id

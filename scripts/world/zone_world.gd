@@ -108,6 +108,8 @@ func _init(zone_def: Dictionary) -> void:
 		# « a ~ » : relier a au trottoir (chemin généré) le plus proche que l'on peut rejoindre tout droit.
 		if parts.size() > 1 and parts[1] == "~":
 			var target := _nearest_generated(nodes[parts[0]].pos) if nodes.has(parts[0]) else ""
+			if target == "" and nodes.has(parts[0]):
+				target = _route_to_generated(parts[0])
 			if target == "":
 				push_warning("Chemin « %s » : aucun trottoir proche." % raw)
 				continue
@@ -186,20 +188,93 @@ func _index_node(id: String) -> void:
 
 ## Le point de chemin généré (trottoir) le plus proche de p, joignable tout droit ("" sinon).
 func _nearest_generated(p: Vector2) -> String:
-	var best := ""
-	var bd := INF
+	# Les points de trottoir les plus proches d'abord ; on garde le premier qu'on rejoint tout droit.
+	var cands := []
 	var cx := floori(p.x / CELL)
 	var cy := floori(p.y / CELL)
-	for x in range(cx - 2, cx + 3):
-		for y in range(cy - 2, cy + 3):
+	for x in range(cx - 8, cx + 9):
+		for y in range(cy - 8, cy + 9):
 			for id: String in _node_cells.get(Vector2i(x, y), []):
-				if not id.contains(":"):
-					continue
-				var d: float = nodes[id].pos.distance_to(p)
-				if d < bd and d < 14.0 and clear_path(p, nodes[id].pos, 0.25):
-					bd = d
-					best = id
-	return best
+				if id.contains(":"):
+					var d: float = nodes[id].pos.distance_to(p)
+					if d < 64.0:
+						cands.append([d, id])
+	cands.sort_custom(func(u, v): return u[0] < v[0])
+	for c in cands.slice(0, 40):
+		if clear_path(p, nodes[c[1]].pos, 0.34):
+			return c[1]
+	return ""
+
+
+## Quand aucun trottoir n'est en vue : cherche un détour (grille de 1 m autour du point),
+## ajoute les points du détour au graphe et rend le premier (relié de proche en proche au trottoir).
+func _route_to_generated(id: String) -> String:
+	const R := 60
+	var p: Vector2 = nodes[id].pos
+	var start := Vector2i(roundi(p.x), roundi(p.y))
+	var goals := {}
+	var cx := floori(p.x / CELL)
+	var cy := floori(p.y / CELL)
+	for x in range(cx - 9, cx + 10):
+		for y in range(cy - 9, cy + 10):
+			for nid: String in _node_cells.get(Vector2i(x, y), []):
+				if nid.contains(":"):
+					var q: Vector2 = nodes[nid].pos
+					goals[Vector2i(roundi(q.x), roundi(q.y))] = nid
+	var came := {start: start}
+	var queue := [start]
+	var head := 0
+	var found := Vector2i(-99999, -99999)
+	var found_from := Vector2i.ZERO
+	const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while head < queue.size():
+		var c: Vector2i = queue[head]
+		head += 1
+		# Un point de trottoir tout près, joignable tout droit (sa case peut être occupée par un réverbère).
+		for gx in range(-1, 2):
+			for gy in range(-1, 2):
+				var g := c + Vector2i(gx, gy)
+				if found.x == -99999 and goals.has(g) and clear_path(Vector2(c), nodes[goals[g]].pos, 0.34):
+					found = g
+					found_from = c
+		if found.x != -99999:
+			break
+		for d: Vector2i in DIRS:
+			var n: Vector2i = c + d
+			if came.has(n) or absi(n.x - start.x) > R or absi(n.y - start.y) > R:
+				continue
+			if blocked(Vector2(n), 0.38):
+				came[n] = n  # marqué, sans parent utile
+				continue
+			came[n] = c
+			queue.append(n)
+	if found.x == -99999:
+		return ""
+	# Chemin de la case trouvée jusqu'au départ, puis raccourci (on saute les points visibles).
+	var path: Array[Vector2] = [nodes[goals[found]].pos, Vector2(found_from)]
+	var c := found_from
+	while c != start:
+		c = came[c]
+		path.append(Vector2(c))
+	path[path.size() - 1] = p
+	path.reverse()
+	var keep: Array[Vector2] = [p]
+	var i := 0
+	while i < path.size() - 1:
+		var j := path.size() - 1
+		while j > i + 1 and not clear_path(path[i], path[j], 0.34):
+			j -= 1
+		keep.append(path[j])
+		i = j
+	# keep : p, détours..., trottoir. On chaîne les détours entre eux et au trottoir.
+	var prev: String = goals[found]
+	for k in range(keep.size() - 2, 0, -1):
+		var nid := "%s~%d" % [id, k]
+		nodes[nid] = {"id": nid, "pos": keep[k], "links": [prev]}
+		nodes[prev].links.append(nid)
+		_index_node(nid)
+		prev = nid
+	return prev
 
 
 ## Tourne un décalage local de rot degrés (0 = rien).

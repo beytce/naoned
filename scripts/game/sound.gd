@@ -39,7 +39,7 @@ func play(id: String, volume_db := -8.0) -> void:
 
 ## Sirène de police : distance de la voiture la plus proche (INF = aucune, on coupe).
 func siren(distance: float) -> void:
-	if distance > 45.0:
+	if distance > 60.0:
 		if _siren.playing:
 			_siren.stop()
 		return

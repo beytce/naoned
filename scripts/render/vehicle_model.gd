@@ -26,6 +26,13 @@ var _lamp_parts: Array[MeshInstance3D] = []
 var _taxi_sign: MeshInstance3D
 var _style := "citadine"
 static var _night_on := false
+## Taille des modèles tels qu'ils sont dessinés (longueur, largeur) : le modèle est étiré
+## à la taille réelle donnée dans data/vehicles.gd (longueur et hauteur ensemble, largeur à part).
+const DRAWN := {"citadine": [3.0, 1.7], "police": [3.0, 1.7], "berline": [3.6, 1.75], "taxi": [3.6, 1.75],
+	"camionnette": [3.9, 1.9], "pickup": [3.8, 1.85], "cabriolet": [3.7, 1.75], "velo": [1.7, 0.6],
+	"trottinette": [1.2, 0.5]}
+## Taille du conducteur dessinée avec les modèles (échelle des figurines à l'époque).
+const DRAWN_FIGURE := 1.25
 ## Où s'assoit (ou se tient) le conducteur, et à quelle échelle.
 const SEATS := {
 	"citadine": [Vector3(-0.15, 0.22, -0.34), 0.78], "police": [Vector3(-0.15, 0.22, -0.34), 0.78],
@@ -55,6 +62,10 @@ func _init(color: Color, style := "citadine") -> void:
 			_build_cabriolet(color)
 		_:
 			_build_city(color, style == "police")
+	var spec := preload("res://data/vehicles.gd").spec(style)
+	var drawn: Array = DRAWN.get(style, DRAWN.citadine)
+	var s: float = spec.length / drawn[0]
+	scale = Vector3(s, s, spec.width / drawn[1])
 	_smoke = _make_smoke()
 	if style in ["velo", "trottinette"]:
 		_smoke.amount = 1
@@ -271,6 +282,13 @@ func set_driver(look: Dictionary) -> void:
 	_driver = CharacterModel.new(look)
 	var seat: Array = SEATS.get(_style, SEATS.citadine)
 	_driver.scale *= seat[1]
+	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;
+	# sur un deux-roues, il garde sa vraie taille.
+	if _style in ["velo", "trottinette"]:
+		_driver.scale /= scale.x
+	else:
+		_driver.scale *= DRAWN_FIGURE / CharacterModel.SCALE
+	_driver.scale.z *= scale.x / scale.z
 	_driver.position = seat[0]
 	body.add_child(_driver)
 

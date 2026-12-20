@@ -10,7 +10,7 @@ extends RefCounted
 
 const SAMPLE := 1.0
 ## Largeur de trottoir le long d'une chaussée.
-const SIDEWALK := 1.8
+const SIDEWALK := 3.0
 const CELL := 8.0
 
 ## id → Vector2

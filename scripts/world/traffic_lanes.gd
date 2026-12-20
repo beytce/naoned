@@ -108,6 +108,48 @@ func project(lane: int, p: Vector2) -> Dictionary:
 	return out
 
 
+## Comme project, mais seulement sur la portion de voie entre s0 et s0 + span (bien plus rapide sur
+## une longue boucle) ; {} si cette portion est vide.
+func project_ahead(lane: int, p: Vector2, s0: float, span: float) -> Dictionary:
+	var L: Dictionary = lanes[lane]
+	var pts: Array = L.points
+	var cum: Array = L.cum
+	var n := pts.size()
+	var total: float = L.length
+	s0 = fposmod(s0, total)
+	# Premier segment qui contient s0 (recherche par dichotomie).
+	var lo := 0
+	var hi := n - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if float(cum[mid]) <= s0:
+			lo = mid
+		else:
+			hi = mid - 1
+	var best := INF
+	var out := {}
+	var covered := 0.0
+	var i := lo
+	var steps := 0
+	while covered <= span + (s0 - float(cum[lo])) and steps < n:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % n]
+		var ab := b - a
+		var seg := ab.length()
+		if seg > 1e-6:
+			var t := clampf((p - a).dot(ab) / (seg * seg), 0.0, 1.0)
+			var c := a + ab * t
+			var d := p.distance_squared_to(c)
+			if d < best:
+				best = d
+				var dir := ab / seg
+				out = {"s": float(cum[i]) + seg * t, "lat": (p - c).dot(_right(dir)), "dir": dir}
+		covered += seg
+		i = (i + 1) % n
+		steps += 1
+	return out
+
+
 ## Point de la voie à la distance s (la boucle se referme).
 func point_at(lane: int, s: float) -> Vector2:
 	var L: Dictionary = lanes[lane]

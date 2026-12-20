@@ -16,9 +16,9 @@ const WATER := -0.55
 const FLOOR := -2.6
 ## Plus bas que ça, c'est de l'eau : on n'y marche pas, on n'y roule pas.
 const WET := -0.3
-const SHORE := {"quay": 0.35, "rock": 3.5, "beach": 9.0}
+const SHORE := {"quay": 0.35, "rock": 6.0, "beach": 20.0}
 ## Talus de part et d'autre d'une rue nivelée.
-const BANK := 4.5
+const BANK := 7.0
 ## Pente la plus forte d'une rue (22 %, comme les rues raides d'une ville de collines).
 const MAX_GRADE := 0.22
 
@@ -64,6 +64,25 @@ func _init(relief: Dictionary, net: StreetNet, extra_flats: Array = []) -> void:
 		_carve_water()
 		for f: Dictionary in extra_flats:
 			_flatten(f)
+
+
+## Relief déjà calculé (ville préparée à l'avance, voir data/city.gd) : on reprend la grille telle quelle.
+static func from_data(d: Dictionary) -> Terrain:
+	var t := Terrain.new({}, null)
+	t.origin = d.origin
+	t.cols = d.cols
+	t.rows = d.rows
+	t.h = d.h
+	t.bounds = d.bounds
+	for w: Dictionary in d.waters:
+		var kinds: Array[String] = []
+		kinds.assign(w.kinds)
+		t.waters.append({"poly": w.poly, "kinds": kinds})
+	return t
+
+
+func to_data() -> Dictionary:
+	return {"origin": origin, "cols": cols, "rows": rows, "h": h, "bounds": bounds, "waters": waters}
 
 
 func active() -> bool:

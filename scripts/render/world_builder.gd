@@ -7,7 +7,7 @@ const C := preload("res://scripts/render/palette.gd")
 
 var _kit := MeshKit.new()
 ## Halo au sol sous chaque réverbère, la nuit.
-var _pools: Array[Vector2] = []
+var _pools: Array = []
 ## Matériaux qui brillent la nuit (lus par render/sky_light.gd).
 var glow_materials: Array[ShaderMaterial] = []
 var _rng := RandomNumberGenerator.new()
@@ -48,16 +48,54 @@ static func static_material() -> StandardMaterial3D:
 	return m
 
 
+# ———————————————————————— Construction par carreaux ————————————————————————
+# La ville est découpée en carreaux de TILE mètres. Au chargement : une maquette simplifiée de toute
+# la ville (sol grossier, volumes des maisons) et les boutiques. Autour du joueur : le décor détaillé,
+# construit un peu à chaque image (update), puis libéré quand on s'éloigne.
+
+const TILE := 64.0
+## Le détail est construit jusqu'à cette distance du joueur (bord du carreau), libéré au-delà de FREE_AT.
+const DETAIL_AT := 90.0
+const FREE_AT := 150.0
+## Au chargement, le détail est construit tout de suite jusqu'à cette distance.
+const START_AT := 24.0
+## Côté des morceaux de sol construits d'un coup (m).
+const CHUNK := 8.0
+## Pas des touffes d'herbe (m) : plus grand = moins de touffes.
+const GRASS_STEP := 1.7
+
+var _tiles := {}
+var _current: Dictionary = {}
+var _city: CityBuilder
+var _decor_mat: ShaderMaterial
+var _pool_mat: ShaderMaterial
+## Où vont les nœuds créés pendant la construction (carreau en cours, ou la racine).
+var _into: Node3D
+## L'herbe en touffes est-elle affichée (qualité) ?
+var grass_visible := true
+
+
 func build() -> Node3D:
 	var z := _world.zone
-	var cells := ZoneWorld.districts_of(z)
-	# Chaque élément va dans le maillage de son quartier : un maillage par quartier,
-	# que le moteur n'affiche pas quand il est hors de l'écran (fluide sur téléphone).
-	var buckets := []
-	for i in cells.size():
-		buckets.append({"roads": [], "crossings": [], "ground": [], "buildings": [], "props": [], "rentals": [], "interiors": [], "chop": []})
+	_into = root
+	_decor_mat = ShaderMaterial.new()
+	_decor_mat.shader = DECOR_SHADER
+	glow_materials.append(_decor_mat)
+	_pool_mat = ShaderMaterial.new()
+	_pool_mat.shader = POOL_SHADER
+	glow_materials.append(_pool_mat)
+	_city = CityBuilder.new(_world)
+	# Les morceaux de quartier de chaque carreau.
+	for d: Dictionary in ZoneWorld.districts_of(z):
+		var dr := Rect2(d.x, d.y, d.w, d.h)
+		for ty in range(floori(dr.position.y / TILE), ceili(dr.end.y / TILE)):
+			for tx in range(floori(dr.position.x / TILE), ceili(dr.end.x / TILE)):
+				var t := _tile(Vector2i(tx, ty))
+				var piece := (t.rect as Rect2).intersection(dr)
+				if piece.has_area():
+					t.pieces.append({"district": d, "rect": piece})
 	var put := func(key: String, item: Variant, p: Vector2) -> void:
-		buckets[ZoneWorld.district_index(z, p)][key].append(item)
+		_tile(Vector2i(floori(p.x / TILE), floori(p.y / TILE)))[key].append(item)
 	for r in z.roads:
 		put.call("roads", r, Vector2(r.x + r.w / 2.0, r.y + r.h / 2.0))
 	for pair in _world.crossings:
@@ -65,110 +103,337 @@ func build() -> Node3D:
 	for g in z.ground:
 		put.call("ground", g, Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0))
 	for bd in z.buildings:
-		put.call("buildings", bd, Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
+		put.call("buildings", bd, Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
 	for p in z.props:
 		put.call("props", p, Vector2(p.x, p.y))
 	for st in z.get("rentals", []):
 		put.call("rentals", st, Vector2(st.x, st.y))
+	# Les boutiques (on y entre) et le garage : construits tout de suite, gardés toujours.
+	_kit = MeshKit.new()
 	for it in _world.interiors:
-		put.call("interiors", it, Vector2(it.def.x + it.def.w / 2.0, it.def.y + it.def.h / 2.0))
+		var dd: Dictionary = it.def
+		_style = _style_at(Vector2(dd.x + dd.w / 2.0, dd.y + dd.h / 2.0))
+		var at: Vector2 = it.door_outside
+		_lift(at)
+		var entry := _interior(it)
+		(entry.fade as Node3D).position.y = _world.relief_at(at)
+		interiors.append(entry)
+		_unlift()
 	if z.has("chop_shop"):
-		put.call("chop", z.chop_shop, Vector2(z.chop_shop.x, z.chop_shop.y))
-	var decor := ShaderMaterial.new()
-	decor.shader = DECOR_SHADER
-	glow_materials.append(decor)
-	var city := CityBuilder.new(_world)
-	for i in cells.size():
-		_kit = MeshKit.new()
-		var d: Dictionary = cells[i]
-		var bk: Dictionary = buckets[i]
-		var rect := Rect2(d.x, d.y, d.w, d.h)
-		_style = String(d.get("style", ""))
+		var g: Dictionary = z.chop_shop
+		_lift(Vector2(g.x + g.w / 2.0, g.y + 0.5))
+		_chop_shop(g)
+		for ch in root.get_children():
+			if ch is Label3D and ch.text == g.sign:
+				ch.position.y += _world.relief_at(Vector2(g.x + g.w / 2.0, g.y + 0.5))
+		_unlift()
+	if not _kit.is_empty():
+		var fixed := MeshInstance3D.new()
+		fixed.name = "Boutiques"
+		fixed.mesh = _kit.build()
+		fixed.material_override = _decor_mat
+		root.add_child(fixed)
+	# Maquette simplifiée de chaque carreau (vue de loin, en attendant le détail).
+	for key: Vector2i in _tiles:
+		_build_far(_tiles[key])
+	if _world.terrain.active():
+		root.add_child(_sea(_world.terrain.bounds.grow(-6.0)))
+	return root
+
+
+func _tile(key: Vector2i) -> Dictionary:
+	if not _tiles.has(key):
+		_tiles[key] = {"key": key, "rect": Rect2(Vector2(key) * TILE, Vector2(TILE, TILE)), "pieces": [], "roads": [],
+			"crossings": [], "ground": [], "buildings": [], "props": [], "rentals": [], "far": null, "node": null,
+			"steps": [], "step": 0, "kit": null, "grass_kit": null, "pools": []}
+	return _tiles[key]
+
+
+## Style (quartier) au point p.
+func _style_at(p: Vector2) -> String:
+	var list := ZoneWorld.districts_of(_world.zone)
+	return String(list[ZoneWorld.district_index(_world.zone, p)].get("style", ""))
+
+
+## Distance de p au carreau (0 dedans).
+static func _rect_distance(r: Rect2, p: Vector2) -> float:
+	return p.distance_to(Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)))
+
+
+## Construit tout de suite le détail autour de p (au chargement).
+func build_around(p: Vector2) -> void:
+	for key: Vector2i in _tiles:
+		var t: Dictionary = _tiles[key]
+		if t.node == null and _rect_distance(t.rect, p) <= START_AT:
+			_start(t)
+			while is_same(_current, t):
+				_step()
+
+
+## À chaque image : construit le détail des carreaux proches (au plus budget_usec microsecondes),
+## libère celui des carreaux éloignés.
+func update(p: Vector2, budget_usec: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	for key: Vector2i in _tiles:
+		var t: Dictionary = _tiles[key]
+		if t.node != null and not is_same(t, _current) and _rect_distance(t.rect, p) > FREE_AT:
+			_free(t)
+	while true:
+		if _current.is_empty():
+			var best: Dictionary = {}
+			var bd := DETAIL_AT
+			for key: Vector2i in _tiles:
+				var t: Dictionary = _tiles[key]
+				if t.node == null:
+					var d := _rect_distance(t.rect, p)
+					if d <= bd:
+						bd = d
+						best = t
+			if best.is_empty():
+				return
+			_start(best)
+		if Time.get_ticks_usec() - t0 >= budget_usec:
+			return
+		_step()
+
+
+## Nombre de carreaux dont le détail est construit (pour les tests et le débogage).
+func detailed_count() -> int:
+	var n := 0
+	for key: Vector2i in _tiles:
+		if _tiles[key].node != null and not is_same(_tiles[key], _current):
+			n += 1
+	return n
+
+
+func _start(t: Dictionary) -> void:
+	_current = t
+	t.node = Node3D.new()
+	t.node.name = "Carreau_%d_%d" % [t.key.x, t.key.y]
+	t.kit = MeshKit.new()
+	t.grass_kit = MeshKit.new()
+	t.pools = []
+	t.step = 0
+	t.steps = _plan(t)
+
+
+## Une étape de construction du carreau en cours.
+func _step() -> void:
+	var t := _current
+	var job: Array = t.steps[t.step]
+	t.step += 1
+	_into = t.node
+	_kit = t.grass_kit if job[0] == "grass" else t.kit
+	_pools = t.pools
+	_rng.seed = hash(Vector3i(t.key.x, t.key.y, t.step))
+	(job[1] as Callable).call()
+	_unlift()
+	_into = root
+	if t.step >= t.steps.size():
+		_finish(t)
+		_current = {}
+
+
+## La liste des étapes d'un carreau : sol par morceaux, marquages, maisons une à une, objets par petits lots.
+func _plan(t: Dictionary) -> Array:
+	var jobs := []
+	var z := _world.zone
+	for piece: Dictionary in t.pieces:
+		var d: Dictionary = piece.district
+		var pr: Rect2 = piece.rect
+		var style := String(d.get("style", ""))
+		var dr := Rect2(d.x, d.y, d.w, d.h)
+		var near := ZoneWorld.neighbours(z, d)
 		if int(d.get("format", 1)) == 2 and _world.terrain.active():
-			# Quartier en courbes : sol en relief, rues, quais.
-			city.kit = _kit
-			city.ground(rect, ZoneWorld.neighbours(z, d))
-			city.streets(rect)
-			city.shores(rect)
-			# Végétation spontanée : touffes d'herbe, fleurs et buissons dans les jardins et sur les talus.
-			var decor_kit := _kit
-			_kit = MeshKit.new()
-			for spot in city.grass_spots(rect):
-				var at: Vector3 = spot[0]
-				var roll := absi(hash(Vector2(at.x, at.z))) % 100
-				if spot[1] == "dry":
-					_plant("tuft_dry", at.x, at.y, at.z, 1.1)
-				elif roll < 4 and not _world.blocked(Vector2(at.x, at.z), 1.0):
-					_plant("bush", at.x, at.y, at.z, 0.8)
-				elif roll < 14:
-					_plant("flowers", at.x, at.y, at.z, 1.2)
-				elif roll < 32:
-					# Fleurs des prés semées dans l'herbe (blanches, bleues, roses).
-					_plant("daisies", at.x, at.y, at.z, 1.3)
-				else:
-					_plant("tuft", at.x, at.y, at.z, 1.15)
-			if not _kit.is_empty():
-				var grass := MeshInstance3D.new()
-				grass.name = "Herbe_%s" % d.id
-				grass.mesh = _kit.build()
-				grass.material_override = decor
-				grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(grass)
-				grass_meshes.append(grass)
-			_kit = decor_kit
+			var y := pr.position.y
+			while y < pr.end.y - 0.01:
+				var x := pr.position.x
+				while x < pr.end.x - 0.01:
+					var sub := Rect2(x, y, minf(CHUNK, pr.end.x - x), minf(CHUNK, pr.end.y - y))
+					# Flancs de la maquette : seulement sur les bords du quartier sans voisin.
+					var sn := {"n": near.n or sub.position.y > dr.position.y + 0.01, "s": near.s or sub.end.y < dr.end.y - 0.01,
+						"w": near.w or sub.position.x > dr.position.x + 0.01, "e": near.e or sub.end.x < dr.end.x - 0.01}
+					jobs.append(["ground", func() -> void:
+						_city.kit = _kit
+						_city.ground(sub, sn)])
+					jobs.append(["grass", func() -> void:
+						_style = style
+						_grass(sub)])
+					x += CHUNK
+				y += CHUNK
+			jobs.append(["streets", func() -> void:
+				_city.kit = _kit
+				_city._rng.seed = hash(pr.position)
+				_city.streets(pr)
+				_city.shores(pr)])
 		else:
-			_board(rect, ZoneWorld.neighbours(z, d))
-		for r in bk.roads:
+			jobs.append(["", func() -> void: _board(pr, near)])
+	jobs.append(["marks", func() -> void:
+		for r in t.roads:
 			_road_marks(r)
 		var drawn: Array[Vector2] = []
-		for pair in bk.crossings:
+		for pair in t.crossings:
 			var mid: Vector2 = (pair[0] + pair[1]) / 2.0
 			if drawn.any(func(q): return q.distance_to(mid) < 1.5):
 				continue
 			drawn.append(mid)
-			if int(d.get("format", 1)) == 2 and _world.terrain.active():
-				_crossing_draped(city, pair)
+			if _world.is_curved(mid) and _world.terrain.active():
+				_crossing_draped(_city, pair)
 				continue
 			_lift(mid)
 			_crossing(pair)
-		_unlift()
-		for g in bk.ground:
-			_ground(g)
-		for bd in bk.buildings:
-			_place_building(bd)
-		for p in bk.props:
-			_lift(Vector2(p.x, p.y), Terrain.WATER - CURB if p.type == "boat" else NAN)
-			_prop(p)
-		_unlift()
-		for st in bk.rentals:
-			_lift(Vector2(st.x, st.y))
-			_station(st)
-		_unlift()
-		for it in bk.interiors:
-			var dd: Dictionary = it.def
-			var at: Vector2 = it.door_outside
-			_lift(at)
-			var entry := _interior(it)
-			(entry.fade as Node3D).position.y = _world.relief_at(at)
-			interiors.append(entry)
-		_unlift()
-		for g in bk.chop:
-			_lift(Vector2(g.x + g.w / 2.0, g.y + 0.5))
-			_chop_shop(g)
-			for ch in root.get_children():
-				if ch is Label3D and ch.text == g.sign:
-					ch.position.y += _world.relief_at(Vector2(g.x + g.w / 2.0, g.y + 0.5))
-		_unlift()
+			_unlift()
+		for g in t.ground:
+			_ground(g)])
+	for bd: Dictionary in t.buildings:
+		jobs.append(["building", func() -> void:
+			_style = _style_at(Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
+			_place_building(bd)])
+	for k in range(0, t.props.size(), 8):
+		var batch: Array = t.props.slice(k, k + 8)
+		jobs.append(["props", func() -> void:
+			for p: Dictionary in batch:
+				_style = _style_at(Vector2(p.x, p.y))
+				_lift(Vector2(p.x, p.y), Terrain.WATER - CURB if p.type == "boat" else NAN)
+				_prop(p)
+				_unlift()])
+	if not t.rentals.is_empty():
+		jobs.append(["rentals", func() -> void:
+			for st in t.rentals:
+				_lift(Vector2(st.x, st.y))
+				_station(st)
+				_unlift()])
+	return jobs
+
+
+## Végétation spontanée d'un morceau : touffes d'herbe, fleurs et buissons dans les jardins et sur les talus.
+func _grass(r: Rect2) -> void:
+	for spot in _city.grass_spots(r, GRASS_STEP):
+		var at: Vector3 = spot[0]
+		var roll := absi(hash(Vector2(at.x, at.z))) % 100
+		if spot[1] == "dry":
+			_plant("tuft_dry", at.x, at.y, at.z, 1.3)
+		elif roll < 5 and not _world.blocked(Vector2(at.x, at.z), 1.0):
+			_plant("bush", at.x, at.y, at.z, 0.8)
+		elif roll < 16:
+			_plant("flowers", at.x, at.y, at.z, 1.3)
+		elif roll < 34:
+			# Fleurs des prés semées dans l'herbe (blanches, bleues, roses).
+			_plant("daisies", at.x, at.y, at.z, 1.5)
+		else:
+			_plant("tuft", at.x, at.y, at.z, 1.4)
+
+
+## Le carreau est prêt : ses maillages remplacent la maquette simplifiée.
+func _finish(t: Dictionary) -> void:
+	var node: Node3D = t.node
+	var kit: MeshKit = t.kit
+	if not kit.is_empty():
 		var mesh := MeshInstance3D.new()
-		mesh.name = "Decor_%s" % d.id
-		mesh.mesh = _kit.build()
-		mesh.material_override = decor
-		root.add_child(mesh)
-	if not _pools.is_empty():
-		root.add_child(_pool_mesh())
-	if _world.terrain.active():
-		root.add_child(_sea(_world.terrain.bounds.grow(-6.0)))
-	return root
+		mesh.name = "Decor"
+		mesh.mesh = kit.build()
+		mesh.material_override = _decor_mat
+		node.add_child(mesh)
+	var gk: MeshKit = t.grass_kit
+	if not gk.is_empty():
+		var grass := MeshInstance3D.new()
+		grass.name = "Herbe"
+		grass.mesh = gk.build()
+		grass.material_override = _decor_mat
+		grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		grass.visible = grass_visible
+		node.add_child(grass)
+		grass_meshes.append(grass)
+	if not (t.pools as Array).is_empty():
+		_pools = t.pools
+		node.add_child(_pool_mesh())
+	t.kit = null
+	t.grass_kit = null
+	t.steps = []
+	root.add_child(node)
+	if t.far:
+		(t.far as Node3D).visible = false
+
+
+## Le carreau est loin : on libère son détail et la maquette simplifiée revient.
+func _free(t: Dictionary) -> void:
+	var node: Node3D = t.node
+	grass_meshes = grass_meshes.filter(func(g): return is_instance_valid(g) and not node.is_ancestor_of(g))
+	waters = waters.filter(func(w): return is_instance_valid(w) and not node.is_ancestor_of(w))
+	node.queue_free()
+	t.node = null
+	if t.far:
+		(t.far as Node3D).visible = true
+
+
+## Maquette simplifiée d'un carreau : sol tous les FAR_STEP mètres (couleur de la surface),
+## et un bloc par maison (murs, toit).
+const FAR_STEP := 4.0
+
+
+func _build_far(t: Dictionary) -> void:
+	_kit = MeshKit.new()
+	for piece: Dictionary in t.pieces:
+		var pr: Rect2 = piece.rect
+		var nx := maxi(1, ceili(pr.size.x / FAR_STEP))
+		var ny := maxi(1, ceili(pr.size.y / FAR_STEP))
+		var pos := PackedVector3Array()
+		var nrm := PackedVector3Array()
+		var col := PackedColorArray()
+		var pat := PackedFloat32Array()
+		for j in ny + 1:
+			for i in nx + 1:
+				var q := Vector2(minf(pr.position.x + i * FAR_STEP, pr.end.x), minf(pr.position.y + j * FAR_STEP, pr.end.y))
+				var hv := _world.terrain.height(q) if _world.terrain.active() else 0.0
+				var sl := _world.terrain.slope(q) if _world.terrain.active() else Vector2.ZERO
+				var sh := _city.layer_at(q)
+				var look: Array
+				if sh.is_empty():
+					look = _city._ground_look_v(hv, sl.length())
+				else:
+					var l := _city._layer_look(sh)
+					look = [hv + float(l[2]), l[0], l[1]]
+				pos.append(Vector3(q.x, look[0], q.y))
+				nrm.append(Vector3(-sl.x, 1.0, -sl.y).normalized())
+				col.append(look[1])
+				pat.append(look[2])
+		var verts := PackedVector3Array()
+		var vn := PackedVector3Array()
+		var vc := PackedColorArray()
+		var vp := PackedFloat32Array()
+		var w := nx + 1
+		for j in ny:
+			for i in nx:
+				var a := j * w + i
+				for k: int in [a, a + 1, a + w + 1, a, a + w + 1, a + w]:
+					verts.append(pos[k])
+					vn.append(nrm[k])
+					vc.append(col[k])
+					vp.append(pat[a])
+		_kit.add_triangles(verts, vn, vc, vp)
+	for b: Dictionary in t.buildings:
+		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+		var rot := deg_to_rad(float(b.get("rot", 0.0))) if _world.is_curved(c) else 0.0
+		var lo := _world.relief_at(c)
+		if _world.is_curved(c):
+			for q in CityGen.building_poly(b):
+				lo = minf(lo, _world.relief_at(q))
+		var top: float = storeys(b)[1]
+		var wall := Color(b.color)
+		_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, 0, c.y))
+		_kit.ground = lo
+		_kit.box(0, lo - 0.3, 0, b.w, top + 0.3 + (_world.relief_at(c) - lo), b.h, wall.darkened(0.05))
+		_kit.box(0, lo + top + (_world.relief_at(c) - lo), 0, b.w + 0.3, 0.5, b.h + 0.3, Color(b.roof_color))
+	_unlift()
+	if _kit.is_empty():
+		return
+	var far := MeshInstance3D.new()
+	far.name = "Loin_%d_%d" % [t.key.x, t.key.y]
+	far.mesh = _kit.build()
+	far.material_override = _decor_mat
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(far)
+	t.far = far
 
 
 ## La mer des quartiers en relief : un seul plan au niveau de l'eau ; la terre le recouvre.
@@ -292,10 +557,7 @@ func _pool_mesh() -> MeshInstance3D:
 	mi.name = "HalosReverberes"
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var m := ShaderMaterial.new()
-	m.shader = POOL_SHADER
-	mi.material_override = m
-	glow_materials.append(m)
+	mi.material_override = _pool_mat
 	return mi
 
 
@@ -333,7 +595,7 @@ func _chop_shop(g: Dictionary) -> void:
 	label.modulate = Color("#ffe08a")
 	label.outline_size = 0
 	label.position = Vector3(dx, CURB + 3.65, face + 0.22)
-	root.add_child(label)
+	_into.add_child(label)
 
 
 func _ground(g: Dictionary) -> void:
@@ -353,7 +615,7 @@ func _ground(g: Dictionary) -> void:
 		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		water.material_override = m
 		water.position = Vector3(cx, -0.55, cz)
-		root.add_child(water)
+		_into.add_child(water)
 		waters.append(water)
 		if g.get("shore", "") == "beach":
 			# Plage : le sable descend en pente douce dans l'eau, avec un liseré d'écume.
@@ -1083,7 +1345,7 @@ func _interior(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
 	var fade := Node3D.new()
 	fade.name = "Facade_" + d.id
-	root.add_child(fade)
+	_into.add_child(fade)
 	var mats: Array[StandardMaterial3D] = []
 	var fade_mat := func(color: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()

@@ -27,7 +27,7 @@ var timer := 0.0
 ## Chemin : point visé et point d'où l'on vient.
 var target := ""
 var prev := ""
-var walk_speed := 1.2
+var walk_speed := 1.4
 var facing := 0.0
 var vel2 := Vector2.ZERO
 var bubble_text := ""
@@ -66,7 +66,7 @@ func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fix
 	person_name = who
 	name = "Passant_%d" % seed_value
 	target = target_id
-	walk_speed = 1.1 + rng.randf() * 0.5
+	walk_speed = 1.2 + rng.randf() * 0.45
 	look = fixed_look if not fixed_look.is_empty() else random_look(rng)
 	if fixed_look.is_empty() and rng.randf() < 0.18:
 		# Le nez sur son téléphone : marche plus lentement.

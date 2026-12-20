@@ -10,12 +10,16 @@ extends RefCounted
 ## Les données écrites à la main (commerces, places, maisons, objets) sont respectées : on ne
 ## construit ni dessus ni devant.
 
-const SIDE_WALK := 1.4
-const LAMP_EVERY := 15.0
-const TREE_EVERY := 8.0
-const NODE_EVERY := 5.0
+## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
+## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
+const VERSION := 4
+## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
+const SIDE_WALK := 1.9
+const LAMP_EVERY := 22.0
+const TREE_EVERY := 9.5
+const NODE_EVERY := 7.0
 ## Écart minimal entre un chemin de passants et un coin de mur.
-const CLEARANCE := 0.45
+const CLEARANCE := 0.6
 
 const STYLES := {
 	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
@@ -273,6 +277,46 @@ func _reserve_hand_made() -> void:
 		spots.append(Vector2(st.x, st.y))
 	for p in spots:
 		_take(circle_poly(p, 2.6))
+	# Chemins des passants dessinés à la main : un couloir de 2,4 m, pas de maison dessus.
+	var hand: Dictionary = zone.get("walk_nodes", {})
+	for id: String in hand:
+		_take(circle_poly(Vector2(hand[id][0], hand[id][1]), 1.4))
+	for raw: String in zone.get("walk_links", []):
+		var parts := raw.strip_edges().split(" ", false)
+		if parts.size() < 2 or not hand.has(parts[0]) or not hand.has(parts[1]):
+			continue
+		var a := Vector2(hand[parts[0]][0], hand[parts[0]][1])
+		var b := Vector2(hand[parts[1]][0], hand[parts[1]][1])
+		if a.distance_to(b) < 0.1:
+			continue
+		_corridor(a, b)
+	# « a ~ » : le point rejoint le trottoir le plus proche ; on garde le passage libre jusqu'à la rue.
+	for raw: String in zone.get("walk_links", []):
+		var parts := raw.strip_edges().split(" ", false)
+		if parts.size() < 2 or parts[1] != "~" or not hand.has(parts[0]):
+			continue
+		var a := Vector2(hand[parts[0]][0], hand[parts[0]][1])
+		var best := Vector2.ZERO
+		var bd := INF
+		for st: Dictionary in net.streets:
+			if not StreetNet.is_road(st):
+				continue
+			var pts: PackedVector2Array = st.points
+			for i in pts.size() - 1:
+				var q := Geometry2D.get_closest_point_to_segment(a, pts[i], pts[i + 1])
+				if q.distance_to(a) < bd:
+					bd = q.distance_to(a)
+					best = q
+		if bd < 80.0:
+			_corridor(a, best)
+
+
+## Couloir de 2,4 m de large entre a et b, où l'on ne construit pas.
+func _corridor(a: Vector2, b: Vector2) -> void:
+	if a.distance_to(b) < 0.1:
+		return
+	var side := StreetNet.left_of((b - a).normalized()) * 1.2
+	_take(PackedVector2Array([a + side, b + side, b - side, a - side]))
 	for p: Dictionary in zone.get("props", []):
 		var r := 1.2
 		if p.type in ["fountain", "kiosk"]:
