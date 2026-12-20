@@ -334,7 +334,11 @@ static func mat(color: Variant) -> StandardMaterial3D:
 	if not _materials.has(key):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = _c(color)
-		m.roughness = 0.9
-		m.metallic_specular = 0.2
+		# Plastique satiné de jouet : reflet doux et large, liseré clair sur les bords.
+		m.roughness = 0.42
+		m.metallic_specular = 0.55
+		m.rim_enabled = true
+		m.rim = 0.3
+		m.rim_tint = 0.5
 		_materials[key] = m
 	return _materials[key]

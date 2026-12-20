@@ -24,6 +24,8 @@ var _swing_kind := "melee"
 var _alpha := 1.0
 
 static var _meshes := {}
+## Pièces modelées dans Blender, partagées par tous les personnages : nom → [mailles, matériaux].
+static var _model_meshes := {}
 static var _mats := {}
 
 
@@ -42,88 +44,44 @@ func _init(look: Dictionary, xray := false) -> void:
 	pivot.add_child(body)
 	var outfit: String = look.get("outfit", "tee")
 	var shoes: String = look.get("shoes", "#4a4458")
+	var coat: String = look.get("coat", look.pants)
+	var sleeve: String = coat if outfit == "coat" else look.shirt
+	# Pièces modelées dans Blender (tools/blender/characters.py), teintées selon l'apparence.
 	for pair in [[leg_l, -0.1], [leg_r, 0.1]]:
 		var leg: Node3D = pair[0]
 		leg.position = Vector3(0, 0.36, pair[1])
-		_part(leg, _capsule(0.085, 0.16), look.skin if outfit == "dress" else look.pants, Vector3(0, -0.14, 0))
-		_part(leg, _sphere(0.1), shoes, Vector3(0.04, -0.3, 0))
+		_model(leg, "leg_0", {"pants": look.skin if outfit == "dress" else look.pants, "shoe": shoes, "white": "#efe9dd"})
 		body.add_child(leg)
-	_part(body, _capsule(0.2, 0.22), look.shirt, Vector3(0, 0.6, 0))
-	match outfit:
-		"dress":
-			# Jupe évasée sous le buste.
-			_part(body, _cone(0.2, 0.3, 0.3), look.shirt, Vector3(0, 0.38, 0))
-		"coat":
-			# Manteau long, ouvert sur le haut : le haut reste visible au col.
-			var coat := _part(body, _capsule(0.215, 0.34), look.get("coat", look.pants), Vector3(-0.01, 0.52, 0))
-			coat.scale = Vector3(1, 1, 1.02)
-			_part(body, _cylinder(0.12, 0.06), look.shirt, Vector3(0.12, 0.82, 0))
-		"hoodie":
-			_part(body, _sphere(0.17), look.shirt, Vector3(-0.2, 0.92, 0))
-			for z in [-0.06, 0.06]:
-				_part(body, _capsule(0.012, 0.12), C_WHITE, Vector3(0.18, 0.66, z))
-		"suit":
-			_part(body, _capsule(0.035, 0.16), look.get("tie", "#e9897d"), Vector3(0.19, 0.66, 0))
-			_part(body, _sphere(0.06), C_WHITE, Vector3(0.17, 0.8, 0))
+	var torso := "torso_" + outfit if outfit in ["dress", "coat", "hoodie", "suit"] else "torso_tee"
+	_model(body, torso, {"cloth": look.shirt, "pants": look.shirt if outfit == "dress" else look.pants, "cloth2": coat,
+		"tie": look.get("tie", "#b8433f"), "white": C_WHITE})
 	for pair in [[arm_l, -0.25], [arm_r, 0.25]]:
 		var arm: Node3D = pair[0]
 		arm.position = Vector3(0, 0.76, pair[1])
-		_part(arm, _capsule(0.065, 0.16), look.shirt, Vector3(0, -0.13, 0))
-		_part(arm, _sphere(0.075), look.skin, Vector3(0, -0.27, 0))
+		_model(arm, "arm_0", {"cloth": sleeve, "skin": look.skin})
 		body.add_child(arm)
 
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.12, 0)
 	body.add_child(head)
-	_part(head, _sphere(0.3), look.skin, Vector3.ZERO)
-	for z in [-0.1, 0.1]:
-		_part(head, _sphere(0.045), "#2f2a3a", Vector3(0.27, 0.02, z))
-	for z in [-0.17, 0.17]:
-		_part(head, _sphere(0.05), "#ffb3a7", Vector3(0.27, -0.09, z))
-
+	_model(head, "head_0", {"skin": look.skin, "eye": "#231f2b", "white": C_WHITE, "cheek": "#f0958a", "mouth": "#94434d"})
 	var style: String = look.hair_style
-	if style != "cap":
-		var cap := _part(head, _hemisphere(0.315), look.hair, Vector3(-0.02, 0.02, 0))
-		cap.rotation.z = 0.35
+	var hair_colors := {"hair": look.hair, "cloth": look.shirt, "white": C_WHITE, "inner": "#ffb3c7"}
 	match style:
-		"bun":
-			_part(head, _sphere(0.13), look.hair, Vector3(-0.15, 0.3, 0))
-		"long":
-			var back := _part(head, _capsule(0.2, 0.25), look.hair, Vector3(-0.17, -0.12, 0))
-			back.scale = Vector3(0.6, 1, 1.25)
-		"cap":
-			_part(head, _hemisphere(0.32), look.shirt, Vector3(0, 0.04, 0))
-			var brim := _part(head, _cylinder(0.2, 0.04), look.shirt, Vector3(0.25, 0.06, 0))
-			brim.scale = Vector3(1.3, 1, 1.2)
 		"bowler":
-			# Chapeau melon : bord rond et calotte bombée, noirs.
-			_part(head, _cylinder(0.36, 0.04), "#2a2433", Vector3(-0.02, 0.2, 0))
-			var crown := _part(head, _hemisphere(0.25), "#2a2433", Vector3(-0.02, 0.22, 0))
-			crown.scale = Vector3(1, 1.25, 1)
-			_part(head, _cylinder(0.255, 0.05), "#b98aa0", Vector3(-0.02, 0.25, 0))
+			hair_colors.merge({"hat": "#2a2433", "band": "#6e3a44"})
 		"beret":
-			var b := _part(head, _cylinder(0.29, 0.1), "#e9897d", Vector3(-0.03, 0.27, 0))
-			b.rotation.z = 0.2
+			hair_colors["cloth2"] = look.get("coat", "#3f4a6a")
 		"sunhat":
-			# Chapeau de paille à large bord, ruban de couleur.
-			_part(head, _cylinder(0.5, 0.03), "#f3dca2", Vector3(-0.02, 0.2, 0))
-			var top := _part(head, _hemisphere(0.25), "#f3dca2", Vector3(-0.02, 0.2, 0))
-			top.scale = Vector3(1, 1.1, 1)
-			_part(head, _cylinder(0.255, 0.05), look.shirt, Vector3(-0.02, 0.23, 0))
+			hair_colors.merge({"hat": "#f1d89c", "band": look.shirt})
 		"bunny":
-			# Capuche à oreilles de lapin (le gang des Lapins).
-			var hood := _part(head, _hemisphere(0.33), look.get("hood", look.shirt), Vector3(-0.03, 0.03, 0))
-			hood.scale = Vector3(1, 1.1, 1)
-			for z in [-0.12, 0.12]:
-				var ear := _part(head, _capsule(0.07, 0.3), look.get("hood", look.shirt), Vector3(-0.08, 0.5, z))
-				ear.rotation.x = z * 1.6
-				ear.scale = Vector3(0.6, 1, 1)
-				var inner := _part(head, _capsule(0.035, 0.22), "#ffb3c7", Vector3(-0.04, 0.5, z * 1.05))
-				inner.rotation.x = z * 1.6
+			hair_colors["cloth2"] = look.get("hood", look.shirt)
 		"beanie":
-			var bn := _part(head, _hemisphere(0.325), look.get("coat", look.pants), Vector3(-0.02, 0.05, 0))
-			bn.scale = Vector3(1, 1.15, 1)
-			_part(head, _sphere(0.08), C_WHITE, Vector3(-0.04, 0.42, 0))
+			hair_colors["cloth2"] = coat
+	var hair_model := "hair_" + style
+	if not PlantKit.has(hair_model):
+		hair_model = "hair_short"
+	_model(head, hair_model, hair_colors)
 	if look.get("glasses", false):
 		for z in [-0.1, 0.1]:
 			var lens := _part(head, _cylinder(0.075, 0.02), "#3b3550", Vector3(0.29, 0.03, z))
@@ -144,6 +102,28 @@ func _init(look: Dictionary, xray := false) -> void:
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+
+
+## Pièce modelée : une maille par matériau, teinte prise dans colors (nom du matériau → couleur).
+func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZERO) -> void:
+	if not _model_meshes.has(name):
+		var list: Array[Mesh] = []
+		var mats: Array[String] = []
+		for part: Dictionary in PlantKit.parts(name):
+			var mesh := ArrayMesh.new()
+			var arrays: Array = part.arrays.duplicate()
+			arrays[Mesh.ARRAY_COLOR] = null
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			list.append(mesh)
+			mats.append(part.material)
+		_model_meshes[name] = [list, mats]
+	var entry: Array = _model_meshes[name]
+	for k in (entry[0] as Array).size():
+		var m := MeshInstance3D.new()
+		m.mesh = entry[0][k]
+		m.material_override = _mat(colors.get(entry[1][k], "#888888"))
+		m.position = pos
+		parent.add_child(m)
 
 
 func _part(parent: Node3D, mesh: Mesh, color: Variant, pos: Vector3) -> MeshInstance3D:

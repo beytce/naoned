@@ -45,8 +45,10 @@ def material(name):
 class Builder:
 	"""Accumule des morceaux (bmesh) avec une couleur par coin de face et un matériau par face."""
 
-	def __init__(self, name, seed, flat=False):
+	def __init__(self, name, seed, flat=False, smooth_angle=None):
 		self.name = name
+		# smooth_angle : lisse, sauf les arêtes plus vives que cet angle (formes biseautées).
+		self.smooth_angle = smooth_angle
 		# flat : arêtes vives (façades) — normale de la face pour la couleur et l'éclairage.
 		self.flat = flat
 		self.bm = bmesh.new()
@@ -78,6 +80,9 @@ class Builder:
 
 	def finish(self):
 		me = bpy.data.meshes.new(self.name)
+		if self.smooth_angle is not None:
+			for e in self.bm.edges:
+				e.smooth = not (len(e.link_faces) == 2 and e.calc_face_angle(0.0) > self.smooth_angle)
 		self.bm.to_mesh(me)
 		self.bm.free()
 		for m in self.slots:
@@ -183,7 +188,7 @@ def plane_tree(name, seed):
 	h = r.uniform(3.0, 3.6)
 	top = trunk(b, h, 0.24, 0.16, Vector((r.uniform(-0.05, 0.05), r.uniform(-0.05, 0.05))), 8,
 		bark_color(lin("#8f8a78"), lin("#c9c2a8")))
-	base, light = lin("#4f6b35"), lin("#9fb35a")
+	base, light = lin("#2f6f2a"), lin("#a8d85c")
 	for k in range(4):
 		a = k * math.tau / 4 + r.uniform(-0.4, 0.4)
 		end = top + Vector((math.cos(a) * 1.1, math.sin(a) * 1.1, r.uniform(0.6, 1.1)))
@@ -207,13 +212,13 @@ def stone_pine(name, seed):
 	b = Builder(name, seed)
 	r = b.rng
 	lean = Vector((r.uniform(-0.12, 0.12), r.uniform(-0.12, 0.12)))
-	top = trunk(b, r.uniform(4.2, 5.0), 0.2, 0.13, lean, 7, bark_color(lin("#6e4a36"), lin("#a0704c")))
-	base, light = lin("#3f5a32"), lin("#7d9550")
+	top = trunk(b, r.uniform(4.2, 5.0), 0.2, 0.13, lean, 7, bark_color(lin("#7a3f28"), lin("#b0663e")))
+	base, light = lin("#2a602b"), lin("#86c24c")
 	crown(top + Vector((0, 0, 0.5)), 2.9)
 	for k in range(3):
 		a = k * math.tau / 3 + r.uniform(-0.3, 0.3)
 		end = top + Vector((math.cos(a) * 1.3, math.sin(a) * 1.3, 0.5))
-		branch(b, top - Vector((0, 0, 0.4)), end, 0.09, 0.05, bark_color(lin("#6e4a36"), lin("#8a5c40")))
+		branch(b, top - Vector((0, 0, 0.4)), end, 0.09, 0.05, bark_color(lin("#7a3f28"), lin("#98552f")))
 	b.add(blob(1.9, 1, Matrix.Translation(top + Vector((0, 0, 0.75))), r, 0.25, 0.38), "leaves", foliage_color(base, light, r))
 	for k in range(7):
 		a = k * math.tau / 7 + r.uniform(-0.3, 0.3)
@@ -229,7 +234,7 @@ def olive(name, seed):
 	r = b.rng
 	col = bark_color(lin("#5e5446"), lin("#8f8574"))
 	top = trunk(b, r.uniform(1.3, 1.6), 0.24, 0.15, Vector((r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2))), 7, col)
-	base, light = lin("#5d6a4a"), lin("#a9b38a")
+	base, light = lin("#4b6e3a"), lin("#b9d08a")
 	crown(top + Vector((0, 0, 0.6)), 1.8)
 	for k in range(3):
 		a = k * math.tau / 3 + r.uniform(-0.4, 0.4)
@@ -248,7 +253,7 @@ def cypress(name, seed):
 	r = b.rng
 	h = r.uniform(5.0, 6.2)
 	b.add(cone(0.14, 0.1, 0.6, 6, Matrix()), "bark", solid(lin("#5a4636")))
-	base, light = lin("#2f4a2e"), lin("#5f7a45")
+	base, light = lin("#1f4d24"), lin("#5fa041")
 	n = 5
 	for k in range(n):
 		t = k / (n - 1)
@@ -273,7 +278,7 @@ def palm(name, seed):
 		c = lin("#7a6650") if i % 2 else lin("#9c8466")
 		b.add(cone(ra + 0.03, ra, 0.48, 8, Matrix.Translation(pos) @ rot), "bark", solid(c))
 		pos = pos + dirv * 0.46
-	base, light = lin("#3f5f30"), lin("#8aa451")
+	base, light = lin("#2c6a2a"), lin("#a2d257")
 	for k in range(9):
 		a = k * math.tau / 9 + r.uniform(-0.15, 0.15)
 		length = r.uniform(2.2, 2.8)
@@ -309,7 +314,7 @@ def palm(name, seed):
 def bush(name, seed, flowers=None):
 	b = Builder(name, seed)
 	r = b.rng
-	base, light = lin("#3f5a30"), lin("#86a052")
+	base, light = lin("#2c6a2a"), lin("#98cd52")
 	crown((0, 0, 0.35), 1.0)
 	parts = [(Vector((0, 0, 0.45)), 0.6)]
 	for k in range(4):
@@ -331,7 +336,7 @@ def hedge(name, seed):
 	"""Haie taillée, 1 m de long (le jeu l'étire) : bloc arrondi aux bords cabossés."""
 	b = Builder(name, seed)
 	r = b.rng
-	base, light = lin("#3a5530"), lin("#7c9a4d")
+	base, light = lin("#2a6327"), lin("#8cc44e")
 	for k in range(3):
 		x = -0.33 + k * 0.33
 		b.add(blob(0.5, 1, Matrix.Translation((x, 0, 0.48)) @ Matrix.Diagonal((0.75, 0.85, 0.95, 1)), r, 0.18, 1.0, 2.6),
@@ -339,7 +344,7 @@ def hedge(name, seed):
 	return b.finish()
 
 
-def tuft(name, seed, tall=0.45, blades=7, color=("#56722f", "#b9c45f")):
+def tuft(name, seed, tall=0.45, blades=7, color=("#3a8a2a", "#b4e260")):
 	"""Touffe d'herbe : lames effilées qui s'écartent et retombent un peu."""
 	b = Builder(name, seed)
 	r = b.rng
@@ -368,7 +373,7 @@ def flowers(name, seed, color):
 	b = Builder(name, seed)
 	r = b.rng
 	fc = lin(color)
-	base, tip = lin("#4f6b35"), lin("#8fa452")
+	base, tip = lin("#2f7a2c"), lin("#a6d65a")
 	for k in range(6):
 		a = r.uniform(0, math.tau)
 		d = r.uniform(0.0, 0.14)
@@ -389,7 +394,7 @@ def planter(name, seed, color):
 	r = b.rng
 	b.add(cone(0.3, 0.4, 0.5, 12, Matrix()), "plain", lambda co, n: scale_col(lin("#b0674a"), 0.85 + 0.15 * (co.z / 0.5)))
 	b.add(cone(0.43, 0.43, 0.08, 12, Matrix.Translation((0, 0, 0.47))), "plain", solid(lin("#a55e43")))
-	base, light = lin("#3f5a30"), lin("#86a052")
+	base, light = lin("#2c6a2a"), lin("#98cd52")
 	for k in range(4):
 		a = k * math.tau / 4
 		b.add(blob(0.24, 1, Matrix.Translation((math.cos(a) * 0.16, math.sin(a) * 0.16, 0.66)), r, 0.3, 0.8, 2.4), "leaves", foliage_color(base, light, r))
@@ -412,17 +417,17 @@ def main():
 		palm("palm_%d" % i, 500 + i)
 	for i in range(3):
 		bush("bush_%d" % i, 600 + i)
-	bush("bush_flower_0", 650, "#b8336a")  # bougainvillier
+	bush("bush_flower_0", 650, "#e0307a")  # bougainvillier
 	bush("bush_flower_1", 651, "#e9e4d8")  # laurier blanc
 	hedge("hedge_0", 700)
 	for i in range(4):
 		tuft("tuft_%d" % i, 800 + i, 0.5 + i * 0.09, 11 + i * 2)
-	tuft("tuft_dry_0", 850, 0.42, 9, ("#7d7a4a", "#cdbd7c"))
-	flowers("flowers_0", 900, "#c4566a")
-	flowers("flowers_1", 901, "#e2c35a")
-	flowers("flowers_2", 902, "#8e7aae")
+	tuft("tuft_dry_0", 850, 0.42, 9, ("#8c8a3e", "#e6d27a"))
+	flowers("flowers_0", 900, "#ee4a6e")
+	flowers("flowers_1", 901, "#f7cf33")
+	flowers("flowers_2", 902, "#9a6fe0")
 	flowers("flowers_3", 903, "#eeebe4")
-	planter("planter_0", 950, "#c4334a")
+	planter("planter_0", 950, "#ea3350")
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in bpy.data.objects)

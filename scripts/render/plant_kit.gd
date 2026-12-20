@@ -5,7 +5,8 @@ extends RefCounted
 ## Les modèles sont lus une fois puis ajoutés au maillage fusionné du décor (MeshKit) :
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
-const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building_kit.glb"]
+const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building_kit.glb", "res://assets/models/vehicles.glb",
+	"res://assets/models/characters.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
 	"shutter": 0, "door": 7, "metal": 0, "tile": 5}
@@ -31,6 +32,12 @@ static func _load() -> void:
 				parts.append({"arrays": mesh.surface_get_arrays(i), "pattern": int(PATTERN_OF.get(mname, 0)), "material": mname})
 			_models[String(child.name)] = parts
 		root.free()
+
+
+## Parties d'un modèle : Array de {arrays, pattern, material}.
+static func parts(name: String) -> Array:
+	_load()
+	return _models.get(name, [])
 
 
 static func has(name: String) -> bool:

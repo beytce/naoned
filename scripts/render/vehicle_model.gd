@@ -60,101 +60,81 @@ func _init(color: Color, style := "citadine") -> void:
 	add_child(_smoke)
 
 
-## Petite citadine ronde (et sa version police).
+## Couleurs des matériaux des modèles Blender (tools/blender/vehicles.py), sauf la peinture.
+const PART_COLORS := {"trim": "#2b2c30", "chrome": "#dcdcd8", "light_front": "#fffbe0", "light_rear": "#ff8a8a",
+	"interior": "#3a3634", "seat": "#d8c3a0", "plate": "#f4f1e8", "hub": "#f1efe9", "tyre": "#26272b",
+	"siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0"}
+
+
+## Pose un modèle Blender : une pièce par matériau (peinture teintée, vitres, feux…).
+func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for part: Dictionary in PlantKit.parts(name):
+		var mi := MeshInstance3D.new()
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.arrays)
+		mi.mesh = mesh
+		mi.position = pos
+		var mname: String = part.material
+		match mname:
+			"paint":
+				mi.material_override = _mat(color)
+				_paint.append(mi)
+			"glass":
+				mi.material_override = _glass_mat()
+			"siren_red", "siren_blue", "sign":
+				mi.material_override = _mat(Color(PART_COLORS[mname])).duplicate()
+				if mname == "sign":
+					_taxi_sign = mi
+				else:
+					_lights.append(mi)
+			_:
+				mi.material_override = _mat(Color(PART_COLORS.get(mname, "#888888")))
+				if mname.begins_with("light"):
+					_lamp_parts.append(mi)
+		parent.add_child(mi)
+		out.append(mi)
+	return out
+
+
+## Citadine ronde (et sa version police : bandes bleues et rampe lumineuse).
 func _build_city(color: Color, police: bool) -> void:
-	_paint.append(_part(body, MeshKit.rounded_box(3.0, 0.75, 1.7, 0.32, 3), color, Vector3(0, 0.62, 0)))
-	# Vitres teintées, un peu transparentes : on devine le conducteur.
-	_glass_part(MeshKit.rounded_box(1.75, 0.7, 1.5, 0.3, 3), Vector3(-0.2, 1.25, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(1.55, 0.14, 1.45, 0.07, 2), color, Vector3(-0.25, 1.62, 0)))
-	for x in [-0.95, 0.55]:
-		_paint.append(_part(body, MeshKit.rounded_box(0.12, 0.62, 1.52, 0.05, 1), color, Vector3(x, 1.25, 0)))
-	_bumpers(1.45, 1.6)
-	_lamps(1.48, 0.72, 0.55)
-	_part(body, MeshKit.cylinder_arrays(0.02, 0.02, 0.5, 4), C.METAL, Vector3(-0.8, 1.9, 0.5))
-	_part(body, MeshKit.sphere_arrays(0.09, 10), C.CORAL, Vector3(-0.8, 2.15, 0.5))
-	_wheels([1.0, -1.0], 0.78, 0.36)
+	_model("car_citadine", body, color)
+	_wheels([1.0, -1.0], 0.79, 0.36)
 	if police:
-		# Bandes bleues sur les portières et gyrophare sur le toit.
 		for z in [-0.86, 0.86]:
-			_part(body, MeshKit.rounded_box(1.6, 0.22, 0.04, 0.02, 1), Color("#2f4a8a"), Vector3(0.1, 0.72, z))
-		_part(body, MeshKit.rounded_box(0.34, 0.12, 1.0, 0.05, 1), C.WHITE, Vector3(-0.25, 1.74, 0))
-		for z in [-0.28, 0.28]:
-			var l := _part(body, MeshKit.rounded_box(0.3, 0.16, 0.42, 0.06, 1), Color("#e0424f") if z < 0 else Color("#3f6fe0"), Vector3(-0.25, 1.84, z))
-			l.material_override = (l.material_override as StandardMaterial3D).duplicate()
-			_lights.append(l)
+			_part(body, MeshKit.rounded_box(1.6, 0.2, 0.03, 0.01, 1), Color("#2f4a8a"), Vector3(0.05, 0.7, z))
+		_model("police_bar", body, color, Vector3(-0.2, 1.7, 0))
 
 
-## Berline allongée, plus basse, avec un coffre (et le taxi, enseigne sur le toit).
+## Berline allongée avec un coffre (et le taxi, enseigne sur le toit et damier).
 func _build_sedan(color: Color, taxi: bool) -> void:
-	_paint.append(_part(body, MeshKit.rounded_box(3.6, 0.62, 1.75, 0.26, 3), color, Vector3(0, 0.58, 0)))
-	_glass_part(MeshKit.rounded_box(1.85, 0.58, 1.55, 0.26, 3), Vector3(-0.15, 1.12, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(1.6, 0.12, 1.5, 0.06, 2), color, Vector3(-0.2, 1.43, 0)))
-	for x in [-0.95, 0.65]:
-		_paint.append(_part(body, MeshKit.rounded_box(0.12, 0.52, 1.56, 0.05, 1), color, Vector3(x, 1.12, 0)))
-	# Bas de caisse plus sombre et chrome sous les vitres.
-	_part(body, MeshKit.rounded_box(3.4, 0.14, 1.8, 0.06, 1), color.darkened(0.35), Vector3(0, 0.34, 0))
-	_part(body, MeshKit.rounded_box(1.9, 0.05, 1.6, 0.02, 1), C.METAL, Vector3(-0.15, 0.86, 0))
-	_bumpers(1.75, 1.66)
-	_lamps(1.78, 0.68, 0.6)
+	_model("car_berline", body, color)
 	_wheels([1.15, -1.15], 0.8, 0.34)
 	if taxi:
-		var sign := _part(body, MeshKit.rounded_box(0.32, 0.22, 0.8, 0.08, 2), Color("#fffaf0"), Vector3(-0.2, 1.6, 0))
-		sign.material_override = (sign.material_override as StandardMaterial3D).duplicate()
-		_taxi_sign = sign
-		# Damier sur les portières.
-		for z in [-0.89, 0.89]:
+		_model("taxi_sign", body, color, Vector3(-0.15, 1.53, 0))
+		for z in [-0.885, 0.885]:
 			for i in 6:
-				_part(body, MeshKit.rounded_box(0.2, 0.1, 0.03, 0.0, 1), Color("#3d3550") if i % 2 == 0 else C.WHITE, Vector3(-0.5 + i * 0.2, 0.7, z))
+				_part(body, MeshKit.rounded_box(0.2, 0.1, 0.02, 0.0, 1), Color("#2b2c30") if i % 2 == 0 else C.WHITE, Vector3(-0.55 + i * 0.2, 0.62, z))
 
 
 ## Camionnette : petit capot devant, grande caisse derrière.
 func _build_van(color: Color) -> void:
-	_paint.append(_part(body, MeshKit.rounded_box(3.9, 0.7, 1.9, 0.26, 3), color, Vector3(0, 0.6, 0)))
-	_paint.append(_part(body, MeshKit.rounded_box(2.7, 1.45, 1.86, 0.3, 3), color, Vector3(-0.55, 1.55, 0)))
-	_glass_part(MeshKit.rounded_box(0.5, 0.6, 1.7, 0.2, 2), Vector3(0.88, 1.45, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(0.9, 0.95, 1.86, 0.3, 3), color, Vector3(1.15, 1.1, 0)))
-	# Bande de couleur et porte arrière.
-	for z in [-0.95, 0.95]:
-		_part(body, MeshKit.rounded_box(2.4, 0.3, 0.03, 0.02, 1), color.darkened(0.25), Vector3(-0.6, 1.45, z))
-	_part(body, MeshKit.rounded_box(0.03, 1.1, 0.04, 0.0, 1), color.darkened(0.3), Vector3(-1.92, 1.45, 0))
-	_bumpers(1.9, 1.8)
-	_lamps(1.96, 0.75, 0.62)
-	_wheels([1.25, -1.2], 0.86, 0.38)
+	_model("car_camionnette", body, color)
+	_wheels([1.25, -1.2], 0.88, 0.38)
 
 
-## Cabriolet : long et bas, capot allongé, pare-brise seul, deux sièges à l'air libre.
+## Cabriolet : long et bas, sièges à l'air libre.
 func _build_cabriolet(color: Color) -> void:
-	_paint.append(_part(body, MeshKit.rounded_box(3.7, 0.58, 1.75, 0.28, 3), color, Vector3(0, 0.55, 0)))
-	# Capot bombé et coffre arrondi.
-	_paint.append(_part(body, MeshKit.rounded_box(1.3, 0.16, 1.6, 0.08, 2), color, Vector3(1.05, 0.88, 0)))
-	_paint.append(_part(body, MeshKit.rounded_box(0.9, 0.14, 1.6, 0.07, 2), color, Vector3(-1.3, 0.87, 0)))
-	# Habitacle ouvert : fond sombre, deux sièges crème, pare-brise incliné.
-	_part(body, MeshKit.rounded_box(1.3, 0.06, 1.5, 0.02, 1), Color("#3a3634"), Vector3(-0.3, 0.84, 0))
-	for z in [-0.38, 0.38]:
-		_part(body, MeshKit.rounded_box(0.42, 0.5, 0.56, 0.12, 2), Color("#c9b9a0"), Vector3(-0.62, 1.05, z))
-	var shield := _glass_part(MeshKit.rounded_box(0.08, 0.42, 1.55, 0.04, 1), Vector3(0.38, 1.08, 0))
-	shield.rotation.z = 0.45
-	_part(body, MeshKit.rounded_box(1.7, 0.05, 1.8, 0.02, 1), C.METAL, Vector3(0, 0.6, 0))
-	_bumpers(1.85, 1.66)
-	_lamps(1.88, 0.62, 0.58)
+	_model("car_cabriolet", body, color)
 	_wheels([1.2, -1.15], 0.8, 0.34)
 
 
 ## Pick-up : cabine et benne ouverte.
 func _build_pickup(color: Color) -> void:
-	_paint.append(_part(body, MeshKit.rounded_box(3.8, 0.72, 1.85, 0.26, 3), color, Vector3(0, 0.66, 0)))
-	_glass_part(MeshKit.rounded_box(1.2, 0.62, 1.6, 0.24, 2), Vector3(0.25, 1.3, 0))
-	_paint.append(_part(body, MeshKit.rounded_box(1.1, 0.12, 1.6, 0.06, 2), color, Vector3(0.2, 1.64, 0)))
-	_paint.append(_part(body, MeshKit.rounded_box(0.12, 0.6, 1.62, 0.04, 1), color, Vector3(-0.35, 1.3, 0)))
-	# Benne : fond sombre et rebords.
-	_part(body, MeshKit.rounded_box(1.55, 0.06, 1.6, 0.02, 1), Color("#45413e"), Vector3(-1.05, 1.03, 0))
-	for z in [-0.88, 0.88]:
-		_paint.append(_part(body, MeshKit.rounded_box(1.6, 0.32, 0.1, 0.04, 1), color, Vector3(-1.05, 1.18, z)))
-	_paint.append(_part(body, MeshKit.rounded_box(0.1, 0.32, 1.85, 0.04, 1), color, Vector3(-1.85, 1.18, 0)))
-	_part(body, MeshKit.rounded_box(0.6, 0.35, 0.7, 0.1, 2), Color("#c79a6b"), Vector3(-1.1, 1.25, 0.3))
-	_bumpers(1.85, 1.75)
-	_lamps(1.88, 0.8, 0.6)
-	_wheels([1.2, -1.2], 0.84, 0.4)
+	_model("car_pickup", body, color)
+	_part(body, MeshKit.rounded_box(0.6, 0.35, 0.7, 0.1, 2), Color("#c79a6b"), Vector3(-1.1, 1.22, 0.3))
+	_wheels([1.2, -1.2], 0.86, 0.4)
 
 
 ## Vélo en libre-service, version jouet : gros pneus, cadre épais, garde-boue et panier.
@@ -224,9 +204,13 @@ func _wheel(at: Vector3, r: float, width: float, front: bool) -> void:
 		body.add_child(holder)
 	else:
 		add_child(holder)
-	var w := _part(holder, MeshKit.cylinder_arrays(r, r, width, 16), Color("#2e2f33"), Vector3.ZERO)
+	# Roue modelée (pneu bombé, jante, enjoliveur), axe le long de la voiture puis tournée.
+	var parts := _model("wheel", holder, _color)
+	var w: MeshInstance3D = parts[0]
+	for k in range(1, parts.size()):
+		parts[k].reparent(w, false)
+	w.scale = Vector3(r, width, r)
 	w.rotation.x = PI / 2
-	_part(w, MeshKit.cylinder_arrays(r * 0.45, r * 0.45, width + 0.02, 10), C.WHITE, Vector3.ZERO)
 	wheels.append(w)
 	if front:
 		front_wheels.append(holder)

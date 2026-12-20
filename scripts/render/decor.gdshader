@@ -1,5 +1,8 @@
 // Décor fusionné : couleur par sommet + motif dessiné selon la position (dalles, pavés, bitume,
-// herbe, tuiles, crépi, bois, feuillage), ombrage doux de figurine, lumières du soir.
+// herbe, tuiles, crépi, bois, feuillage), lumières du soir.
+// Direction artistique « maquette en pâte à modeler / jouet en plastique » : surfaces un peu
+// bosselées (modelées à la main), lumière qui enveloppe les formes, reflet doux et large de
+// plastique satiné, feuillage en écailles sculptées.
 // UV.x = motif (MeshKit.PATTERN), UV.y = 1 pour ce qui s'allume la nuit.
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx;
@@ -32,6 +35,30 @@ float noise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+// Relief modelé : petites bosses douces (pâte à modeler), en espace monde.
+vec3 clay_bump(vec2 g, float freq, float k) {
+	float e = 0.08;
+	float h0 = noise(g * freq);
+	float hx = noise((g + vec2(e, 0.0)) * freq);
+	float hz = noise((g + vec2(0.0, e)) * freq);
+	return vec3(-(hx - h0), 0.0, -(hz - h0)) * k / e;
+}
+
+// Écailles de feuillage sculptées : une bosse par feuille, bord plus sombre.
+float scales(vec2 t) {
+	vec2 cell = floor(t);
+	vec2 f = fract(t);
+	float best = 9.0;
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 o = vec2(float(i), float(j));
+			vec2 c = o + vec2(hash(cell + o), hash(cell + o + 17.3)) * 0.7 + 0.15;
+			best = min(best, length((f - c) * vec2(1.0, 1.25)));
+		}
+	}
+	return best;
+}
+
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float rough = 0.85;
@@ -57,10 +84,11 @@ void fragment() {
 		// Bitume : grain fin et taches.
 		c *= 0.92 + 0.1 * n + 0.06 * (hash(floor(g * 16.0)) - 0.5);
 	} else if (p == 4) {
-		// Herbe : deux verts mêlés, plus clair au soleil.
-		c *= 0.82 + 0.32 * n;
-		c = mix(c, c * vec3(1.1, 1.12, 0.82), noise(g * 0.5));
-		rough = 0.95;
+		// Herbe : plaques de vert tendre et de vert profond, fins brins plus clairs.
+		c *= 0.84 + 0.3 * n;
+		c = mix(c, c * vec3(1.12, 1.12, 0.78), smoothstep(0.35, 0.75, noise(g * 0.45)));
+		c *= 0.96 + 0.1 * hash(floor(g * 9.0));
+		rough = 0.7;
 	} else if (p == 5) {
 		// Tuiles : rangées en écailles.
 		float row = wpos.y * 3.4;
@@ -86,19 +114,46 @@ void fragment() {
 		float f = fract(wpos.y / 0.18);
 		c *= mix(1.08, 0.86, smoothstep(0.0, 0.25, f)) * (0.96 + 0.06 * n);
 	} else if (p == 8) {
-		// Feuillage : touffes plus claires et plus sombres, dessous à l'ombre.
-		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 2.6);
-		c *= (0.72 + 0.42 * l) * mix(0.8, 1.05, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
-		rough = 0.95;
+		// Feuillage sculpté : écailles de feuilles (bosse claire, bord sombre), dessous à l'ombre.
+		vec2 t = vec2(wpos.x + wpos.z * 0.6, wpos.y * 1.3 - wpos.z * 0.4) * 3.2;
+		float d = scales(t);
+		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 1.4);
+		c *= mix(1.12, 0.66, smoothstep(0.18, 0.62, d)) * (0.86 + 0.24 * l);
+		c *= mix(0.82, 1.06, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
+		rough = 0.5;
 	}
 	// Ombre douce au pied des murs (occlusion façon maquette).
 	if (wnrm.y < 0.5) {
 		c *= mix(0.75, 1.0, smoothstep(0.0, 1.0, wpos.y - groundy));
 	}
+	// Pâte à modeler : les grandes surfaces sont légèrement bosselées.
+	if (p == 4 || p == 6 || p == 9) {
+		vec2 bg = up > 0.5 ? g : vec2(wpos.x + wpos.z, wpos.y);
+		vec3 b = clay_bump(bg, p == 4 ? 1.6 : 2.2, p == 4 ? 0.22 : 0.12);
+		if (up < 0.5) { b = vec3(b.x, b.z, 0.0); }
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(b, 0.0)).xyz);
+	}
+	if (p == 0 || p == 5 || p == 6 || p == 7) {
+		rough = min(rough, p == 6 ? 0.78 : (p == 5 ? 0.74 : 0.55));
+	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	SPECULAR = 0.5;
 	// Liseré clair sur les bords (effet figurine), lumières du soir.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = warm * night * glowf * 1.6 + c * rim * 0.1;
+	EMISSION = warm * night * glowf * 1.6 + c * rim * 0.12;
+}
+
+// Lumière de jouet : elle enveloppe les formes (pas de bord dur entre ombre et lumière) et laisse
+// un reflet large et doux, comme sur du plastique satiné ou de la pâte à modeler vernie.
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float wrap = clamp((ndl + 0.28) / 1.28, 0.0, 1.0);
+	wrap = wrap * wrap * (3.0 - 2.0 * wrap);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap / PI;
+	vec3 h = normalize(VIEW + LIGHT);
+	float gloss = mix(48.0, 6.0, ROUGHNESS);
+	float shine = (1.0 - ROUGHNESS) * 0.4;
+	float sp = pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * shine * smoothstep(-0.1, 0.3, ndl);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sp / PI;
 }

@@ -1,0 +1,241 @@
+# Personnages de Port-Mirabelle (pièces de figurine), modelés dans Blender par script.
+# Lancer : tools/blender/build.sh  (ou : python characters.py <sortie.glb> avec le module bpy)
+#
+# Style figurine en pâte à modeler : grosse tête ronde, grands yeux noirs brillants, joues roses,
+# petit nez, coiffures en grosses mèches, corps en haricot, mains en moufle, bottines rondes.
+# Le personnage regarde vers +x, z vers le haut. Les pièces s'emboîtent dans CharacterModel :
+#   head_0, hair_* : origine au centre de la tête ;
+#   torso_* : origine au sol, sous le personnage ;
+#   arm_0 : origine à l'épaule, le bras pend vers -z ; leg_0 : origine à la hanche, pied au sol (-0.36).
+# Matériaux (le jeu choisit la couleur selon l'apparence du personnage) :
+#   skin, eye, white, cheek, mouth, hair, cloth, cloth2 (manteau, capuche…), pants, shoe,
+#   hat, band, inner, tie.
+import math
+import random
+import sys
+
+import bpy
+import bmesh
+from mathutils import Vector, Matrix, noise
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from plants import lin, scale_col, Builder  # noqa: E402
+
+OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "characters.glb"
+W = lin("#ffffff")
+
+
+def shade(co, n):
+	"""Blanc légèrement assombri dessous : la teinte vient du matériau du jeu."""
+	return scale_col(W, 0.8 + 0.2 * max(0.0, min(1.0, n.z * 0.5 + 0.5)))
+
+
+def ball(c, r, sub=3, sx=1.0, sy=1.0, sz=1.0, lumpy=0.0, seed=0):
+	"""Boule lisse (ou un peu modelée à la main si lumpy)."""
+	bm = bmesh.new()
+	bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+	rng = random.Random(seed)
+	off = Vector((rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-9, 9)))
+	for v in bm.verts:
+		k = 1.0 + lumpy * noise.noise(v.co * 2.2 + off)
+		v.co = Vector((v.co.x * r * sx * k, v.co.y * r * sy * k, v.co.z * r * sz * k))
+	bm.transform(Matrix.Translation(c))
+	return bm
+
+
+def bean(z0, z1, r0, r1, seg=16, rings=10, sy=1.0, sx=1.0):
+	"""Forme de haricot / gélule à rayon variable (bas r0, haut r1), bouts arrondis."""
+	bm = bmesh.new()
+	rows = []
+	h = z1 - z0
+	for i in range(rings + 1):
+		t = i / rings
+		# Profil : arrondi aux deux bouts (demi-cercles), rayon qui passe de r0 à r1.
+		a = math.pi * t
+		z = z0 + h * (1 - math.cos(a)) / 2
+		r = (r0 + (r1 - r0) * t) * max(0.0, math.sin(a)) ** 0.55
+		row = []
+		for j in range(seg):
+			b = 2 * math.pi * j / seg
+			row.append(bm.verts.new((math.cos(b) * r * sx, math.sin(b) * r * sy, z)))
+		rows.append(row)
+	for i in range(rings):
+		for j in range(seg):
+			bm.faces.new((rows[i][j], rows[i][(j + 1) % seg], rows[i + 1][(j + 1) % seg], rows[i + 1][j]))
+	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	return bm
+
+
+def tube(a, b, r0, r1, seg=10):
+	"""Membre : gélule de a à b, plus fine en b."""
+	a, b = Vector(a), Vector(b)
+	d = b - a
+	bm = bean(0, d.length, r0, r1, seg, 8)
+	rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4()
+	bm.transform(Matrix.Translation(a) @ rot)
+	return bm
+
+
+def head():
+	b = Builder("head_0", 1)
+	# Tête ronde, un peu plus large que haute, menton doux.
+	b.add(ball((0, 0, 0), 0.3, 3, 1.0, 1.04, 0.95), "skin", shade)
+	for s in (-1, 1):
+		b.add(ball((-0.02, s * 0.3, -0.02), 0.07, 2, 0.6, 0.5, 1.0), "skin", shade)  # oreilles
+		# Grands yeux noirs en amande verticale, reflet blanc.
+		b.add(ball((0.255, s * 0.105, 0.0), 0.062, 3, 0.45, 0.8, 1.15), "eye", shade)
+		b.add(ball((0.285, s * 0.105 - 0.012, 0.035), 0.018, 2, 0.5, 1.0, 1.0), "white", lambda co, n: W)
+		b.add(ball((0.24, s * 0.19, -0.09), 0.05, 2, 0.35, 1.0, 0.7), "cheek", lambda co, n: W)
+	b.add(ball((0.3, 0, -0.06), 0.03, 2, 0.8, 1.0, 0.9), "skin", shade)  # petit nez
+	b.add(ball((0.275, 0, -0.135), 0.035, 2, 0.35, 1.0, 0.35), "mouth", lambda co, n: W)
+	return b.finish()
+
+
+def locks(b, mat, center, radius, n, rng, spread=(1.0, 1.0, 1.0), size=(0.11, 0.16), only_back=False, zmin=-0.05):
+	"""Mèches : des boules modelées posées sur la calotte (coiffure en pâte à modeler)."""
+	for k in range(n):
+		u = rng.uniform(0, 1)
+		v = rng.uniform(0, 2 * math.pi)
+		z = zmin + (1 - zmin) * u ** 0.7
+		rr = math.sqrt(max(0.0, 1 - z * z))
+		d = Vector((math.cos(v) * rr, math.sin(v) * rr, z))
+		if only_back and d.x > -0.2:
+			continue
+		if d.x > 0.45 and z < 0.55:
+			continue  # le visage reste dégagé
+		p = Vector(center) + Vector((d.x * spread[0], d.y * spread[1], d.z * spread[2])) * radius
+		b.add(ball(p, rng.uniform(*size), 2, 1.0, 1.0, 0.85, 0.12, k), mat, shade)
+
+
+def cap_shell(b, mat, r=0.315, fringe=True):
+	"""Calotte de cheveux : demi-sphère bombée qui couvre le haut et l'arrière de la tête."""
+	bm = ball((0, 0, 0), r, 3, 1.0, 1.04, 0.98, 0.04, 3)
+	# On ne garde que le haut et l'arrière (le visage reste libre).
+	kill = [v for v in bm.verts if v.co.z < -0.12 + max(0.0, v.co.x) * 0.25 - (0.12 if v.co.x < -0.05 else 0.0) or (v.co.x > 0.12 and v.co.z < 0.1)]
+	bmesh.ops.delete(bm, geom=kill, context="VERTS")
+	b.add(bm, mat, shade)
+	if fringe:
+		# Frange en trois grosses mèches.
+		for k, y in enumerate((-0.13, 0.0, 0.13)):
+			b.add(ball((0.2, y, 0.16 - abs(y) * 0.3), 0.09, 2, 0.8, 1.0, 0.75, 0.1, 10 + k), mat, shade)
+
+
+def hair(name, style):
+	b = Builder(name, 2)
+	rng = random.Random(hash(style) % 1000)
+	if style == "short":
+		cap_shell(b, "hair")
+		locks(b, "hair", (-0.02, 0, 0.02), 0.3, 26, rng, size=(0.08, 0.12), zmin=0.0)
+	elif style == "bun":
+		cap_shell(b, "hair")
+		b.add(ball((-0.16, 0, 0.29), 0.13, 3, 1.0, 1.0, 0.95, 0.08, 4), "hair", shade)
+	elif style == "long":
+		cap_shell(b, "hair")
+		bm = bean(-0.42, 0.12, 0.26, 0.28, 16, 8, 1.15, 0.6)
+		bm.transform(Matrix.Translation((-0.13, 0, 0)))
+		b.add(bm, "hair", shade)
+	elif style == "cap":
+		b.add(ball((0, 0, 0.02), 0.318, 4, 1.0, 1.04, 0.82, 0.0), "cloth", shade)
+		bm = ball((0.26, 0, 0.06), 0.2, 3, 1.15, 1.0, 0.12)
+		b.add(bm, "cloth", shade)
+		b.add(ball((-0.02, 0, 0.27), 0.03, 2), "white", lambda co, n: W)
+	elif style == "bowler":
+		b.add(bmesh_disc(0.36, 0.035, (-0.02, 0, 0.2)), "hat", shade)
+		b.add(ball((-0.02, 0, 0.22), 0.25, 3, 1.0, 1.0, 0.95), "hat", shade)
+		b.add(bmesh_disc(0.255, 0.05, (-0.02, 0, 0.25)), "band", shade)
+	elif style == "beret":
+		bm = ball((-0.03, 0, 0.24), 0.29, 3, 1.0, 1.0, 0.32)
+		bm.transform(Matrix.Translation((-0.03, 0, 0.24)) @ Matrix.Rotation(-0.2, 4, "Y") @ Matrix.Translation((0.03, 0, -0.24)))
+		b.add(bm, "cloth2", shade)
+		b.add(ball((-0.05, 0, 0.33), 0.03, 2), "cloth2", shade)
+		cap_shell(b, "hair", 0.31, fringe=True)
+	elif style == "sunhat":
+		b.add(bmesh_disc(0.5, 0.03, (-0.02, 0, 0.2)), "hat", shade)
+		b.add(ball((-0.02, 0, 0.2), 0.25, 3, 1.0, 1.0, 1.1), "hat", shade)
+		b.add(bmesh_disc(0.255, 0.05, (-0.02, 0, 0.23)), "band", shade)
+	elif style == "bunny":
+		bm = ball((-0.03, 0, 0.03), 0.335, 3, 1.0, 1.04, 1.05)
+		# Ouverture du visage.
+		bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.x > 0.05 and v.co.z < 0.2 and abs(v.co.y) < 0.27], context="VERTS")
+		b.add(bm, "cloth2", shade)
+		for s in (-1, 1):
+			ear = tube((-0.06, s * 0.12, 0.28), (-0.1, s * 0.2, 0.68), 0.075, 0.06, 10)
+			b.add(ear, "cloth2", shade)
+			b.add(tube((-0.02, s * 0.125, 0.32), (-0.055, s * 0.2, 0.64), 0.035, 0.03, 8), "inner", shade)
+	elif style == "beanie":
+		bm = ball((-0.02, 0, 0.06), 0.325, 3, 1.0, 1.04, 1.0)
+		bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 0.12], context="VERTS")
+		b.add(bm, "cloth2", shade)
+		b.add(bmesh_disc(0.31, 0.08, (-0.02, 0, 0.13), sub=24), "cloth2", shade)
+		b.add(ball((-0.04, 0, 0.42), 0.085, 2, 1, 1, 1, 0.15), "white", shade)
+		cap_shell(b, "hair", 0.305, fringe=False)
+	return b.finish()
+
+
+def bmesh_disc(r, h, c, sub=24):
+	bm = bmesh.new()
+	bmesh.ops.create_cone(bm, cap_ends=True, segments=sub, radius1=r, radius2=r, depth=h)
+	bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(h / 2 - 0.002, 0.02), segments=2, profile=0.5, affect="EDGES", clamp_overlap=True)
+	bm.transform(Matrix.Translation(c))
+	return bm
+
+
+def torso(name, kind):
+	b = Builder(name, 3)
+	if kind in ("tee", "suit", "hoodie", "coat", "dress"):
+		# Buste en haricot : plus large aux épaules, ventre rond.
+		b.add(bean(0.34, 0.9, 0.2, 0.21, 18, 10, 1.0, 0.86), "cloth", shade)
+		b.add(bean(0.32, 0.5, 0.2, 0.2, 18, 6, 1.0, 0.86), "pants", shade)  # ceinture / bassin
+	if kind == "dress":
+		b.add(bean(0.14, 0.62, 0.32, 0.2, 18, 8, 1.0, 1.0), "cloth", shade)
+	elif kind == "coat":
+		b.add(bean(0.18, 0.9, 0.24, 0.22, 18, 10, 1.0, 0.9), "cloth2", shade)
+		b.add(ball((0.13, 0, 0.82), 0.1, 2, 0.6, 1.2, 0.6), "cloth", shade)  # col du haut
+	elif kind == "hoodie":
+		b.add(ball((-0.17, 0, 0.88), 0.17, 3, 0.7, 1.1, 0.8, 0.05), "cloth", shade)
+		for s in (-1, 1):
+			b.add(tube((0.17, s * 0.05, 0.8), (0.19, s * 0.06, 0.58), 0.013, 0.013, 6), "white", lambda co, n: W)
+		b.add(ball((0.17, 0, 0.5), 0.1, 2, 0.4, 1.4, 0.6), "cloth", shade)  # poche ventrale
+	elif kind == "suit":
+		b.add(tube((0.18, 0, 0.82), (0.2, 0, 0.55), 0.035, 0.045, 8), "tie", shade)
+		for s in (-1, 1):
+			b.add(ball((0.15, s * 0.07, 0.84), 0.06, 2, 0.5, 1.0, 1.0), "white", lambda co, n: W)
+	return b.finish()
+
+
+def arm():
+	b = Builder("arm_0", 4)
+	b.add(tube((0, 0, 0.04), (0, 0, -0.22), 0.07, 0.06, 12), "cloth", shade)
+	# Main en moufle, pouce rond.
+	b.add(ball((0.0, 0, -0.27), 0.075, 3, 0.85, 0.75, 1.0), "skin", shade)
+	b.add(ball((0.04, 0.02, -0.24), 0.03, 2), "skin", shade)
+	return b.finish()
+
+
+def leg():
+	b = Builder("leg_0", 5)
+	b.add(tube((0, 0, 0.02), (0, 0, -0.24), 0.09, 0.075, 12), "pants", shade)
+	# Bottine ronde, bout relevé, semelle claire.
+	b.add(ball((0.04, 0, -0.29), 0.1, 3, 1.35, 0.95, 0.72), "shoe", shade)
+	b.add(ball((0.04, 0, -0.335), 0.1, 3, 1.38, 0.98, 0.22), "white", shade)
+	return b.finish()
+
+
+def main():
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	head()
+	for st in ("short", "bun", "long", "cap", "bowler", "beret", "sunhat", "bunny", "beanie"):
+		hair("hair_" + st, st)
+	for k in ("tee", "dress", "coat", "hoodie", "suit"):
+		torso("torso_" + k, k)
+	arm()
+	leg()
+	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
+		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
+	for o in bpy.data.objects:
+		print("  ", o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
+
+
+if __name__ == "__main__":
+	main()

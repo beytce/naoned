@@ -431,14 +431,14 @@ const FLOOR := 3.0
 const BAY := 2.5
 ## Teintes de volets par style de quartier (vert provençal, gris bleuté, gris clair, brun, sauge…).
 const SHUTTER_COLORS := {
-	"panier": ["#6f8a6a", "#7f93a3", "#b9b6ad", "#8a6a4f", "#9aab8c", "#5f7f86"],
-	"port": ["#7f93a3", "#b9b6ad", "#8c8f8a"],
-	"cours": ["#b9b6ad", "#9ea3a3"],
-	"biscuit": ["#8c8f8a", "#7f93a3"],
-	"pralines": ["#b9b6ad", "#9ea3a3", "#d9d6cf"],
-	"plage": ["#7f93a3", "#e9e6df", "#9aab8c", "#6f8fa8"],
+	"panier": ["#4f8f5a", "#5f8fb3", "#d4d0c6", "#94603e", "#86a865", "#3f8a8f"],
+	"port": ["#6f8fb0", "#d4d0c6", "#8c938f"],
+	"cours": ["#d4d0c6", "#a7b0b3"],
+	"biscuit": ["#8c938f", "#6f8fb0"],
+	"pralines": ["#d4d0c6", "#a7b0b3", "#eeeae2"],
+	"plage": ["#4f8fc0", "#f2efe8", "#86a865", "#3f7fb8"],
 }
-const DOOR_COLORS := ["#5a4030", "#3f4a52", "#6a7a6c", "#7a3f33", "#2f3a46", "#8b6b4a"]
+const DOOR_COLORS := ["#7a4a2c", "#35506a", "#4f7a5a", "#9a3f30", "#2f4a66", "#a0703f"]
 
 ## Centre et angle (radians) de la maison en cours : pour retrouver les positions dans le monde.
 var _bc := Vector2.ZERO
@@ -584,7 +584,8 @@ func _building(b: Dictionary) -> void:
 	}
 	# Murs : arêtes nettes, soubassement de pierre, bandeau au-dessus du rez-de-chaussée.
 	_kit.pattern = P.plaster
-	_kit.box(cx, 0.1, cz, b.w, top - 0.1, b.h, color)
+	# Arêtes adoucies, comme une maison de maquette moulée.
+	_kit.box(cx, 0.1, cz, b.w, top - 0.1, b.h, color, 0.14)
 	_kit.pattern = P.stone
 	_kit.box(cx, -0.3, cz, b.w + 0.08, 0.3 + CURB + 0.55, b.h + 0.08, shade(color, 0.78).lerp(C.STONE, 0.5))
 	_kit.pattern = P.plain
@@ -981,6 +982,101 @@ func _prop(p: Dictionary) -> void:
 			_kit.sphere(px, CURB + 3.15, pz, 0.18, C.CORAL, 1, 8)
 
 
+## Devanture d'une boutique sur le mur de la porte, et un étage d'habitation au-dessus.
+func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color) -> void:
+	var side: String = d.door.side
+	var horizontal := side == "s" or side == "n"
+	var length: float = d.w if horizontal else d.h
+	var out_dir: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[side]
+	var origin := Vector2(d.x, d.y)
+	match side:
+		"s": origin = Vector2(d.x, d.y + d.h)
+		"e": origin = Vector2(d.x + d.w, d.y)
+	var along := Vector2(1, 0) if horizontal else Vector2(0, 1)
+	var at := func(t: float, o: float) -> Vector2:
+		return origin + along * t + out_dir * o
+	# Pavé le long du mur : t (centre, le long du mur), o (vers la rue), largeur, hauteur, épaisseur.
+	var slab := func(t: float, o: float, y0: float, w: float, h: float, depth: float, color: Color, r := 0.03) -> void:
+		var q: Vector2 = at.call(t, o)
+		fk.box(q.x, y0, q.y, w if horizontal else depth, h, depth if horizontal else w, color, r)
+	var t_door: float = float(d.door.at) * length
+	var dw: float = d.door.width
+	var frame := shop_color.darkened(0.25)
+	# Bandeau de l'enseigne sur toute la largeur.
+	slab.call(length / 2.0, 0.08, d.height - 1.05, length - 0.2, 0.9, 0.16, shop_color, 0.06)
+	slab.call(length / 2.0, 0.12, d.height - 1.12, length - 0.1, 0.1, 0.2, frame, 0.03)
+	# Vitrines de part et d'autre de la porte : soubassement, glace, montants.
+	for seg in [[0.45, t_door - dw / 2.0 - 0.35], [t_door + dw / 2.0 + 0.35, length - 0.45]]:
+		var t0: float = seg[0]
+		var t1: float = seg[1]
+		if t1 - t0 < 0.9:
+			continue
+		var mid := (t0 + t1) / 2.0
+		slab.call(mid, 0.04, CURB, t1 - t0, 0.55, 0.12, frame, 0.03)
+		slab.call(mid, 0.03, CURB + 0.55, t1 - t0, 1.95, 0.05, C.WINDOW_GLASS.lightened(0.08), 0.0)
+		slab.call(mid, 0.05, CURB + 2.45, t1 - t0 + 0.1, 0.12, 0.1, frame, 0.03)
+		var n := maxi(1, roundi((t1 - t0) / 1.3))
+		for k in n + 1:
+			slab.call(t0 + (t1 - t0) * k / n, 0.06, CURB + 0.55, 0.09, 1.95, 0.09, frame, 0.02)
+	# Encadrement de la porte.
+	for sx in [-1.0, 1.0]:
+		slab.call(t_door + sx * (dw / 2.0 + 0.06), 0.05, CURB, 0.12, 2.35, 0.12, frame, 0.03)
+	# Store en toile rayée : pente vers la rue, festons au bord.
+	var stripes := maxi(2, floori((length - 0.6) / 0.5))
+	var sw := (length - 0.6) / stripes
+	var tilt := Vector3(out_dir.y * 0.32, 0, -out_dir.x * 0.32)
+	for k in stripes:
+		var t := 0.3 + sw * (k + 0.5)
+		var col := shop_color if k % 2 == 0 else Color("#f6f1e6")
+		var q: Vector2 = at.call(t, 0.62)
+		fk.shape(MeshKit.rounded_box(sw if horizontal else 1.25, 0.05, 1.25 if horizontal else sw, 0.0, 1), Vector3(q.x, CURB + 2.72, q.y), col, tilt)
+		var e: Vector2 = at.call(t, 1.22)
+		fk.box(e.x, CURB + 2.3, e.y, sw if horizontal else 0.04, 0.24, 0.04 if horizontal else sw, col, 0.0)
+		fk.sphere(e.x, CURB + 2.3, e.y, sw * 0.5, col, 0.45, 10)
+	# Étage d'habitation : murs, bandeau, fenêtres à volets, toit de tuiles à quatre pans.
+	var cx: float = d.x + d.w / 2.0
+	var cz: float = d.y + d.h / 2.0
+	var top: float = d.height + 3.0
+	fk.box(cx, d.height - 0.05, cz, d.w, 3.05, d.h, wall_color, 0.1)
+	fk.box(cx, d.height - 0.1, cz, d.w + 0.12, 0.14, d.h + 0.12, wall_color.lightened(0.12), 0.03)
+	var shutter := Color(["#4f8f5a", "#5f8fb3", "#d4d0c6", "#94603e"][absi(hash(d.id)) % 4])
+	for sd in ["s", "n", "e", "w"]:
+		var hz: bool = sd == "s" or sd == "n"
+		var l: float = d.w if hz else d.h
+		var n := maxi(1, floori((l - 1.0) / 2.5))
+		var span := (l - 1.0) / n
+		for k in n:
+			var t := 0.5 + span * (k + 0.5)
+			var p: Vector2
+			var r := 0.0
+			match sd:
+				"s": p = Vector2(d.x + t, d.y + d.h)
+				"n":
+					p = Vector2(d.x + d.w - t, d.y)
+					r = PI
+				"e":
+					p = Vector2(d.x + d.w, d.y + d.h - t)
+					r = PI / 2
+				_:
+					p = Vector2(d.x, d.y + t)
+					r = -PI / 2
+			var paint := {"shutter": shutter}
+			PlantKit.place(fk, "window_0", Vector3(p.x, d.height + 0.85, p.y), r, Vector3.ONE, 1.0, paint)
+			if span >= 2.2:
+				PlantKit.place(fk, "shutters_0", Vector3(p.x, d.height + 0.85, p.y), r, Vector3.ONE, 1.0, paint)
+			if (k + absi(hash(String(d.id) + sd))) % 3 == 0:
+				PlantKit.place(fk, "flowerbox_0", Vector3(p.x, d.height + 0.85, p.y), r)
+	var over := 0.35
+	var half := minf(d.w, d.h) / 2.0
+	var rise := minf(2.6, half * 0.5)
+	var drop := rise * over / (half + over)
+	var tile := Color("#b8532f")
+	fk.box(cx, top - 0.3, cz, d.w + 0.12, 0.13, d.h + 0.12, tile.lerp(Color("#d8b090"), 0.3))
+	fk.box(cx, top - 0.17, cz, d.w + 0.26, 0.13, d.h + 0.26, tile.lerp(Color("#d8b090"), 0.4))
+	fk.shape(MeshKit.hip_arrays(d.w + over * 2, d.h + over * 2, rise), Vector3(cx, top - drop, cz), tile)
+	PlantKit.place(fk, "chimney_0", Vector3(cx - d.w * 0.22, top - drop + rise * 0.4, cz + d.h * 0.1), 0.0)
+
+
 func _interior(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
 	var fade := Node3D.new()
@@ -1035,42 +1131,33 @@ func _interior(it: Dictionary) -> Dictionary:
 	lintel.material_override = front_mat
 	lintel.position = Vector3(wall_x, 2.4 + (d.height - 2.4) / 2, wall_y)
 	fade.add_child(lintel)
-	# Store rayé
-	var out := 1.0 if door_side == "s" else (-1.0 if door_side == "n" else 0.0)
-	var stripe_white: StandardMaterial3D = fade_mat.call(C.WHITE)
-	var stripe_color: StandardMaterial3D = fade_mat.call(roof_color)
-	var stripe := MeshKit.mesh_from(MeshKit.rounded_box(0.5, 0.12, 1.2, 0.04, 1))
-	for i in 7:
-		var m := MeshInstance3D.new()
-		m.mesh = stripe
-		m.material_override = stripe_white if i % 2 else stripe_color
-		m.position = Vector3(door_out.x - 1.5 + i * 0.5, 2.75, wall_y + out * 0.6)
-		m.rotation.x = out * 0.25
-		fade.add_child(m)
-	# Enseigne
+	# Devanture, store, enseigne, étage d'habitation et toit : un maillage qui s'efface avec la façade.
+	var fk := MeshKit.new()
+	_shopfront(fk, d, wall_color, roof_color)
+	var front := MeshInstance3D.new()
+	front.mesh = fk.build()
+	var vm := StandardMaterial3D.new()
+	vm.vertex_color_use_as_albedo = true
+	vm.roughness = 0.5
+	vm.metallic_specular = 0.5
+	vm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	mats.append(vm)
+	front.material_override = vm
+	fade.add_child(front)
 	if d.has("sign"):
-		var plate := MeshInstance3D.new()
-		plate.mesh = MeshKit.mesh_from(MeshKit.rounded_box(5.2, 0.95, 0.12, 0.3))
-		plate.material_override = stripe_color
-		plate.position = Vector3(door_out.x, d.height - 0.6, wall_y + out * 0.2)
-		fade.add_child(plate)
+		var out_dir: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[door_side]
 		var label := Label3D.new()
 		label.text = d.sign
 		label.font_size = 96
-		label.pixel_size = 0.006
+		label.pixel_size = 0.0055
 		label.modulate = C.WHITE
 		label.outline_size = 0
-		label.position = Vector3(door_out.x, d.height - 0.6, wall_y + out * 0.28)
-		if out < 0:
-			label.rotation.y = PI
+		var face := {"s": Vector2(door_out.x, d.y + d.h), "n": Vector2(door_out.x, d.y), "e": Vector2(d.x + d.w, door_out.y), "w": Vector2(d.x, door_out.y)}
+		var lp: Vector2 = face[door_side] + out_dir * 0.2
+		label.position = Vector3(lp.x, d.height - 0.62, lp.y)
+		label.rotation.y = {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[door_side]
 		fade.add_child(label)
 		fade.set_meta("label", label)
-	# Toit plat avec rebord
-	var roof := MeshInstance3D.new()
-	roof.mesh = MeshKit.mesh_from(MeshKit.rounded_box(d.w + 0.4, 0.35, d.h + 0.4, 0.12))
-	roof.material_override = fade_mat.call(Color("#a39e95"))
-	roof.position = Vector3(d.x + d.w / 2.0, d.height + 0.17, d.y + d.h / 2.0)
-	fade.add_child(roof)
 
 	# Mobilier
 	var stock := [Color("#ff9fb2"), Color("#ffd27a"), Color("#8fd6c9"), Color("#b9a4f0"), Color("#9fc8ff")]

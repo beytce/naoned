@@ -10,11 +10,11 @@ const P := MeshKit.PATTERN
 const CURB := ZoneWorld.CURB
 ## Fond de la maquette sous la mer et sur les bords.
 const BOTTOM := -3.6
-const LIMESTONE := Color("#d6ccbb")
-const ALLEY := Color("#cfc3b0")
-const YARD := Color("#bdb7ad")
-const QUAY_FLOOR := Color("#cbc1b1")
-const SEABED := Color("#5f7d84")
+const LIMESTONE := Color("#e3d0ab")
+const ALLEY := Color("#dfcbab")
+const YARD := Color("#d6c7ac")
+const QUAY_FLOOR := Color("#ddcaa8")
+const SEABED := Color("#3a8f9c")
 const ROCKS := [Color("#a9a094"), Color("#9a9286"), Color("#b4ab9e"), Color("#8f8a82")]
 
 var kit: MeshKit
@@ -73,7 +73,7 @@ func _surface(p: Vector2, hv: float) -> Array:
 	if terrain.slope(p).length() > 0.55:
 		return [y, LIMESTONE, P.stone]
 	# Jardins : plus secs en montant (garrigue).
-	return [y, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+	return [y, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
 
 
 ## Où faire pousser l'herbe dans r : [position 3D, sorte] avec sorte = "garden" (jardins, pelouses)
@@ -114,7 +114,7 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 const LAYERS := ["road", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk"]
 ## Largeur de la bordure de granit le long des chaussées.
 const CURBSTONE := 0.28
-const CURB_STONE_COLOR := Color("#bcb6ab")
+const CURB_STONE_COLOR := Color("#d2c5ad")
 const SHAPE_CELL := 4.0
 
 ## Formes au sol : {poly: PackedVector2Array, layer: String, box: Rect2, color: Color}
@@ -244,7 +244,7 @@ func _ground_look(p: Vector2, hv: float) -> Array:
 		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
 	if terrain.slope(p).length() > 0.55:
 		return [hv + CURB, LIMESTONE, P.stone]
-	return [hv + CURB, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+	return [hv + CURB, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
 
 
 ## Comme _ground_look, à partir de la hauteur et de la pente déjà connues.
@@ -253,7 +253,7 @@ func _ground_look_v(hv: float, slope: float) -> Array:
 		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
 	if slope > 0.55:
 		return [hv + CURB, LIMESTONE, P.stone]
-	return [hv + CURB, C.GRASS.lerp(Color("#a3a36e"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+	return [hv + CURB, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
 
 
 ## Apparence d'une surface : [couleur, motif, hauteur au-dessus du terrain].

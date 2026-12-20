@@ -1,4 +1,5 @@
-// Effet maquette discret : léger flou en haut et en bas de l'écran, contraste doux, léger vignettage.
+// Effet maquette : flou de profondeur marqué en haut et en bas de l'écran (comme une photo de
+// maquette prise de près), couleurs vives et chaudes, contraste doux, léger vignettage.
 shader_type canvas_item;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
@@ -13,22 +14,27 @@ const vec2 TAPS[12] = vec2[](
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 col = texture(screen_tex, uv).rgb;
-	float band = smoothstep(0.26, 0.56, abs(uv.y - 0.52)) * strength;
+	// Plus flou vers le haut (le lointain) que vers le bas.
+	float dy = uv.y - 0.54;
+	float band = smoothstep(0.12, 0.42, dy < 0.0 ? -dy * 1.15 : dy) * strength;
 	if (band > 0.01) {
 		// Rayon du flou proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
-		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * band * 2.6 / 720.0;
+		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * band * 5.5 / 720.0;
 		vec3 sum = col;
 		for (int i = 0; i < 12; i++) {
 			sum += texture(screen_tex, uv + TAPS[i] * texel).rgb;
+			sum += texture(screen_tex, uv - TAPS[i].yx * texel * 0.5).rgb;
 		}
-		col = sum / 13.0;
+		col = sum / 25.0;
 	}
-	// Étalonnage : contraste en S léger, ombres à peine froides, lumières à peine chaudes.
+	// Étalonnage : couleurs vives, contraste en S doux, ombres un peu bleutées, lumières chaudes.
 	col = clamp(col, 0.0, 1.0);
-	col = mix(col, col * col * (3.0 - 2.0 * col), 0.3 * strength);
+	col = mix(col, col * col * (3.0 - 2.0 * col), 0.22 * strength);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	col += (vec3(-0.006, 0.0, 0.012) * (1.0 - l) + vec3(0.018, 0.008, -0.012) * l) * strength;
-	col = mix(vec3(l), col, 1.0 + 0.04 * strength);
+	col += (vec3(-0.01, 0.0, 0.02) * (1.0 - l) + vec3(0.03, 0.014, -0.02) * l) * strength;
+	// Saturation plus forte sur les couleurs ternes (vibrance) que sur les couleurs déjà vives.
+	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
+	col = mix(vec3(l), col, 1.0 + (0.32 - 0.25 * sat) * strength);
 	float vig = smoothstep(1.15, 0.35, length(uv - 0.5));
 	col *= mix(0.9, 1.0, vig);
 	COLOR = vec4(col, 1.0);

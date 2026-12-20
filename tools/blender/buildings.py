@@ -221,7 +221,7 @@ def flowerbox(name, seed, color):
 	b = Builder(name, seed, flat=True)
 	r = b.rng
 	b.add(box(-0.5, 0.5, -0.3, -0.02, -0.25, -0.07), "plain", shaded(lin("#7a5a40"), 1.05, 0.75, -0.25, -0.07))
-	base, light = lin("#3d5a2e"), lin("#86a052")
+	base, light = lin("#2c6a2a"), lin("#98cd52")
 	for k in range(4):
 		x = -0.36 + k * 0.24
 		b.add(blob(0.16, 0, Matrix.Translation((x, -0.18, -0.02)) @ Matrix.Diagonal((1.2, 0.9, 0.8, 1)), r, 0.3, 1.0, 2.4),
@@ -248,7 +248,7 @@ def chimney(name):
 	bm.faces.new((v[0], v[3], v[4]))
 	bm.faces.new((v[1], v[5], v[2]))
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-	b.add(bm, "tile", solid(lin("#a8705e")))
+	b.add(bm, "tile", solid(lin("#c9603a")))
 	return b.finish()
 
 
@@ -283,8 +283,8 @@ def main():
 	door("door_0")
 	door("door_1", 1.5, 2.45, double=True)
 	balcony("balcony_0")
-	flowerbox("flowerbox_0", 20, "#c4334a")
-	flowerbox("flowerbox_1", 21, "#d9748a")
+	flowerbox("flowerbox_0", 20, "#ea3350")
+	flowerbox("flowerbox_1", 21, "#f27aa0")
 	chimney("chimney_0")
 	ac_unit("ac_0")
 	lantern("lantern_0")
