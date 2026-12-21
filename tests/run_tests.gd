@@ -93,6 +93,7 @@ func _run() -> void:
 	_test_real_scale()
 	await _test_street_life()
 	_test_station_and_clothes()
+	_test_gamepads()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -1456,3 +1457,25 @@ func _test_station_and_clothes() -> void:
 		"player": {"x": 1, "y": 2, "facing": 0}}))
 	check(not old.is_empty() and old.player.look.get("outfit", "tee") == "tee" and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
 	check(ShopMenu.reclaim_price("pistol") == roundi(400 * 0.3), "racheter une arme coûte 30 % de son prix")
+
+
+## Manettes : famille reconnue, noms des boutons, « A » à droite chez Nintendo.
+func _test_gamepads() -> void:
+	check(Controls.family_of("DualSense Wireless Controller") == "playstation" and Controls.family_of("PS4 Controller") == "playstation",
+		"manette PlayStation reconnue à son nom")
+	check(Controls.family_of("Nintendo Switch 2 Pro Controller") == "nintendo" and Controls.family_of("Pro Controller") == "nintendo",
+		"manette Switch reconnue à son nom")
+	check(Controls.family_of("Manette", 0x054c) == "playstation" and Controls.family_of("Manette", 0x057e) == "nintendo"
+		and Controls.family_of("Xbox Wireless Controller") == "xbox", "manette reconnue à son fabricant, Xbox par défaut")
+	var button := func(action: String) -> int:
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadButton:
+				return e.button_index
+		return -1
+	Controls.setup("nintendo")
+	check(button.call("action") == JOY_BUTTON_B and button.call("ui_accept") == JOY_BUTTON_B and button.call("ui_cancel") == JOY_BUTTON_A
+		and Controls.pad("action") == "A", "Switch : action et validation sur « A » (à droite), retour sur « B »")
+	Controls.setup("playstation")
+	check(button.call("action") == JOY_BUTTON_A and button.call("ui_cancel") == JOY_BUTTON_B and Controls.pad("action") == "Croix",
+		"PlayStation : action sur Croix, retour sur Rond")
+	Controls.setup()

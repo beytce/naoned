@@ -238,7 +238,7 @@ func _debug_command(args: Array) -> void:
 	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
-		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
+		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "menu": menu.is_open, "pad": Controls.pad_family, "joy": Input.get_joy_name(0) if Input.get_connected_joypads().size() > 0 else "", "device": Controls.last_device, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
 		"unseen": police.unseen_time, "garage_wait": chop.wait, "job": _job_title(), "hour": clock.hour, "night": clock.is_night(),
@@ -1084,7 +1084,7 @@ func _process(delta: float) -> void:
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
 	var prompt := ""
 	if not ctx.is_empty() and Controls.last_device != "touch":
-		prompt = ("(A) " if Controls.last_device == "gamepad" else "E · ") + ctx[1]
+		prompt = ("(%s) " % Controls.pad("action") if Controls.last_device == "gamepad" else "E · ") + ctx[1]
 	hud.set_prompt(prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = car != null
@@ -1133,7 +1133,10 @@ func _update_help() -> void:
 		"touch":
 			hud.set_help("")
 		"gamepad":
-			hud.set_help("Stick gauche : marcher / diriger · B : courir · A : action · X ou RT : frapper / tirer · LB / RB : arme\nEn voiture : RT accélérer · LT freiner · X frein à main · Y klaxon · Start : menu")
+			var p := func(k: String) -> String: return Controls.pad(k)
+			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme\nEn voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
+				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"),
+				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
 		_:
 			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
 

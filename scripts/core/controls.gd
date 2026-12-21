@@ -13,15 +13,38 @@ static var touch_attack := false
 static var _pressed := {}
 ## Dernier appareil utilisé : "keyboard", "gamepad" ou "touch" (pour les aides à l'écran).
 static var last_device := "keyboard"
+## Famille de la dernière manette : "xbox", "playstation" ou "nintendo" (noms des boutons à l'écran ;
+## sur une manette Nintendo, « A » à droite sert d'action, comme dans les jeux de la console).
+static var pad_family := "xbox"
+
+## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
+const PAD_LABELS := {
+	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
+		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start"},
+	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
+		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options"},
+	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
+		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+"},
+}
 
 
-static func setup() -> void:
+static func setup(family := "xbox") -> void:
+	pad_family = family
+	# Godot nomme les boutons par position : JOY_BUTTON_A en bas, JOY_BUTTON_B à droite.
+	# Valider = bas (Xbox A, PlayStation Croix) ; sur Nintendo, « A » est le bouton de droite.
+	var confirm := JOY_BUTTON_A
+	var back := JOY_BUTTON_B
+	if family == "nintendo":
+		confirm = JOY_BUTTON_B
+		back = JOY_BUTTON_A
+	_action("ui_accept", [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE], [confirm], [])
+	_action("ui_cancel", [KEY_ESCAPE], [back], [])
 	_action("move_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
 	_action("move_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	_action("move_up", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
 	_action("move_down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
-	_action("run", [KEY_SHIFT], [JOY_BUTTON_B], [])
-	_action("action", [KEY_E, KEY_ENTER], [JOY_BUTTON_A], [])
+	_action("run", [KEY_SHIFT], [back], [])
+	_action("action", [KEY_E, KEY_ENTER], [confirm], [])
 	# À pied : Espace / F ou X / gâchette droite pour frapper ou tirer.
 	_action("attack", [KEY_SPACE, KEY_F], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
@@ -59,6 +82,10 @@ static func _action(name: String, keys: Array, buttons: Array, axes: Array) -> v
 static func note_event(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4):
 		last_device = "gamepad"
+		var info := Input.get_joy_info(e.device)
+		var family := family_of(Input.get_joy_name(e.device), int(info.get("vendor_id", 0)))
+		if family != pad_family:
+			setup(family)
 	elif e is InputEventKey:
 		last_device = "keyboard"
 	elif e is InputEventScreenTouch:
@@ -106,3 +133,25 @@ static func just(name: String) -> bool:
 		_pressed.erase(name)
 		return true
 	return Input.is_action_just_pressed(name)
+
+
+## Famille d'une manette d'après son nom (DualSense, Pro Controller…).
+static func family_of(joy_name: String, vendor := 0) -> String:
+	# Fabricants : Sony 0x054c, Nintendo 0x057e.
+	if vendor == 0x054c:
+		return "playstation"
+	if vendor == 0x057e:
+		return "nintendo"
+	var n := joy_name.to_lower()
+	for k in ["ps3", "ps4", "ps5", "dualsense", "dualshock", "playstation", "sony"]:
+		if n.contains(k):
+			return "playstation"
+	for k in ["nintendo", "switch", "pro controller", "joy-con", "joycon"]:
+		if n.contains(k):
+			return "nintendo"
+	return "xbox"
+
+
+## Nom à l'écran d'un bouton de la manette courante (« action », « rt »…).
+static func pad(key: String) -> String:
+	return PAD_LABELS[pad_family][key]
