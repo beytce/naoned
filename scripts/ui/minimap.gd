@@ -1,13 +1,13 @@
 class_name Minimap
 extends Control
-## Mini-carte en bas de l'écran, nord en haut, centrée sur le joueur.
+## Mini-carte en bas à gauche de l'écran, nord en haut, centrée sur le joueur.
 ## Elle dessine la zone (sols, rues, maisons) d'après les données, puis ce que le jeu lui
 ## donne à chaque image (set_state) : le joueur, la police, les contacts, le but du boulot.
 
 const C := preload("res://scripts/render/palette.gd")
 ## Mètres visibles d'un bord à l'autre.
 const SPAN := 110.0
-const SIZE := 156.0
+const SIZE := 118.0
 
 var zone: Dictionary
 ## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],

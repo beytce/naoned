@@ -36,6 +36,7 @@ var jobs := Jobs.new(ZONE)
 var _job_marks := {}
 var _job_arrow: MeshInstance3D
 var _minimap: Minimap
+var parked: ParkedCars
 var clock := DayClock.new()
 var _sky: SkyLight
 var _env: Environment
@@ -83,6 +84,7 @@ func _ready() -> void:
 	npcs = NpcManager.new(world)
 	add_child(npcs)
 	rentals = Rentals.new(ZONE.get("rentals", []), _add_vehicle)
+	parked = ParkedCars.new(ZONE.get("parking", []), _add_vehicle, _remove_vehicle)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
 	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
@@ -136,6 +138,7 @@ func _ready() -> void:
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	traffic.fill(vehicles, player.pos2, true)
 	rentals.refill(vehicles, player.pos2, true)
+	parked.update(0.0, player.pos2, vehicles, true)
 	camera.snap(player.pos2)
 	camera.current = true
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
@@ -278,6 +281,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	clock.advance(delta)
+	world.signals.advance(delta)
 	_daytime()
 	player.recover(delta)
 	if _busted >= 0:
@@ -337,6 +341,7 @@ func _physics_process(delta: float) -> void:
 	if car:
 		car.last_hit = 0.0
 
+	parked.update(delta, player.pos2, vehicles)
 	# Entretien, une fois par seconde : nouveaux habitants hors de la vue, passants partis, épaves en trop.
 	_upkeep += delta
 	if _upkeep > 1.0:
@@ -823,6 +828,16 @@ func _do_action() -> void:
 		sound.play("buy")
 		_enter(v)
 		return
+	if v and v.kind == "parked":
+		# Voiture garée : on force la portière (parfois l'alarme se déclenche).
+		parked.release(v)
+		police.crime("break_in", v.pos2)
+		if randf() < RULES.CAR_ALARM_CHANCE:
+			v.say("BIIP ! BIIP ! BIIP !", 3.0)
+			sound.honk()
+			npcs.alarm(v.pos2, 24.0, NpcManager.LINES.witness)
+		_enter(v)
+		return
 	if v:
 		_enter(v)
 		return
@@ -922,6 +937,7 @@ func _process(delta: float) -> void:
 	# On construit d'abord là où l'on va (un peu devant le joueur).
 	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
+	_decor.update_signals(world.signals)
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
 	player.model.set_weapon(player.weapon)
@@ -1089,7 +1105,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind == "traffic" or v.kind == "police" or v.kind == "rental":
+		if v.kind in ["traffic", "police", "rental", "parked"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}

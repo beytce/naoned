@@ -305,15 +305,12 @@ func _process(delta: float) -> void:
 			top = maxf(top, box.position.y + box.size.y + 10)
 	_toast.position = Vector2((view.x - _toast.size.x) / 2, top)
 	var bottom := view.y - 14
+	var help: Control = _help.get_meta("box")
+	help.position.y = view.y - 14 - help.size.y
 	if minimap and minimap.visible:
-		minimap.position = Vector2((view.x - minimap.size.x) / 2, view.y - minimap.size.y - 14)
-		bottom = minimap.position.y - 10
-		# L'aide des commandes, en bas à gauche, monte au-dessus de la carte si elle la chevauche.
-		var help: Control = _help.get_meta("box")
-		var over := help.visible and help.size.x + 14 > minimap.position.x - 8
-		help.position.y = (minimap.position.y - 10 if over else view.y - 14) - help.size.y
-		if over:
-			bottom = help.position.y - 2
+		# Mini-carte en bas à gauche ; l'aide des commandes passe au-dessus.
+		minimap.position = Vector2(14, view.y - minimap.size.y - 14)
+		help.position.y = minimap.position.y - 8 - help.size.y
 	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, bottom - _prompt.size.y - 12)
 
 

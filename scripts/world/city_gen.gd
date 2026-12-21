@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 4
+const VERSION := 5
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -158,7 +158,10 @@ func run() -> void:
 	_walkways()
 	_drop_lonely_nodes()
 	_walk_segments()
+	_terraces()
 	_street_props()
+	_street_furniture()
+	_parking()
 
 
 # ———————————————————————— Ce qui est déjà là ————————————————————————
@@ -357,7 +360,7 @@ func _margin(p: Vector2) -> float:
 	return best
 
 
-func _style_for(st: Dictionary, p: Vector2) -> Dictionary:
+func _style_name(st: Dictionary, p: Vector2) -> String:
 	var name: String = st.style
 	if name == "":
 		for d: Dictionary in zone.get("districts", []):
@@ -365,7 +368,11 @@ func _style_for(st: Dictionary, p: Vector2) -> Dictionary:
 				name = d.get("style", "")
 		if name == "":
 			name = zone.get("style", "panier")
-	return STYLES.get(name, STYLES.panier)
+	return name if STYLES.has(name) else "panier"
+
+
+func _style_for(st: Dictionary, p: Vector2) -> Dictionary:
+	return STYLES[_style_name(st, p)]
 
 
 ## Bout de rue à laisser libre au carrefour (les autres rues et leurs trottoirs).
@@ -423,6 +430,8 @@ func _houses() -> void:
 							continue
 						_add_house(center, ww, d, rot, style, st)
 						_take(obox_poly(center.x, center.y, ww, d, rot, -0.08), true)
+						if StreetNet.is_road(st) and ww >= 5.5:
+							_maybe_shop(zone.buildings.back(), _style_name(st, center), front, n, dir, ww)
 						s += ww
 						placed = true
 						break
@@ -523,6 +532,46 @@ func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, s
 	})
 
 
+# ———————————————————————— Commerces de rez-de-chaussée ————————————————————————
+
+const SHOPS := preload("res://data/storefronts.gd")
+
+
+## Une maison sur rue sur trois ou quatre a un commerce en bas ; un café y ajoute sa terrasse,
+## côté bordure (les passants marchent côté façade). front : milieu de la façade, n : de la rue
+## vers la maison, dir : le long de la rue.
+func _maybe_shop(b: Dictionary, style: String, front: Vector2, n: Vector2, dir: Vector2, w: float) -> void:
+	if rng.randf() >= float(SHOPS.SHARE.get(style, 0.25)):
+		return
+	var kinds: Array = SHOPS.BY_STYLE.get(style, SHOPS.BY_STYLE.panier)
+	var kind: String = kinds[rng.randi() % kinds.size()]
+	var def: Dictionary = SHOPS.KINDS[kind]
+	var names: Array = def.names
+	b.shop = {"kind": kind, "name": names[rng.randi() % names.size()]}
+	if not def.get("terrace", false) or rng.randf() > 0.6:
+		return
+	var toward := -n
+	var rot := snappedf(rad_to_deg(atan2(-toward.x, toward.y)), 0.1)
+	var count := mini(3, floori((w - 1.2) / 1.9))
+	for k in count:
+		var t := (k - (count - 1) / 2.0) * 1.9
+		var p := front - n * (StreetNet.SIDEWALK - 0.8) + dir * t
+		_terrace_spots.append({"type": "cafe_table", "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "rot": rot,
+			"color": def.color, "parasol": k % 2 == 0, "generated": true})
+
+
+## Tables de terrasse prévues avec les maisons, posées une fois les chemins des passants tracés.
+var _terrace_spots := []
+
+
+func _terraces() -> void:
+	for t: Dictionary in _terrace_spots:
+		var p := Vector2(t.x, t.y)
+		if _prop_ok(p, 0.6):
+			zone.props.append(t)
+			_take(circle_poly(p, 0.55))
+
+
 # ———————————————————————— Réverbères, arbres ————————————————————————
 
 func _street_props() -> void:
@@ -614,6 +663,219 @@ func _prop_ok(p: Vector2, r: float) -> bool:
 	if not n.is_empty() and n.d < float(net.streets[n.street].half) + 0.1:
 		return false
 	return not _overlaps(circle_poly(p, r))
+
+
+# ———————————————————————— Feux, panneaux, poubelles ————————————————————————
+
+const BIN_EVERY := 38.0
+
+
+## Rues des boucles de circulation (indices).
+func _busy_streets() -> Dictionary:
+	var busy := {}
+	for ids: Array in zone.get("traffic_loops", []):
+		for k in ids.size():
+			var found := net.street_between(ids[k], ids[(k + 1) % ids.size()])
+			if found[0] >= 0:
+				busy[found[0]] = true
+	return busy
+
+
+## Droite du sens de marche (on roule à droite).
+static func _right(d: Vector2) -> Vector2:
+	return Vector2(-d.y, d.x)
+
+
+## Un objet sur le trottoir, au bord droit d'une rue pour qui y roule vers le carrefour :
+## cherché à partir de dist (depuis le carrefour) en reculant un peu s'il ne tient pas.
+func _curb_spot(index: int, from_a: bool, dist: float, r: float) -> Dictionary:
+	var st: Dictionary = net.streets[index]
+	for k in 4:
+		var d := dist + k * 1.5
+		if d > float(st.length) * 0.45:
+			break
+		var s: float = d if from_a else float(st.length) - d
+		var out: Vector2 = net.dir_at(index, s) * (1.0 if from_a else -1.0)
+		var p: Vector2 = net.point_at(index, s) + _right(-out) * (float(st.half) + 0.45)
+		if _prop_ok(p, r):
+			return {"p": p, "out": out}
+	return {}
+
+
+func _street_furniture() -> void:
+	var busy := _busy_streets()
+	zone.signals = []
+	var lit_nodes: Array[Vector2] = []
+	for node: String in net.at_node:
+		var arms := []
+		var busy_count := 0
+		var wide := false
+		for i: int in net.at_node[node]:
+			var st: Dictionary = net.streets[i]
+			if not StreetNet.is_road(st) or st.a == st.b:
+				continue
+			var from_a: bool = st.a == node
+			var s: float = _trim(i, node)
+			var out: Vector2 = net.dir_at(i, s if from_a else float(st.length) - s) * (1.0 if from_a else -1.0)
+			arms.append({"index": i, "from_a": from_a, "out": out, "trim": s})
+			if busy.has(i):
+				busy_count += 1
+			wide = wide or float(st.width) >= 9.4
+		if arms.size() < 3:
+			continue
+		# Deux groupes d'arrivées, par axe (les rues dans le prolongement l'une de l'autre vont ensemble).
+		var axis: Vector2 = arms[0].out
+		var groups := {}
+		for a: Dictionary in arms:
+			a.group = 0 if absf((a.out as Vector2).dot(axis)) > 0.82 else 1
+			groups[a.group] = true
+		# Feux aux grands carrefours (quatre rues, ou une grande rue) de la circulation ; ailleurs, priorité à droite.
+		if busy_count >= 2 and (arms.size() >= 4 or wide) and groups.size() == 2 and not node in zone.get("no_signals", []):
+			_signal(node, arms)
+			lit_nodes.append(net.nodes[node])
+		else:
+			for a: Dictionary in arms:
+				var spot := _curb_spot(a.index, a.from_a, float(a.trim) + 3.5, 0.2)
+				if not spot.is_empty():
+					_add_prop("sign", spot.p, spot.out, {"sign": "priority"})
+	# Panneau « passage piéton » à côté de chaque passage (sauf aux feux).
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		if not StreetNet.is_road(st):
+			continue
+		for f in st.crossings:
+			var s := float(f) * float(st.length)
+			var near_light := false
+			for q in lit_nodes:
+				if q.distance_to(net.point_at(index, s)) < 22.0:
+					near_light = true
+			if near_light:
+				continue
+			var dir := net.dir_at(index, s)
+			var p := net.point_at(index, clampf(s - 1.6, 0.0, st.length)) + _right(dir) * (float(st.half) + 0.45)
+			if _prop_ok(p, 0.2):
+				_add_prop("sign", p, -dir, {"sign": "crossing"})
+		# Poubelles le long du trottoir, en alternant les côtés.
+		var s := _trim(index, st.a) + 9.0
+		var side := 1.0
+		while s < float(st.length) - _trim(index, st.b) - 6.0:
+			var dir := net.dir_at(index, s)
+			var p := net.point_at(index, s) + StreetNet.left_of(dir) * side * (float(st.half) + 0.4)
+			if _prop_ok(p, 0.3):
+				_add_prop("bin", p, StreetNet.left_of(dir) * -side, {})
+				_take(circle_poly(p, 0.3))
+			side = -side
+			s += BIN_EVERY
+
+
+func _add_prop(type: String, p: Vector2, toward: Vector2, extra: Dictionary) -> Dictionary:
+	var d := {"type": type, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01),
+		"rot": snappedf(rad_to_deg(atan2(-toward.x, toward.y)), 0.1), "generated": true}
+	d.merge(extra)
+	zone.props.append(d)
+	_take(circle_poly(p, 0.25))
+	return d
+
+
+## Carrefour à feux : une ligne d'arrêt par arrivée (avant le passage piéton s'il y en a un),
+## un feu sur le trottoir de droite, face aux voitures qui arrivent.
+func _signal(node: String, arms: Array) -> void:
+	var index: int = zone.signals.size()
+	var sig := {"id": node, "x": net.nodes[node].x, "y": net.nodes[node].y, "arms": []}
+	for a: Dictionary in arms:
+		var st: Dictionary = net.streets[a.index]
+		var stop: float = a.trim
+		for f in st.crossings:
+			var cs: float = float(f) * float(st.length)
+			var from_node: float = cs if a.from_a else float(st.length) - cs
+			if from_node > stop - 3.0 and from_node < stop + 8.0:
+				stop = maxf(stop, from_node + 1.8)
+		var s: float = stop if a.from_a else float(st.length) - stop
+		var c: Vector2 = net.point_at(a.index, s)
+		sig.arms.append({"stop": [snappedf(c.x, 0.01), snappedf(c.y, 0.01)],
+			"dir": [snappedf(-a.out.x, 0.001), snappedf(-a.out.y, 0.001)], "group": a.group})
+		var spot := _curb_spot(a.index, a.from_a, stop + 0.2, 0.2)
+		if not spot.is_empty():
+			_add_prop("traffic_light", spot.p, spot.out, {"signal": index, "group": a.group})
+	zone.signals.append(sig)
+
+
+# ———————————————————————— Stationnement ————————————————————————
+
+## Places le long des trottoirs : [x, y, cap en degrés]. Dans une rue sans circulation, des deux
+## côtés ; dans une rue de circulation, seulement si elle est assez large pour garder sa voie.
+const PARK_EVERY := 6.0
+const PARK_OUT := 1.15
+
+
+func _parking() -> void:
+	var busy := _busy_streets()
+	# Ce qu'il faut laisser libre : véhicules et stations des données, garage, objets dessinés à la main.
+	var keep: Array[Vector3] = []
+	for v: Dictionary in zone.get("vehicles", []):
+		keep.append(Vector3(v.x, v.y, 8.0))
+	for r: Dictionary in zone.get("rentals", []):
+		keep.append(Vector3(r.x, r.y, 5.0))
+	var g: Dictionary = zone.get("chop_shop", {})
+	if not g.is_empty():
+		keep.append(Vector3(g.x + g.w / 2.0, g.y + g.h / 2.0, maxf(g.w, g.h) / 2.0 + 10.0))
+	for p: Dictionary in zone.props:
+		if not p.get("generated", false):
+			keep.append(Vector3(p.x, p.y, 3.0))
+	var out := []
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		if not StreetNet.is_road(st):
+			continue
+		# Rue de circulation : 2 m au moins entre la voiture garée et l'axe de la voie.
+		var lane_off: float = float(zone.get("traffic", {}).get("lane_offset", 2.3))
+		if busy.has(index) and float(st.half) - PARK_OUT - lane_off < 2.0:
+			continue
+		var out_at: float = float(st.half) - PARK_OUT
+		var s0 := _trim(index, st.a) + 5.0
+		var s1: float = st.length - _trim(index, st.b) - 5.0
+		var s := s0 + rng.randf() * 2.0
+		while s < s1:
+			var clear := true
+			for f in st.crossings:
+				if absf(s - float(f) * float(st.length)) < 5.0:
+					clear = false
+			var bend := absf(net.dir_at(index, maxf(0.0, s - 3.0)).angle_to(net.dir_at(index, minf(st.length, s + 3.0))))
+			if clear and bend < 0.12:
+				var dir := net.dir_at(index, s)
+				for side in [-1.0, 1.0]:
+					# Garée dans le sens de la circulation de son côté (on roule à droite).
+					var p: Vector2 = net.point_at(index, s) + StreetNet.left_of(dir) * side * out_at
+					if not _park_ok(p, keep, index):
+						continue
+					var h := rad_to_deg(dir.angle()) + (180.0 if side > 0 else 0.0)
+					out.append([snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(wrapf(h, -180.0, 180.0), 0.1)])
+			s += PARK_EVERY
+	zone.parking = out
+
+
+func _park_ok(p: Vector2, keep: Array[Vector3], index: int) -> bool:
+	if terrain.is_wet(p):
+		return false
+	var inside := false
+	for a in _areas:
+		if a.has_point(p):
+			inside = true
+	if not inside:
+		return false
+	for k in keep:
+		if Vector2(k.x, k.y).distance_to(p) < k.z:
+			return false
+	# Pas sur une autre rue (près d'un carrefour, une rue voisine peut passer là).
+	for item: Array in net._grid.get(Vector2i(floori(p.x / StreetNet.CELL), floori(p.y / StreetNet.CELL)), []):
+		if item[0] == index:
+			continue
+		var other: Dictionary = net.streets[item[0]]
+		var pts: PackedVector2Array = other.points
+		var q := Geometry2D.get_closest_point_to_segment(p, pts[item[1]], pts[item[1] + 1])
+		if q.distance_to(p) < float(other.half) + 3.0:
+			return false
+	return not _overlaps(obox_poly(p.x, p.y, 2.0, 2.0, 0.0))
 
 
 # ———————————————————————— Chemins des passants ————————————————————————

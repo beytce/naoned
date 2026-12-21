@@ -138,7 +138,67 @@ func build() -> Node3D:
 		_build_far(_tiles[key])
 	if _world.terrain.active():
 		root.add_child(_sea(_world.terrain.bounds.grow(-6.0)))
+	_signal_lights()
 	return root
+
+
+# ———————————————————————— Feux tricolores ————————————————————————
+# Les feux éteints font partie du décor ; le feu allumé de chaque tête est une petite boule
+# lumineuse (une seule MultiMesh pour toute la ville), déplacée quand la couleur change.
+
+const LIGHT_HEIGHTS := [2.3, 2.6, 2.9]
+const LIGHT_COLORS := [Color(0.25, 1.6, 0.6), Color(2.0, 1.25, 0.15), Color(2.2, 0.25, 0.2)]
+var _heads: Array = []
+var _lights: MultiMeshInstance3D
+var _shown: PackedInt32Array
+
+
+func _signal_lights() -> void:
+	for p: Dictionary in _world.zone.props:
+		if p.type != "traffic_light":
+			continue
+		var ry := -deg_to_rad(float(p.get("rot", 0.0)))
+		var base := Vector3(p.x, _world.relief_at(Vector2(p.x, p.y)) + CURB, p.y)
+		_heads.append({"signal": int(p.signal), "group": int(p.group), "xf": Transform3D(Basis(Vector3.UP, ry), base)})
+	if _heads.is_empty():
+		return
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.13
+	sphere.height = 0.26
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	sphere.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = sphere
+	mm.instance_count = _heads.size()
+	_lights = MultiMeshInstance3D.new()
+	_lights.name = "FeuxAllumes"
+	_lights.multimesh = mm
+	_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(_lights)
+	_shown.resize(_heads.size())
+	_shown.fill(-1)
+
+
+## Allume la bonne couleur de chaque feu (vert, orange, rouge).
+func update_signals(signals: TrafficSignals) -> void:
+	if _lights == null:
+		return
+	var mm := _lights.multimesh
+	for i in _heads.size():
+		var h: Dictionary = _heads[i]
+		var l := int(signals.light(h.signal, h.group))
+		if l == _shown[i]:
+			continue
+		_shown[i] = l
+		var xf: Transform3D = h.xf
+		mm.set_instance_transform(i, xf * Transform3D(Basis(), Vector3(0, LIGHT_HEIGHTS[l], 0.115)))
+		mm.set_instance_color(i, LIGHT_COLORS[l])
 
 
 func _tile(key: Vector2i) -> Dictionary:
@@ -759,8 +819,10 @@ func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 		if not door and _blind(probe[0]):
 			blind += 1
 			continue
-		# Rez-de-chaussée : la porte, ou une fenêtre haute à volets pleins.
-		if k == door_bay:
+		# Rez-de-chaussée : la porte, ou une fenêtre haute à volets pleins (un commerce : sa devanture).
+		if door and not look.shop.is_empty():
+			pass
+		elif k == door_bay:
 			put.call("door_1" if look.wide_door else "door_0", t, y0, paint)
 			put.call("lantern_0", t + (0.95 if look.wide_door else 0.8), y0 + 2.5, {}, true)
 		else:
@@ -788,12 +850,100 @@ func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 					put.call("flowerbox_0" if roll % 2 == 0 else "flowerbox_1", t, level + 0.9)
 				elif roll > 93 and not door:
 					put.call("ac_0", t, level + 0.05)
+	if door and not look.shop.is_empty():
+		_shop_ground(b, side, length, bays[door_bay], look)
 	# Gouttières aux deux angles de la façade sur rue.
 	if door:
 		for t in [0.12, length - 0.12]:
 			var at: Array = place.call(t, 0.08)
 			var q: Vector2 = at[0]
 			_kit.cylinder(q.x, 0.0, q.y, 0.055, 0.055, look.top - 0.1, Color("#8e8e89"), 6)
+
+
+const SHOPS := preload("res://data/storefronts.gd")
+
+
+## Rez-de-chaussée commerçant d'une maison (décor) : bandeau à la couleur du commerce avec son
+## nom, grandes vitrines éclairées le soir, porte vitrée, store rayé, enseigne en drapeau.
+func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, look: Dictionary) -> void:
+	var def: Dictionary = SHOPS.KINDS.get(String(look.shop.kind), SHOPS.KINDS.epicerie)
+	var color := Color(def.color)
+	var frame := color.darkened(0.3)
+	var horizontal := side == "s" or side == "n"
+	var out_dir: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[side]
+	var along: Vector2 = {"s": Vector2(1, 0), "n": Vector2(-1, 0), "e": Vector2(0, -1), "w": Vector2(0, 1)}[side]
+	var origin: Vector2 = {"s": Vector2(b.x, b.y + b.h), "n": Vector2(b.x + b.w, b.y), "e": Vector2(b.x + b.w, b.y + b.h), "w": Vector2(b.x, b.y)}[side]
+	var at := func(t: float, o: float) -> Vector2:
+		return origin + along * t + out_dir * o
+	var slab := func(t: float, o: float, y0: float, w: float, h: float, depth: float, c: Color, r := 0.03) -> void:
+		var q: Vector2 = at.call(t, o)
+		_kit.box(q.x, y0, q.y, w if horizontal else depth, h, depth if horizontal else w, c, r)
+	var top := CURB + GROUND_FLOOR - 0.2
+	var dw := 1.3
+	# Bandeau d'enseigne.
+	slab.call(length / 2.0, 0.07, top - 0.75, length - 0.3, 0.68, 0.14, color, 0.05)
+	slab.call(length / 2.0, 0.1, top - 0.82, length - 0.2, 0.08, 0.18, frame, 0.02)
+	# Vitrines de part et d'autre de la porte.
+	for seg in [[0.35, t_door - dw / 2.0 - 0.2], [t_door + dw / 2.0 + 0.2, length - 0.35]]:
+		var t0: float = seg[0]
+		var t1: float = seg[1]
+		if t1 - t0 < 0.8:
+			continue
+		var mid := (t0 + t1) / 2.0
+		slab.call(mid, 0.04, CURB, t1 - t0, 0.5, 0.12, frame, 0.03)
+		_kit.glow = 1.0
+		slab.call(mid, 0.025, CURB + 0.5, t1 - t0, top - 0.9 - CURB - 0.5, 0.04, C.WINDOW_GLASS.lightened(0.12), 0.0)
+		_kit.glow = 0.0
+		var n := maxi(1, roundi((t1 - t0) / 1.6))
+		for k in n + 1:
+			slab.call(t0 + (t1 - t0) * k / n, 0.05, CURB + 0.5, 0.08, top - 0.9 - CURB - 0.5, 0.08, frame, 0.02)
+	# Porte vitrée dans son encadrement.
+	_kit.glow = 1.0
+	slab.call(t_door, 0.025, CURB, dw - 0.1, 2.3, 0.04, C.WINDOW_GLASS.lightened(0.05), 0.0)
+	_kit.glow = 0.0
+	for sx in [-1.0, 1.0]:
+		slab.call(t_door + sx * dw / 2.0, 0.05, CURB, 0.1, 2.4, 0.1, frame, 0.02)
+	slab.call(t_door, 0.05, CURB + 2.35, dw + 0.1, 0.1, 0.1, frame, 0.02)
+	# Store en toile rayée, au-dessus des vitrines.
+	if def.get("awning", false):
+		var stripes := maxi(2, floori((length - 0.6) / 0.5))
+		var sw := (length - 0.6) / stripes
+		var tilt := Vector3(out_dir.y * 0.3, 0, -out_dir.x * 0.3)
+		for k in stripes:
+			var t := 0.3 + sw * (k + 0.5)
+			var col := color if k % 2 == 0 else Color("#f3eee2")
+			var q: Vector2 = at.call(t, 0.6)
+			_kit.shape(MeshKit.rounded_box(sw if horizontal else 1.2, 0.05, 1.2 if horizontal else sw, 0.0, 1), Vector3(q.x, top - 0.95, q.y), col, tilt)
+			var e: Vector2 = at.call(t, 1.17)
+			_kit.box(e.x, top - 1.36, e.y, sw if horizontal else 0.04, 0.22, 0.04 if horizontal else sw, col, 0.0)
+	# Enseigne en drapeau : croix verte de la pharmacie, losange rouge du tabac.
+	var flag := String(def.get("flag", ""))
+	if flag != "":
+		var q: Vector2 = at.call(0.5, 0.45)
+		var y := top + 0.35
+		_kit.box(q.x, y - 0.03, q.y, 0.06 if horizontal else 0.5, 0.06, 0.5 if horizontal else 0.06, Color("#3a3a3a"))
+		var f: Vector2 = at.call(0.5, 0.75)
+		_kit.glow = 1.0
+		if flag == "cross":
+			var g := Color("#2fc36a")
+			_kit.box(f.x, y, f.y, 0.12 if horizontal else 0.6, 0.6, 0.6 if horizontal else 0.12, g, 0.02)
+			_kit.box(f.x, y + 0.2, f.y, 0.12 if horizontal else 0.2, 0.2, 0.2 if horizontal else 0.12, g, 0.0)
+			_kit.box(f.x, y + 0.2, f.y, 0.13 if horizontal else 0.6, 0.2, 0.6 if horizontal else 0.13, g, 0.0)
+			_kit.box(f.x, y, f.y, 0.14 if horizontal else 0.2, 0.6, 0.2 if horizontal else 0.14, g, 0.0)
+		else:
+			var rot := Vector3(PI / 4, 0, 0) if horizontal else Vector3(0, 0, PI / 4)
+			_kit.shape(MeshKit.rounded_box(0.12 if horizontal else 0.45, 0.45, 0.45 if horizontal else 0.12, 0.03, 1), Vector3(f.x, y + 0.3, f.y), Color("#d8382c"), rot)
+		_kit.glow = 0.0
+	# Nom du commerce sur le bandeau.
+	var label := Label3D.new()
+	label.text = String(look.shop.name)
+	label.font_size = 80
+	label.pixel_size = 0.0055
+	label.modulate = Color("#fbf6ea")
+	label.outline_size = 0
+	var lp: Vector2 = at.call(length / 2.0, 0.16)
+	label.transform = _kit.frame * Transform3D(Basis(Vector3.UP, {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]), Vector3(lp.x, top - 0.41, lp.y))
+	_into.add_child(label)
 
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
@@ -846,6 +996,7 @@ func _building(b: Dictionary) -> void:
 		"tall_windows": style in ["cours", "pralines"] or (style == "panier" and h % 3 == 0),
 		"balcony": style != "biscuit" and h % 3 != 1,
 		"flowers": 16 if style in ["panier", "plage", "pralines"] else 5,
+		"shop": b.get("shop", {}),
 	}
 	# Murs : arêtes nettes, soubassement de pierre, bandeau au-dessus du rez-de-chaussée.
 	_kit.pattern = P.plaster
@@ -1000,6 +1151,16 @@ func _prop(p: Dictionary) -> void:
 			_pools.append(Vector2(px, pz))
 		"bench":
 			PlantKit.place(_kit, "bench_0", Vector3(px, CURB, pz), ry)
+		"traffic_light":
+			PlantKit.place(_kit, "traffic_light_0", Vector3(px, CURB, pz), ry)
+		"sign":
+			PlantKit.place(_kit, "sign_%s_0" % p.get("sign", "priority"), Vector3(px, CURB, pz), ry)
+		"bin":
+			PlantKit.place(_kit, "bin_0", Vector3(px, CURB, pz), ry)
+		"cafe_table":
+			PlantKit.place(_kit, "cafe_table_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
+			if p.get("parasol", false):
+				PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3(0.95, 1.0, 0.95), 1.0, {"paint": accent})
 		"fountain":
 			# Fontaine modelée pour 3 m de rayon, mise à l'échelle (la hauteur suit moins).
 			var r: float = p.get("size", 3.0)

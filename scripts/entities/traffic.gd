@@ -26,6 +26,8 @@ var world: ZoneWorld
 ## Part de la circulation de jour (la nuit : moins de voitures).
 var density := 1.0
 var lanes: TrafficLanes
+## Lignes d'arrêt des feux, par voie : [{s, signal, group}].
+var _stops: Array = []
 var cfg: Dictionary
 ## Un conducteur : {v, lane, offset, wait, honk_cd, stuck, reverse, overtake (Vehicle ou null),
 ## blocked_by (la voiture qui le bloque), skip / skip_t (voiture ignorée un moment pour sortir d'un face-à-face)}.
@@ -45,6 +47,7 @@ func _init(w: ZoneWorld, spawner: Callable) -> void:
 	rng.seed = 77
 	if not cfg.is_empty():
 		lanes = TrafficLanes.new(cfg, w.crossings)
+		_stops = w.signals.stops_on(lanes)
 
 
 func enabled() -> bool:
@@ -318,6 +321,25 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 				best.dist = dist
 				best.player = false
 				best.vehicle = o
+	# Feu rouge (ou orange, si on a la place de s'arrêter) : on s'arrête à la ligne.
+	if lane < _stops.size():
+		for st: Dictionary in _stops[lane]:
+			var ds := lanes.ahead(lane, s, st.s)
+			if ds > LOOK_FAR:
+				continue
+			var front := ds - half_len
+			# Déjà engagée (l'avant a passé la ligne) : on continue.
+			if front < -0.3:
+				continue
+			var l := world.signals.light(st.signal, st.group)
+			if l == TrafficSignals.Light.GREEN:
+				continue
+			if l == TrafficSignals.Light.AMBER and v.speed > 3.0 and front < v.speed * v.speed / (2.0 * DECEL) + 1.0:
+				continue
+			if front - 0.5 < best.dist:
+				best.dist = front - 0.5
+				best.player = false
+				best.vehicle = null
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
 	for n in npcs:

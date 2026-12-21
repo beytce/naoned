@@ -106,6 +106,8 @@ static func build(generate := true) -> Dictionary:
 		city.jobs.drops.append_array(j.get("drops", []))
 	city.width = width
 	city.height = height
+	# Rues des boucles de circulation (la génération n'y gare des voitures que si la rue est large).
+	city.traffic_loops = loops.map(func(lp): return lp.nodes)
 	if curved.size != Vector2.ZERO:
 		city.relief.bounds = [curved.position.x, curved.position.y, curved.size.x, curved.size.y]
 	if not generate:

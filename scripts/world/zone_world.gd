@@ -14,6 +14,8 @@ var zone: Dictionary
 ## Rues en courbes et relief des quartiers de format 2 (vides ailleurs).
 var net: StreetNet
 var terrain: Terrain
+## Feux tricolores des grands carrefours.
+var signals: TrafficSignals
 ## Obstacles : {kind: "rect", x, y, w, h, tag} ou {kind: "circle", x, y, r, tag}.
 var colliders: Array[Dictionary] = []
 ## Points de chemin : id → {id, pos: Vector2, links: Array[String]}.
@@ -36,6 +38,7 @@ func _init(zone_def: Dictionary) -> void:
 	zone = CityGen.prepare(zone_def)
 	net = zone.get("net", StreetNet.new({}))
 	terrain = zone.get("terrain", Terrain.new({}, null))
+	signals = TrafficSignals.new(zone.get("signals", []))
 	for d in districts_of(zone):
 		if int(d.get("format", 2 if zone.has("streets") else 1)) == 2:
 			_curved.append(Rect2(d.x, d.y, d.w, d.h))
@@ -299,6 +302,14 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.45, "tag": "tree"})
 		"lamp":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.16, "tag": "lamp"})
+		"traffic_light":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.14, "tag": "lamp"})
+		"sign":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.08, "tag": "lamp"})
+		"bin":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.24, "tag": "bin"})
+		"cafe_table":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.55, "tag": "terrace"})
 		"bollard":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.2, "tag": "bollard"})
 		"fountain":

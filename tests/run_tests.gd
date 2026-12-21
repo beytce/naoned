@@ -91,6 +91,7 @@ func _run() -> void:
 	print("Passants")
 	await _test_crowd()
 	_test_real_scale()
+	await _test_street_life()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -322,6 +323,7 @@ func _test_traffic() -> void:
 			events.append_array(traffic.update(1.0 / 60, player, vehicles, npcs))
 			for v in vehicles:
 				v.drive(1.0 / 60, v.ai_controls if not v.driver.is_empty() else {})
+			world.signals.advance(1.0 / 60)
 		return events
 	# 40 s de circulation libre
 	var travelled := {}
@@ -344,7 +346,8 @@ func _test_traffic() -> void:
 		slowest = minf(slowest, travelled[v])
 		if v.health < Vehicle.MAX_HEALTH:
 			crashes += 1
-	check(slowest > 150.0, "toutes les voitures roulent (la moins rapide : %.0f m en 40 s)" % slowest)
+	# (Un feu rouge fait attendre jusqu'à une vingtaine de secondes.)
+	check(slowest > 100.0, "toutes les voitures roulent (la moins rapide : %.0f m en 40 s)" % slowest)
 	check(crashes == 0, "aucun accrochage entre habitants (%d)" % crashes)
 	check(worst_lat < 2.9, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
 
@@ -1075,9 +1078,30 @@ func _test_city() -> void:
 	var w := ZoneWorld.new(ZONE)
 	var west_ok := true
 	for id in ["petitpuits", "corail"]:
-		# Du début de la rue (côté Vieux-Carillon) jusqu'à 30 m dans la Plage, tout droit.
+		# Du début de la rue (côté Vieux-Carillon) jusqu'à 30 m dans la Plage, en suivant la rue qui la prolonge.
 		var edge := _street_pt(w, id, 0.0)
-		west_ok = west_ok and w.clear_path(_street_pt(w, id, 0.2), edge, 1.0) and w.clear_path(edge, edge + Vector2(-30, 0), 1.0)
+		var ok := w.clear_path(_street_pt(w, id, 0.2), edge, 1.0)
+		var node: String = w.net.street(id).a
+		var through := false
+		for j: int in w.net.at_node.get(node, []):
+			var st: Dictionary = w.net.streets[j]
+			if st.id == id or not StreetNet.is_road(st):
+				continue
+			var pts: PackedVector2Array = st.points
+			var line := Array(pts)
+			if st.b == node:
+				line.reverse()
+			var good := true
+			var last: Vector2 = line[0]
+			var gone := 0.0
+			for q: Vector2 in line:
+				if gone > 30.0:
+					break
+				good = good and w.clear_path(last, q, 1.0)
+				gone += last.distance_to(q)
+				last = q
+			through = through or (good and last.x < edge.x - 15.0)
+		west_ok = west_ok and ok and through
 	check(west_ok, "deux rues relient le Vieux-Carillon à la Plage")
 	check(w.clear_path(_old(24, 2), _old(24, -10), 1.0) and w.clear_path(_old(56, 2), _old(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
 	check(w.blocked(Vector2(312, -1.5), 0.5) and w.blocked(Vector2(-120, -241.5), 0.5) and w.blocked(Vector2(-241.5, 120), 0.5), "la ville a des bords là où il n'y a pas de quartier")
@@ -1288,3 +1312,89 @@ func _test_facades() -> void:
 	wb._bc = Vector2(9, 9)
 	check(wb._blind(Vector2(14.0, 9)), "façades : le mur collé à la maison voisine est aveugle")
 	check(not wb._blind(Vector2(9, 14.0)), "façades : le mur sur la rue garde ses fenêtres")
+
+
+## Feux tricolores, stationnement, commerces de rez-de-chaussée, voitures garées.
+func _test_street_life() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var sig := w.signals
+	check(sig.signals.size() >= 8, "des feux tricolores aux grands carrefours (%d)" % sig.signals.size())
+	var both_green := false
+	var cycles_ok := true
+	for i in sig.signals.size():
+		var groups := {}
+		for arm in sig.signals[i].arms:
+			groups[int(arm.group)] = true
+		cycles_ok = cycles_ok and groups.size() == 2
+		for k in 80:
+			sig.time = k * 0.5
+			if sig.light(i, 0) != TrafficSignals.Light.RED and sig.light(i, 1) != TrafficSignals.Light.RED:
+				both_green = true
+	check(cycles_ok, "chaque carrefour à feux a deux groupes d'arrivées")
+	check(not both_green, "jamais deux axes au vert (ou à l'orange) en même temps")
+	sig.time = 0.0
+	var seen := {}
+	for k in 40:
+		sig.time = k
+		seen[sig.light(0, 0)] = true
+	check(seen.size() == 3, "un feu passe au vert, à l'orange et au rouge")
+	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
+	var stops := sig.stops_on(lanes)
+	var count := 0
+	for li in stops:
+		count += li.size()
+	check(count >= sig.signals.size(), "les voies ont leurs lignes d'arrêt aux feux (%d)" % count)
+	# Places de stationnement : libres, hors des voies de circulation, au bord de la chaussée.
+	var slots: Array = ZONE.get("parking", [])
+	check(slots.size() > 100, "des places de stationnement le long des rues (%d)" % slots.size())
+	var free_ok := true
+	var lane_ok := true
+	for sl in slots:
+		var p := Vector2(sl[0], sl[1])
+		if w.blocked(p, 0.9):
+			free_ok = false
+		for li in lanes.lanes.size():
+			var q := lanes.project(li, p)
+			if not q.is_empty() and absf(q.lat) < 1.9 and lanes.point_at(li, q.s).distance_to(p) < 1.9:
+				lane_ok = false
+	check(free_ok, "les places de stationnement sont libres (ni mur ni objet)")
+	check(lane_ok, "aucune place sur une voie de circulation")
+	# Commerces et mobilier.
+	var shops := 0
+	var known := true
+	for b in ZONE.buildings:
+		if b.has("shop"):
+			shops += 1
+			known = known and preload("res://data/storefronts.gd").KINDS.has(b.shop.kind)
+	check(shops > 50 and known, "des commerces au rez-de-chaussée des maisons (%d)" % shops)
+	var types := {}
+	for p in ZONE.props:
+		types[p.type] = types.get(p.type, 0) + 1
+	check(types.get("traffic_light", 0) >= sig.signals.size() * 2 and types.get("bin", 0) > 30 and types.get("sign", 0) > 10 and types.get("cafe_table", 0) > 20,
+		"feux, poubelles, panneaux et terrasses dans les rues")
+	# Voitures garées : près du joueur seulement, la place reste vide quand on en prend une.
+	var vehicles: Array[Vehicle] = []
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var spawn := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		vehicles.append(v)
+		scene.add_child(v)
+		return v
+	var remove := func(v: Vehicle) -> void:
+		vehicles.erase(v)
+		v.queue_free()
+	var parked := ParkedCars.new(slots, spawn, remove)
+	var here := Vector2(slots[0][0], slots[0][1])
+	parked.update(0.0, here, vehicles, true)
+	var near_ok := parked.cars.size() > 0 and parked.cars.size() <= ParkedCars.MAX_CARS
+	for v in vehicles:
+		near_ok = near_ok and v.pos2.distance_to(here) < ParkedCars.NEAR and v.kind == "parked"
+	check(near_ok, "des voitures garées autour du joueur (%d)" % parked.cars.size())
+	var taken: Vehicle = vehicles[0]
+	parked.release(taken)
+	check(taken.kind == "extra" and parked.emptied.size() == 1, "une voiture garée prise devient une voiture ordinaire")
+	parked.update(0.0, here + Vector2(5000, 0), vehicles, true)
+	await process_frame
+	check(parked.cars.is_empty() and vehicles.size() == 1, "loin, les voitures garées disparaissent (sauf celle qu'on a prise)")
+	scene.queue_free()

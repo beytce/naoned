@@ -354,8 +354,124 @@ def rack():
 	return b.finish()
 
 
+# ————————————————————— Carrefours et trottoirs —————————————————————
+
+POLE = lin("#8f9599")       # acier galvanisé
+DARK = lin("#24272b")
+
+
+def plate(pts, y0, y1):
+	"""Plaque plate (polygone convexe dans le plan x-z de Blender) entre y0 et y1 : face avant en y0."""
+	bm = bmesh.new()
+	front = [bm.verts.new((x, y0, z)) for x, z in pts]
+	back = [bm.verts.new((x, y1, z)) for x, z in pts]
+	n = len(pts)
+	bm.faces.new(front)
+	bm.faces.new(list(reversed(back)))
+	for i in range(n):
+		j = (i + 1) % n
+		bm.faces.new((front[j], front[i], back[i], back[j]))
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+	return bm
+
+
+def tri(cx, cz, r, up=True):
+	k = 1 if up else -1
+	return [(cx + r * math.cos(a), cz + k * r * math.sin(a)) for a in (math.pi / 2, math.pi / 2 + math.tau / 3, math.pi / 2 + 2 * math.tau / 3)][::k]
+
+
+def traffic_light():
+	"""Feu tricolore sur son mât : boîtier sombre à trois feux (rouge en haut), visières, boîtier
+	d'appel piéton. Les feux sont éteints ici : le jeu allume par-dessus celui qui brille."""
+	b = Builder("traffic_light_0", 40, smooth_angle=0.75)
+	b.add(cyl(0.12, 0.09, 0.1, 0, 10), "metal", solid(POLE))
+	b.add(tube((0, 0, 0.05), (0, 0, 3.1), 0.055, 8), "metal", ao(POLE, 0, 3.1, 0.85))
+	b.add(rbox(-0.17, 0.17, -0.11, 0.11, 2.1, 3.06, 0.05, 2), "plain", solid(DARK))
+	# Plaque de contraste blanche bordée, derrière le boîtier.
+	b.add(rbox(-0.27, 0.27, 0.11, 0.13, 2.02, 3.14, 0.04, 1), "plain", solid(lin("#e9e9e4")))
+	for z, c in ((2.9, "#5a1d1a"), (2.6, "#5a4512"), (2.3, "#163f28")):
+		b.add(disc(0, -0.115, z, 0.1, 0.03, 16, "y"), "plain", solid(lin(c)))
+		bm = rbox(-0.13, 0.13, -0.24, -0.11, z + 0.1, z + 0.13, 0.01, 1)
+		b.add(bm, "plain", solid(DARK))
+	b.add(rbox(-0.08, 0.08, -0.12, -0.02, 1.0, 1.24, 0.02, 1), "plain", solid(lin("#e8c43a")))
+	b.add(cyl(0.05, 0.03, 0.08, 3.1, 8), "metal", solid(POLE))
+	return b.finish()
+
+
+def sign(name, seed, face):
+	"""Panneau de rue sur poteau galvanisé ; face(b) ajoute le dessin (devant : Blender -y)."""
+	b = Builder(name, seed, smooth_angle=0.75)
+	b.add(tube((0, 0, 0), (0, 0, 2.45), 0.03, 8), "metal", ao(POLE, 0, 2.4, 0.85))
+	face(b)
+	return b.finish()
+
+
+def priority_face(b):
+	# Intersection avec priorité à droite : triangle bordé de rouge, croix noire.
+	b.add(plate(tri(0, 2.12, 0.42), -0.04, -0.01), "plain", solid(lin("#c8342c")))
+	b.add(plate(tri(0, 2.08, 0.27), -0.05, -0.04), "plain", solid(lin("#f4f2ec")))
+	for a in (0.6, -0.6):
+		bm = rbox(-0.025, 0.025, -0.055, -0.05, -0.13, 0.13, 0.005, 1)
+		bm.transform(Matrix.Translation((0, 0, 2.06)) @ Matrix.Rotation(a, 4, "Y"))
+		b.add(bm, "plain", solid(DARK))
+	b.add(plate(tri(0, 2.12, 0.42), -0.01, 0.0), "metal", solid(POLE))
+
+
+def crossing_face(b):
+	# Passage pour piétons : carré bleu, triangle blanc, piéton noir sur des bandes.
+	b.add(rbox(-0.3, 0.3, -0.04, -0.01, 1.9, 2.5, 0.03, 1), "plain", solid(lin("#2f5fa8")))
+	b.add(plate(tri(0, 2.19, 0.26), -0.05, -0.04), "plain", solid(lin("#f4f2ec")))
+	b.add(blob(0.028, 0, Matrix.Translation((0.0, -0.058, 2.3)), random.Random(9), 0.0), "plain", solid(DARK))
+	b.add(tube((0, -0.058, 2.26), (0.01, -0.058, 2.16), 0.018, 5), "plain", solid(DARK))
+	b.add(tube((0.01, -0.058, 2.16), (-0.04, -0.058, 2.08), 0.012, 4), "plain", solid(DARK))
+	b.add(tube((0.01, -0.058, 2.16), (0.05, -0.058, 2.08), 0.012, 4), "plain", solid(DARK))
+	for x in (-0.12, -0.04, 0.04, 0.12):
+		b.add(rbox(x - 0.025, x + 0.025, -0.06, -0.05, 2.06, 2.075, 0.002, 1), "plain", solid(DARK))
+	b.add(rbox(-0.3, 0.3, -0.01, 0.0, 1.9, 2.5, 0.02, 1), "metal", solid(POLE))
+
+
+def street_bin():
+	"""Poubelle de rue : poteau vert, cerceau, sac transparent qui pend, couvercle."""
+	b = Builder("bin_0", 41, smooth_angle=0.75)
+	green = lin("#2f5a3f")
+	b.add(tube((0, 0.2, 0), (0, 0.2, 1.05), 0.035, 8), "metal", ao(green, 0, 1.0, 0.8))
+	b.add(ring(0.21, 0.018, 0.9, 24, 6), "metal", solid(green))
+	b.add(tube((0, 0.2, 0.9), (0, 0.19, 0.9), 0.03, 6), "metal", solid(green))
+	bag = blob(0.22, 1, Matrix.Translation((0, 0, 0.6)) @ Matrix.Diagonal((1, 1, 1.45, 1)), random.Random(11), 0.08)
+	b.add(bag, "plain", lambda co, n: scale_col(lin("#c9d3c6"), 0.85 + 0.15 * max(0.0, min(1.0, (co.z - 0.3) / 0.6))))
+	b.add(cyl(0.24, 0.2, 0.08, 0.92, 20), "metal", solid(scale_col(green, 1.1)))
+	return b.finish()
+
+
+def cafe_table():
+	"""Table de bistrot ronde (dessus clair, pied en fonte) et deux chaises en rotin à assise
+	tressée (« paint » : couleur du café), face à face le long de la rue."""
+	b = Builder("cafe_table_0", 42, smooth_angle=0.8)
+	b.add(cyl(0.22, 0.2, 0.04, 0, 14), "metal", solid(IRON))
+	b.add(tube((0, 0, 0.02), (0, 0, 0.72), 0.03, 8), "metal", solid(IRON))
+	b.add(cyl(0.33, 0.33, 0.04, 0.72, 24), "stone", solid(lin("#efece4")))
+	b.add(ring(0.33, 0.015, 0.74, 24, 5), "metal", solid(lin("#b8a070")))
+	rattan = lin("#b98250")
+	for sx in (-1, 1):
+		x = sx * 0.62
+		for dx, dy in ((-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)):
+			b.add(tube((x + dx, dy, 0), (x + dx * 0.9, dy * 0.9, 0.44), 0.018, 5), "wood", solid(rattan))
+		b.add(rbox(x - 0.21, x + 0.21, -0.21, 0.21, 0.43, 0.47, 0.03, 1), "paint", solid(W))
+		bx = x + sx * 0.2
+		for dy in (-0.18, 0.18):
+			b.add(tube((bx, dy, 0.44), (bx + sx * 0.05, dy, 0.88), 0.018, 5), "wood", solid(rattan))
+		bm = rbox(bx - 0.02, bx + 0.02, -0.19, 0.19, 0.62, 0.86, 0.02, 1)
+		b.add(bm, "paint", solid(W))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
+	traffic_light()
+	sign("sign_priority_0", 43, priority_face)
+	sign("sign_crossing_0", 44, crossing_face)
+	street_bin()
+	cafe_table()
 	lamp()
 	bench()
 	fountain()

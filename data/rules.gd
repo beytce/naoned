@@ -29,6 +29,8 @@ const RUN_OVER_DAMAGE := 8.0
 const CRIMES := {
 	"assault": {"points": 20, "range": 16.0, "name": "Agression"},
 	"carjack": {"points": 25, "range": 16.0, "name": "Vol de voiture"},
+	# Voiture garée forcée : vu de plus près (pas de conducteur qui crie).
+	"break_in": {"points": 20, "range": 12.0, "name": "Vol de voiture"},
 	"gunfire": {"points": 30, "range": 24.0, "name": "Coups de feu"},
 	"murder": {"points": 60, "range": 18.0, "name": "Meurtre"},
 	"steal_police": {"points": 40, "range": 18.0, "name": "Vol d'une voiture de police"},
@@ -38,6 +40,8 @@ const CRIMES := {
 	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.
 	"robbery_big": {"points": 110, "range": 18.0, "name": "Braquage d'une bijouterie"},
 }
+## Une voiture garée qu'on force a une chance sur trois d'avoir une alarme (les passants l'entendent).
+const CAR_ALARM_CHANCE := 0.35
 ## Points pour atteindre 1, 2, 3, 4, 5 étoiles.
 const WANTED_STEPS := [20, 50, 110, 200, 320]
 const WANTED_MAX_POINTS := 400

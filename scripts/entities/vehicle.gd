@@ -135,6 +135,9 @@ func drive(delta: float, controls: Dictionary) -> void:
 	if wrecked:
 		controls = {}
 	var driven := not controls.is_empty()
+	# À l'arrêt, sans personne : rien à calculer (les voitures garées sont nombreuses).
+	if not driven and speed == 0.0 and impact <= 0.0 and bubble_time <= 0.0:
+		return
 	var throttle: float = controls.get("throttle", 0.0)
 	var steer_in: float = controls.get("steer", 0.0)
 	var handbrake: bool = controls.get("handbrake", true) if driven else true
