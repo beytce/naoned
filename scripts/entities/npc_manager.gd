@@ -378,6 +378,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.bump_count = 0
 		if n.state == Npc.State.FIXED:
 			n.model.rotation.y = -n.facing
+			n.model.expression = "fear" if n.has_meta("hands_up") else ""
 			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
@@ -417,6 +418,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			# Il titube : la figurine penche d'un côté puis de l'autre.
 			n.stagger -= delta
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
+		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else ""))
 		n.model.animate(speed, delta, n.fall, wave, false, tilt)
 	return events
 

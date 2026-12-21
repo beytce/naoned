@@ -64,7 +64,13 @@ func _init(look: Dictionary, xray := false) -> void:
 	var head := Node3D.new()
 	head.position = Vector3(0, 1.12, 0)
 	body.add_child(head)
-	_model(head, "head_0", {"skin": look.skin, "eye": "#231f2b", "white": C_WHITE, "cheek": "#f0958a", "mouth": "#94434d"})
+	_head = head
+	for mi in _model(head, "head_0", {"skin": look.skin, "eye": "#231f2b", "white": C_WHITE, "cheek": "#f0958a", "mouth": "#94434d"}):
+		if mi.get_meta("mat", "") in ["eye", "white"]:
+			# Yeux : on les écrase verticalement autour de leur centre pour cligner ou plisser.
+			var center := mi.mesh.get_aabb().get_center()
+			mi.set_meta("center", center)
+			_eyes.append(mi)
 	var style: String = look.hair_style
 	var hair_colors := {"hair": look.hair, "cloth": look.shirt, "white": C_WHITE, "inner": "#ffb3c7"}
 	match style:
@@ -108,6 +114,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		arm_r.add_child(_phone)
 		_model(_phone, "phone_0", {"case": "#2f2a3a", "screen": "#8fd6ff"})
 	var build: float = look.get("build", 1.0)
+	_build = build
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
 	# Ombre de contact douce sous la figurine (posée au sol, ne suit pas le corps qui tombe).
@@ -121,6 +128,27 @@ var shadow: MeshInstance3D
 
 var _mask: Node3D
 var _umbrella: Node3D
+var _head: Node3D
+var _eyes: Array[MeshInstance3D] = []
+var _build := 1.0
+var _time := randf() * 10.0
+var _was_moving := 0.0
+var _jiggle := 0.0
+var _jiggle_v := 0.0
+var _last_yaw := 0.0
+var _lean := 0.0
+var _look_timer := 0.0
+var _look_goal := 0.0
+var _hop := 0.0
+var _blink_timer := randf_range(1.0, 4.0)
+var _blink := 0.0
+var _eye_open := 1.0
+var _eye_wide := 1.0
+var _prev_expr := ""
+## Expression : "" (normale), "fear" (peur), "angry" (colère), "ko" (assommé).
+var expression := ""
+## Assis au volant d'une voiture (mains sur le volant).
+var driving := false
 
 
 ## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
@@ -143,7 +171,8 @@ func set_mask(on: bool) -> void:
 
 
 ## Pièce modelée : une maille par matériau, teinte prise dans colors (nom du matériau → couleur).
-func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZERO) -> void:
+func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZERO) -> Array[MeshInstance3D]:
+	var made: Array[MeshInstance3D] = []
 	if not _model_meshes.has(name):
 		var list: Array[Mesh] = []
 		var mats: Array[String] = []
@@ -161,7 +190,10 @@ func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZER
 		m.mesh = entry[0][k]
 		m.material_override = _mat(colors.get(entry[1][k], "#888888"))
 		m.position = pos
+		m.set_meta("mat", entry[1][k])
 		parent.add_child(m)
+		made.append(m)
+	return made
 
 
 func _part(parent: Node3D, mesh: Mesh, color: Variant, pos: Vector3) -> MeshInstance3D:
@@ -294,14 +326,56 @@ func _fade_children(n: Node, t: float) -> void:
 func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false, tumble := 0.0) -> void:
 	var moving := minf(1.0, speed / 2.0)
 	phase += delta * (4.0 + speed * 2.4)
+	_time += delta
 	var s := sin(phase) * 0.7 * moving
 	leg_l.rotation.z = s
 	leg_r.rotation.z = -s
 	arm_l.rotation.z = -s * 0.9
 	arm_r.rotation.z = s * 0.9 + wave * (1.8 + sin(phase * 2) * 0.3)
 	arm_r.rotation.x = -wave * 0.4
-	body.position.y = absf(cos(phase)) * 0.06 * moving
-	body.rotation.z = -0.08 * minf(1.0, speed / 6.0)
+	# Démarche de figurine (étape 20) : petits sauts à chaque pas, le corps s'écrase en touchant
+	# le sol et s'étire en l'air, la tête balance ; au repos, il respire.
+	var step := absf(cos(phase))
+	var run := minf(1.0, speed / 6.0)
+	body.position.y = step * (0.07 + 0.05 * run) * moving
+	var stretch := (step - 0.5) * (0.09 + 0.05 * run) * moving
+	# Arrêt brusque : petite secousse amortie (ressort).
+	if _was_moving > 0.6 and moving < 0.2:
+		_jiggle_v -= 2.6 * _was_moving
+	_was_moving = lerpf(_was_moving, moving, minf(1.0, delta * 6.0))
+	_jiggle_v += (-_jiggle * 220.0 - _jiggle_v * 14.0) * delta
+	_jiggle += _jiggle_v * delta
+	var breathe := sin(_time * 2.2) * 0.018 * (1.0 - moving)
+	var sy := 1.0 + stretch + _jiggle * 0.12 + breathe
+	body.scale.y = sy
+	var squash := 1.0 / sqrt(maxf(0.6, sy))
+	body.scale.x = _build * squash
+	body.scale.z = _build * squash
+	body.rotation.z = -0.08 * run - 0.1 * run * run
+	# Penche dans les virages (selon la vitesse de rotation de la figurine).
+	var yaw := rotation.y
+	var turn := angle_difference(_last_yaw, yaw) / maxf(delta, 0.001)
+	_last_yaw = yaw
+	_lean = lerpf(_lean, clampf(turn * 0.06 * moving, -0.3, 0.3), minf(1.0, delta * 8.0))
+	body.rotation.x = _lean
+	if _head:
+		# Tête qui balance en marchant ; au repos, elle regarde parfois autour d'elle.
+		_look_timer -= delta
+		if _look_timer <= 0.0:
+			_look_timer = randf_range(1.5, 4.5)
+			_look_goal = randf_range(-0.6, 0.6) if randf() < 0.6 else 0.0
+		var look_y := _look_goal * (1.0 - moving)
+		_head.rotation.y = lerpf(_head.rotation.y, look_y, minf(1.0, delta * 3.0))
+		_head.rotation.x = sin(phase) * 0.07 * moving
+		_head.rotation.z = -step * 0.05 * moving
+	# Sursaut quand il prend peur.
+	if expression == "fear" and _prev_expr != "fear":
+		_hop = 1.0
+	_prev_expr = expression
+	if _hop > 0.0:
+		_hop = maxf(0.0, _hop - delta * 3.5)
+		body.position.y += sin(_hop * PI) * 0.22
+	_face(fall, delta)
 	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
 	if sit > 0.0:
@@ -349,3 +423,41 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation.x = -0.25
 	elif arm_l.rotation.x != 0.0 and swing <= 0:
 		arm_l.rotation.x = 0.0
+	if driving:
+		# Au volant : assis, les deux mains sur le volant.
+		leg_l.rotation.z = 1.35
+		leg_r.rotation.z = 1.35
+		arm_l.rotation.z = 1.1 + sin(_time * 1.3) * 0.03
+		arm_r.rotation.z = 1.1 - sin(_time * 1.3) * 0.03
+		arm_l.rotation.x = 0.25
+		arm_r.rotation.x = -0.25
+		body.position.y = 0.0
+		body.scale = Vector3(_build, 1.0, _build)
+
+
+## Yeux : clignement de temps en temps, grands ouverts de peur, plissés de colère, fermés à terre.
+func _face(fall: float, delta: float) -> void:
+	if _eyes.is_empty():
+		return
+	_blink_timer -= delta
+	if _blink_timer <= 0.0:
+		_blink_timer = randf_range(2.0, 5.0)
+		_blink = 0.14
+	var open := 1.0
+	var wide := 1.0
+	match expression:
+		"fear":
+			wide = 1.28
+		"angry":
+			open = 0.5
+	if fall > 0.6 or expression == "ko":
+		open = 0.12
+	if _blink > 0.0:
+		_blink -= delta
+		open = minf(open, 0.1)
+	_eye_open = lerpf(_eye_open, open, minf(1.0, delta * 30.0))
+	_eye_wide = lerpf(_eye_wide, wide, minf(1.0, delta * 10.0))
+	for mi in _eyes:
+		var c: Vector3 = mi.get_meta("center")
+		var b := Basis.from_scale(Vector3(_eye_wide, _eye_open * _eye_wide, _eye_wide))
+		mi.transform = Transform3D(b, c - b * c)

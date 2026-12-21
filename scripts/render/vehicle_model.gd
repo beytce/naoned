@@ -355,6 +355,7 @@ func set_driver(look: Dictionary) -> void:
 	# se dessinait en violet à travers le conducteur.
 	_driver = CharacterModel.new(look, true)
 	_driver.shadow.visible = false
+	_driver.driving = not (_style in ["velo", "trottinette"])
 	var seat: Array = SEATS.get(_style, SEATS.citadine)
 	_driver.scale *= seat[1]
 	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;
