@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 5
+const VERSION := 6
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -123,6 +123,11 @@ static func _auto_flats(z: Dictionary) -> Array:
 			"e": at = Vector2(it.x + it.w + 1.5, it.y + it.h * float(door.at))
 			"w": at = Vector2(it.x - 1.5, it.y + it.h * float(door.at))
 		out.append({"rect": [it.x - 0.6, it.y - 0.6, it.w + 1.2, it.h + 1.2], "at": [at.x, at.y], "blend": 3.0})
+		if it.has("garage"):
+			# Box et place de garage au niveau de la porte du studio.
+			var r := Rect2(it.garage.box.x, it.garage.box.y, it.garage.box.w, it.garage.box.h).merge(
+				Rect2(it.garage.bay.x, it.garage.bay.y, it.garage.bay.w, it.garage.bay.h))
+			out.append({"rect": [r.position.x - 0.6, r.position.y - 0.6, r.size.x + 1.2, r.size.y + 1.2], "at": [at.x, at.y], "blend": 3.0})
 	var g: Dictionary = z.get("chop_shop", {})
 	if not g.is_empty():
 		out.append({"rect": [g.x, g.y, g.w, g.h], "at": [g.x + g.w / 2.0, g.y + 0.5], "blend": 3.0})
@@ -255,6 +260,11 @@ func _reserve_hand_made() -> void:
 	for it: Dictionary in zone.get("interiors", []):
 		_take(rect_poly(it.x, it.y, it.w, it.h, 0.8))
 		_take(rect_poly(it.x, it.y, it.w, it.h), true)
+		# Le studio du joueur : son box et sa place de garage (étape 19).
+		for key in ["box", "bay"]:
+			if it.has("garage"):
+				var r: Dictionary = it.garage[key]
+				_take(rect_poly(r.x, r.y, r.w, r.h, 0.8))
 	var g: Dictionary = zone.get("chop_shop", {})
 	if not g.is_empty():
 		_take(rect_poly(g.x, g.y, g.w, g.h, 0.8))

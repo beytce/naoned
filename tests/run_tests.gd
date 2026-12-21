@@ -105,6 +105,8 @@ func _run() -> void:
 	await _test_weather()
 	print("Boutiques vivantes")
 	_test_shop_life()
+	print("Le studio")
+	await _test_home()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -141,10 +143,18 @@ func _test_zone() -> void:
 			"e": edge.x = inner.end.x
 			"w": edge.x = inner.position.x
 		var inside := edge + into * 0.8
+		var is_home: bool = it.def.get("home", false)
+		if is_home:
+			# Le studio est fermé à clé tant qu'on ne l'a pas acheté.
+			check(not w.clear_path(door, inside, Player.RADIUS), "studio fermé à clé avant l'achat")
+			w.set_door(String(it.def.id) + ":home_door", true)
 		check(w.clear_path(door, inside, Player.RADIUS), "on entre à pied : %s" % it.def.name)
 		check(w.interior_at(inside) == it, "à l'intérieur : %s" % it.def.name)
 		var deeper := edge + into * 1.2
 		check(not w.clear_path(door, deeper, 0.95), "la voiture ne passe pas la porte : %s" % it.def.name)
+		if is_home:
+			w.set_door(String(it.def.id) + ":home_door", false)
+			continue
 		var k: Dictionary = it.def.keeper
 		check(inner.has_point(Vector2(k.x, k.y)), "le marchand est dans sa boutique : %s" % it.def.name)
 		# On peut s'approcher du marchand à portée de parole (comptoir entre les deux).
@@ -2142,3 +2152,96 @@ func _test_shop_life() -> void:
 		doors.update(0.1, d.it.door_outside + ShopLife.outward(d.it.def) * 8.0, true, [])
 	check(d.open == 0.0, "puis se referme")
 	doors.queue_free()
+
+
+func _test_home() -> void:
+	const HOME_DATA := preload("res://data/home.gd")
+	var w := ZoneWorld.new(ZONE)
+	var home := Home.new(w)
+	check(home.enabled() and preload("res://data/city.gd").district_at(ZONE, (home.it.inner as Rect2).get_center()).contains("Carillon"), "un studio au Vieux-Carillon")
+	var it: Dictionary = home.it
+	var inner: Rect2 = it.inner
+	# Placé proprement : porte sur la rue, rien d'autre dessus, garage à côté sur la rue.
+	check(not w.blocked(it.door_outside, Player.RADIUS), "devant la porte, on passe")
+	var door := ZoneWorld.door_rect(it).get_center()
+	check(w.blocked(door, 0.3) and not w.door_open(home.key()), "porte fermée à clé tant qu'il n'est pas acheté")
+	var bay := home.bay()
+	check(not w.blocked(bay.get_center(), 1.0) and bay.size.x > 5.5 and bay.size.y > 5.5, "place de garage libre, assez grande pour une voiture")
+	check(absf(w.relief_at(bay.get_center()) - w.relief_at(it.door_outside)) < 0.4, "place de garage au niveau de la rue")
+	var node := w.nearest_node(bay.get_center())
+	check(not node.is_empty() and bay.get_center().distance_to(node.pos) < 16.0, "la place donne sur la rue")
+	for kind in ["bed", "wardrobe", "safe", "kitchen", "sofa"]:
+		check(inner.has_point(home.spot(kind)), "meuble dans le studio : %s" % kind)
+	var entry: Vector2 = it.door_outside - ShopLife.outward(it.def) * 1.4
+	w.set_door(home.key(), true)
+	home.owned = true
+	for kind in ["bed", "wardrobe", "safe"]:
+		var f := home.spot(kind)
+		var ok := false
+		for a in 24:
+			var p := f + Vector2.from_angle(a * TAU / 24.0) * 1.2
+			if inner.has_point(p) and not w.blocked(p, Player.RADIUS) and home.furniture_at(p) == kind and _walkable(w, inner, entry, p):
+				ok = true
+				break
+		check(ok, "on atteint le meuble depuis la porte : %s" % kind)
+	home.owned = false
+	check(home.furniture_at(home.spot("bed")) == "", "pas à soi : on ne s'en sert pas")
+	w.set_door(home.key(), false)
+	check(not w.blocked(home.spot("rug"), 0.3), "on marche sur le tapis")
+	# Achat.
+	var player := Player.new()
+	player.money = 2000
+	check(home.buy(player) != "" and not home.owned and player.money == 2000, "trop cher : on ne l'a pas")
+	player.money = HOME_DATA.PRICE + 10
+	check(home.buy(player) == "" and home.owned and player.money == 10, "acheté une fois pour toutes (%d €)" % HOME_DATA.PRICE)
+	check(home.buy(player) != "" and player.money == 10, "on ne le paie pas deux fois")
+	# Sommeil.
+	check(is_equal_approx(Home.sleep_hours(23.0), 8.0) and is_equal_approx(Home.sleep_hours(9.0), 11.0) and is_equal_approx(Home.sleep_hours(7.2), 12.8), "on se réveille à 7 h ou à 20 h")
+	check(Home.sleep_hours(6.9) > 1.0, "pas de sieste de cinq minutes")
+	# Coffre-fort.
+	player.give_weapon("pistol", 12)
+	player.weapon = "pistol"
+	player.loot = {"jewels": 500, "cash": 1000, "gold": 2400}
+	player.gold_piles = 1
+	check(home.store_weapon(player, "pistol") and not player.owns("pistol") and player.weapon == "fists" and home.stash.weapons.pistol == 12, "on range le pistolet et ses balles")
+	check(not home.store_weapon(player, "fists"), "on garde ses poings")
+	check(home.store_loot(player) == 3900 and player.loot_total() == 0 and home.stash_loot() == 3900 and player.gold_piles == 0, "on range le butin")
+	player.confiscate()
+	player.drop_loot()
+	check(home.stash.weapons.has("pistol") and home.stash_loot() == 3900, "arrêté : ce qui est au coffre ne se perd pas")
+	check(home.take_weapon(player, "pistol") and player.owns("pistol") and player.ammo.pistol == 12 and home.stash.weapons.is_empty(), "on reprend le pistolet")
+	check(home.take_loot(player) == 3900 and home.stash_loot() == 0 and player.gold_piles == 1, "on reprend le butin")
+	# Sauvegarde v13.
+	home.store_weapon(player, "pistol")
+	var back := Home.new(w)
+	back.apply_save(home.snapshot())
+	check(back.owned and back.stash.weapons.pistol == 12, "le studio se sauvegarde")
+	var base := {"zone": "carillon", "driving": "", "player": {"x": 1, "y": 2, "facing": 0,
+		"wardrobe": [["top", 1, 2], ["hat", 99, 0], ["nope", 0, 0], ["top", 1, 2]]},
+		"vehicles": [{"id": "h1", "kind": "home", "x": 1, "y": 2, "heading": 0}]}
+	var v13 := base.duplicate(true)
+	v13.version = 13
+	v13.home = {"owned": true, "stash": {"weapons": {"pistol": 7, "bazooka": 1}, "loot": {"cash": 50}, "gold_piles": 0}}
+	var parsed := SaveManager.parse(JSON.stringify(v13))
+	check(parsed.home.owned and parsed.home.stash.weapons == {"pistol": 7} and parsed.home.stash.loot.cash == 50, "la sauvegarde relit le studio (et ignore une arme inconnue)")
+	check(parsed.player.wardrobe == [["top", 1, 2]], "la garde-robe se relit (articles inconnus ignorés)")
+	check(parsed.vehicles.size() == 1 and parsed.vehicles[0].kind == "home", "la voiture du garage se relit")
+	var v12 := base.duplicate(true)
+	v12.version = 12
+	var old := SaveManager.parse(JSON.stringify(v12))
+	check(not old.is_empty() and old.home.is_empty(), "une partie d'avant se relit (pas de studio)")
+	# Garde-robe : seulement ce qu'on a acheté (et les articles gratuits).
+	var menu := ClothesMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.open("Armoire", player, [["top", 1, 3]])
+	var tops := menu.choices("top")
+	check(tops.has([1, 3]) and tops.size() == 2 and menu.wardrobe_mode, "l'armoire propose ce qu'on porte et ce qu'on a acheté")
+	var hats := menu.choices("hat")
+	check(hats.has([0, 0]) and hats.size() == 1, "tête nue toujours possible, pas de chapeau qu'on n'a pas acheté")
+	menu.close()
+	menu.open("Maison Bobine", player)
+	check(not menu.wardrobe_mode, "au magasin, tout est à vendre")
+	menu.queue_free()
+	player.free()
+

@@ -22,6 +22,13 @@ var _title: Label
 var _money_label: Label
 var _rows: VBoxContainer
 var _close: Button
+var _hint: Label
+## Garde-robe du studio (étape 19) : seulement ce qu'on a déjà acheté, sans payer.
+var wardrobe_mode := false
+## Articles possédés : [rayon, modèle, couleur].
+var items: Array = []
+## Articles achetés pendant cette visite (le jeu les ajoute à la garde-robe).
+var bought_items: Array = []
 
 
 func _init() -> void:
@@ -54,7 +61,8 @@ func _ready() -> void:
 	head.add_child(_title)
 	_money_label = _label("", 20, C.TEAL.darkened(0.25))
 	head.add_child(_money_label)
-	box.add_child(_label("< > : modèle · pastille : couleur · prix : acheter", 12, Color(C.INK, 0.6)))
+	_hint = _label("", 12, Color(C.INK, 0.6))
+	box.add_child(_hint)
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 6)
 	box.add_child(_rows)
@@ -63,7 +71,12 @@ func _ready() -> void:
 	box.add_child(_close)
 
 
-func open(shop_name: String, player: Player) -> void:
+func open(shop_name: String, player: Player, owned_items = null) -> void:
+	wardrobe_mode = owned_items != null
+	items = owned_items if owned_items != null else []
+	bought_items = []
+	_hint.text = "< > : tes vêtements · Mettre : les enfiler" if wardrobe_mode else "< > : modèle · pastille : couleur · prix : acheter"
+	_close.text = "Fermer l'armoire" if wardrobe_mode else "Sortir de la cabine"
 	is_open = true
 	visible = true
 	_title.text = shop_name
@@ -127,20 +140,21 @@ func _build(focus_key := "") -> void:
 		swatch.custom_minimum_size.x = 38
 		swatch.set_meta("key", id + ":color")
 		swatch.tooltip_text = "Couleur"
-		swatch.disabled = s.colors.is_empty() or model[0] == ""
-		if swatch.disabled:
+		swatch.disabled = s.colors.is_empty() or model[0] == "" or wardrobe_mode
+		if swatch.disabled and (s.colors.is_empty() or model[0] == ""):
 			swatch.modulate.a = 0.0
+		if swatch.disabled:
 			swatch.focus_mode = Control.FOCUS_NONE
 		swatch.pressed.connect(func(): _tint(id))
 		row.add_child(swatch)
 		var wearing: bool = pick == CLOTHES.current(owned, id)
-		var price := CLOTHES.price(id, pick[0])
+		var price := 0 if wardrobe_mode else CLOTHES.price(id, pick[0])
 		var buy: Button
 		if wearing:
 			buy = _button("Porté", Color("#efe7f5"), Color(C.INK, 0.6))
 			buy.disabled = true
 		else:
-			buy = _button(("Prendre" if price == 0 else "%d €" % price), C.ACCENT, Color.WHITE)
+			buy = _button(("Mettre" if wardrobe_mode else ("Prendre" if price == 0 else "%d €" % price)), C.ACCENT, Color.WHITE)
 			buy.disabled = _money < price
 			buy.pressed.connect(func(): _buy(id))
 		buy.set_meta("key", id + ":buy")
@@ -150,14 +164,39 @@ func _build(focus_key := "") -> void:
 			if b.get_meta("key") == focus_key and not b.disabled:
 				refocus = b
 	if refocus == null:
-		refocus = _rows.get_child(0).get_child(1) if focus_key == "" else _close
-	refocus.call_deferred("grab_focus")
+		refocus = _rows.get_child(0).get_child(2) if focus_key == "" else _close
+	var target := refocus
+	(func(): if is_instance_valid(target) and target.is_inside_tree(): target.grab_focus()).call_deferred()
+
+
+## Garde-robe : ce qu'on peut mettre dans un rayon ([modèle, couleur]) : les articles gratuits
+## (tête nue, sans lunettes…), ce qu'on a acheté et ce qu'on porte.
+func choices(id: String) -> Array:
+	var s := CLOTHES.section(id)
+	var out: Array = []
+	for m in s.models.size():
+		if int(s.models[m][2]) == 0:
+			out.append([m, 0])
+	for it: Array in items:
+		if it[0] == id and not out.has([it[1], it[2]]):
+			out.append([int(it[1]), int(it[2])])
+	var now := CLOTHES.current(owned, id)
+	if not out.has(now):
+		out.append(now)
+	return out
 
 
 ## Rayon id : article suivant (modèle, puis toutes ses couleurs, puis le modèle suivant).
 func _step(id: String, dir: int) -> void:
 	var s := CLOTHES.section(id)
 	var pick: Array = _pick[id]
+	if wardrobe_mode:
+		var list := choices(id)
+		var i := list.find(pick)
+		_pick[id] = list[posmod(i + dir, list.size())]
+		preview.emit(trial())
+		_build(id + (":next" if dir > 0 else ":prev"))
+		return
 	_pick[id] = [posmod(pick[0] + dir, s.models.size()), pick[1]]
 	preview.emit(trial())
 	_build(id + (":next" if dir > 0 else ":prev"))
@@ -174,10 +213,12 @@ func _tint(id: String) -> void:
 
 func _buy(id: String) -> void:
 	var pick: Array = _pick[id]
-	var price := CLOTHES.price(id, pick[0])
+	var price := 0 if wardrobe_mode else CLOTHES.price(id, pick[0])
 	if _money < price:
 		return
 	_money -= price
+	if not wardrobe_mode:
+		bought_items.append([id, int(pick[0]), int(pick[1])])
 	owned = CLOTHES.apply(owned, id, pick[0], pick[1])
 	_pick[id] = CLOTHES.current(owned, id)
 	bought.emit(owned, price)

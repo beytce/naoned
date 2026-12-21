@@ -5,10 +5,11 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 12
+const VERSION := 13
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
+const CLOTHES := preload("res://data/clothes.gd")
 const DEFAULT_PATH := "user://save.json"
 
 var path: String
@@ -45,7 +46,8 @@ static func parse(text: String) -> Dictionary:
 		# On ne garde sa position que si le joueur était au volant.
 		if version == 1 and v.id != driving:
 			continue
-		var kind: String = v.kind if v.get("kind") in ["zone", "extra"] else "zone"
+		# « home » (étape 19) : la voiture gardée sur la place du studio.
+		var kind: String = v.kind if v.get("kind") in ["zone", "extra", "home"] else "zone"
 		vehicles.append({
 			"id": v.id, "kind": kind,
 			"name": v.name if v.get("name") is String else "la voiture",
@@ -86,7 +88,30 @@ static func parse(text: String) -> Dictionary:
 		"heists_wait": _waits(data.get("heists_wait"), RULES.HEIST_COOLDOWN),
 		# Version 12 : la météo (les anciennes parties repartent au beau temps).
 		"weather": _weather(data.get("weather")),
+		# Version 13 : le studio (acheté ou non, coffre-fort).
+		"home": _home(data.get("home")),
 	}
+
+
+## Le studio : {owned, stash: {weapons: {id: balles}, loot, gold_piles}} ; {} si absent.
+static func _home(raw) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var weapons := {}
+	var st = raw.get("stash", {})
+	if not st is Dictionary:
+		st = {}
+	if st.get("weapons") is Dictionary:
+		for k in st.weapons:
+			if k is String and WEAPONS.has(k) and k != "fists" and (st.weapons[k] is float or st.weapons[k] is int):
+				weapons[k] = maxi(0, int(st.weapons[k]))
+	var loot := {"jewels": 0, "cash": 0, "gold": 0}
+	if st.get("loot") is Dictionary:
+		for k in loot:
+			if st.loot.get(k) is float or st.loot.get(k) is int:
+				loot[k] = clampi(int(st.loot[k]), 0, 10000000)
+	return {"owned": raw.get("owned") == true,
+		"stash": {"weapons": weapons, "loot": loot, "gold_piles": clampi(int(st.gold_piles), 0, 500) if _nums(st, ["gold_piles"]) else 0}}
 
 
 ## Météo : {kind, clouds, rain, wind, wet, left} ; {} si absente ou illisible.
@@ -188,7 +213,27 @@ static func _player(p: Dictionary) -> Dictionary:
 		"gold_piles": clampi(int(p.gold_piles), 0, 50) if _nums(p, ["gold_piles"]) else 0,
 		"tools": (p.tools as Array).filter(func(t): return t is String and RULES.TOOLS.has(t)) if p.get("tools") is Array else [],
 		"mask_on": p.get("mask_on") == true,
+		# Version 13 : vêtements achetés (garde-robe du studio) : [rayon, modèle, couleur].
+		"wardrobe": _wardrobe(p.get("wardrobe")),
 	}
+
+
+static func _wardrobe(raw) -> Array:
+	var out := []
+	if not raw is Array:
+		return out
+	for it in raw:
+		if not (it is Array and it.size() == 3 and it[0] is String and (it[1] is float or it[1] is int) and (it[2] is float or it[2] is int)):
+			continue
+		var s: Dictionary = CLOTHES.section(it[0])
+		if s.is_empty() or int(it[1]) < 0 or int(it[1]) >= s.models.size():
+			continue
+		if int(it[2]) < 0 or int(it[2]) >= maxi(1, s.colors.size()):
+			continue
+		var e := [String(it[0]), int(it[1]), int(it[2])]
+		if not out.has(e):
+			out.append(e)
+	return out
 
 
 static func _loot(raw) -> Dictionary:

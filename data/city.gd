@@ -34,6 +34,7 @@ const OLD_SIDEWALK := 1.8
 const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences"]
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
+const HOME := preload("res://data/home.gd")
 ## Parties du relief mises bout à bout.
 const RELIEF := ["hills", "water", "flats"]
 
@@ -80,7 +81,7 @@ static func build(generate := true) -> Dictionary:
 	var height := 0.0
 	for script in DISTRICTS:
 		var src: Dictionary = script.ZONE.duplicate(true)
-		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id))
+		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id))
 		var z: Dictionary = to_real(src, old_streets)
 		for key in LISTS:
 			city[key].append_array(z.get(key, []))
@@ -310,6 +311,10 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 		if it.has("wake"):
 			it.wake.x = snappedf(float(it.wake.x) + shift.x, 0.01)
 			it.wake.y = snappedf(float(it.wake.y) + shift.y, 0.01)
+		for key in ["box", "bay"]:
+			if it.has("garage"):
+				it.garage[key].x = snappedf(float(it.garage[key].x) + shift.x, 0.01)
+				it.garage[key].y = snappedf(float(it.garage[key].y) + shift.y, 0.01)
 		if it.has("keeper"):
 			it.keeper.x = snappedf(it.keeper.x + shift.x, 0.01)
 			it.keeper.y = snappedf(it.keeper.y + shift.y, 0.01)

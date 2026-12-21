@@ -10,6 +10,8 @@ signal reclaim(id: String)
 ## Receleur (étape 17) : écouler le butin, acheter un outil.
 signal sell_loot
 signal buy_tool(id: String)
+## Coffre-fort du studio (étape 19) : id = une arme ou "loot" ; store = ranger (sinon reprendre).
+signal stash(id: String, store: bool)
 
 const C := preload("res://scripts/render/palette.gd")
 const W := preload("res://data/weapons.gd")
@@ -102,6 +104,12 @@ func refresh(player: Player) -> void:
 		var keep := _find_key(focus_key)
 		(keep if keep else (first if first else _close)).call_deferred("grab_focus")
 		return
+	if mode == "safe":
+		_safe_rows(player)
+		var keep := _find_key(focus_key)
+		var first := _first_enabled()
+		(keep if keep else (first if first else _close)).call_deferred("grab_focus")
+		return
 	if mode == "impound":
 		_impound_rows(player)
 		var first := _first_enabled()
@@ -151,6 +159,48 @@ func refresh(player: Player) -> void:
 		refocus.call_deferred("grab_focus")
 	elif focus_key != "":
 		_close.call_deferred("grab_focus")
+
+
+## Coffre-fort : ce qu'on porte (à ranger) et ce qui est rangé (à reprendre). impound = le coffre.
+func _safe_rows(player: Player) -> void:
+	_rows.add_child(_label("Ce qui est rangé ici ne se perd jamais, même si tu es arrêté ou mis K.-O.", 14, Color(C.INK, 0.7)))
+	var stored: Dictionary = impound.get("weapons", {})
+	var line := func(title: String, about: String, text: String, enabled: bool, key: String, cb: Callable, bg: Color) -> void:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_rows.add_child(row)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		row.add_child(col)
+		col.add_child(_label(title, 18, C.INK))
+		if about != "":
+			col.add_child(_label(about, 13, Color(C.INK, 0.65)))
+		var b := _button(text, bg, Color.WHITE)
+		b.disabled = not enabled
+		b.custom_minimum_size.x = 170
+		b.set_meta("key", key)
+		b.pressed.connect(cb)
+		row.add_child(b)
+	for id: String in W.ORDER:
+		if id == "fists":
+			continue
+		var w: Dictionary = W.WEAPONS[id]
+		var bullets := " · %d balles" if w.kind == "gun" else ""
+		if player.owns(id):
+			line.call(w.name, ("Sur toi" + bullets % int(player.ammo.get(id, 0))) if bullets != "" else "Sur toi",
+				"Ranger", true, id, func(): stash.emit(id, true), C.TEAL)
+		if stored.has(id):
+			line.call(w.name, ("Dans le coffre" + bullets % int(stored[id])) if bullets != "" else "Dans le coffre",
+				"Prendre", true, id + ":take", func(): stash.emit(id, false), C.ACCENT)
+	var loot := player.loot_total()
+	var kept := 0
+	for k in ["jewels", "cash", "gold"]:
+		kept += int(impound.get("loot", {}).get(k, 0))
+	line.call("Butin des casses", "Dans ton sac : %d € · dans le coffre : %d €" % [loot, kept],
+		"Ranger le sac", loot > 0, "loot", func(): stash.emit("loot", true), C.TEAL)
+	line.call("", "", "Reprendre le butin", kept > 0 and player.bag_room() > 0, "loot:take",
+		func(): stash.emit("loot", false), C.ACCENT)
 
 
 ## Prix du rachat d'une arme à la consigne.

@@ -34,6 +34,10 @@ static func places_of(z: Dictionary) -> Array:
 		var letter := "A" if it.get("shop", "") == "weapons" else "€"
 		var color := Color("#b9a4f0") if letter == "A" else Color("#8fd6c9")
 		# Étape 17 : banques (B) et bijouteries (◆), en or.
+		# Étape 19 : le studio du joueur (M comme maison).
+		if it.get("home", false):
+			letter = "M"
+			color = Color("#9fd38a")
 		match String(it.get("heist", {}).get("kind", "")):
 			"bank":
 				letter = "B"

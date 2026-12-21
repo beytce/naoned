@@ -99,7 +99,19 @@ func _init(zone_def: Dictionary) -> void:
 				doors[key] = dc
 				colliders.append(dc)
 				continue
+			# On marche sur le tapis.
+			if f.kind in FLOOR_KINDS:
+				continue
 			_add_rect(Rect2(f.x, f.y, f.w, f.h), f.kind)
+		if def.get("home", false):
+			# Le studio (étape 19) : porte fermée à clé tant qu'il n'est pas acheté ; box du garage.
+			var key: String = def.id + ":home_door"
+			var gr := door_rect(it)
+			var dc := {"kind": "rect", "x": gr.position.x, "y": gr.position.y, "w": gr.size.x, "h": gr.size.y, "tag": "home_door", "door": key, "off": false}
+			doors[key] = dc
+			colliders.append(dc)
+			var box: Dictionary = def.garage.box
+			_add_rect(Rect2(box.x, box.y, box.w, box.h), "wall")
 		if def.has("keeper"):
 			colliders.append({"kind": "circle", "x": def.keeper.x, "y": def.keeper.y, "r": 0.35, "tag": "keeper"})
 
@@ -164,6 +176,7 @@ func _water_walls() -> void:
 
 ## Portes des casses (étape 17) : entrée de la boutique (fermée la nuit), porte du personnel, coffre.
 const DOOR_KINDS := ["gate", "staff_door", "vault_door"]
+const FLOOR_KINDS := ["rug"]
 ## « id de la boutique:sorte » → l'obstacle (off : porte ouverte).
 var doors := {}
 var door_shapes := {}
@@ -175,6 +188,18 @@ func set_door(key: String, open: bool) -> void:
 	doors[key].off = open
 	for shape: CollisionShape3D in door_shapes.get(key, []):
 		shape.disabled = open
+
+
+## L'ouverture de la porte d'une boutique (dans l'épaisseur du mur de façade).
+static func door_rect(it: Dictionary) -> Rect2:
+	var def: Dictionary = it.def
+	var out: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(def.door.side)]
+	var gap: Vector2 = (it.door_outside as Vector2) - out * (0.8 + WALL / 2.0)
+	var half := float(def.door.width) / 2.0
+	var along := Vector2(absf(out.y), absf(out.x))
+	var a := gap - along * half - out * WALL / 2.0
+	var b := gap + along * half + out * WALL / 2.0
+	return Rect2(a, Vector2.ZERO).expand(b)
 
 
 func door_open(key: String) -> bool:

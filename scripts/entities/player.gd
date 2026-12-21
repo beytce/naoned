@@ -52,6 +52,8 @@ var gold_piles := 0
 var tools: Array = []
 ## Masque sur le visage (il faut en avoir un : look.mask).
 var mask_on := false
+## Vêtements achetés (garde-robe du studio, étape 19) : [rayon, modèle, couleur].
+var wardrobe: Array = []
 
 var alive: bool:
 	get: return down_time < 0

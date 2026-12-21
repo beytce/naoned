@@ -47,6 +47,9 @@ var saves := SaveManager.new()
 var robbery := Robbery.new()
 ## Casses : bijouteries et banques (étape 17).
 var heists: Heists
+## Le studio du joueur (étape 19).
+var home: Home
+var _for_sale: Label3D
 var _heist_view: HeistView
 var _shop_doors: ShopDoors
 var chop := ChopShop.new(ZONE)
@@ -118,6 +121,7 @@ func _ready() -> void:
 	add_child(police)
 	heists = Heists.new(world, npcs)
 	heists.is_open = clock.is_open
+	home = Home.new(world)
 	combat = Combat.new(world)
 	effects = Effects.new()
 	add_child(effects)
@@ -176,6 +180,7 @@ func _ready() -> void:
 	shop.reclaim.connect(_reclaim)
 	shop.sell_loot.connect(_sell_loot)
 	shop.buy_tool.connect(_buy_tool)
+	shop.stash.connect(_stash)
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
@@ -191,6 +196,7 @@ func _ready() -> void:
 	# Les parties d'avant les Quais portent l'id du Vieux-Carillon : même carte, mêmes coordonnées.
 	if not restored.is_empty() and restored.zone in [ZONE.id, "carillon"]:
 		_apply_save(restored)
+	_sync_home()
 	# Le décor détaillé autour du joueur, tout de suite ; le reste se construit en jouant.
 	_decor.build_around(player.pos2)
 	npcs.gather(player.pos2)
@@ -265,6 +271,26 @@ func _debug_command(args: Array) -> void:
 			weather.force(parts[1] if parts.size() > 1 else "rain", true)
 		"yaw":
 			camera.turn_by(deg_to_rad(float(parts[1])) - camera.yaw)
+		# Étape 19 : « home » devant la porte du studio ; « home buy » l'offre ; « home in|bed|safe|wardrobe|bay ».
+		"home":
+			var where: String = parts[1] if parts.size() > 1 else ""
+			if where == "buy":
+				home.owned = true
+				_sync_home()
+				return
+			var p2: Vector2 = home.it.door_outside + ShopLife.outward(home.def) * 1.2
+			match where:
+				"in":
+					p2 = (home.it.inner as Rect2).get_center()
+				"bed", "safe", "wardrobe":
+					var f: Vector2 = home.spot(where)
+					p2 = f + ((home.it.inner as Rect2).get_center() - f).normalized() * 1.0
+				"bay":
+					p2 = home.bay().get_center()
+			if player.vehicle and where == "bay":
+				player.vehicle.place(p2, ShopLife.outward(home.def).angle() + PI)
+			elif player.vehicle == null:
+				player.pos2 = p2
 		"gas":
 			_debug_gas = float(parts[1])
 		"spawnhere":
@@ -1204,6 +1230,9 @@ func _reclaim(id: String) -> void:
 
 
 func _bought_clothes(look: Dictionary, price: int) -> void:
+	for item: Array in clothes.bought_items:
+		if not player.wardrobe.has(item):
+			player.wardrobe.append(item.duplicate())
 	player.money -= price
 	player.set_look(look)
 	_new_outfit = true
@@ -1228,8 +1257,165 @@ func _close_clothes() -> void:
 	_save()
 
 
+# ————————————————————————— Le studio (étape 19) —————————————————————————
+
+## Porte, pancarte « À vendre » et porte du garage selon que le studio est acheté.
+func _sync_home() -> void:
+	if not home.enabled():
+		return
+	world.set_door(home.key(), home.owned)
+	_shop_doors.locked[home.def.id] = not home.owned
+	if _for_sale == null:
+		var it: Dictionary = home.it
+		var out := ShopLife.outward(home.def)
+		var along := out.orthogonal()
+		var p: Vector2 = it.door_outside - out * 0.3 + along * 1.4
+		_for_sale = Label3D.new()
+		_for_sale.text = "À VENDRE\n%s €" % _thousands(int(home.def.price))
+		_for_sale.font_size = 72
+		_for_sale.pixel_size = 0.006
+		_for_sale.modulate = Color("#c0392b")
+		_for_sale.outline_size = 14
+		_for_sale.outline_modulate = Color("#fbf6ec")
+		# Toujours tourné vers la caméra (on la fait pivoter) : lisible de partout dans la rue.
+		_for_sale.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		_for_sale.position = Vector3(p.x, world.relief_at(it.door_outside) + 2.6, p.y)
+		add_child(_for_sale)
+	_for_sale.visible = not home.owned
+
+
+static func _thousands(n: int) -> String:
+	return ("%d %03d" % [n / 1000, n % 1000]) if n >= 1000 else str(n)
+
+
+## L'action possible chez soi (ou devant la porte) : [mot, texte] ; [] si rien.
+func _home_context() -> Array:
+	if not home.enabled() or player.vehicle:
+		return []
+	if not home.owned:
+		if player.pos2.distance_to(home.it.door_outside) < 2.2:
+			return ["Acheter", "Acheter le studio (%s €)" % _thousands(int(home.def.price))]
+		return []
+	match home.furniture_at(player.pos2):
+		"bed":
+			return ["Dormir", "Dormir jusqu'à %d h" % int(fposmod(clock.hour + Home.sleep_hours(clock.hour), 24.0))]
+		"wardrobe":
+			return ["Se changer", "Ouvrir l'armoire (tes vêtements)"]
+		"safe":
+			return ["Coffre", "Ouvrir le coffre-fort (armes, butin)"]
+	return []
+
+
+func _home_action() -> void:
+	if not home.owned:
+		var why := home.buy(player)
+		if why != "":
+			hud.toast("Le studio coûte %s €. %s" % [_thousands(int(home.def.price)), why], 3.0)
+			return
+		sound.play("buy")
+		_sync_home()
+		hud.toast("Le studio est à toi : lit, armoire, coffre-fort et place de garage.", 4.0)
+		_save()
+		return
+	match home.furniture_at(player.pos2):
+		"bed":
+			_sleep()
+		"wardrobe":
+			_new_outfit = false
+			clothes.open("Ton armoire", player, player.wardrobe)
+			hud.set_help("")
+			hud.set_prompt("")
+			get_tree().paused = true
+		"safe":
+			shop.open("Coffre-fort", player, "safe", home.stash)
+			get_tree().paused = true
+
+
+## Ranger ou reprendre une arme ou le butin (coffre-fort).
+func _stash(id: String, store: bool) -> void:
+	if id == "loot":
+		if store:
+			home.store_loot(player)
+		else:
+			var got := home.take_loot(player)
+			if home.stash_loot() > 0 and got > 0:
+				hud.toast("Ton sac est plein : le reste attend dans le coffre.", 2.5)
+	elif store:
+		home.store_weapon(player, id)
+	else:
+		home.take_weapon(player, id)
+	shop.impound = home.stash
+	shop.refresh(player)
+	_save()
+
+
+## Dormir : le temps passe jusqu'au matin (7 h) ou au soir (20 h), la santé revient, la police
+## perd ta trace si elle ne te voit pas, la voiture du garage est réparée.
+func _sleep() -> void:
+	if police.stars > 0 and police.seen:
+		hud.toast("Impossible de dormir : la police est sur tes talons.", 2.5)
+		return
+	var hours := Home.sleep_hours(clock.hour)
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(1.0, true).timeout
+	clock.hour = fposmod(clock.hour + hours, 24.0)
+	_pass_time(hours / 24.0 * RULES.DAY_LENGTH)
+	player.health = RULES.PLAYER_HEALTH
+	if police.stars > 0:
+		police.clear()
+	for v in vehicles.duplicate():
+		if v.kind == "home" and home.bay().has_point(v.pos2):
+			_repair(v)
+	_daytime()
+	get_tree().paused = false
+	hud.blackout(false)
+	hud.toast("Tu as dormi jusqu'à %d h. En pleine forme." % int(round(clock.hour)), 3.0)
+	_save()
+
+
+## Le temps passe d'un coup (sommeil) : caisses, coffres, garage, contacts et consigne.
+func _pass_time(seconds: float) -> void:
+	for waits: Dictionary in [robbery.cooldowns, heists.cooldowns, jobs.waits]:
+		for id in waits.keys():
+			waits[id] = float(waits[id]) - seconds
+			if waits[id] <= 0.0:
+				waits.erase(id)
+	chop.update(seconds)
+	if not impound.is_empty():
+		impound.time = float(impound.time) - seconds
+		if impound.time <= 0.0:
+			impound = {}
+			hud.toast("La consigne a détruit tes armes confisquées.", 3.0)
+
+
+## Remet une voiture à neuf (au garage) : une voiture neuve, à la même place, de la même couleur.
+func _repair(v: Vehicle) -> void:
+	var def := {"id": v.id, "name": v.label, "kind": v.kind, "color": "#" + v.color.to_html(false),
+		"x": v.pos2.x, "y": v.pos2.y, "heading": rad_to_deg(v.heading), "style": v.style}
+	_remove_vehicle(v)
+	_add_vehicle(def)
+
+
+## Descendu de voiture : sur la place du studio, elle est gardée (une seule à la fois).
+func _park_at_home(v: Vehicle) -> void:
+	if home.in_bay(v):
+		if v.kind != "home":
+			for o in vehicles:
+				if o != v and o.kind == "home":
+					o.kind = "extra"
+			v.kind = "home"
+			if police.known_car == v:
+				police.known_car = null
+			hud.toast("%s est garée chez toi : elle t'attendra." % v.label.capitalize(), 3.0)
+	elif v.kind == "home":
+		v.kind = "extra"
+
+
 func _close_shop() -> void:
 	shop.close()
+	if shop.mode == "safe":
+		hud.toast(_weapon_text(), 1.2)
 	get_tree().paused = false
 
 
@@ -1281,6 +1467,8 @@ func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
 	if player.vehicle:
+		if home.in_bay(player.vehicle) and player.vehicle.kind != "home":
+			return ["Garer", "Garer %s au garage" % player.vehicle.label]
 		return ["Descendre", "Descendre " + player.vehicle.of_label()]
 	var free := _nearest_free_vehicle()
 	if free and free.kind == "rental":
@@ -1291,6 +1479,9 @@ func _context() -> Array:
 		return ["Voler", "Voler la voiture"]
 	if not robbery.active.is_empty():
 		return []
+	var hm := _home_context()
+	if not hm.is_empty():
+		return hm
 	var hc := heists.context(player, _interior)
 	if not hc.is_empty():
 		return [hc[0], hc[1]]
@@ -1353,6 +1544,9 @@ func _do_action() -> void:
 		_enter(j)
 		return
 	if not robbery.active.is_empty():
+		return
+	if not _home_context().is_empty():
+		_home_action()
 		return
 	if not heists.context(player, _interior).is_empty():
 		for e in heists.act(player, _interior):
@@ -1429,6 +1623,7 @@ func _exit_vehicle() -> void:
 	player.facing = (free - v.pos2).angle()
 	player.collision_layer = Player.LAYER
 	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	_park_at_home(v)
 	_save()
 
 
@@ -1507,7 +1702,7 @@ func _process(delta: float) -> void:
 		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
 		for m: StandardMaterial3D in iv.mats:
 			m.albedo_color.a = iv.opacity
-		var label: Label3D = iv.fade.get_meta("label", null)
+		var label: Label3D = iv.fade.get_meta("label") if iv.fade.has_meta("label") else null
 		if label:
 			label.modulate.a = iv.opacity
 		iv.fade.visible = iv.opacity > 0.03
@@ -1687,7 +1882,8 @@ func snapshot() -> Dictionary:
 		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
-			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on},
+			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
+			"wardrobe": player.wardrobe},
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
@@ -1697,6 +1893,7 @@ func snapshot() -> Dictionary:
 		"impound": impound.duplicate(true),
 		"heists_wait": heists.snapshot(),
 		"weather": weather.snapshot(),
+		"home": home.snapshot(),
 	}
 
 
@@ -1710,8 +1907,8 @@ func _apply_save(s: Dictionary) -> void:
 		for v in vehicles:
 			if v.id == sv.id:
 				found = v
-		if found == null and sv.kind == "extra":
-			found = _add_vehicle({"id": sv.id, "name": sv.name, "kind": "extra", "color": sv.color,
+		if found == null and sv.kind in ["extra", "home"]:
+			found = _add_vehicle({"id": sv.id, "name": sv.name, "kind": sv.kind, "color": sv.color,
 				"x": sv.x, "y": sv.y, "heading": rad_to_deg(sv.heading), "style": sv.get("style", "")})
 			if found.police:
 				found.set_meta("stolen", true)
@@ -1739,6 +1936,8 @@ func _apply_save(s: Dictionary) -> void:
 	player.set_mask(bool(s.player.get("mask_on", false)))
 	heists.apply_save(s.get("heists_wait", {}))
 	weather.apply_save(s.get("weather", {}))
+	home.apply_save(s.get("home", {}))
+	player.wardrobe = s.player.get("wardrobe", []).duplicate(true)
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

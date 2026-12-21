@@ -806,6 +806,119 @@ def drill():
 	return b.finish()
 
 
+# ————————————————————— Le studio du joueur (étape 19) —————————————————————
+
+def bed():
+	"""Lit double en bois : tête de lit, matelas, couette (« paint », teinte du jeu), deux oreillers."""
+	b = Builder("bed_0", 70, smooth_angle=0.8)
+	wood = lin("#9a6a40")
+	b.add(rbox(-0.8, 0.8, -1.05, 1.05, 0.12, 0.36, 0.04, 2), "wood", ao(wood, 0.12, 0.36))
+	for x in (-0.74, 0.74):
+		for y in (-0.98, 0.98):
+			b.add(rbox(x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0.0, 0.14, 0.02, 1), "wood", solid(scale_col(wood, 0.8)))
+	b.add(rbox(-0.82, 0.82, 0.98, 1.08, 0.12, 1.05, 0.05, 2), "wood", ao(wood, 0.1, 1.05, 0.8))
+	b.add(rbox(-0.76, 0.76, -1.0, 0.98, 0.36, 0.56, 0.08, 3), "plain", solid(lin("#f3efe6")))
+	b.add(rbox(-0.79, 0.79, -1.03, 0.45, 0.5, 0.66, 0.1, 3), "paint", solid(W))
+	for x in (-0.38, 0.38):
+		b.add(rbox(x - 0.32, x + 0.32, 0.55, 0.92, 0.56, 0.74, 0.08, 3), "plain", solid(lin("#ebe8e1")))
+	return b.finish()
+
+
+def wardrobe():
+	"""Armoire à deux portes moulurées, corniche, poignées. Devant : Blender -y."""
+	b = Builder("wardrobe_0", 71, smooth_angle=0.8)
+	wood = lin("#b98a58")
+	b.add(rbox(-0.6, 0.6, -0.3, 0.3, 0.06, 2.05, 0.03, 1), "wood", ao(wood, 0, 2.1, 0.8))
+	b.add(rbox(-0.64, 0.64, -0.34, 0.34, 2.05, 2.15, 0.03, 1), "wood", solid(scale_col(wood, 0.9)))
+	b.add(rbox(-0.62, 0.62, -0.32, 0.32, 0.0, 0.08, 0.02, 1), "wood", solid(scale_col(wood, 0.75)))
+	for x in (-0.3, 0.3):
+		b.add(rbox(x - 0.25, x + 0.25, -0.32, -0.3, 0.25, 1.9, 0.02, 1), "wood", solid(scale_col(wood, 1.08)))
+		b.add(rbox(x - 0.19, x + 0.19, -0.335, -0.32, 1.05, 1.8, 0.02, 1), "wood", solid(scale_col(wood, 0.95)))
+		b.add(rbox(x - 0.19, x + 0.19, -0.335, -0.32, 0.35, 0.95, 0.02, 1), "wood", solid(scale_col(wood, 0.95)))
+	for x in (-0.06, 0.06):
+		b.add(rbox(x - 0.015, x + 0.015, -0.36, -0.32, 0.95, 1.15, 0.01, 1), "metal", solid(lin("#c9a54f")))
+	return b.finish()
+
+
+def safe():
+	"""Coffre-fort : caisse d'acier sombre, porte à roue et cadran, charnières."""
+	b = Builder("safe_0", 72, smooth_angle=0.6)
+	steel = lin("#4a5058")
+	b.add(rbox(-0.36, 0.36, -0.32, 0.32, 0.0, 0.92, 0.05, 2), "metal", ao(steel, 0, 0.92, 0.75))
+	b.add(rbox(-0.3, 0.3, -0.35, -0.3, 0.08, 0.84, 0.03, 1), "metal", solid(lin("#5d646d")))
+	b.add(disc(0.08, -0.36, 0.5, 0.12, 0.03, 20), "metal", solid(lin("#c9a54f")))
+	for k in range(4):
+		a = k * math.pi / 2 + 0.4
+		b.add(tube((0.08, -0.38, 0.5), (0.08 + math.cos(a) * 0.12, -0.38, 0.5 + math.sin(a) * 0.12), 0.012, 5), "metal", solid(lin("#c9a54f")))
+	b.add(disc(-0.14, -0.36, 0.62, 0.05, 0.03, 16), "metal", solid(lin("#d8d4cc")))
+	for z in (0.2, 0.72):
+		b.add(rbox(-0.34, -0.3, -0.37, -0.33, z - 0.05, z + 0.05, 0.01, 1), "metal", solid(DARK))
+	return b.finish()
+
+
+def kitchen():
+	"""Coin cuisine de 2,4 m : meubles bas, plan de travail, évier, plaques, placards hauts, hotte."""
+	b = Builder("kitchen_0", 73, smooth_angle=0.8)
+	front = lin("#e9e3d4")
+	top = lin("#8a7a68")
+	b.add(rbox(-1.2, 1.2, -0.3, 0.3, 0.08, 0.88, 0.02, 1), "plain", ao(front, 0, 0.9, 0.8))
+	b.add(rbox(-1.2, 1.2, -0.28, 0.28, 0.0, 0.08, 0.01, 1), "plain", solid(DARK))
+	b.add(rbox(-1.22, 1.22, -0.32, 0.32, 0.88, 0.93, 0.01, 1), "plain", solid(top))
+	for k in range(4):
+		x = -0.9 + k * 0.6
+		b.add(rbox(x - 0.28, x + 0.28, -0.31, -0.3, 0.12, 0.84, 0.01, 1), "plain", solid(scale_col(front, 0.95)))
+		b.add(rbox(x - 0.1, x + 0.1, -0.33, -0.31, 0.78, 0.8, 0.005, 1), "metal", solid(lin("#9aa0a6")))
+	b.add(rbox(-0.75, -0.25, -0.22, 0.18, 0.86, 0.935, 0.03, 2), "metal", solid(lin("#c4c8cc")))
+	b.add(tube((-0.5, 0.2, 0.93), (-0.5, 0.2, 1.15), 0.015, 6), "metal", solid(lin("#c4c8cc")))
+	b.add(tube((-0.5, 0.2, 1.15), (-0.5, 0.05, 1.15), 0.015, 6), "metal", solid(lin("#c4c8cc")))
+	b.add(rbox(0.3, 0.9, -0.25, 0.25, 0.93, 0.95, 0.01, 1), "plain", solid(DARK))
+	for x in (0.45, 0.75):
+		for y in (-0.1, 0.12):
+			b.add(disc(x, y, 0.955, 0.09, 0.01, 16, axis="z"), "plain", solid(lin("#3a3d44")))
+	b.add(rbox(-1.2, 1.2, 0.0, 0.32, 1.5, 2.2, 0.02, 1), "plain", ao(front, 1.5, 2.2, 0.85))
+	for k in range(4):
+		x = -0.9 + k * 0.6
+		b.add(rbox(x - 0.28, x + 0.28, -0.01, 0.0, 1.54, 2.16, 0.01, 1), "plain", solid(scale_col(front, 0.95)))
+	b.add(rbox(0.3, 0.9, -0.1, 0.32, 1.3, 1.5, 0.03, 1), "metal", solid(lin("#9aa0a6")))
+	return b.finish()
+
+
+def sofa():
+	"""Canapé deux places : socle, dossier, accoudoirs ronds, coussins (« paint »), pieds en bois."""
+	b = Builder("sofa_0", 74, smooth_angle=0.8)
+	for x in (-0.85, 0.85):
+		for y in (-0.35, 0.35):
+			b.add(rbox(x - 0.04, x + 0.04, y - 0.04, y + 0.04, 0.0, 0.12, 0.015, 1), "wood", solid(WOOD_DARK))
+	b.add(rbox(-0.95, 0.95, -0.42, 0.42, 0.12, 0.42, 0.08, 3), "paint", ao(W, 0.12, 0.42, 0.8))
+	b.add(rbox(-0.95, 0.95, 0.18, 0.44, 0.4, 0.92, 0.12, 3), "paint", solid(W))
+	for x in (-0.86, 0.86):
+		b.add(rbox(x - 0.11, x + 0.11, -0.42, 0.42, 0.4, 0.68, 0.1, 3), "paint", solid(W))
+	for x in (-0.37, 0.37):
+		b.add(rbox(x - 0.36, x + 0.36, -0.38, 0.2, 0.42, 0.56, 0.07, 3), "paint", solid(scale_col(W, 0.94)))
+	b.add(rbox(0.3, 0.62, 0.05, 0.2, 0.55, 0.85, 0.08, 3), "plain", solid(lin("#d0a94f")))
+	return b.finish()
+
+
+def rug():
+	"""Tapis plat à bordure (« paint »)."""
+	b = Builder("rug_0", 75, smooth_angle=0.8)
+	b.add(rbox(-1.0, 1.0, -0.7, 0.7, 0.0, 0.015, 0.01, 1), "paint", solid(W))
+	b.add(rbox(-0.85, 0.85, -0.55, 0.55, 0.015, 0.02, 0.005, 1), "plain", solid(lin("#efe4cf")))
+	return b.finish()
+
+
+def garage_door():
+	"""Porte de garage basculante de 3 m : cadre, panneaux rainurés (« paint »), poignée."""
+	b = Builder("garage_door_0", 76, smooth_angle=0.6)
+	b.add(rbox(-1.6, 1.6, -0.1, 0.1, 0.0, 2.6, 0.03, 1), "plain", solid(lin("#d8d0c0")))
+	b.add(rbox(-1.45, 1.45, -0.14, -0.1, 0.05, 2.4, 0.01, 1), "paint", solid(W))
+	for k in range(6):
+		z = 0.35 + k * 0.36
+		b.add(rbox(-1.42, 1.42, -0.16, -0.14, z - 0.015, z + 0.015, 0.0, 1), "paint", solid(scale_col(W, 0.82)))
+	b.add(rbox(-0.15, 0.15, -0.19, -0.14, 0.95, 1.0, 0.01, 1), "metal", solid(lin("#9aa0a6")))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	desk()
@@ -843,6 +956,13 @@ def main():
 	camera()
 	fuse_box()
 	drill()
+	bed()
+	wardrobe()
+	safe()
+	kitchen()
+	sofa()
+	rug()
+	garage_door()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

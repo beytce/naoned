@@ -14,6 +14,9 @@ var world: ZoneWorld
 var doors: Array[Dictionary] = []
 var _frame_mat: StandardMaterial3D
 var _glass_mat: StandardMaterial3D
+## Portes fermées à clé (id de la boutique → vrai) : elles ne s'ouvrent pas (le studio pas encore acheté).
+var locked := {}
+var _wood_mat: StandardMaterial3D
 ## Le joueur vient de pousser une porte : son à jouer ("door_bell" ou "door_swing").
 var sound := ""
 
@@ -29,13 +32,17 @@ func _init(w: ZoneWorld, skip: Array) -> void:
 	_glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass_mat.roughness = 0.08
 	_glass_mat.metallic_specular = 0.9
+	_wood_mat = StandardMaterial3D.new()
+	_wood_mat.albedo_color = Color("#3f6b55")
+	_wood_mat.roughness = 0.6
 	for it in world.interiors:
 		var def: Dictionary = it.def
 		if skip.has(def.id) or not def.has("door"):
 			continue
 		var out := ShopLife.outward(def)
-		var bell := String(def.get("shop", "")) not in ["impound"]
-		doors.append({"it": it, "gap": ShopLife.door_gap(it), "out": out, "width": float(def.door.width),
+		var home: bool = def.get("home", false)
+		var bell := String(def.get("shop", "")) not in ["impound"] and not home
+		doors.append({"home": home, "it": it, "gap": ShopLife.door_gap(it), "out": out, "width": float(def.door.width),
 			"group": null, "leaves": [], "open": 0.0, "bell": bell, "was_open": false})
 
 
@@ -46,6 +53,20 @@ func _build(d: Dictionary) -> void:
 	d.group = g
 	var along: Vector2 = d.out.orthogonal()
 	var half: float = d.width / 2.0
+	if d.home:
+		# Porte d'entrée en bois peint, un seul battant.
+		var hinge: Vector2 = d.gap + along * half
+		var pivot := Node3D.new()
+		pivot.position = Vector3(hinge.x, FLOOR, hinge.y)
+		pivot.rotation.y = -(-along).angle()
+		g.add_child(pivot)
+		var leaf: float = d.width - 0.04
+		_box(pivot, _wood_mat, Vector3(leaf / 2.0, HEIGHT / 2.0, 0), Vector3(leaf, HEIGHT, 0.06), false)
+		_box(pivot, _frame_mat, Vector3(leaf / 2.0, HEIGHT * 0.72, 0), Vector3(leaf - 0.3, HEIGHT * 0.3, 0.08), false)
+		_box(pivot, _frame_mat, Vector3(leaf / 2.0, HEIGHT * 0.3, 0), Vector3(leaf - 0.3, HEIGHT * 0.36, 0.08), false)
+		_box(pivot, _glass_mat, Vector3(leaf - 0.1, 1.05, 0), Vector3(0.05, 0.08, 0.16), false)
+		d.leaves.append({"pivot": pivot, "sign": 1.0})
+		return
 	for sgn in [-1.0, 1.0]:
 		# Charnière au bord de l'ouverture ; le battant va vers le milieu.
 		var hinge: Vector2 = d.gap + along * sgn * half
@@ -110,7 +131,7 @@ func update(delta: float, player_pos: Vector2, on_foot: bool, others: Array[Vect
 		for p in others:
 			if p.distance_to(d.gap) < OPEN_AT + 1.0:
 				people.append(p)
-		var want := wanted(d.gap, people)
+		var want := 0.0 if locked.get(d.it.def.id, false) else wanted(d.gap, people)
 		var player_at: bool = on_foot and player_pos.distance_to(d.gap) < OPEN_AT
 		if want > 0.5 and not d.was_open and player_at:
 			sound = "door_bell" if d.bell else "door_swing"

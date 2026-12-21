@@ -1457,6 +1457,20 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	var t_door: float = float(d.door.at) * length
 	var dw: float = d.door.width
 	var frame := shop_color.darkened(0.25)
+	if d.get("home", false):
+		# Le studio (étape 19) : une façade d'habitation, pas de vitrine. Fenêtres à volets, porte en bois.
+		for t in [t_door - 2.6, t_door + 2.6]:
+			if t > 0.9 and t < length - 0.9:
+				var q: Vector2 = at.call(t, 0.0)
+				var r: float = {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]
+				var paint := {"shutter": Color("#4f8f5a")}
+				PlantKit.place(fk, "window_0", Vector3(q.x, CURB + 0.85, q.y), r, Vector3.ONE, 1.0, paint)
+				PlantKit.place(fk, "shutters_0", Vector3(q.x, CURB + 0.85, q.y), r, Vector3.ONE, 1.0, paint)
+		for sx in [-1.0, 1.0]:
+			slab.call(t_door + sx * (dw / 2.0 + 0.08), 0.05, CURB, 0.16, 2.4, 0.14, Color("#d8cdb8"), 0.03)
+		slab.call(t_door, 0.05, CURB + 2.3, dw + 0.32, 0.18, 0.16, Color("#d8cdb8"), 0.03)
+		_upper_floor(fk, d, wall_color)
+		return
 	# Bandeau de l'enseigne sur toute la largeur.
 	slab.call(length / 2.0, 0.08, d.height - 1.05, length - 0.2, 0.9, 0.16, shop_color, 0.06)
 	slab.call(length / 2.0, 0.12, d.height - 1.12, length - 0.1, 0.1, 0.2, frame, 0.03)
@@ -1488,7 +1502,11 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 		var e: Vector2 = at.call(t, 1.22)
 		fk.box(e.x, CURB + 2.3, e.y, sw if horizontal else 0.04, 0.24, 0.04 if horizontal else sw, col, 0.0)
 		fk.sphere(e.x, CURB + 2.3, e.y, sw * 0.5, col, 0.45, 10)
-	# Étage d'habitation : murs, bandeau, fenêtres à volets, toit de tuiles à quatre pans.
+	_upper_floor(fk, d, wall_color)
+
+
+## Étage d'habitation : murs, bandeau, fenêtres à volets, toit de tuiles à quatre pans.
+func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
 	var cx: float = d.x + d.w / 2.0
 	var cz: float = d.y + d.h / 2.0
 	var top: float = d.height + 3.0
@@ -1558,7 +1576,11 @@ func _interior(it: Dictionary) -> Dictionary:
 			var w := minf(1.0, inner.end.x - x)
 			var h := minf(1.0, inner.end.y - y)
 			var odd := (roundi(x - inner.position.x) + roundi(y - inner.position.y)) % 2
-			_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#ddd6c9") if odd else Color("#e8e2d6"))
+			if d.get("home", false):
+				# Parquet chez soi.
+				_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#b98a5a") if odd else Color("#c4966a"))
+			else:
+				_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#ddd6c9") if odd else Color("#e8e2d6"))
 			y += 1.0
 		x += 1.0
 	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#cfc6b8"), 0.1)
@@ -1651,6 +1673,13 @@ func _interior(it: Dictionary) -> Dictionary:
 				pass
 			"bank_counter":
 				_furnish(f, "bank_counter_0", door_out, {"paint": roof_color})
+			# Étape 19 : le studio. Meubles à leur taille, tournés comme le plan l'indique.
+			"bed", "wardrobe", "safe", "kitchen", "sofa", "rug", "table":
+				var model: String = {"table": "cafe_table_0"}.get(f.kind, f.kind + "_0")
+				var paint: Dictionary = {"bed": {"paint": Color("#5f8fa8")}, "sofa": {"paint": Color("#b8784f")},
+					"rug": {"paint": Color("#a8433f")}}.get(f.kind, {})
+				var face: Vector2 = Vector2(f.face[0], f.face[1]) if f.has("face") else Vector2(0, 1)
+				PlantKit.place(_kit, model, Vector3(f.x + f.w / 2.0, CURB, f.y + f.h / 2.0), PI / 2.0 - face.angle(), Vector3.ONE, 1.0, paint)
 			"lockers":
 				_furnish(f, "lockers_0", middle)
 			"bench":
@@ -1668,4 +1697,41 @@ func _interior(it: Dictionary) -> Dictionary:
 				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
 				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})
 				PlantKit.place(_kit, "register_0", Vector3(at.x, CURB + 1.02, at.z), at.w)
+	if d.has("garage"):
+		_home_garage(d, wall_color)
 	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}
+
+
+## Le box du studio (étape 19) : murs à la couleur de la maison, toit de tuiles, porte basculante
+## côté rue ; devant, la place privée marquée au sol.
+func _home_garage(d: Dictionary, wall_color: Color) -> void:
+	var b: Dictionary = d.garage.box
+	var bay: Dictionary = d.garage.bay
+	var out := Vector2(d.garage.out[0], d.garage.out[1])
+	var cx: float = b.x + b.w / 2.0
+	var cz: float = b.y + b.h / 2.0
+	_kit.box(cx, 0.0, cz, b.w, 3.0, b.h, wall_color, 0.08)
+	_kit.box(cx, 3.0, cz, b.w + 0.2, 0.14, b.h + 0.2, wall_color.lightened(0.12), 0.03)
+	_kit.shape(MeshKit.hip_arrays(b.w + 0.5, b.h + 0.5, 0.9), Vector3(cx, 3.12, cz), Color("#b8532f"))
+	var face: Vector2 = Vector2(cx, cz) + out * (b.w if absf(out.x) > 0.5 else b.h) / 2.0
+	PlantKit.place(_kit, "garage_door_0", Vector3(face.x, CURB, face.y), PI / 2.0 - out.angle(), Vector3.ONE, 1.0, {"paint": Color("#e8e4da")})
+	# Place privée : sol de béton clair bordé de lignes blanches.
+	var px: float = bay.x + bay.w / 2.0
+	var pz: float = bay.y + bay.h / 2.0
+	_kit.box(px, 0.0, pz, bay.w, CURB + 0.02, bay.h, Color("#bdb6aa"))
+	var along_x: bool = absf(out.x) > 0.5
+	for k in [-1.0, 1.0]:
+		var o: float = (bay.h if along_x else bay.w) / 2.0 - 0.1
+		if along_x:
+			_kit.box(px, CURB + 0.02, pz + k * o, bay.w, 0.01, 0.12, Color("#f2efe8"))
+		else:
+			_kit.box(px + k * o, CURB + 0.02, pz, 0.12, 0.01, bay.h, Color("#f2efe8"))
+	var label := Label3D.new()
+	label.text = "PRIVÉ"
+	label.font_size = 120
+	label.pixel_size = 0.009
+	label.modulate = Color("#f2efe8")
+	label.outline_size = 0
+	label.position = Vector3(px, CURB + 0.05 + _world.relief_at(Vector2(px, pz)), pz)
+	label.rotation = Vector3(-PI / 2, -out.angle() + PI / 2, 0)
+	_into.add_child(label)
