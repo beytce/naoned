@@ -27,6 +27,7 @@ var effects: Effects
 var props: PhysicsProps
 var street: StreetProps
 var _street_view: StreetPropsView
+var _police_view: PoliceView
 var _skids: SkidMarks
 ## Essais : accélérateur tenu (commande « gas 1 »).
 var _debug_gas := 0.0
@@ -158,6 +159,12 @@ func _ready() -> void:
 	street.use_engine_shapes(world.prop_shapes)
 	_street_view = StreetPropsView.new(street, world, _decor.decor_material())
 	add_child(_street_view)
+	npcs.smoke = police.smoke
+	# Matériau à part pour l'hélicoptère : jamais effacé en pointillé (il passe entre la caméra et le joueur).
+	var heli_mat := _decor.decor_material().duplicate() as ShaderMaterial
+	_decor.glow_materials.append(heli_mat)
+	_police_view = PoliceView.new(heli_mat)
+	add_child(_police_view)
 	_heist_view = HeistView.new(heists, _decor.decor_material())
 	add_child(_heist_view)
 	_shop_doors = ShopDoors.new(world, heists.order)
@@ -358,6 +365,47 @@ func _debug_command(args: Array) -> void:
 		"give":
 			player.give_weapon(parts[1], 24)
 			player.weapon = parts[1]
+		"rollpose":
+			# Commande d'essai : fige la roulade à mi-course (0 → 1) pour la voir.
+			_debug_roll = float(parts[1])
+		"smokeat":
+			_throw_smoke(player.pos2 + Vector2(float(parts[1]), float(parts[2])), WEAPONS.smoke)
+		"driveby":
+			_debug_driveby = true
+		"heli":
+			# Commande d'essai : « heli » (4 étoiles et l'hélicoptère juste au-dessus), « heli demo » (sans
+			# étoiles : il reste pour la photo), « heli off ».
+			if parts.size() > 1 and parts[1] == "off":
+				police.heli = {}
+				return
+			var demo := parts.size() > 1 and parts[1] == "demo"
+			if not demo:
+				police.points = float(RULES.WANTED_STEPS[3])
+			police.last_known = player.pos2
+			police.heli = {"pos": player.pos2 + Vector2(8, -6), "vel": Vector2(3, 0), "alt": RULES.HELI_ALT, "state": "chase", "sees": true, "gun": 5.0, "angle": 0.0, "demo": demo}
+		"roadblock":
+			# Commande d'essai : une voiture sur une longue rue, 4 étoiles, et un barrage 90 m devant.
+			police.points = float(RULES.WANTED_STEPS[3])
+			if player.vehicle == null:
+				var nv := _add_vehicle({"id": "rb%d" % vehicles.size(), "kind": "extra", "style": "berline", "color": "#3f6fb0",
+					"x": player.pos2.x, "y": player.pos2.y, "heading": 0.0})
+				_enter(nv, false)
+			for e: Array in police.roads.edges:
+				var a: Vector2 = police.roads.nodes[e[0]].pos
+				var b: Vector2 = police.roads.nodes[e[1]].pos
+				var dir := (b - a).normalized()
+				var start := a.lerp(b, 0.5) - dir * 90.0
+				if a.distance_to(b) < 2.0 or world.blocked(start, 1.2) or not world.clear_path(start, a, 1.2) or start.distance_to(player.pos2) > 400.0:
+					continue
+				player.vehicle.place(start, dir.angle())
+				if police.spawn_roadblock(player.vehicle, vehicles):
+					# On rapproche la voiture (essai : pour voir le barrage à l'écran).
+					var close := a.lerp(b, 0.5) - dir * float(parts[1] if parts.size() > 1 else "90")
+					if world.clear_path(close, a, 1.2):
+						player.vehicle.place(close, dir.angle())
+					police.last_known = player.vehicle.pos2
+					_decor.build_around(player.vehicle.pos2)
+					break
 		"crime":
 			police.crime(parts[1], player.pos2)
 		"wanted":
@@ -633,6 +681,14 @@ func _physics_process(delta: float) -> void:
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
+		# Roulade (lot D) : Ctrl, ou le bouton de course pendant qu'on vise.
+		if Controls.just("roll") or (Input.is_action_pressed("aim") and Input.is_action_just_pressed("run")):
+			if player.start_roll(camera.to_map(Controls.move())):
+				sound.play("roll", -6.0)
+				Controls.rumble(0.25, 0.0, 0.1)
+	elif player.alive and player.vehicle and _busted < 0:
+		_driveby_input()
+	police.smoke.update(delta)
 	police.masked = player.mask_on
 	var horn := false
 	if Controls.just("horn") and player.vehicle:
@@ -665,17 +721,33 @@ func _physics_process(delta: float) -> void:
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
 	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running())
+	_update_cover(move)
 	_update_lock()
 	if player.vehicle == null:
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
-		# Un passant frappe le joueur.
-		player.hurt(RULES.NPC_PUNCH)
-		hud.flash_hurt()
-		_impact(0.04, 0.25)
-		sound.play("punch", -10.0)
-		effects.star(player.pos2)
-		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+		match String(e.get("kind", "punch")):
+			"shot":
+				# Un membre de gang armé tire (lot D).
+				sound.play("pistol", -12.0)
+				effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
+				effects.tracer(e.from, e.to)
+				if e.hit:
+					hud.flash_hurt()
+					effects.star(player.pos2)
+			"zap":
+				sound.play("taser", -10.0)
+				effects.zap(e.from, e.to)
+				if e.hit:
+					hud.flash_hurt()
+			_:
+				# Un passant (ou un membre de gang) frappe le joueur.
+				player.hurt(float(e.get("damage", RULES.NPC_PUNCH)))
+				hud.flash_hurt()
+				_impact(0.04, 0.25)
+				sound.play("punch", -10.0)
+				effects.star(player.pos2)
+				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
 	# Police : les crimes du tour (vus ou non), puis les agents et les voitures.
 	for c in npcs.crimes:
 		police.crime(c.kind, c.pos, c.npc)
@@ -766,6 +838,8 @@ var _lock: Npc = null
 var _lock_mark: MeshInstance3D
 var _lock_flick := false
 var _debug_aim := false
+var _debug_roll := -1.0
+var _debug_driveby := false
 
 
 func _weapons_input() -> void:
@@ -795,11 +869,10 @@ func _weapons_input() -> void:
 		player.cycle_weapon(1)
 	if Controls.just("weapon_prev"):
 		player.cycle_weapon(-1)
-	for i in 6:
-		if Controls.just("weapon_%d" % (i + 1)):
-			var id: String = preload("res://data/weapons.gd").ORDER[i]
-			if player.owns(id):
-				player.weapon = id
+	# Touches 1 à 9 puis 0 : la n-ième arme qu'on possède.
+	for i in 10:
+		if Controls.just("weapon_%d" % (i + 1)) and i < player.weapons.size():
+			player.weapon = player.weapons[i]
 	if player.weapon != before:
 		hud.toast(_weapon_text(), 1.2)
 		# Sortir une arme chez l'armurière : elle n'apprécie pas.
@@ -813,7 +886,7 @@ func _weapons_input() -> void:
 
 func _weapon_text() -> String:
 	var w: Dictionary = WEAPONS[player.weapon]
-	if w.kind == "gun":
+	if Combat.uses_ammo(w):
 		return "%s · %d" % [w.name, player.ammo.get(player.weapon, 0)]
 	return w.name
 
@@ -822,11 +895,14 @@ func _attack() -> void:
 	var id := player.weapon
 	var w: Dictionary = WEAPONS[id]
 	player.attack_cooldown = w.cooldown
-	if w.kind == "gun":
+	if Combat.uses_ammo(w):
 		if int(player.ammo.get(id, 0)) <= 0:
-			hud.toast("Plus de munitions : l'armurerie en vend.", 1.5)
+			hud.toast("Plus de %s : l'armurerie en vend." % Combat.ammo_unit(w), 1.5)
 			return
 		player.ammo[id] = int(player.ammo[id]) - 1
+	# On sort de sa cachette pour frapper ou tirer.
+	player.cover = false
+	_cover_pause = 0.6
 	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles, null, _lock)
 	player.facing = res.facing
 	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
@@ -851,6 +927,16 @@ func _attack() -> void:
 			Controls.rumble(0.6, 0.1, 0.3)
 			for t in res.traces:
 				effects.zap(t[0], t[1])
+		"spray":
+			sound.play("pepper", -6.0)
+			Controls.rumble(0.3, 0.0, 0.25)
+			for t in res.traces:
+				effects.spray(t[0], t[1], _ground_at(t[0]))
+			if not res.hits.is_empty():
+				npcs.alarm(player.pos2, 8.0, NpcManager.LINES.brawl)
+		"throw":
+			sound.play("throw", -8.0)
+			_throw_smoke(res.land, w)
 		_:
 			if not res.hits.is_empty():
 				sound.play("punch")
@@ -866,9 +952,156 @@ func _attack() -> void:
 			hud.toast("Garde assommé.", 1.5)
 			continue
 		if h.npc:
-			npcs.hurt(h.npc, h.damage, player.pos2, w.get("knock", false), w.get("stun", 0.0))
+			var dmg: float = h.damage
+			var knock: bool = w.get("knock", false)
+			# Coups enchaînés : le troisième coup de suite est un coup fort qui fait tomber.
+			if w.get("combo", false) and player.combo_hit():
+				dmg *= 1.8
+				knock = true
+				effects.star(h.point)
+				_impact(0.09, 0.3)
+				Controls.rumble(0.5, 0.9, 0.18)
+			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
 		elif h.vehicle:
 			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## Fumigène lancé : le nuage cache tout ce qui est dedans ou derrière (police, témoins).
+func _throw_smoke(at: Vector2, w: Dictionary) -> void:
+	police.smoke.add(at, float(w.smoke), float(w.smoke_time))
+	sound.play("smoke", -8.0)
+	effects.tracer(player.pos2, at, Color(0.85, 0.85, 0.88, 0.7), 1.4)
+
+
+var _smoke_puff_t := 0.0
+## Bouffées de fumée des nuages en cours (affichage).
+func _draw_smoke(delta: float) -> void:
+	_smoke_puff_t -= delta
+	if _smoke_puff_t > 0.0:
+		return
+	_smoke_puff_t = 0.22
+	for c in police.smoke.clouds:
+		var r := Smoke.radius_of(c)
+		if r < 0.4 or (c.pos as Vector2).distance_to(player.pos2) > 120.0:
+			continue
+		for k in 3:
+			var off := Vector2.from_angle(randf() * TAU) * randf() * r * 0.8
+			effects.smoke_puff(c.pos + off, _ground_at(c.pos + off), r * randf_range(0.45, 0.75))
+
+
+## À couvert (lot D) : immobile contre un mur ou une voiture pendant une poursuite (ou en visant),
+## le joueur s'accroupit ; l'abri arrête les balles qui viennent de son côté.
+var _cover_pause := 0.0
+var _cover_told := false
+func _update_cover(move: Vector2) -> void:
+	_cover_pause = maxf(0.0, _cover_pause - get_physics_process_delta_time())
+	var want := player.vehicle == null and player.alive and player.stun_time <= 0.0 and player.roll_time <= 0.0 \
+		and move.length() < 0.2 and _cover_pause <= 0.0 and (police.stars > 0 or Input.is_action_pressed("aim") or _gang_threat())
+	var dir := Vector2.ZERO
+	if want:
+		for k in 8:
+			var d := Vector2.from_angle(k * TAU / 8.0)
+			if world.blocked(player.pos2 + d * 0.85, 0.1):
+				dir += d
+		for v in vehicles:
+			if v == player.vehicle or v.two_wheels:
+				continue
+			for c in v.contact_circles():
+				var to: Vector2 = c - player.pos2
+				if to.length() < Combat.CAR_RADIUS + 0.9:
+					dir += to.normalized()
+	player.cover = want and dir.length() > 0.3
+	player.cover_dir = dir.normalized() if player.cover else Vector2.ZERO
+	if player.cover and not _cover_told:
+		_cover_told = true
+		hud.toast("À couvert : l'abri arrête les balles.", 2.0)
+
+
+## Un membre de gang se bat contre le joueur, tout près.
+func _gang_threat() -> bool:
+	for n in npcs.npcs:
+		if n.alive and n.state == Npc.State.FIGHT and n.pos2.distance_to(player.pos2) < 20.0:
+			return true
+	return false
+
+
+## Tir depuis la voiture (lot D) : le bouton de course (ou F) tire par la fenêtre avec un pistolet,
+## un revolver ou le pistolet-mitrailleur, sur la menace la plus proche (agents, gangs, voitures de police).
+func _driveby_input() -> void:
+	var car := player.vehicle
+	if car.two_wheels or not (Input.is_action_pressed("driveby") or _debug_driveby) or player.attack_cooldown > 0.0:
+		return
+	var id := player.weapon
+	if not WEAPONS[id].get("driveby", false):
+		id = ""
+		for k in ["smg", "revolver", "pistol"]:
+			if player.owns(k) and int(player.ammo.get(k, 0)) > 0:
+				id = k
+				break
+		if id == "":
+			if Controls.just("driveby"):
+				hud.toast("Pour tirer par la fenêtre : pistolet, revolver ou pistolet-mitrailleur.", 2.0)
+			return
+		player.weapon = id
+	var w: Dictionary = WEAPONS[id]
+	player.attack_cooldown = float(w.cooldown) * 1.15
+	if int(player.ammo.get(id, 0)) <= 0:
+		if Controls.just("driveby"):
+			hud.toast("Plus de balles.", 1.2)
+		return
+	player.ammo[id] = int(player.ammo[id]) - 1
+	var target: Variant = _driveby_target(float(w.range))
+	var aim: float = car.heading + PI / 2.0
+	var locked: Npc = null
+	if target is Npc:
+		locked = target
+		aim = (locked.pos2 - car.pos2).angle()
+	elif target is Vehicle:
+		aim = ((target as Vehicle).pos2 - car.pos2).angle()
+	# La balle part de la portière du côté visé.
+	var side := car.left_side() if car.left_side().dot(Vector2.from_angle(aim)) > 0 else -car.left_side()
+	var from := car.pos2 + side * 1.1
+	var res := combat.strike(from, aim, id, npcs.npcs, vehicles, car, locked)
+	sound.play(id, -6.0)
+	Controls.rumble(0.3, 0.4, 0.06)
+	effects.muzzle(from, 1.3)
+	for t in res.traces:
+		effects.tracer(t[0], t[1], Color(1.0, 0.95, 0.7, 0.9), 1.3)
+		effects.puff(t[1])
+		street.shot(t[0], t[1])
+	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
+	police.crime("gunfire", car.pos2)
+	for h in res.hits:
+		if h.npc:
+			npcs.hurt(h.npc, h.damage, from, w.get("knock", false))
+		elif h.vehicle:
+			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## La cible du tir par la fenêtre : un agent ou un membre de gang qui poursuit, sinon une voiture de
+## police, sinon le passant le plus proche dans l'axe. null si personne à portée.
+func _driveby_target(reach: float) -> Variant:
+	var car := player.vehicle
+	var best: Variant = null
+	var best_score := INF
+	for n: Npc in npcs.npcs:
+		if not n.alive or not n.visible or n.state == Npc.State.FIXED or n.state == Npc.State.KNOCKED:
+			continue
+		var d := n.pos2.distance_to(car.pos2)
+		if d > reach or d < 1.5 or not police.can_see(car.pos2, n.pos2):
+			continue
+		var threat := n.police and n.state == Npc.State.CHASE or n.state == Npc.State.FIGHT
+		var score := d * (0.4 if threat else 1.0) * (1.0 + 0.3 * absf(angle_difference(car.heading, (n.pos2 - car.pos2).angle())))
+		if score < best_score:
+			best_score = score
+			best = n
+	if best != null and (best as Npc).police or best != null and (best as Npc).state == Npc.State.FIGHT:
+		return best
+	for u in police.units:
+		var v: Vehicle = u.v
+		if is_instance_valid(v) and v != car and v.pos2.distance_to(car.pos2) < reach and police.can_see(car.pos2, v.pos2):
+			return v
+	return best
 
 
 ## Choc violent à vélo ou à trottinette : le joueur passe par-dessus le guidon.
@@ -1463,6 +1696,8 @@ func _update_minimap() -> void:
 		"heading": car.heading if car else player.facing,
 		"officers": police.officers().filter(func(n): return n.alive).map(func(n): return n.pos2),
 		"units": police.units.filter(func(u): return is_instance_valid(u.v) and not (u.v as Vehicle).occupied).map(func(u): return (u.v as Vehicle).pos2),
+		"heli": police.heli.pos if not police.heli.is_empty() else Vector2.INF,
+		"spikes": police.spikes.map(func(sp): return [sp.a, sp.b]),
 		"contacts": contacts,
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
@@ -1678,13 +1913,29 @@ func _police_event(e: Dictionary) -> void:
 			if e.hit:
 				hud.flash_hurt()
 		"shot":
-			sound.play("pistol", -12.0)
-			effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
-			effects.tracer(e.from, e.to)
-			(e.npc as Npc).model.attack("gun")
+			if e.has("height"):
+				# Tireur de l'hélicoptère : la balle descend du ciel.
+				sound.play("sniper", -10.0)
+				var a3 := Vector3(e.from.x, _ground_at(e.from) + float(e.height) - 1.0, e.from.y)
+				effects.tracer3(a3, Vector3(e.to.x, _ground_at(e.to) + 1.0, e.to.y))
+			else:
+				sound.play("pistol", -12.0)
+				effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
+				effects.tracer(e.from, e.to)
+			if e.get("npc") is Npc:
+				(e.npc as Npc).model.attack("gun")
 			if e.hit:
 				hud.flash_hurt()
 				effects.star(player.pos2)
+		"roadblock":
+			hud.toast("Barrage de police devant !", 2.5)
+		"spiked":
+			if e.v == player.vehicle:
+				hud.toast("Herse ! Tes pneus sont crevés.", 2.5)
+				sound.play("crash", -6.0)
+				Controls.rumble(0.6, 0.6, 0.3)
+		"heli":
+			hud.toast("Un hélicoptère de police arrive. Cache-toi sous un toit ou dans la fumée.", 3.5)
 		"busted":
 			if _busted < 0 and player.alive:
 				_busted = 0.0
@@ -2198,6 +2449,8 @@ func _process(delta: float) -> void:
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
+	_police_view.update(police, _ground_at, clock.darkness(), delta)
+	sound.rotor(INF if police.heli.is_empty() else (police.heli.pos as Vector2).distance_to(player.pos2))
 	_heist_view.update(player.pos2, delta)
 	var walkers: Array[Vector2] = []
 	for n in npcs.npcs:
@@ -2226,7 +2479,12 @@ func _process(delta: float) -> void:
 			fall = maxf(fall, 0.85)
 		if player.air > 0.0 or absf(player.tumble) > 0.01:
 			fall = maxf(fall, 0.85)
+		player.model.roll = 1.0 - player.roll_time / Player.ROLL_TIME if player.roll_time > 0.0 else 0.0
+		if _debug_roll >= 0.0:
+			player.model.roll = _debug_roll
+		player.model.crouch = lerpf(player.model.crouch, 1.0 if player.cover else 0.0, minf(1.0, delta * 10.0))
 		player.model.animate(player.speed(), delta, fall, 0.0, false, player.tumble)
+	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
 		n.model.position.y = _ground_at(n.pos2) + 0.05 + n.air
@@ -2315,7 +2573,7 @@ func _process(delta: float) -> void:
 		var prev: Vector2 = pv if pv is Vector2 else Vector2(0.5, 0.54)
 		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
 	for gm in _decor.glow_materials:
-		gm.set_shader_parameter("cut_target", cut)
+		gm.set_shader_parameter("cut_target", cut if gm != _police_view.material else Vector3(0, -1000, 0))
 		gm.set_shader_parameter("cut_radius", 7.5 if car else 5.5)
 
 	# Interface
@@ -2399,15 +2657,15 @@ func _update_help(delta := 0.0) -> void:
 	if Controls.last_device == "gamepad":
 		var p := func(k: String) -> String: return Controls.pad(k)
 		if mode == "car":
-			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s sortir" % [
-				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("action")])
+			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s tirer par la fenêtre · %s sortir" % [
+				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("driveby"), p.call("action")])
 		else:
-			hud.set_help("%s action · %s frapper / tirer · %s viser · %s courir · %s / %s arme (%s maintenu : roue) · Stick droit : vue · %s carte · %s téléphone · %s menu" % [
-				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("map"), p.call("phone"), p.call("menu")])
+			hud.set_help("%s action · %s frapper / tirer · %s viser (+ %s : roulade) · %s courir · %s / %s arme (%s maintenu : roue) · Stick droit : vue · %s carte · %s téléphone · %s menu" % [
+				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("map"), p.call("phone"), p.call("menu")])
 	elif mode == "car":
-		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · E : sortir")
+		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · F : tirer par la fenêtre · E : sortir")
 	else:
-		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Tab : arme (maintenu : roue) · V : carte · T : téléphone · J / L : vue · Échap : menu")
+		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Ctrl : roulade · Tab : arme (maintenu : roue) · V : carte · T : téléphone · J / L : vue · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————

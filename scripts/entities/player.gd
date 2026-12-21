@@ -55,8 +55,55 @@ var mask_on := false
 ## Vêtements achetés (garde-robe du studio, étape 19) : [rayon, modèle, couleur].
 var wardrobe: Array = []
 
+## Lot D. Roulade : temps restant et direction (les balles passent à côté pendant la roulade).
+const ROLL_TIME := 0.5
+const ROLL_SPEED := 7.5
+const ROLL_COOLDOWN := 0.35
+var roll_time := 0.0
+var roll_dir := Vector2.RIGHT
+var _roll_wait := 0.0
+## À couvert : accroupi contre un mur ou une voiture (cover_dir : direction de l'abri).
+var cover := false
+var cover_dir := Vector2.ZERO
+## Coups enchaînés : nombre de coups portés de suite, et temps depuis le dernier.
+var combo := 0
+var combo_t := 99.0
+
 var alive: bool:
 	get: return down_time < 0
+
+
+## Lance une roulade dans la direction voulue (ou devant soi). Renvoie faux si impossible.
+func start_roll(dir: Vector2) -> bool:
+	if roll_time > 0.0 or _roll_wait > 0.0 or vehicle or not alive or stun_time > 0.0 or air > 0.0:
+		return false
+	roll_dir = dir.normalized() if dir.length() > 0.2 else Vector2.from_angle(facing)
+	facing = roll_dir.angle()
+	roll_time = ROLL_TIME
+	cover = false
+	return true
+
+
+## Part d'une balle qui touche vraiment, selon d'où elle vient (1 = toutes, 0 = aucune) :
+## en pleine roulade, rien ; à couvert, l'abri arrête presque tout ce qui vient de son côté.
+func exposure(from: Vector2) -> float:
+	if roll_time > 0.0:
+		return 0.0
+	if cover and cover_dir != Vector2.ZERO:
+		var to := (from - pos2).normalized()
+		if to.dot(cover_dir) > 0.25:
+			return 0.15
+	return 1.0
+
+
+## Un coup vient de porter (corps à corps) : renvoie vrai si c'est le coup fort du combo.
+func combo_hit() -> bool:
+	combo = combo + 1 if combo_t < Combat.COMBO_GAP else 1
+	combo_t = 0.0
+	if combo >= Combat.COMBO_HITS:
+		combo = 0
+		return true
+	return false
 
 
 func owns(id: String) -> bool:
@@ -134,6 +181,8 @@ func recover(delta: float) -> void:
 	since_hurt += delta
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	stun_time = maxf(0.0, stun_time - delta)
+	combo_t += delta
+	_roll_wait = maxf(0.0, _roll_wait - delta)
 	if alive and since_hurt > RULES.REGEN_DELAY:
 		health = minf(RULES.PLAYER_HEALTH, health + RULES.REGEN_PER_SECOND * delta)
 
@@ -192,7 +241,20 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		return
 	if not alive or stun_time > 0:
 		move = Vector2.ZERO
+		roll_time = 0.0
 	var target := move * (RUN * burden() if run else WALK)
+	if roll_time > 0.0 and air <= 0.0:
+		# Roulade : élan fixe, qui retombe à la fin.
+		roll_time = maxf(0.0, roll_time - delta)
+		if roll_time == 0.0:
+			_roll_wait = ROLL_COOLDOWN
+		vel2 = roll_dir * ROLL_SPEED * (0.55 + 0.45 * (roll_time / ROLL_TIME))
+		velocity = Vector3(vel2.x, 0, vel2.y)
+		move_and_slide()
+		position.y = 0
+		vel2 = Vector2(velocity.x, velocity.z)
+		model.rotation.y = -facing
+		return
 	if Flight.step(self, delta):
 		# En l'air : on ne dirige plus rien.
 		vel2 *= exp(-0.4 * delta)

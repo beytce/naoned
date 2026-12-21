@@ -430,6 +430,57 @@ def weapons():
 	b.add(bm, "wood", shade)
 	b.finish()
 
+	# Lot D : clé à molette, bombe au poivre, fumigène, revolver, pistolet-mitrailleur, fusil de précision.
+	b = Builder("weapon_wrench", 40, smooth_angle=0.75)
+	b.add(rbox(-0.022, 0.022, -0.012, 0.012, -0.34, 0.02, 0.008, 1), "metal", shade)
+	b.add(rbox(-0.05, 0.05, -0.016, 0.016, -0.42, -0.33, 0.012, 2), "metal", shade)
+	b.add(rbox(-0.012, 0.05, -0.017, 0.017, -0.47, -0.41, 0.008, 1), "metal", shade)
+	b.add(rbox(-0.026, 0.026, -0.016, 0.016, -0.14, 0.03, 0.012, 2), "accent", shade)
+	b.finish()
+
+	b = Builder("weapon_pepper", 41, smooth_angle=0.75)
+	b.add(tube((0, 0, -0.1), (0, 0, 0.06), 0.028, 0.028, 12), "accent", shade)
+	b.add(ball((0, 0, 0.07), 0.026, 2, 1, 1, 0.6), "grip", shade)
+	b.add(rbox(0.0, 0.04, -0.008, 0.008, 0.075, 0.095, 0.004, 1), "grip", plain)
+	b.finish()
+
+	b = Builder("weapon_smoke", 42, smooth_angle=0.75)
+	b.add(tube((0, 0, -0.12), (0, 0, 0.04), 0.035, 0.035, 12), "metal", shade)
+	b.add(tube((0, 0, 0.04), (0, 0, 0.07), 0.028, 0.02, 10), "grip", shade)
+	b.add(tube((0, 0, -0.06), (0, 0, -0.02), 0.037, 0.037, 12), "accent", plain)
+	b.add(tube((0.02, 0, 0.07), (0.06, 0, -0.05), 0.006, 0.006, 5), "blade", plain)
+	b.finish()
+
+	b = Builder("weapon_revolver", 43, smooth_angle=0.75)
+	b.add(tube((0.03, 0, 0.02), (0.27, 0, 0.02), 0.014, 0.014, 8), "metal", shade)
+	b.add(tube((0.0, 0, 0.012), (0.07, 0, 0.012), 0.032, 0.032, 10), "metal", shade)
+	b.add(rbox(-0.04, 0.03, -0.02, 0.02, -0.01, 0.045, 0.012, 2), "metal", shade)
+	bm = rbox(-0.04, 0.02, -0.022, 0.022, -0.15, 0.0, 0.016, 2)
+	bm.transform(Matrix.Rotation(-0.35, 4, "Y"))
+	b.add(bm, "wood", shade)
+	b.finish()
+
+	b = Builder("weapon_smg", 44, smooth_angle=0.75)
+	b.add(rbox(-0.06, 0.24, -0.03, 0.03, -0.03, 0.05, 0.015, 2), "metal", shade)
+	b.add(tube((0.24, 0, 0.015), (0.33, 0, 0.015), 0.012, 0.012, 8), "metal", plain)
+	b.add(rbox(-0.02, 0.03, -0.022, 0.022, -0.16, -0.02, 0.012, 2), "grip", shade)
+	b.add(rbox(0.07, 0.11, -0.018, 0.018, -0.2, -0.02, 0.01, 1), "metal", shade)
+	b.add(rbox(-0.2, -0.06, -0.012, 0.012, -0.02, 0.03, 0.008, 1), "grip", plain)
+	b.finish()
+
+	b = Builder("weapon_sniper", 45, smooth_angle=0.75)
+	b.add(tube((-0.02, 0, 0.0), (0.82, 0, 0.0), 0.018, 0.018, 10), "metal", shade)
+	b.add(tube((0.05, 0, 0.07), (0.32, 0, 0.07), 0.026, 0.026, 12), "grip", shade)
+	for x in (0.1, 0.27):
+		b.add(rbox(x - 0.012, x + 0.012, -0.01, 0.01, 0.0, 0.05, 0.004, 1), "grip", plain)
+	b.add(rbox(-0.08, 0.36, -0.032, 0.032, -0.07, 0.025, 0.02, 2), "wood", shade)
+	bm = rbox(-0.4, -0.08, -0.03, 0.03, -0.12, 0.025, 0.025, 2, taper=None)
+	for v in bm.verts:
+		if v.co.x < -0.25 and v.co.z < -0.05:
+			v.co.z -= 0.04
+	b.add(bm, "wood", shade)
+	b.finish()
+
 
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)

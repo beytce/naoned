@@ -206,6 +206,15 @@ func _draw() -> void:
 		draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color("#d4475a") if blink else Color("#6f86c9"))
 	for p: Vector2 in state.get("officers", []):
 		draw_circle(_pt(p), 3.2, Color("#3d4a73"))
+	# Lot D : hélicoptère (rond bleu avec son cercle de vue) et herses (trait jaune).
+	var heli: Vector2 = state.get("heli", Vector2.INF)
+	if heli != Vector2.INF:
+		var hc := _pt(heli)
+		draw_arc(hc, 32.0 * _scale(), 0, TAU, 32, Color(0.45, 0.6, 1.0, 0.55), 1.5)
+		draw_circle(hc, 5.0, Color("#2f55a8"))
+		draw_circle(hc, 2.0, Color("#d4475a") if blink else Color.WHITE)
+	for sp: Array in state.get("spikes", []):
+		draw_line(_pt(sp[0]), _pt(sp[1]), Color("#f2c230"), 3.0)
 
 	# But du boulot : un rond qui pulse, ou une flèche au bord s'il est hors de la carte.
 	var target: Vector2 = state.get("target", Vector2.INF)

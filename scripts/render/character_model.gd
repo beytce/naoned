@@ -20,6 +20,9 @@ var _held: Node3D
 ## Animation de coup : 1 → 0 après une attaque. aim : bras tendu (arme à feu) tant que > 0.
 var swing := 0.0
 var aim := 0.0
+## Lot D : roulade (0 → 1 pendant la culbute) et accroupi à couvert (0 debout … 1 accroupi).
+var roll := 0.0
+var crouch := 0.0
 var _swing_kind := "melee"
 var _alpha := 1.0
 
@@ -378,6 +381,19 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	_face(fall, delta)
 	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
+	if roll > 0.0:
+		# Culbute en avant, roulé en boule (le corps tourne autour de son ventre).
+		pivot.rotation.z -= roll * TAU
+		pivot.position.y += sin(roll * PI) * 0.45
+		body.scale.y *= 1.0 - 0.35 * sin(roll * PI)
+		leg_l.rotation.z = 1.6 * sin(roll * PI)
+		leg_r.rotation.z = 1.6 * sin(roll * PI)
+	if crouch > 0.01:
+		# Accroupi derrière l'abri : plus bas, genoux pliés, tête rentrée.
+		body.position.y -= 0.28 * crouch
+		body.scale.y *= 1.0 - 0.18 * crouch
+		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.1, crouch)
+		leg_r.rotation.z = lerpf(leg_r.rotation.z, -0.3, crouch)
 	if sit > 0.0:
 		# Assis au bord du banc : jambes en avant, pieds qui pendent et se balancent un peu.
 		var swing_feet := sin(phase * 0.4) * 0.12
@@ -412,7 +428,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		aim = maxf(0.0, aim - delta)
 		arm_r.rotation.z = PI / 2
 		arm_r.rotation.x = 0.0
-	elif weapon in ["pistol", "shotgun", "taser"]:
+	elif weapon in ["pistol", "shotgun", "taser", "revolver", "smg", "sniper", "pepper"]:
 		arm_r.rotation.z = 0.5 + s * 0.3
 	if hands_up:
 		# Les mains en l'air (braquage), avec un petit tremblement.

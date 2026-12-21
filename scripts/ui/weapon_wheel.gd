@@ -7,7 +7,7 @@ extends Control
 const C := preload("res://scripts/render/palette.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const ORDER := preload("res://data/weapons.gd").ORDER
-const RADIUS := 150.0
+const RADIUS := 215.0
 
 var is_open := false
 var owned: Array = []
@@ -64,7 +64,7 @@ func _slot_angle(i: int) -> float:
 func _draw() -> void:
 	var c := size / 2.0
 	# Anneau léger : la scène (ralentie) reste visible au travers.
-	draw_arc(c, RADIUS, 0, TAU, 64, Color(C.PAPER, 0.55), 112.0)
+	draw_arc(c, RADIUS, 0, TAU, 96, Color(C.PAPER, 0.55), 104.0)
 	draw_circle(c, 92.0, Color(C.PAPER, 0.85))
 	var font := get_theme_default_font()
 	for i in ORDER.size():
@@ -72,10 +72,10 @@ func _draw() -> void:
 		var p := c + Vector2.from_angle(_slot_angle(i)) * RADIUS
 		var has := id in owned
 		var col := C.ACCENT if id == hovered else (Color.WHITE if has else Color(0.82, 0.8, 0.84))
-		draw_circle(p + Vector2(0, 4), 46.0, Color(0, 0, 0, 0.18))
-		draw_circle(p, 46.0, col)
-		draw_arc(p, 46.0, 0, TAU, 40, Color(C.INK, 0.25 if id != current else 0.9), 3.0 if id == current else 1.5)
-		var name: String = WEAPONS[id].name
+		draw_circle(p + Vector2(0, 4), 50.0, Color(0, 0, 0, 0.18))
+		draw_circle(p, 50.0, col)
+		draw_arc(p, 50.0, 0, TAU, 40, Color(C.INK, 0.25 if id != current else 0.9), 3.0 if id == current else 1.5)
+		var name: String = WEAPONS[id].get("short", WEAPONS[id].name)
 		var fg := Color.WHITE if id == hovered else (C.INK if has else Color(C.INK, 0.35))
 		var fs := 15
 		while fs > 10 and font.get_string_size(name, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x > 84.0:
@@ -85,8 +85,8 @@ func _draw() -> void:
 		var sub := ""
 		if not has:
 			sub = "%d €" % int(WEAPONS[id].price)
-		elif WEAPONS[id].kind == "gun":
-			sub = "%d balles" % int(ammo.get(id, 0))
+		elif Combat.uses_ammo(WEAPONS[id]):
+			sub = "%d %s" % [int(ammo.get(id, 0)), Combat.ammo_unit(WEAPONS[id])]
 		if sub != "":
 			var sw := font.get_string_size(sub, HORIZONTAL_ALIGNMENT_CENTER, -1, 12).x
 			draw_string(font, p + Vector2(-sw / 2.0, 18), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(fg, 0.8))

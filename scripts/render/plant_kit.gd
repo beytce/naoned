@@ -7,7 +7,7 @@ extends RefCounted
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
 const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building_kit.glb", "res://assets/models/vehicles.glb",
-	"res://assets/models/characters.glb", "res://assets/models/street_kit.glb"]
+	"res://assets/models/characters.glb", "res://assets/models/street_kit.glb", "res://assets/models/police_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
 	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7}

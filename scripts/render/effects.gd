@@ -127,6 +127,16 @@ func tracer(a: Vector2, b: Vector2, color := Color(1.0, 0.95, 0.7, 0.9), height 
 	m.rotation.y = -(b - a).angle()
 
 
+## Trait de balle entre deux points de l'espace (tir qui vient d'en haut).
+func tracer3(a: Vector3, b: Vector3, color := Color(1.0, 0.95, 0.7, 0.9)) -> void:
+	var len := a.distance_to(b)
+	if len < 0.05:
+		return
+	var m := _add(_bar(), color, (a + b) / 2.0, 0.12, 0.0)
+	m.look_at_from_position((a + b) / 2.0, b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+	m.scale = Vector3(0.04, 0.04, len)
+
+
 func muzzle(p: Vector2, height := 1.0) -> void:
 	var m := _add(_ball(), Color(1.0, 0.92, 0.55, 0.95), Vector3(p.x, height, p.y), 0.07, 2.0)
 	m.scale = Vector3.ONE * 0.3
@@ -199,6 +209,19 @@ func explosion(p: Vector2, ground := 0.0) -> void:
 		var off := Vector3(randf_range(-2.0, 2.0), randf_range(0.5, 2.5), randf_range(-2.0, 2.0))
 		_cotton(c + off, Color(0.3, 0.29, 0.32, 0.9), randf_range(1.2, 2.0), randf_range(1.8, 2.8), randf_range(1.0, 2.2))
 	sparks(p, ground, 1.0)
+
+
+## Jet de bombe au poivre : un nuage orangé qui s'étire de la main jusqu'au bout du jet.
+func spray(a: Vector2, b: Vector2, ground := 0.0) -> void:
+	for k in 6:
+		var t := (k + 1) / 6.0
+		var p := a.lerp(b, t)
+		_cotton(Vector3(p.x, ground + 1.2, p.y), Color(1.0, 0.62, 0.35, 0.75), 0.4 + t * 0.9, 0.7 + t * 0.4, 0.2)
+
+
+## Bouffée d'un nuage de fumigène (grosse, gris clair, lente).
+func smoke_puff(p: Vector2, ground := 0.0, size := 2.5) -> void:
+	_cotton(Vector3(p.x, ground + size * 0.35, p.y), Color(0.86, 0.86, 0.9, 0.92), size, randf_range(2.2, 3.2), 0.35)
 
 
 func _process(delta: float) -> void:

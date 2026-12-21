@@ -20,11 +20,11 @@ static var pad_family := "xbox"
 ## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
 const PAD_LABELS := {
 	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
-		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View", "phone": "L3"},
+		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View", "phone": "L3", "driveby": "B"},
 	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
-		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile", "phone": "L3"},
+		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile", "phone": "L3", "driveby": "Rond"},
 	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
-		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−", "phone": "clic du stick gauche"},
+		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−", "phone": "clic du stick gauche", "driveby": "B"},
 }
 
 
@@ -49,8 +49,12 @@ static func setup(family := "xbox") -> void:
 	_action("attack", [KEY_SPACE, KEY_F], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
-	for i in 6:
-		_action("weapon_%d" % (i + 1), [KEY_1 + i], [], [])
+	for i in 10:
+		_action("weapon_%d" % (i + 1), [KEY_1 + i if i < 9 else KEY_0], [], [])
+	# Lot D : roulade (Ctrl ; à la manette, le bouton de course pendant qu'on vise) et tir par la
+	# fenêtre de la voiture (F, ou le bouton de course au volant).
+	_action("roll", [KEY_CTRL], [], [])
+	_action("driveby", [KEY_F], [back], [])
 	# À pied : gâchette gauche (ou C) tenue = visée verrouillée ; stick droit d'un coup sec = cible suivante.
 	_action("aim", [KEY_C], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
