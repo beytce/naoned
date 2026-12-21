@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 11
+const VERSION := 12
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -84,7 +84,21 @@ static func parse(text: String) -> Dictionary:
 		"impound": _impound(data.get("impound")),
 		# Version 11 : casses (vitrines et coffres vides : id → secondes).
 		"heists_wait": _waits(data.get("heists_wait"), RULES.HEIST_COOLDOWN),
+		# Version 12 : la météo (les anciennes parties repartent au beau temps).
+		"weather": _weather(data.get("weather")),
 	}
+
+
+## Météo : {kind, clouds, rain, wind, wet, left} ; {} si absente ou illisible.
+static func _weather(raw) -> Dictionary:
+	if not raw is Dictionary or not _nums(raw, ["clouds", "rain", "wind", "wet", "left"]):
+		return {}
+	var k := String(raw.get("kind", "clear"))
+	if not k in ["clear", "cloudy", "rain", "storm"]:
+		return {}
+	return {"kind": k, "clouds": clampf(float(raw.clouds), 0.0, 1.0), "rain": clampf(float(raw.rain), 0.0, 1.0),
+		"wind": clampf(float(raw.wind), 0.0, 1.0), "wet": clampf(float(raw.wet), 0.0, 1.0),
+		"left": clampf(float(raw.left), 1.0, 3600.0)}
 
 
 ## La consigne : {weapons: [id], ammo: {id: balles}, time: secondes restantes} ; {} si vide.

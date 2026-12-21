@@ -57,3 +57,31 @@ func apply(dark: float, hour := 13.0) -> void:
 	var lit := smoothstep(0.3, 0.8, dark)
 	for m in glow_materials:
 		m.set_shader_parameter("night", lit)
+
+
+## Météo par-dessus l'heure (à appeler après apply) : ciel couvert gris, soleil voilé, brume,
+## sol mouillé et vent pour le shader du décor ; flash : éclair (0…1).
+func weather(clouds: float, rain: float, wet: float, wind: float, flash := 0.0) -> void:
+	var grey := Color("#8d96a3")
+	var k := clouds * 0.8
+	env.background_color = env.background_color.lerp(grey.darkened(0.25 * rain), k)
+	env.ambient_light_color = env.ambient_light_color.lerp(Color("#a9b3c2"), k * 0.8)
+	env.fog_light_color = env.fog_light_color.lerp(grey, k)
+	env.fog_density = _base_fog * (1.0 + 2.5 * rain)
+	sun.light_energy *= 1.0 - 0.72 * clouds
+	sun.shadow_opacity = 1.0 - 0.65 * clouds
+	env.ambient_light_energy = env.ambient_light_energy * (1.0 + 0.25 * clouds) + flash * 2.5
+	var tint: Color = env.background_color
+	for m in glow_materials:
+		m.set_shader_parameter("wetness", wet)
+		m.set_shader_parameter("rain", rain)
+		m.set_shader_parameter("wind", wind)
+		m.set_shader_parameter("sky_tint", tint)
+
+
+var _base_fog := -1.0
+
+
+## Mémorise la brume de départ, que la météo épaissit.
+func remember_base() -> void:
+	_base_fog = env.fog_density

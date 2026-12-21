@@ -487,6 +487,42 @@ func interior_at(p: Vector2) -> Variant:
 	return null
 
 
+## Sol sous les pieds (sons de pas, étape 18) : "tile" (intérieur), "wood", "sand", "grass",
+## "asphalt" (chaussée) ou "stone" (trottoirs, places, escaliers : la pierre par défaut).
+func surface_at(p: Vector2) -> String:
+	if interior_at(p) != null:
+		return "tile"
+	if _landuse.is_empty():
+		for l: Dictionary in zone.get("landuse", []):
+			var pts := PackedVector2Array()
+			for q in l.poly:
+				pts.append(Vector2(q[0], q[1]))
+			var box := Rect2(pts[0], Vector2.ZERO)
+			for q in pts:
+				box = box.expand(q)
+			_landuse.append({"kind": String(l.kind), "poly": pts, "box": box})
+		if _landuse.is_empty():
+			_landuse.append({"kind": "", "poly": PackedVector2Array(), "box": Rect2()})
+	for l: Dictionary in _landuse:
+		if (l.box as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, l.poly):
+			match l.kind:
+				"boardwalk": return "wood"
+				"sand": return "sand"
+				"grass", "yard": return "grass"
+	for g in zone.ground:
+		if Rect2(g.x, g.y, g.w, g.h).has_point(p):
+			match String(g.kind):
+				"boardwalk": return "wood"
+				"sand": return "sand"
+				"grass": return "grass"
+	if is_curved(p):
+		return "asphalt" if net.on_street(p) else "stone"
+	return "stone" if is_sidewalk(p) else "asphalt"
+
+
+var _landuse: Array = []
+
+
 ## Hauteur du sol où l'on pose les pieds (trottoir compris).
 func ground_at(p: Vector2) -> float:
 	return relief_at(p) + (CURB if is_sidewalk(p) else 0.0)

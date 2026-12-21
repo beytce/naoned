@@ -1,0 +1,316 @@
+class_name CityAudio
+extends Node3D
+## Sons de la ville (étape 18) : moteurs selon la vitesse et la boîte de vitesses simulée, pneus qui
+## crissent ou chuintent sous la pluie, pas selon le sol, ambiances de quartier qui se fondent
+## (port, plage, jardins, biscuiterie, nuit, intérieur), pluie, vent et tonnerre.
+## Les sons sont fabriqués par tools/audio/make_sounds.py (assets/sounds/).
+## L'oreille (AudioListener3D) suit le joueur et tourne avec la caméra : un moteur à gauche de
+## l'écran s'entend à gauche.
+
+const DIR := "res://assets/sounds/"
+## Ambiance de base de chaque quartier (id → {couche: niveau}).
+const DISTRICT_LAYERS := {
+	"carillon": {"city": 1.0},
+	"quais": {"port": 1.0, "city": 0.55},
+	"biscuit": {"industry": 0.9, "city": 0.45},
+	"plage": {"beach": 1.0, "city": 0.3},
+	"pralines": {"birds": 1.0, "city": 0.35},
+}
+## Couches qui se taisent la nuit (les autres restent).
+const DAY_LAYERS := ["city", "birds", "industry"]
+## Niveau maximal (dB) de chaque couche d'ambiance.
+const LAYER_DB := {"city": -15.0, "port": -14.0, "beach": -12.0, "birds": -17.0, "industry": -18.0,
+	"night": -16.0, "indoor": -20.0, "rain": -8.0, "wind": -12.0}
+const STEP_KINDS := ["stone", "asphalt", "grass", "sand", "wood", "tile", "puddle"]
+## Voitures proches qu'on entend (en plus de la sienne).
+const NEAR_CARS := 4
+const NEAR_RANGE := 42.0
+
+var world: ZoneWorld
+var zone: Dictionary
+## Météo, donnée par le jeu : pluie 0…1, vent 0…1, sol mouillé 0…1.
+var rain := 0.0
+var wind := 0.0
+var wet := 0.0
+
+var _listener: AudioListener3D
+var _layers := {}
+var _streams := {}
+var _engine: AudioStreamPlayer
+var _engine_kind := ""
+var _skid: AudioStreamPlayer
+var _hiss: AudioStreamPlayer
+var _near: Array[AudioStreamPlayer3D] = []
+var _steps: Array[AudioStreamPlayer] = []
+var _step_i := 0
+var _stride := 0.0
+var _rng := RandomNumberGenerator.new()
+var _cough := 0.0
+var _shot: AudioStreamPlayer
+var _thunder_t := -1.0
+
+
+func _init(w: ZoneWorld) -> void:
+	world = w
+	zone = w.zone
+	name = "SonsDeLaVille"
+	_rng.seed = 77
+
+
+func _ready() -> void:
+	_listener = AudioListener3D.new()
+	add_child(_listener)
+	_listener.make_current()
+	for id: String in LAYER_DB:
+		var file := {"rain": "rain", "wind": "wind", "indoor": "amb_indoor"}.get(id, "amb_" + id) as String
+		var p := _looping(file)
+		p.volume_db = -80.0
+		_layers[id] = {"player": p, "level": 0.0}
+	_engine = _looping("engine_car")
+	_skid = _looping("tire_skid")
+	_hiss = _looping("tire_wet")
+	for i in NEAR_CARS:
+		var p := AudioStreamPlayer3D.new()
+		p.unit_size = 7.0
+		p.max_distance = NEAR_RANGE + 8.0
+		p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		p.stream = _stream("engine_car", true)
+		p.volume_db = -80.0
+		add_child(p)
+		p.set_meta("kind", "engine_car")
+		_near.append(p)
+	for i in 4:
+		var p := AudioStreamPlayer.new()
+		add_child(p)
+		_steps.append(p)
+	_shot = AudioStreamPlayer.new()
+	add_child(_shot)
+
+
+func _stream(file: String, loop: bool) -> AudioStream:
+	var key := file + ("~" if loop else "")
+	if not _streams.has(key):
+		var s: AudioStreamWAV = load(DIR + file + ".wav")
+		if loop:
+			s = s.duplicate()
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = int(s.get_length() * s.mix_rate)
+		_streams[key] = s
+	return _streams[key]
+
+
+func _looping(file: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = _stream(file, true)
+	p.volume_db = -80.0
+	add_child(p)
+	return p
+
+
+## Un son ponctuel (clochette de porte, porte, tonnerre).
+func play(file: String, volume_db := -10.0, pitch := 1.0) -> void:
+	_shot.stream = _stream(file, false)
+	_shot.volume_db = volume_db
+	_shot.pitch_scale = pitch
+	_shot.play()
+
+
+static func district_id(map: Dictionary, p: Vector2) -> String:
+	for d in map.get("districts", []):
+		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
+			return String(d.get("id", ""))
+	return ""
+
+
+## Une image : player (Player), yaw de la caméra, voitures, nuit 0…1, dedans (bool).
+func update(delta: float, player: Player, yaw: float, vehicles: Array[Vehicle], night: float, inside: bool) -> void:
+	_listener.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(player.pos2.x, 1.6, player.pos2.y))
+	_ambience(delta, player.pos2, night, inside)
+	_own_vehicle(delta, player.vehicle)
+	_near_vehicles(player, vehicles)
+	_footsteps(delta, player)
+	_thunder(delta)
+
+
+# ————————————————————————— Ambiances —————————————————————————
+
+func _ambience(delta: float, at: Vector2, night: float, inside: bool) -> void:
+	var want := {}
+	var base: Dictionary = DISTRICT_LAYERS.get(district_id(zone, at), {"city": 0.8})
+	for id: String in base:
+		var v: float = base[id]
+		if id in DAY_LAYERS:
+			v *= 1.0 - 0.75 * night
+		want[id] = v
+	want["night"] = night * 0.9
+	# Dans une boutique : la rue s'éloigne, la vitrine réfrigérée ronronne.
+	var outdoor := 0.22 if inside else 1.0
+	for id: String in want:
+		want[id] = float(want[id]) * outdoor
+	want["indoor"] = 1.0 if inside else 0.0
+	want["rain"] = rain * (0.35 if inside else 1.0)
+	want["wind"] = wind * (0.2 if inside else 1.0) * 0.9
+	for id: String in _layers:
+		var l: Dictionary = _layers[id]
+		l.level = move_toward(l.level, float(want.get(id, 0.0)), delta * 0.6)
+		var p: AudioStreamPlayer = l.player
+		if l.level < 0.01:
+			if p.playing:
+				p.stop()
+			continue
+		p.volume_db = float(LAYER_DB[id]) + linear_to_db(l.level)
+		if not p.playing:
+			# Les boucles ne commencent pas toutes au même endroit.
+			p.play(_rng.randf() * p.stream.get_length() * 0.8)
+
+
+## Un éclair vient de tomber : le tonnerre gronde un peu après (la lumière va plus vite que le son).
+func thunder_after(delay: float) -> void:
+	_thunder_t = delay
+
+
+func _thunder(delta: float) -> void:
+	if _thunder_t < 0.0:
+		return
+	_thunder_t -= delta
+	if _thunder_t < 0.0:
+		play("thunder", -6.0 - _rng.randf() * 6.0, _rng.randf_range(0.85, 1.1))
+
+
+# ————————————————————————— Moteurs —————————————————————————
+
+## Fichier de moteur d'un modèle de véhicule.
+static func engine_of(style: String) -> String:
+	match style:
+		"camionnette", "pickup":
+			return "engine_diesel"
+		"cabriolet", "police":
+			return "engine_sport"
+		"velo":
+			return "bike_freewheel"
+		"trottinette":
+			return "engine_whine"
+	return "engine_car"
+
+
+## Régime simulé (hauteur du son) : quatre rapports, le régime monte puis retombe au passage
+## de la vitesse supérieure. Renvoie un facteur de hauteur (0,75 au ralenti … 2,2).
+static func rpm_pitch(speed: float, max_speed: float, throttle: float) -> float:
+	var f := clampf(absf(speed) / maxf(max_speed, 1.0), 0.0, 1.0)
+	var gears := 4.0
+	var g := minf(floorf(f * gears), gears - 1.0)
+	var inside := f * gears - g
+	var top := 1.25 + g * 0.22
+	return 0.78 + (top - 0.78) * inside * (0.55 + 0.45 * f) + 0.12 * clampf(throttle, 0.0, 1.0) + (0.12 if g > 0 else 0.0)
+
+
+func _own_vehicle(delta: float, v: Vehicle) -> void:
+	if v == null or v.wrecked or v.burnt:
+		for p in [_engine, _skid, _hiss]:
+			if p.playing:
+				p.stop()
+		return
+	var kind := engine_of(v.style)
+	if kind != _engine_kind:
+		_engine_kind = kind
+		_engine.stream = _stream(kind, true)
+		_engine.play()
+	if not _engine.playing:
+		_engine.play()
+	var s := absf(v.speed)
+	var max_s: float = float(v.spec.max_speed)
+	var throttle := clampf(v.accel / maxf(float(v.spec.accel), 1.0), 0.0, 1.0)
+	if v.two_wheels:
+		# Deux-roues : le son vient de la vitesse ; à l'arrêt, plus rien.
+		var k := clampf(s / max_s, 0.0, 1.0)
+		_engine.pitch_scale = 0.7 + 0.8 * k
+		_engine.volume_db = -80.0 if k < 0.04 else lerpf(-26.0, -12.0, k)
+	else:
+		_engine.pitch_scale = rpm_pitch(v.speed, max_s, throttle)
+		var vol := lerpf(-15.0, -6.0, clampf(throttle * 0.6 + s / max_s * 0.5, 0.0, 1.0))
+		# Moteur malade : il tousse et s'étouffe par moments.
+		if v.health < Vehicle.STALL_AT:
+			_cough -= delta
+			if _cough < -0.25:
+				_cough = _rng.randf_range(0.4, 1.4)
+			if _cough < 0.0:
+				vol -= 14.0
+		_engine.volume_db = vol
+	var skid := SkidMarks.marking(v) != "" and not v.two_wheels
+	_skid.volume_db = move_toward(_skid.volume_db, -10.0 if skid else -60.0, delta * 160.0)
+	if _skid.volume_db > -55.0 and not _skid.playing:
+		_skid.play()
+	elif _skid.volume_db <= -55.0 and _skid.playing:
+		_skid.stop()
+	var hiss := wet * clampf(s / 15.0, 0.0, 1.0)
+	if hiss > 0.03:
+		_hiss.volume_db = -22.0 + linear_to_db(hiss)
+		if not _hiss.playing:
+			_hiss.play()
+	elif _hiss.playing:
+		_hiss.stop()
+
+
+func _near_vehicles(player: Player, vehicles: Array[Vehicle]) -> void:
+	var list: Array = []
+	for v: Vehicle in vehicles:
+		if v == player.vehicle or v.wrecked or v.burnt or v.two_wheels:
+			continue
+		if v.driver.is_empty() and not v.occupied:
+			continue
+		var d := v.pos2.distance_to(player.pos2)
+		if d < NEAR_RANGE:
+			list.append([d, v])
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	for i in _near.size():
+		var p := _near[i]
+		if i >= list.size():
+			if p.playing:
+				p.stop()
+			continue
+		var v: Vehicle = list[i][1]
+		var kind := engine_of(v.style)
+		if p.get_meta("kind") != kind:
+			p.set_meta("kind", kind)
+			p.stream = _stream(kind, true)
+		p.global_position = Vector3(v.pos2.x, 0.8, v.pos2.y)
+		var thr := clampf(v.accel / maxf(float(v.spec.accel), 1.0), 0.0, 1.0)
+		p.pitch_scale = rpm_pitch(v.speed, float(v.spec.max_speed), thr)
+		p.volume_db = lerpf(-16.0, -8.0, clampf(absf(v.speed) / 15.0, 0.0, 1.0))
+		if not p.playing:
+			p.play(_rng.randf())
+
+
+# ————————————————————————— Pas —————————————————————————
+
+## Variante de pas pour un sol, mouillé ou non (une fois sur trois une flaque sous la pluie).
+func step_file(surface: String, wet_amount: float) -> String:
+	var kind := surface if surface in STEP_KINDS else "stone"
+	if wet_amount > 0.4 and surface in ["stone", "asphalt"] and _rng.randf() < wet_amount * 0.45:
+		kind = "puddle"
+	return "step_%s_%d" % [kind, _rng.randi() % 3]
+
+
+func _footsteps(delta: float, player: Player) -> void:
+	if player.vehicle or not player.alive or player.air > 0.0:
+		_stride = 0.0
+		return
+	var s := player.vel2.length()
+	if s < 0.4:
+		_stride = 0.0
+		return
+	var running := s > Player.WALK * 1.25
+	var length := 1.05 if running else 0.72
+	_stride += s * delta
+	if _stride < length:
+		return
+	_stride -= length
+	var surface := world.surface_at(player.pos2)
+	var p := _steps[_step_i]
+	_step_i = (_step_i + 1) % _steps.size()
+	p.stream = _stream(step_file(surface, wet if surface != "tile" else 0.0), false)
+	p.volume_db = (-13.0 if running else -19.0) + _rng.randf_range(-1.5, 1.5)
+	p.pitch_scale = _rng.randf_range(0.92, 1.08)
+	p.play()

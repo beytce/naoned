@@ -9,6 +9,11 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx;
 
 uniform float night = 0.0;
 uniform vec3 warm : source_color = vec3(1.0, 0.84, 0.55);
+// Météo (étape 18) : sol mouillé 0…1, pluie qui tombe 0…1, vent 0…1, couleur du ciel (reflets).
+uniform float wetness = 0.0;
+uniform float rain = 0.0;
+uniform float wind = 0.0;
+uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -22,6 +27,16 @@ void vertex() {
 	pat = UV.x;
 	glowf = UV.y;
 	groundy = UV2.x;
+	// Vent : le feuillage (et les touffes d'herbe) se balance, d'autant plus qu'il est haut.
+	int vp = int(UV.x + 0.5);
+	float h = wpos.y - groundy;
+	if (vp == 8 || (vp == 4 && wnrm.y < 0.85 && h < 1.5)) {
+		float reach = vp == 8 ? clamp((h - 0.8) / 5.0, 0.0, 1.0) : clamp(h / 0.5, 0.0, 1.0) * 0.6;
+		float ph = TIME * (1.1 + wind * 1.6) + wpos.x * 0.31 + wpos.z * 0.23;
+		float sway = (sin(ph) + 0.45 * sin(ph * 2.3 + 1.7)) * (0.03 + 0.16 * wind) * reach;
+		vec3 d = vec3(0.8, 0.0, 0.6) * sway;
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(d, 0.0)).xyz;
+	}
 }
 
 float hash(vec2 p) {
@@ -136,12 +151,48 @@ void fragment() {
 	if (p == 0 || p == 5 || p == 6 || p == 7) {
 		rough = min(rough, p == 6 ? 0.78 : (p == 5 ? 0.74 : 0.55));
 	}
+	// Pluie : le sol, les escaliers et les toits foncent et brillent ; des flaques se forment au sol
+	// (elles reflètent le ciel), la pluie y dessine des ronds ; les murs se marbrent un peu.
+	float puddle = 0.0;
+	if (wetness > 0.001) {
+		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10);
+		if (ground || p == 5) {
+			c *= mix(1.0, 0.62, wetness);
+			rough = mix(rough, 0.16, wetness);
+		} else if (up < 0.5 && (p == 6 || p == 9)) {
+			c *= mix(1.0, 0.86 + 0.08 * noise(vec2(wpos.x + wpos.z, wpos.y * 0.2) * 3.0), wetness);
+		} else if (p == 4 || p == 8) {
+			c *= mix(1.0, 0.85, wetness);
+		}
+		if (ground && p != 10) {
+			float m = noise(g * 0.16) * 0.7 + noise(g * 0.9) * 0.3;
+			puddle = smoothstep(0.6, 0.66, m - 0.18 * (1.0 - wetness)) * smoothstep(0.35, 0.9, wetness);
+			if (puddle > 0.0) {
+				c = mix(c, c * 0.5, puddle);
+				rough = mix(rough, 0.03, puddle);
+				if (rain > 0.01) {
+					// Ronds de gouttes : anneaux qui s'élargissent, cellule par cellule.
+					vec2 cell = floor(g * 2.5);
+					float tt = fract(TIME * 0.9 + hash(cell) * 7.0);
+					vec2 cc = (cell + vec2(hash(cell + 3.1), hash(cell + 5.7))) / 2.5;
+					float r = length(g - cc);
+					float ring = smoothstep(0.03, 0.0, abs(r - tt * 0.32)) * (1.0 - tt) * rain;
+					c += vec3(0.25) * ring * puddle;
+				}
+			}
+		}
+	}
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;
 	// Liseré clair sur les bords (effet figurine), lumières du soir.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = warm * night * glowf * 1.6 + c * rim * 0.12;
+	// Reflet du ciel dans les flaques et sur le sol mouillé (sans réflexion réelle : un voile du ciel).
+	if (wetness > 0.001 && up > 0.5) {
+		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		EMISSION += sky_tint * fres * (puddle * 0.55 + wetness * 0.06) * (1.0 - night * 0.7);
+	}
 }
 
 // Lumière de jouet : elle enveloppe les formes (pas de bord dur entre ombre et lumière) et laisse

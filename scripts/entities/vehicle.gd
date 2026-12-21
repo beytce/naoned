@@ -95,6 +95,10 @@ const TIP_ANGLE := 0.95
 var thrown := 0.0
 ## Modèle (data/vehicles.gd) et ses réglages.
 var style := "citadine"
+## Route mouillée 0…1 (météo, étape 18) : la voiture du joueur glisse dans les virages et freine moins.
+static var road_wet := 0.0
+## Sens réel du déplacement (il rattrape le capot plus lentement sur route mouillée).
+var _travel := Vector2.ZERO
 var spec: Dictionary = SPEC
 
 
@@ -483,14 +487,16 @@ func drive(delta: float, controls: Dictionary) -> void:
 	var before := speed
 	var heading_before := heading
 
+	# Sous la pluie, le joueur freine moins fort (les autres conducteurs ont levé le pied).
+	var brake_k := 1.0 - 0.32 * road_wet if occupied else 1.0
 	if throttle > 0.05:
 		if speed < -0.2:
-			speed += spec.brake * throttle * delta
+			speed += spec.brake * brake_k * throttle * delta
 		else:
 			speed += spec.accel * throttle * (1.0 - speed / spec.max_speed * 0.6) * delta
 	elif throttle < -0.05:
 		if speed > 0.2:
-			speed += spec.brake * throttle * delta
+			speed += spec.brake * brake_k * throttle * delta
 		else:
 			speed += spec.reverse_accel * throttle * delta
 	else:
@@ -512,7 +518,20 @@ func drive(delta: float, controls: Dictionary) -> void:
 	slip += (target_slip - slip) * minf(1.0, delta * 6.0)
 	rotation.y = -heading
 
-	velocity = Vector3(forward.x, 0, forward.y) * speed
+	var fwd := forward
+	if occupied and road_wet > 0.05 and absf(speed) > 3.0:
+		# Route mouillée : le déplacement suit le capot avec retard, la voiture glisse dans le virage.
+		if _travel == Vector2.ZERO:
+			_travel = fwd
+		var k := lerpf(22.0, 2.6, road_wet) * (1.0 + (0.0 if handbrake else 0.6))
+		_travel = _travel.lerp(fwd, minf(1.0, delta * k)).normalized()
+		var drift := _travel.angle_to(fwd)
+		if absf(drift) > 0.08 and absf(drift) > absf(slip):
+			slip = drift
+		velocity = Vector3(_travel.x, 0, _travel.y) * speed
+	else:
+		_travel = fwd
+		velocity = Vector3(fwd.x, 0, fwd.y) * speed
 	move_and_slide()
 	position.y = 0
 	_bounce()

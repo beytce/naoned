@@ -99,6 +99,12 @@ func _run() -> void:
 	await _test_bodies_and_rolls()
 	print("Casses : banques, bijouteries, receleur, masque")
 	await _test_heists()
+	print("Sons de la ville")
+	_test_sounds()
+	print("Météo")
+	await _test_weather()
+	print("Boutiques vivantes")
+	_test_shop_life()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -1916,3 +1922,223 @@ func _test_heists() -> void:
 	player.free()
 	npcs.queue_free()
 	await process_frame
+
+
+func _test_sounds() -> void:
+	var w := ZoneWorld.new(ZONE)
+	check(CityAudio.engine_of("velo") == "bike_freewheel" and CityAudio.engine_of("camionnette") == "engine_diesel"
+		and CityAudio.engine_of("citadine") == "engine_car", "chaque véhicule a son bruit de moteur")
+	var idle := CityAudio.rpm_pitch(0.0, 30.0, 0.0)
+	check(idle < CityAudio.rpm_pitch(7.0, 30.0, 1.0), "le moteur monte dans les tours en accélérant")
+	check(CityAudio.rpm_pitch(7.4, 30.0, 1.0) > CityAudio.rpm_pitch(7.6, 30.0, 1.0), "le régime retombe au passage de la vitesse")
+	var audio := CityAudio.new(w)
+	check(audio.step_file("sand", 0.0).begins_with("step_sand_") and audio.step_file("grass", 1.0).begins_with("step_grass_"), "pas dans le sable, dans l'herbe")
+	var puddles := 0
+	for i in 200:
+		if audio.step_file("stone", 1.0).begins_with("step_puddle_"):
+			puddles += 1
+	check(puddles > 30 and puddles < 150, "sous la pluie, des pas dans les flaques (%d sur 200)" % puddles)
+	var files: Array = []
+	for k: String in CityAudio.STEP_KINDS:
+		for i in 3:
+			files.append("step_%s_%d" % [k, i])
+	for f in ["engine_car", "engine_diesel", "engine_sport", "engine_whine", "bike_freewheel", "tire_skid", "tire_wet",
+			"amb_city", "amb_port", "amb_beach", "amb_birds", "amb_industry", "amb_night", "amb_indoor", "rain", "wind",
+			"thunder", "door_bell", "door_swing"]:
+		files.append(f)
+	check(files.all(func(f): return ResourceLoader.exists("res://assets/sounds/%s.wav" % f)), "tous les sons existent (%d)" % files.size())
+	audio.free()
+	# Sols : l'intérieur d'une boutique est carrelé, la ville a ses rues, ses places, son sable, son herbe.
+	var shop: Dictionary = w.interiors.filter(func(i): return i.def.id == "nougat")[0]
+	check(w.surface_at((shop.inner as Rect2).get_center()) == "tile", "carrelage dans la supérette")
+	var kinds := {}
+	var y := -280.0
+	while y < 300.0:
+		var x := -360.0
+		while x < 360.0:
+			kinds[w.surface_at(Vector2(x, y))] = true
+			x += 7.0
+		y += 7.0
+	for k in ["asphalt", "stone", "grass", "sand", "wood"]:
+		check(kinds.has(k), "on trouve du sol « %s » en ville" % k)
+	check(kinds.keys().all(func(k): return k in CityAudio.STEP_KINDS), "chaque sol a ses bruits de pas")
+	for d: Dictionary in ZONE.get("districts", []):
+		check(CityAudio.DISTRICT_LAYERS.has(String(d.get("id", ""))), "ambiance sonore du quartier %s" % d.get("id", ""))
+
+
+func _test_weather() -> void:
+	var w := Weather.new(7)
+	var seen := {}
+	for i in 3000:
+		var k := w._next()
+		seen[k] = seen.get(k, 0) + 1
+	check(seen.size() == 4 and seen.clear > seen.rain and seen.rain > seen.storm, "le plus souvent beau, parfois de l'orage")
+	w = Weather.new(7)
+	w.force("rain")
+	var started := -1.0
+	var clouds_then := 0.0
+	var t := 0.0
+	while t < 300.0 and started < 0.0:
+		t += 0.5
+		if w.advance(0.5) == "start_rain":
+			started = t
+			clouds_then = w.clouds
+	check(started > 10.0 and clouds_then > 0.6, "les nuages arrivent d'abord, puis la pluie (%.0f s)" % started)
+	for i in 240:
+		w.advance(0.5)
+	check(w.wet > 0.9, "le sol se mouille sous la pluie (%.2f)" % w.wet)
+	check(w.crowd() < 0.85, "la pluie fait rentrer des passants")
+	w.force("clear")
+	var stopped := false
+	for i in 400:
+		if w.advance(0.5) == "stop_rain":
+			stopped = true
+	check(stopped and w.wet < 1.0, "la pluie s'arrête, le sol sèche")
+	for i in 2400:
+		w.advance(0.5)
+	check(w.wet == 0.0 and w.rain == 0.0, "au bout d'un moment, tout est sec")
+	w.force("storm", true)
+	check(w.rain == 1.0 and w.wet == 1.0 and w.wind > 0.8, "orage imposé d'un coup (commande d'essai)")
+	var back := Weather.new(1)
+	back.apply_save(w.snapshot())
+	check(back.kind == "storm" and back.rain == 1.0 and back.wet == 1.0, "la météo se sauvegarde")
+	# Sauvegarde v12, et les parties d'avant.
+	var base := {"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}
+	var v12 := base.duplicate(true)
+	v12.version = 12
+	v12.weather = w.snapshot()
+	check(SaveManager.parse(JSON.stringify(v12)).weather.kind == "storm", "la sauvegarde relit la météo")
+	v12.weather = {"kind": "neige", "clouds": 1, "rain": 1, "wind": 1, "wet": 1, "left": 10}
+	check(SaveManager.parse(JSON.stringify(v12)).weather.is_empty(), "un temps inconnu est ignoré")
+	var v11 := base.duplicate(true)
+	v11.version = 11
+	var old := SaveManager.parse(JSON.stringify(v11))
+	check(not old.is_empty() and old.weather.is_empty(), "une partie de l'étape 17 se relit (beau temps)")
+	# Freinage sur route mouillée : plus long.
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var stops := []
+	for wet in [0.0, 1.0]:
+		Vehicle.road_wet = wet
+		var v := Vehicle.new({"id": "t", "model": "bulle", "x": 10, "y": 300 + wet * 40, "heading": 0, "color": "#ffffff"})
+		scene.add_child(v)
+		v.occupied = true
+		v.speed = 14.0
+		var from := v.pos2.x
+		for i in 400:
+			await physics_frame
+			v.drive(1.0 / 60, {"throttle": -1.0, "steer": 0.0, "handbrake": false})
+			if v.speed <= 0.05:
+				break
+		stops.append(v.pos2.x - from)
+	Vehicle.road_wet = 0.0
+	scene.queue_free()
+	check(stops[1] > stops[0] * 1.15, "on freine plus long sur route mouillée (%.1f m au lieu de %.1f m)" % [stops[1], stops[0]])
+	# Parapluie modelé et porté par les passants.
+	var m := CharacterModel.new(Npc.random_look(RandomNumberGenerator.new()))
+	root.add_child(m)
+	m.set_umbrella(true, Color("#2f3a52"))
+	m.animate(1.2, 0.1)
+	check(m._umbrella != null and m._umbrella.visible, "un passant ouvre son parapluie")
+	m.set_umbrella(false, Color.BLACK)
+	check(not m._umbrella.visible, "et le referme")
+	m.queue_free()
+
+
+func _test_shop_life() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var sl := npcs.shop_life
+	var tellers := {}
+	for it: Dictionary in w.interiors.filter(func(i): return String(i.def.id).begins_with("banque")):
+		var k := npcs.keeper_of(it)
+		tellers[k] = true
+		check(k != null and k.pos2.distance_to(Vector2(it.def.keeper.x, it.def.keeper.y)) < 0.1, "chaque agence a son guichetier : %s" % it.def.id)
+	check(tellers.size() == 5, "cinq guichetiers différents")
+	for shop: Dictionary in sl.shops:
+		var def: Dictionary = shop.it.def
+		if String(def.get("shop", "")) == "impound":
+			check(shop.path.is_empty(), "pas de clients au commissariat")
+			continue
+		var path: PackedVector2Array = shop.path
+		check(path.size() >= 4 and not (shop.it.inner as Rect2).has_point(path[0]) and (shop.it.inner as Rect2).has_point(path[path.size() - 1]),
+			"chemin du trottoir au comptoir : %s" % def.id)
+		var ok := true
+		for i in range(3, path.size()):
+			ok = ok and sl._clear(path[i - 1], path[i], shop.keeper.pos2)
+		check(ok, "le chemin évite les meubles : %s" % def.id)
+		check(sl._capacity(shop) >= 2, "on peut faire la queue à deux au moins : %s" % def.id)
+	# Une journée chez Nougat, le joueur sur le trottoir d'en face.
+	var nougat: Dictionary = sl.shops.filter(func(s): return s.it.def.id == "nougat")[0]
+	var keeper: Npc = nougat.keeper
+	var home := keeper.pos2
+	var outside: Vector2 = nougat.it.door_outside + ShopLife.outward(nougat.it.def) * 14.0
+	var paid := 0
+	var left := 0
+	var queued := 0
+	var strolled := 0.0
+	var seen := {}
+	for i in 1800:
+		sl.update(0.1, outside, null)
+		queued = maxi(queued, nougat.queue.size())
+		strolled = maxf(strolled, keeper.pos2.distance_to(home))
+		for n: Npc in nougat.queue:
+			var v: Dictionary = n.get_meta("shopper")
+			if v.stage == "pay" and not seen.has(n):
+				seen[n] = true
+				paid += 1
+		for n: Npc in seen:
+			if is_instance_valid(n) and not n.has_meta("shopper") and seen[n] == true:
+				seen[n] = false
+				left += 1
+	check(paid >= 4 and left >= 3, "des clients entrent, paient et ressortent (%d payés, %d sortis)" % [paid, left])
+	check(queued >= 2, "il arrive qu'on fasse la queue (%d à la fois)" % queued)
+	check(strolled > 0.3 and strolled <= ShopLife.STROLL + 0.01, "le marchand va et vient derrière son comptoir (%.1f m)" % strolled)
+	var walkers := npcs.npcs.filter(func(n): return n.extra and n.state == Npc.State.WALK)
+	check(not walkers.is_empty() and walkers.all(func(n): return not (nougat.it.inner as Rect2).has_point(n.pos2)), "ressortis, ils repartent dans la rue")
+	# Le joueur s'approche du comptoir : le marchand revient à sa place.
+	for i in 30:
+		sl.update(0.1, home + Vector2.from_angle(keeper.facing) * 1.6, null)
+	check(keeper.pos2.distance_to(home) < 0.05, "le marchand revient servir le joueur")
+	# Un braquage : les clients se sauvent en courant.
+	while nougat.queue.is_empty():
+		sl.update(0.1, outside, null)
+	keeper.set_meta("hands_up", true)
+	sl.update(0.1, outside, null)
+	check(nougat.queue.all(func(n): return n.get_meta("shopper").stage == "out" and n.get_meta("shopper").run), "braquage : les clients se sauvent")
+	for i in 60:
+		sl.update(0.1, outside, null)
+	check(nougat.queue.is_empty(), "ils sont sortis")
+	keeper.remove_meta("hands_up")
+	# Un client bousculé quitte la file et redevient un passant.
+	while nougat.queue.is_empty():
+		sl.update(0.1, outside, null)
+	var c: Npc = nougat.queue[0]
+	npcs._flee(c, c.pos2 + Vector2(1, 0), [])
+	check(c.state == Npc.State.SHOP and c.get_meta("shopper").run, "effrayé, le client file vers la porte")
+	c.state = Npc.State.KNOCKED
+	sl.release(c)
+	check(not nougat.queue.has(c) and c.collision_layer == Npc.LAYER, "frappé, il n'est plus client")
+	# Le joueur s'éloigne : les clients s'effacent.
+	for i in 3:
+		sl.update(0.1, outside + Vector2(500, 0), null)
+	check(sl.shoppers() == 0, "loin du joueur, plus de clients")
+	npcs.queue_free()
+	# Portes vitrées : elles s'ouvrent quand on approche.
+	var heist_ids: Array = w.interiors.filter(func(i): return i.def.has("heist")).map(func(i): return i.def.id)
+	var doors := ShopDoors.new(w, heist_ids)
+	check(doors.doors.size() == w.interiors.size() - heist_ids.size(), "une porte par boutique (%d)" % doors.doors.size())
+	var d: Dictionary = doors.doors.filter(func(x): return x.it.def.id == "nougat")[0]
+	check(not (d.it.inner as Rect2).has_point(d.gap) and d.gap.distance_to(d.it.door_outside) < 1.5, "la porte est dans le mur de façade")
+	check(ShopDoors.wanted(d.gap, [d.gap + Vector2(1.2, 0)]) == 1.0 and ShopDoors.wanted(d.gap, [d.gap + Vector2(4, 0)]) == 0.0, "elle s'ouvre quand quelqu'un approche")
+	root.add_child(doors)
+	doors.update(0.1, d.it.door_outside, true, [])
+	check(doors.sound == "door_bell" and d.group != null, "clochette en entrant")
+	for i in 20:
+		doors.update(0.1, d.it.door_outside, true, [])
+	check(d.open > 0.9, "la porte s'ouvre")
+	for i in 40:
+		doors.update(0.1, d.it.door_outside + ShopLife.outward(d.it.def) * 8.0, true, [])
+	check(d.open == 0.0, "puis se referme")
+	doors.queue_free()

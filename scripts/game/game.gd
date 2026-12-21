@@ -48,6 +48,7 @@ var robbery := Robbery.new()
 ## Casses : bijouteries et banques (étape 17).
 var heists: Heists
 var _heist_view: HeistView
+var _shop_doors: ShopDoors
 var chop := ChopShop.new(ZONE)
 var jobs := Jobs.new(ZONE)
 ## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
@@ -57,6 +58,9 @@ var _minimap: Minimap
 var parked: ParkedCars
 var clock := DayClock.new()
 var _sky: SkyLight
+## Météo (étape 18) : logique et affichage de la pluie.
+var weather := Weather.new()
+var _weather_view: WeatherView
 var _env: Environment
 ## Pour ne recalculer foule, circulation et horaires qu'au changement (jour ↔ nuit).
 var _night_was := -1
@@ -64,6 +68,8 @@ var _district := ""
 var _places := Minimap.places_of(ZONE)
 var _in_garage := false
 var sound := Sound.new()
+## Sons de la ville (moteurs, pas, ambiances, pluie) : étape 18.
+var city_audio: CityAudio
 
 var _decor: WorldBuilder
 var _sun: DirectionalLight3D
@@ -94,6 +100,9 @@ func _ready() -> void:
 	world.build_physics(self)
 	_sky = SkyLight.new(_env, _sun)
 	_sky.glow_materials = _decor.glow_materials
+	_sky.remember_base()
+	_weather_view = WeatherView.new()
+	add_child(_weather_view)
 
 	player = Player.new()
 	add_child(player)
@@ -124,12 +133,16 @@ func _ready() -> void:
 	add_child(_street_view)
 	_heist_view = HeistView.new(heists, _decor.decor_material())
 	add_child(_heist_view)
+	_shop_doors = ShopDoors.new(world, heists.order)
+	add_child(_shop_doors)
 	street.on_bend = func(it: Dictionary) -> void:
 		if it.kind == "traffic_light":
 			_decor.tilt_signal(it.prop, it.tilt)
 	camera = CameraRig.new()
 	add_child(camera)
 	add_child(sound)
+	city_audio = CityAudio.new(world)
+	add_child(city_audio)
 
 	# Effet maquette (couche sous l'interface)
 	var post := CanvasLayer.new()
@@ -248,6 +261,8 @@ func _debug_command(args: Array) -> void:
 			clock.hour = fposmod(float(parts[1]), 24.0)
 		"zoom":
 			camera.zoom = float(parts[1])
+		"weather":
+			weather.force(parts[1] if parts.size() > 1 else "rain", true)
 		"yaw":
 			camera.turn_by(deg_to_rad(float(parts[1])) - camera.yaw)
 		"gas":
@@ -426,6 +441,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	clock.advance(delta)
+	match weather.advance(delta):
+		"start_rain":
+			hud.toast("Il commence à pleuvoir. Les routes glissent.", 3.0)
+		"stop_rain":
+			hud.toast("La pluie s'arrête.", 2.5)
+	Vehicle.road_wet = weather.wet
+	npcs.rain = weather.rain
 	world.signals.advance(delta)
 	_daytime()
 	player.recover(delta)
@@ -1053,7 +1075,7 @@ func _daytime() -> void:
 	if night == _night_was:
 		return
 	_night_was = night
-	npcs.crowd = RULES.NIGHT_CROWD if night else 1.0
+	npcs.crowd = (RULES.NIGHT_CROWD if night else 1.0) * weather.crowd()
 	traffic.density = RULES.NIGHT_CROWD if night else 1.0
 	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
@@ -1428,6 +1450,13 @@ func _process(delta: float) -> void:
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
 	_heist_view.update(player.pos2, delta)
+	var walkers: Array[Vector2] = []
+	for n in npcs.npcs:
+		if n.visible and n.alive and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < ShopDoors.NEAR:
+			walkers.append(n.pos2)
+	_shop_doors.update(delta, player.pos2, player.vehicle == null, walkers)
+	if _shop_doors.sound != "":
+		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
@@ -1490,7 +1519,14 @@ func _process(delta: float) -> void:
 			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
 
 	_sky.apply(clock.darkness(), clock.hour)
-	hud.set_clock(clock.text(), clock.is_night())
+	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
+	_sky.weather(weather.clouds, weather.rain, weather.wet, weather.wind, flash)
+	if _weather_view.struck:
+		city_audio.thunder_after(randf_range(0.5, 2.5))
+	city_audio.rain = weather.rain
+	city_audio.wind = weather.wind
+	city_audio.wet = weather.wet
+	hud.set_clock(clock.text() + ("" if weather.kind == "clear" else " · " + String(Weather.NAMES[weather.kind])), clock.is_night())
 	for wm in _decor.waters:
 		wm.position.y = -0.55 + sin(_time * 1.2) * 0.04
 
@@ -1558,6 +1594,7 @@ func _process(delta: float) -> void:
 		if is_instance_valid(u.v) and (u.v as Vehicle).siren:
 			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
 	sound.siren(siren_d)
+	city_audio.update(delta, player, camera.yaw, vehicles, clock.darkness(), _interior != null)
 	_auto_quality(delta)
 
 
@@ -1659,6 +1696,7 @@ func snapshot() -> Dictionary:
 		"hour": clock.hour,
 		"impound": impound.duplicate(true),
 		"heists_wait": heists.snapshot(),
+		"weather": weather.snapshot(),
 	}
 
 
@@ -1700,6 +1738,7 @@ func _apply_save(s: Dictionary) -> void:
 	player.tools = s.player.get("tools", []).duplicate()
 	player.set_mask(bool(s.player.get("mask_on", false)))
 	heists.apply_save(s.get("heists_wait", {}))
+	weather.apply_save(s.get("weather", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

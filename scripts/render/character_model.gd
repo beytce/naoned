@@ -113,6 +113,17 @@ func _init(look: Dictionary, xray := false) -> void:
 
 
 var _mask: Node3D
+var _umbrella: Node3D
+
+
+## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
+func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
+	if on and _umbrella == null:
+		_umbrella = Node3D.new()
+		body.add_child(_umbrella)
+		_model(_umbrella, "umbrella_0", {"cloth": color, "strap": "#2b2833"})
+	if _umbrella:
+		_umbrella.visible = on
 var _hair: Node3D
 var _hides_hair := false
 
@@ -297,9 +308,15 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		pivot.position.x = -sit * 0.12
 	else:
 		pivot.position.x = 0.0
+	if _umbrella and _umbrella.visible:
+		# Sous le parapluie : bras droit tendu devant, il ne balance plus ; pas de téléphone.
+		arm_r.rotation.z = 0.9
+		arm_r.rotation.x = 0.0
+		if fall > 0.1 or sit > 0.5:
+			_umbrella.visible = false
 	if _phone:
-		_phone.visible = phone_out
-	if _phone and phone_out and fall < 0.1 and swing <= 0 and aim <= 0:
+		_phone.visible = phone_out and not (_umbrella and _umbrella.visible)
+	if _phone and _phone.visible and fall < 0.1 and swing <= 0 and aim <= 0:
 		# Le nez sur son téléphone.
 		arm_r.rotation.z = 1.25 + s * 0.05
 		arm_r.rotation.x = 0.35

@@ -74,8 +74,13 @@ var crimes: Array = []
 var _next_extra := EXTRA_ID
 ## Part des passants de jour (la nuit, moins de monde dehors).
 var crowd := 1.0
+## Pluie 0…1 (météo, étape 18) : parapluies ouverts, on presse le pas.
+var rain := 0.0
+const UMBRELLA_COLORS := ["#2f3a52", "#7a2f3a", "#2f5a48", "#3a3a3a", "#c9b27a", "#5a4a7a", "#b8433f", "#e8e4da"]
 ## Places assises sur les bancs : [{pos, facing, approach, nodes (proches, accessibles), taken: Npc}].
 var seats: Array = []
+## Clients et marchands des boutiques (étape 18 A).
+var shop_life: ShopLife
 const SIT_SHARE := 0.25
 const CHAT_SHARE := 0.18
 
@@ -112,6 +117,7 @@ func _init(w: ZoneWorld) -> void:
 		var look: Dictionary = k.get("look", KEEPER_LOOK)
 		var keeper := Npc.new(900 + npcs.size(), Vector2(k.x, k.y), "", k.name, look)
 		keeper.state = Npc.State.FIXED
+		keeper.set_meta("interior", def.id)
 		if def.has("shop"):
 			keeper.set_meta("shop", def.shop)
 			keeper.set_meta("shop_name", def.name)
@@ -158,6 +164,7 @@ func _init(w: ZoneWorld) -> void:
 		who.collision_mask = 0
 		npcs.append(who)
 		add_child(who)
+	shop_life = ShopLife.new(world, self)
 
 
 ## Deux places par banc, chacune reliée aux points de passage proches d'où l'on y va en ligne droite.
@@ -313,7 +320,8 @@ func garage_keeper() -> Npc:
 
 func keeper_of(interior: Dictionary) -> Npc:
 	for n in npcs:
-		if n.state == Npc.State.FIXED and interior.def.has("keeper") and n.person_name == interior.def.keeper.name:
+		# Plusieurs guichetiers portent le même nom : on reconnaît le sien à sa boutique.
+		if n.state == Npc.State.FIXED and n.get_meta("interior", "") == interior.def.id:
 			return n
 	return null
 
@@ -335,6 +343,9 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 
 func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.facing = (player_pos - n.pos2).angle()
+	if n.state == Npc.State.SHOP:
+		n.say(n.pick_line(LINES.talk), 2.6, true)
+		return
 	if n.state == Npc.State.FIXED:
 		n.say(n.pick_line(ChopShop.LINES.talk if n.has_meta("garage") else LINES.keeper), 3.0, true)
 		return
@@ -349,7 +360,11 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> Array:
 	var car: Vehicle = player.vehicle
 	var events := []
+	shop_life.crowd = crowd
+	shop_life.update(delta, player.pos2, world.interior_at(player.pos2))
 	for n: Npc in npcs.duplicate():
+		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
+			shop_life.release(n)
 		if n.state == Npc.State.DEAD:
 			_update_body(n, delta)
 			continue
@@ -363,7 +378,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			n.bump_count = 0
 		if n.state == Npc.State.FIXED:
 			n.model.rotation.y = -n.facing
-			n.model.animate(0, delta, 0.0, 0.0, n.has_meta("hands_up"))
+			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
 			_leave_seat(n)
@@ -373,7 +388,9 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		if n.state != Npc.State.CHASE and (not n.has_meta("heist_guard") or n.state == Npc.State.KNOCKED):
 			_perceive(n, car, horn)
 			_think(n, delta, player)
-			if n.state == Npc.State.SIT:
+			if n.state == Npc.State.SHOP:
+				pass
+			elif n.state == Npc.State.SIT:
 				n.vel2 = Vector2.ZERO
 				n.facing = seats[n.seat].facing
 			else:
@@ -386,6 +403,11 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
 		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT else 0.0, delta * 4.0)
 		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT]
+		# Sous la pluie, six passants sur dix ouvrent leur parapluie.
+		var brolly := rain > 0.25 and _idler(n) and n.id_number() % 10 < 6 \
+			and n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.SEEK, Npc.State.TALK]
+		if brolly or n.model._umbrella:
+			n.model.set_umbrella(brolly, Color(UMBRELLA_COLORS[n.id_number() % UMBRELLA_COLORS.size()]))
 		var wave := 1.0 if n.state == Npc.State.TALK else 0.0
 		if n.state == Npc.State.CHAT and int(n.timer / 1.6) % 2 == (n.id_number() % 2):
 			# Celui qui parle fait des gestes.
@@ -450,6 +472,25 @@ func add_driver(p: Vector2, look: Dictionary, threat: Vector2, lines: Array, pul
 	npcs.append(n)
 	add_child(n)
 	return n
+
+
+## Un client de boutique (mené par ShopLife) : il ne bouscule personne en faisant la queue.
+func add_shopper(p: Vector2) -> Npc:
+	_next_extra += 1
+	var n := Npc.new(_next_extra, p, "", "Client")
+	n.extra = true
+	n.state = Npc.State.SHOP
+	n.collision_layer = 0
+	n.collision_mask = 0
+	npcs.append(n)
+	add_child(n)
+	return n
+
+
+## Retire un personnage ajouté.
+func remove(n: Npc) -> void:
+	npcs.erase(n)
+	n.queue_free()
 
 
 ## Un agent de police. extra : arrivé en renfort (il repart une fois la poursuite finie).
@@ -548,7 +589,7 @@ func cull(player_pos: Vector2) -> void:
 		moved += 1
 	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():
-		if n.busy() or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
+		if n.busy() or n.has_meta("shopper") or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
 			continue
 		# La nuit tombe : des habitants rentrent chez eux (loin des yeux du joueur).
 		var home := extra_regulars > 0 and _regulars().has(n) and not n.has_meta("talk_lines")
@@ -685,6 +726,10 @@ func _replenish(player_pos: Vector2) -> void:
 
 
 func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
+	# Un client dans une boutique se sauve par la porte.
+	if n.state == Npc.State.SHOP:
+		shop_life.leave(n, true)
+		return
 	if n.state != Npc.State.FLEE and not lines.is_empty():
 		n.say(n.pick_line(lines), 1.8, true)
 	n.state = Npc.State.FLEE
@@ -823,7 +868,7 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		var t: Dictionary = world.nodes.get(n.target, {})
 		if not t.is_empty():
 			want = (t.pos - n.pos2).normalized()
-			speed = n.walk_speed
+			speed = n.walk_speed * (1.0 + 0.25 * rain)
 	elif n.state == Npc.State.FLEE:
 		want = (n.pos2 - n.threat).normalized()
 		speed = 4.3

@@ -337,6 +337,54 @@ def phone():
 	return b.finish()
 
 
+def umbrella():
+	"""Parapluie tenu à droite (étape 18 : pluie) : dôme à huit pans festonnés, baleines, mât, poignée en crosse.
+	Origine au sol sous le personnage, comme le torse ; la toile (« cloth ») prend la couleur du passant."""
+	b = Builder("umbrella_0", 32, smooth_angle=0.6)
+	cx, cy, top = 0.08, -0.07, 1.86
+	ribs = 8
+	seg = ribs * 6
+	rings = 7
+	bm = bmesh.new()
+	tip = bm.verts.new((cx, cy, top))
+	rows = []
+	for i in range(1, rings + 1):
+		t = i / rings
+		row = []
+		for j in range(seg):
+			a = 2 * math.pi * j / seg
+			# Entre deux baleines, la toile se creuse un peu et le bord remonte : festons.
+			between = abs(math.sin(a * ribs / 2))
+			r = 0.64 * math.sin(t * math.pi / 2) * (1.0 - 0.05 * between * t)
+			z = top - 0.3 * t ** 1.6 + 0.05 * between * t ** 3
+			row.append(bm.verts.new((cx + math.cos(a) * r, cy + math.sin(a) * r, z)))
+		rows.append(row)
+	for j in range(seg):
+		bm.faces.new((tip, rows[0][j], rows[0][(j + 1) % seg]))
+	for i in range(rings - 1):
+		for j in range(seg):
+			bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][(j + 1) % seg], rows[i][(j + 1) % seg]))
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	# Toile visible des deux côtés : on double la surface, retournée, un rien en dessous.
+	under = bm.copy()
+	for v in under.verts:
+		v.co.z -= 0.012
+	bmesh.ops.reverse_faces(under, faces=under.faces)
+	b.add(bm, "cloth", shade)
+	b.add(under, "cloth", lambda co, n: scale_col(W, 0.62))
+	# Baleines (bout de chaque pan) et embout.
+	for k in range(ribs):
+		a = 2 * math.pi * k / ribs
+		b.add(ball((cx + math.cos(a) * 0.645, cy + math.sin(a) * 0.645, top - 0.3), 0.018, 1), "strap", plain)
+	b.add(ball((cx, cy, top + 0.03), 0.025, 1), "strap", plain)
+	# Mât depuis la main (bras tendu devant, à droite) jusqu'au centre du dôme, poignée en crosse.
+	hand = (0.27, -0.25, 0.5)
+	b.add(tube(hand, (cx, cy, top), 0.012, 0.012, 6), "strap", plain)
+	b.add(tube((0.27, -0.25, 0.56), (0.27, -0.25, 0.44), 0.022, 0.022, 8), "strap", plain)
+	b.add(tube((0.27, -0.25, 0.44), (0.33, -0.25, 0.4), 0.022, 0.022, 8), "strap", plain)
+	return b.finish()
+
+
 def weapons():
 	b = Builder("weapon_bat", 24, smooth_angle=0.75)
 	b.add(ball((0, 0, 0.06), 0.05, 2, 1, 1, 0.5), "wood", shade)
@@ -397,6 +445,7 @@ def main():
 	backpack()
 	satchel()
 	phone()
+	umbrella()
 	weapons()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")

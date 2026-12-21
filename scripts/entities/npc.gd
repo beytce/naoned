@@ -7,8 +7,9 @@ const RADIUS := 0.32
 
 const RULES := preload("res://data/rules.gd")
 
-## SEEK : va vers un banc ; SIT : assis ; CHAT : discute avec un autre passant.
-enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT }
+## SEEK : va vers un banc ; SIT : assis ; CHAT : discute avec un autre passant ;
+## SHOP : client d'une boutique (mené par ShopLife).
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT, SHOP }
 
 const SKINS := ["#f1d3bb", "#e6bb98", "#cf9a73", "#a8704d", "#7a4b31", "#ecc9aa"]
 const SHIRTS := ["#e9e6e0", "#2f3a52", "#8a9aa8", "#a83f3f", "#5f6e4a", "#c9b89a", "#3a3a3d", "#6f88a8",

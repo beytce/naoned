@@ -153,3 +153,12 @@ const IDENTIFIED_LOSE := 1.5
 const KNOWN_CAR_LOSE := 1.5
 ## Un agent ne signale pas un masque plus d'une fois par ce temps.
 const MASK_SUSPICION_GAP := 30.0
+
+# ————————————————————————— Météo (étape 18) —————————————————————————
+## Durée d'un temps (secondes réelles, entre deux tirages).
+const WEATHER_SPELL := [180.0, 420.0]
+## Chances relatives de chaque temps (le Midi : surtout du soleil).
+const WEATHER_ODDS := {"clear": 55, "cloudy": 22, "rain": 17, "storm": 6}
+## Secondes de pluie franche pour tremper le sol ; secondes pour sécher (au soleil).
+const WET_TIME := 50.0
+const DRY_TIME := 160.0
