@@ -1,6 +1,6 @@
 class_name Minimap
 extends Control
-## Mini-carte en bas à gauche de l'écran, nord en haut, centrée sur le joueur.
+## Mini-carte en bas à gauche de l'écran, centrée sur le joueur, tournée comme la vue (yaw).
 ## Elle dessine la zone (sols, rues, maisons) d'après les données, puis ce que le jeu lui
 ## donne à chaque image (set_state) : le joueur, la police, les contacts, le but du boulot.
 
@@ -11,7 +11,7 @@ const SIZE := 118.0
 
 var zone: Dictionary
 ## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],
-##  target: Vector2 (ou INF), places: [{pos, letter, color}]}
+##  target: Vector2 (ou INF), places: [{pos, letter, color}], yaw: float (rotation de la caméra)}
 var state := {}
 var _t := 0.0
 var _font: Font
@@ -75,6 +75,15 @@ func _to_world(m: Vector2) -> Vector2:
 	return (m - size / 2.0) / _scale() + center
 
 
+## Point de la carte tourné comme la vue (pour les repères dessinés sans rotation du canevas).
+func _pt(p: Vector2) -> Vector2:
+	return size / 2.0 + (_to_map(p) - size / 2.0).rotated(_yaw())
+
+
+func _yaw() -> float:
+	return float(state.get("yaw", 0.0))
+
+
 func _poly(pts: PackedVector2Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for p in pts:
@@ -133,7 +142,10 @@ func _draw() -> void:
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
 		draw_rect(_rect(d.x, d.y, d.w, d.h), C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
-	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0)
+	# Le fond tourne avec la vue : le canevas pivote autour du centre (le joueur).
+	var yaw := _yaw()
+	draw_set_transform(size / 2.0 - (size / 2.0).rotated(yaw), yaw, Vector2.ONE)
+	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0 + SPAN * 0.22)
 	_draw_curved(view)
 	for g in zone.ground:
 		var col: Color = C.SIDEWALK
@@ -157,22 +169,23 @@ func _draw() -> void:
 	var g2: Dictionary = zone.get("chop_shop", {})
 	if not g2.is_empty():
 		draw_rect(_rect(g2.x, g2.y, g2.w, g2.h), Color("#d9cbe0"))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	for p in state.get("places", []):
-		_badge(_to_map(p.pos), p.letter, p.color, 7.5)
+		_badge(_pt(p.pos), p.letter, p.color, 7.5)
 	for p: Vector2 in state.get("contacts", []):
-		_badge(_to_map(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
+		_badge(_pt(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
 	var blink := int(_t * 4.0) % 2 == 0
 	for p: Vector2 in state.get("units", []):
-		var c := _to_map(p)
+		var c := _pt(p)
 		draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color("#d4475a") if blink else Color("#6f86c9"))
 	for p: Vector2 in state.get("officers", []):
-		draw_circle(_to_map(p), 3.2, Color("#3d4a73"))
+		draw_circle(_pt(p), 3.2, Color("#3d4a73"))
 
 	# But du boulot : un rond qui pulse, ou une flèche au bord s'il est hors de la carte.
 	var target: Vector2 = state.get("target", Vector2.INF)
 	if target != Vector2.INF:
-		var c := _to_map(target)
+		var c := _pt(target)
 		var inner := Rect2(Vector2(10, 10), size - Vector2(20, 20))
 		if inner.has_point(c):
 			draw_arc(c, 6.0 + 3.0 * absf(sin(_t * 3.0)), 0, TAU, 24, Color("#ffcf5a"), 3.0, true)
@@ -186,7 +199,7 @@ func _draw() -> void:
 
 	# Le joueur : une flèche dans le sens où il regarde (ou roule).
 	var me := size / 2.0
-	var h: float = state.get("heading", 0.0)
+	var h: float = float(state.get("heading", 0.0)) + yaw
 	var f := Vector2(cos(h), sin(h))
 	var s := Vector2(-f.y, f.x)
 	var pts := PackedVector2Array([me + f * 8, me - f * 5 + s * 5.5, me - f * 2, me - f * 5 - s * 5.5])
@@ -195,7 +208,7 @@ func _draw() -> void:
 	draw_polyline(pts, C.WHITE, 1.6, true)
 	# Cadre
 	draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(C.INK, 0.55), false, 2.0)
-	var north := Vector2(size.x / 2.0, 9)
+	var north := size / 2.0 + Vector2(0, -(size.y / 2.0 - 9.0)).rotated(yaw)
 	_badge(north, "N", C.PAPER, 6.5, C.INK)
 
 

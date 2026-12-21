@@ -248,6 +248,8 @@ func _debug_command(args: Array) -> void:
 			clock.hour = fposmod(float(parts[1]), 24.0)
 		"zoom":
 			camera.zoom = float(parts[1])
+		"yaw":
+			camera.turn_by(deg_to_rad(float(parts[1])) - camera.yaw)
 		"gas":
 			_debug_gas = float(parts[1])
 		"spawnhere":
@@ -412,6 +414,9 @@ func _setup_environment() -> void:
 
 func _input(event: InputEvent) -> void:
 	Controls.note_event(event)
+	# Clic droit maintenu + souris : la vue tourne autour du joueur.
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) and camera:
+		camera.turn_by(-event.relative.x * 0.006)
 
 
 # ————————————————————————— Logique —————————————————————————
@@ -464,7 +469,8 @@ func _physics_process(delta: float) -> void:
 	_thrown_off()
 	_run_over_player()
 	street.update(player.pos2)
-	player.walk(delta, move, Controls.running())
+	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
+	player.walk(delta, camera.to_map(move), Controls.running())
 	if player.vehicle == null:
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
@@ -1067,6 +1073,7 @@ func _update_minimap() -> void:
 		"contacts": contacts,
 		"target": jobs.target(),
 		"places": _places,
+		"yaw": camera.yaw,
 	})
 
 
@@ -1475,6 +1482,12 @@ func _process(delta: float) -> void:
 		if label:
 			label.modulate.a = iv.opacity
 		iv.fade.visible = iv.opacity > 0.03
+		# Murs qui cachent la salle à la caméra : presque transparents quand on est dedans.
+		var back := -camera.forward2()
+		for w: Dictionary in iv.walls:
+			var wt := 0.12 if target == 0.0 and (w.out as Vector2).dot(back) > 0.3 else 1.0
+			w.opacity = lerpf(w.opacity, wt, minf(1.0, delta * 8))
+			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
 
 	_sky.apply(clock.darkness(), clock.hour)
 	hud.set_clock(clock.text(), clock.is_night())
@@ -1484,6 +1497,11 @@ func _process(delta: float) -> void:
 	var vel := car.forward * car.speed if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
 	_shake = maxf(0.0, _shake - delta * 1.5)
+	if not (menu.is_open or shop.is_open or clothes.is_open):
+		# Vers la droite : on regarde plus à droite (la vue pivote dans le sens des aiguilles d'une montre).
+		camera.turn(-Controls.cam_turn(), delta)
+		if Controls.just("cam_reset"):
+			camera.recenter()
 	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
 
 	# Interface
@@ -1549,11 +1567,11 @@ func _update_help() -> void:
 			hud.set_help("")
 		"gamepad":
 			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nEn voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
+			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
 				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"),
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
 		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————

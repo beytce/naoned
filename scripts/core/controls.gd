@@ -55,6 +55,10 @@ static func setup(family := "xbox") -> void:
 	# À pied, le même bouton met ou retire le masque (étape 17).
 	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
+	# Caméra : rotation à l'horizontale (stick droit, J / L), retour au nord (clic du stick droit, K).
+	_action("cam_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])
+	_action("cam_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
+	_action("cam_reset", [KEY_K], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("brake", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
@@ -110,6 +114,11 @@ static func running() -> bool:
 ## Attaque tenue (les armes tirent en continu tant qu'on appuie).
 static func attacking() -> bool:
 	return touch_attack or Input.is_action_pressed("attack")
+
+
+## Rotation de la caméra voulue (-1 vers la gauche … 1 vers la droite).
+static func cam_turn() -> float:
+	return Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
 
 
 static func handbrake() -> bool:

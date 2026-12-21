@@ -3,6 +3,8 @@ extends RefCounted
 ## Construit le décor 3D d'une zone à partir de ses données.
 
 const CURB := 0.15
+## Hauteur des cloisons intérieures (coupées, maison de poupée).
+const PARTITION := 2.6
 const C := preload("res://scripts/render/palette.gd")
 
 var _kit := MeshKit.new()
@@ -1561,7 +1563,8 @@ func _interior(it: Dictionary) -> Dictionary:
 		x += 1.0
 	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#cfc6b8"), 0.1)
 
-	# Murs : la façade côté porte s'efface ; les autres restent (maison de poupée).
+	# Murs : la façade côté porte s'efface quand on entre ; les autres quand ils cachent la salle.
+	var side_walls := []
 	for wall in it.walls:
 		var r: Rect2 = wall.rect
 		if wall.side == d.door.side:
@@ -1571,7 +1574,18 @@ func _interior(it: Dictionary) -> Dictionary:
 			m.position = Vector3(r.get_center().x, d.height / 2.0, r.get_center().y)
 			fade.add_child(m)
 		else:
-			_kit.box(r.get_center().x, 0, r.get_center().y, r.size.x, d.height, r.size.y, wall_color, 0.08)
+			# Les autres murs s'effacent aussi quand ils cachent l'intérieur à la caméra (vue tournée).
+			var wm := MeshInstance3D.new()
+			wm.mesh = MeshKit.mesh_from(MeshKit.rounded_box(r.size.x, d.height, r.size.y, 0.08))
+			var wmat := StandardMaterial3D.new()
+			wmat.albedo_color = wall_color
+			wmat.roughness = 0.9
+			wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			wm.material_override = wmat
+			wm.position = Vector3(r.get_center().x, d.height / 2.0 + _world.relief_at(it.door_outside), r.get_center().y)
+			_into.add_child(wm)
+			var out_n: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(wall.side)]
+			side_walls.append({"mat": wmat, "out": out_n, "opacity": 1.0})
 
 	var door_side: String = d.door.side
 	var horizontal := door_side == "n" or door_side == "s"
@@ -1642,8 +1656,10 @@ func _interior(it: Dictionary) -> Dictionary:
 			"bench":
 				_furnish(f, "bench_0", middle)
 			"wall":
-				# Cloison intérieure (bureau, salle du coffre), un peu plus claire que les murs.
-				_kit.box(f.x + f.w / 2.0, 0, f.y + f.h / 2.0, f.w, d.height, f.h, wall_color.lightened(0.08), 0.05)
+				# Cloison intérieure (bureau, salle du coffre), un peu plus claire que les murs, coupée
+				# à hauteur d'homme comme une maison de poupée : on voit par-dessus ce qu'il y a derrière.
+				_kit.box(f.x + f.w / 2.0, 0, f.y + f.h / 2.0, f.w, PARTITION, f.h, wall_color.lightened(0.08), 0.05)
+				_kit.box(f.x + f.w / 2.0, PARTITION, f.y + f.h / 2.0, f.w + 0.06, 0.08, f.h + 0.06, wall_color.lightened(0.2), 0.02)
 			"plant":
 				var bushes := PlantKit.variants("bush")
 				if not bushes.is_empty():
@@ -1652,4 +1668,4 @@ func _interior(it: Dictionary) -> Dictionary:
 				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
 				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})
 				PlantKit.place(_kit, "register_0", Vector3(at.x, CURB + 1.02, at.z), at.w)
-	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0}
+	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}

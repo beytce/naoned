@@ -139,6 +139,8 @@ func _build(site: Dictionary) -> Node3D:
 			"vault_door":
 				var k := long / 2.8
 				_leaf(g, "vault_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(k, k, k), 105.0)
+	if vault.size != Vector2.ZERO:
+		_vault_room(g, vault, inner, middle)
 	# Caméras et leur champ de vision
 	var powered: bool = site.power_off <= 0.0
 	for cam: Dictionary in site.cameras:
@@ -172,6 +174,70 @@ func _build(site: Dictionary) -> Node3D:
 	beacon.position = Vector3(bp.x, 3.2, bp.y)
 	g.add_child(beacon)
 	return g
+
+
+## Salle des coffres : sol d'acier, encadrement blindé autour de la porte ronde, panneau, lumière.
+func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2) -> void:
+	var vc := vault.get_center()
+	var horiz := vault.size.x >= vault.size.y
+	var room: Rect2
+	if horiz:
+		room = Rect2(inner.position.x, inner.position.y, inner.size.x, vault.position.y - inner.position.y) if vc.y < middle.y \
+			else Rect2(inner.position.x, vault.end.y, inner.size.x, inner.end.y - vault.end.y)
+	else:
+		room = Rect2(inner.position.x, inner.position.y, vault.position.x - inner.position.x, inner.size.y) if vc.x < middle.x \
+			else Rect2(vault.end.x, inner.position.y, inner.end.x - vault.end.x, inner.size.y)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("#8d969e")
+	steel.metallic = 0.6
+	steel.roughness = 0.35
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("#4b535b")
+	dark.metallic = 0.7
+	dark.roughness = 0.3
+	_box(g, Vector3(room.get_center().x, FLOOR + 0.015, room.get_center().y), Vector3(room.size.x, 0.03, room.size.y), steel)
+	# Encadrement : deux montants et un linteau d'acier sombre, plus épais que la cloison.
+	var axis := Vector2(1, 0) if horiz else Vector2(0, 1)
+	var long := vault.size.x if horiz else vault.size.y
+	var thick := (vault.size.y if horiz else vault.size.x) + 0.25
+	var top := 2.6 * long / 2.8
+	for sgn in [-1.0, 1.0]:
+		var c: Vector2 = vc + axis * sgn * (long / 2.0 + 0.12)
+		var sz := Vector3(0.3, top, thick) if horiz else Vector3(thick, top, 0.3)
+		_box(g, Vector3(c.x, FLOOR + top / 2.0, c.y), sz, dark)
+	var lsz := Vector3(long + 0.54, 0.3, thick) if horiz else Vector3(thick, 0.3, long + 0.54)
+	_box(g, Vector3(vc.x, FLOOR + top + 0.15, vc.y), lsz, dark)
+	# Panneau lisible de tous les côtés.
+	var label := Label3D.new()
+	label.text = "SALLE DES COFFRES"
+	label.font_size = 64
+	label.pixel_size = 0.006
+	label.outline_size = 10
+	label.modulate = Color("#ffe9a8")
+	label.outline_modulate = Color("#2b2f36")
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = false
+	var toward_hall := (middle - vc).normalized()
+	var lp := vc + toward_hall * 0.6
+	label.position = Vector3(lp.x, FLOOR + top + 0.75, lp.y)
+	g.add_child(label)
+	# Lumière froide dans la salle.
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.85, 0.92, 1.0)
+	light.light_energy = 1.2
+	light.omni_range = maxf(room.size.x, room.size.y) * 0.7
+	light.position = Vector3(room.get_center().x, FLOOR + 2.2, room.get_center().y)
+	g.add_child(light)
+
+
+func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
 
 
 ## Battant posé de hinge vers leaf (fermé) ; ouvert, il pivote de angle degrés du côté de swing.

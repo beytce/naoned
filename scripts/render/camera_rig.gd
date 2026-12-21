@@ -12,6 +12,11 @@ var _lead := Vector2.ZERO
 var _height := 0.0
 ## Essais : rapproche la caméra (1 = normal).
 var zoom := 1.0
+## Rotation autour du joueur (radians, 0 = on regarde vers le nord). Seulement à l'horizontale :
+## la hauteur et l'inclinaison ne changent pas.
+var yaw := 0.0
+var _yaw_goal := 0.0
+const TURN_SPEED := 2.4
 
 
 func _init() -> void:
@@ -19,6 +24,36 @@ func _init() -> void:
 	near = 1.0
 	far = 260.0
 	fov = 34.0
+
+
+## Tourne la caméra (amount : -1…1 par seconde de rotation, pleine vitesse à 1).
+func turn(amount: float, delta: float) -> void:
+	_yaw_goal += amount * TURN_SPEED * delta
+
+
+## Tourne la caméra d'un angle donné (souris).
+func turn_by(angle: float) -> void:
+	_yaw_goal += angle
+
+
+## Remet la vue face au nord (le plus court chemin).
+func recenter() -> void:
+	_yaw_goal = yaw + angle_difference(yaw, 0.0)
+
+
+## Direction « vers le haut de l'écran », sur la carte (x est, y sud).
+func forward2() -> Vector2:
+	return Vector2(-sin(yaw), -cos(yaw))
+
+
+## Direction « vers la droite de l'écran », sur la carte.
+func right2() -> Vector2:
+	return Vector2(cos(yaw), -sin(yaw))
+
+
+## Une direction de manette (x droite, y bas de l'écran) traduite sur la carte selon la vue.
+func to_map(v: Vector2) -> Vector2:
+	return right2() * v.x - forward2() * v.y
 
 
 func snap(p: Vector2) -> void:
@@ -46,5 +81,7 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var s := shake * 0.35
 	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
 	var f := focus + o
-	position = Vector3(f.x, sin(_pitch) * _dist + _height, f.y + cos(_pitch) * _dist)
+	yaw = lerp_angle(yaw, _yaw_goal, 1.0 - exp(-10.0 * delta))
+	var back := -forward2() * cos(_pitch) * _dist
+	position = Vector3(f.x + back.x, sin(_pitch) * _dist + _height, f.y + back.y)
 	look_at(Vector3(f.x, 0.8 + _height, f.y), Vector3.UP)
