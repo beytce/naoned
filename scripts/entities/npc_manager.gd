@@ -71,6 +71,8 @@ var world: ZoneWorld
 var npcs: Array[Npc] = []
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
+## Coups du joueur sur des membres de gang (étape 20.8, réputation) : [{gang, killed}], vidé par le jeu.
+var gang_hits: Array = []
 var _next_extra := EXTRA_ID
 ## Part des passants de jour (la nuit, moins de monde dehors).
 var crowd := 1.0
@@ -309,6 +311,32 @@ func add_debtor(player_pos: Vector2, who: String, lines: Array) -> Npc:
 		add_child(n)
 		return n
 	return null
+
+
+## Quelqu'un que cherche une mission (étape 20.7) : il apparaît sur le point de rue le plus proche
+## de « at » et s'y promène. Il ne se défend pas, il s'enfuit.
+func add_target(at: Vector2, who: String, look: Dictionary) -> Npc:
+	var best := ""
+	var bd := INF
+	for id in world.nodes:
+		var d: float = world.nodes[id].pos.distance_to(at)
+		if d < bd:
+			bd = d
+			best = id
+	if best == "":
+		return null
+	var node: Dictionary = world.nodes[best]
+	_next_extra += 1
+	var full: Dictionary = Npc.random_look(RandomNumberGenerator.new())
+	full.merge(look, true)
+	var n := Npc.new(_next_extra, node.pos, node.links[0] if not node.links.is_empty() else best, who, full)
+	n.prev = node.id
+	n.brave = false
+	n.set_meta("talk_lines", ["Qu'est-ce que tu me veux ?", "Laisse-moi tranquille."])
+	n.set_meta("mission", true)
+	npcs.append(n)
+	add_child(n)
+	return n
 
 
 func garage_keeper() -> Npc:
@@ -625,6 +653,8 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 	n.threat = from
 	if by_player:
 		n.provoked = true
+		if n.has_meta("gang"):
+			gang_hits.append({"gang": String(n.get_meta("gang")), "killed": n.health <= 0})
 	if n.health <= 0:
 		_die(n, from)
 		if by_player:
@@ -642,6 +672,24 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		return
 	n.vel2 = (n.pos2 - from).normalized() * 2.0
 	_react(n, from)
+
+
+## Réputation (étape 20.8) : un gang qui déteste le joueur l'attaque s'il traîne près d'un des siens.
+## Renvoie le nombre de membres qui passent à l'attaque.
+func gang_aggro(hostile: Array, player_pos: Vector2, reach := 11.0) -> int:
+	var count := 0
+	for n in npcs:
+		if not n.alive or not n.visible or not n.has_meta("gang") or not hostile.has(n.get_meta("gang")):
+			continue
+		if n.state in [Npc.State.FIGHT, Npc.State.KNOCKED, Npc.State.DEAD] or n.pos2.distance_to(player_pos) > reach:
+			continue
+		n.provoked = true
+		n.threat = player_pos
+		n.say(n.pick_line(n.get_meta("defend")), 1.8, true)
+		n.state = Npc.State.FIGHT
+		n.timer = 20.0
+		count += 1
+	return count
 
 
 ## Une alarme sonne chez eux : les membres du gang à portée accourent contre le joueur.

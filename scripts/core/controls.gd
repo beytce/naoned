@@ -20,11 +20,11 @@ static var pad_family := "xbox"
 ## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
 const PAD_LABELS := {
 	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
-		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start"},
+		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View", "phone": "L3"},
 	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
-		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options"},
+		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile", "phone": "L3"},
 	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
-		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+"},
+		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−", "phone": "clic du stick gauche"},
 }
 
 
@@ -62,6 +62,10 @@ static func setup(family := "xbox") -> void:
 	_action("cam_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
 	_action("cam_reset", [KEY_K], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
+	# Carte plein écran (étape 20.6) : V, ou le bouton « Select » (View, pavé tactile, −).
+	_action("map", [KEY_V], [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [])
+	# Téléphone (étape 20.7) : T, ou clic du stick gauche.
+	_action("phone", [KEY_T], [JOY_BUTTON_LEFT_STICK], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("brake", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 

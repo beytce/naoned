@@ -46,6 +46,21 @@ var menu: PauseMenu
 var options: OptionsMenu
 var title: TitleScreen
 var creator: CharacterCreator
+## Carte plein écran et GPS (étape 20.6) : repère posé par le joueur, route par les rues.
+var city_map: CityMap
+var waypoint := Vector2.INF
+var _route := PackedVector2Array()
+var _route_t := 0.0
+var _route_goal := Vector2.INF
+## Missions, dialogues, téléphone, réputation (étapes 20.7 et 20.8).
+var missions := Missions.new()
+var rep := Reputation.new()
+var dialogue: DialogueBox
+var phone: Phone
+var _phone_t := 0.0
+## Que faire à la fin du dialogue en cours (Callable(choix)).
+var _after_dialogue: Callable
+var _mission_marks := {}
 var saves := SaveManager.new()
 var robbery := Robbery.new()
 ## Casses : bijouteries et banques (étape 17).
@@ -231,6 +246,27 @@ func _ready() -> void:
 	add_child(creator)
 	creator.preview.connect(func(l: Dictionary): player.set_look(l))
 	creator.done.connect(_creator_done)
+	city_map = CityMap.new(ZONE)
+	add_child(city_map)
+	city_map.waypoint_set.connect(func(at: Vector2):
+		waypoint = at
+		_route_t = 0.0)
+	city_map.closed.connect(func():
+		menu.locked = false
+		hud.visible = true
+		get_tree().paused = false)
+	dialogue = DialogueBox.new()
+	add_child(dialogue)
+	dialogue.finished.connect(_dialogue_finished)
+	phone = Phone.new()
+	add_child(phone)
+	phone.closed.connect(func():
+		if not dialogue.is_open:
+			_resume_from_overlay())
+	phone.call_contact.connect(_phone_call)
+	phone.abandon.connect(func():
+		_mission_events(missions.fail("Mission abandonnée.")))
+	missions.resolve = _resolve_place
 	# Les options en dernier : elles reçoivent les touches avant l'écran titre et le menu pause.
 	options = OptionsMenu.new()
 	add_child(options)
@@ -302,6 +338,14 @@ func _debug_command(args: Array) -> void:
 				_exit_vehicle()
 			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
 			_decor.build_around(player.pos2)
+		"tpin":
+			# Commande d'essai : entrer dans un intérieur par son id (tpin mairie).
+			for it: Dictionary in world.interiors:
+				if String(it.def.id) == parts[1]:
+					if player.vehicle:
+						_exit_vehicle()
+					player.pos2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 2.5
+					_decor.build_around(player.pos2)
 		"act":
 			_do_action()
 		"carto":
@@ -330,6 +374,20 @@ func _debug_command(args: Array) -> void:
 			_open_title()
 		"aim":
 			_debug_aim = parts[1] == "1"
+		"wp":
+			waypoint = Vector2(float(parts[1]), float(parts[2]))
+			_route_t = 0.0
+		"map":
+			_open_map()
+		"mission":
+			_mission_events(missions.start(parts[1]))
+		"offer":
+			_offer_mission(parts[1])
+		"phone":
+			missions.add_phone_contact("pivoine")
+			_open_phone(int(parts[1]) if parts.size() > 1 else 0)
+		"rep":
+			_rep_change(parts[1], int(parts[2]))
 		"wheel":
 			player.weapons = ["fists", "bat", "pistol"]
 			player.ammo["pistol"] = 24
@@ -566,6 +624,11 @@ func _physics_process(delta: float) -> void:
 		_knocked_out(delta)
 	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
+	if not (menu.is_open or shop.is_open or clothes.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
+		if Controls.just("map"):
+			_open_map()
+		elif Controls.just("phone"):
+			_open_phone()
 	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0:
 		_weapons_input()
 		if Controls.just("mask"):
@@ -626,6 +689,10 @@ func _physics_process(delta: float) -> void:
 	_garage(delta)
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
+	_mission_events(missions.update(delta, {"pos": player.pos2, "vehicle": player.vehicle, "stars": police.stars}))
+	for h in npcs.gang_hits:
+		_rep_change(String(h.gang), -15 if h.killed else -4)
+	npcs.gang_hits.clear()
 	var car := player.vehicle
 	if car and car.wrecked and _wreck_told != car:
 		_wreck_told = car
@@ -645,8 +712,10 @@ func _physics_process(delta: float) -> void:
 	parked.update(delta, player.pos2, vehicles)
 	# Entretien, une fois par seconde : nouveaux habitants hors de la vue, passants partis, épaves en trop.
 	_upkeep += delta
+	_phone_t += delta
 	if _upkeep > 1.0:
 		_upkeep = 0.0
+		_reputation_tick()
 		traffic.fill(vehicles, player.pos2)
 		rentals.refill(vehicles, player.pos2)
 		var gone := traffic.thin(player.pos2)
@@ -973,6 +1042,8 @@ func _explode(v: Vehicle) -> void:
 
 ## K.-O. : la figurine tombe, fondu au blanc, réveil au dispensaire (frais payés sur l'argent).
 func _knocked_out(delta: float) -> void:
+	if player.down_time < 0.05 and not missions.active.is_empty():
+		_mission_events(missions.fail("Tu es tombé·e K.-O."))
 	player.down_time += delta
 	if player.down_time > 1.6:
 		hud.blackout(true)
@@ -1205,6 +1276,10 @@ func _sell_car() -> void:
 
 func _talk_contact(n: Npc) -> void:
 	n.facing = (player.pos2 - n.pos2).angle()
+	var offers := missions.offers(String(n.get_meta("contact")), rep)
+	if not offers.is_empty():
+		_offer_mission(offers[0])
+		return
 	var r := jobs.talk(n.get_meta("contact"), n.pos2,
 		func(from: Vector2, who: String): return npcs.add_debtor(player.pos2, who, Jobs.DATA.DEBT.talk))
 	n.say(r.line, 4.5, true)
@@ -1234,6 +1309,8 @@ func _job_event(e: Dictionary) -> void:
 			if e.has("npc") and is_instance_valid(e.npc):
 				(e.npc as Npc).say(e.line, 2.5, true)
 			hud.toast("Boulot fait : +%d €" % e.pay, 2.5)
+			if String(e.get("contact", "")) == "gaston":
+				_rep_change("melon", 3)
 			_save()
 		"failed":
 			sound.play("punch", -16.0)
@@ -1259,7 +1336,10 @@ func _job_markers() -> void:
 			add_child(l)
 			_job_marks[c] = l
 		var mark: Label3D = _job_marks[c]
-		mark.visible = jobs.available(c)
+		# ★ : une mission à proposer (passe avant les petits boulots « ! »).
+		var offer := not missions.offers(c, rep).is_empty()
+		mark.text = "★" if offer else "!"
+		mark.visible = offer or jobs.available(c)
 		mark.position = who.position + Vector3(0, 3.0 + sin(_time * 4.0) * 0.12, 0)
 	if _job_arrow == null:
 		_job_arrow = MeshInstance3D.new()
@@ -1274,10 +1354,11 @@ func _job_markers() -> void:
 		m.no_depth_test = true
 		_job_arrow.material_override = m
 		add_child(_job_arrow)
-	var t := jobs.target()
+	var t := _objective()
 	_job_arrow.visible = t != Vector2.INF
 	if _job_arrow.visible:
-		var h := 3.0 if jobs.active.kind == "debt" else 1.6
+		var h := 3.0 if not jobs.active.is_empty() and jobs.active.kind == "debt" and jobs.target() == t else 1.6
+		h += _ground_at(t)
 		_job_arrow.position = Vector3(t.x, h + sin(_time * 3.0) * 0.2, t.y)
 		_job_arrow.rotation.y = _time * 2.0
 
@@ -1309,12 +1390,73 @@ func _daytime() -> void:
 	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
 
+## Le but du moment : celui du boulot en cours, sinon le repère posé sur la carte.
+func _objective() -> Vector2:
+	var m := missions.target()
+	if m != Vector2.INF:
+		return m
+	var t := jobs.target()
+	return t if t != Vector2.INF else waypoint
+
+
+func _open_map() -> void:
+	_update_minimap()
+	menu.locked = true
+	hud.visible = false
+	get_tree().paused = true
+	city_map.open(_minimap.state, waypoint)
+
+
+## GPS : la route par les rues jusqu'au but, recalculée chaque seconde (ou quand le but change) ;
+## arrivé à moins de 12 m du repère, il s'efface.
+func _update_route(delta: float) -> void:
+	var goal := _objective()
+	if goal == Vector2.INF:
+		_route = PackedVector2Array()
+		_route_goal = goal
+		return
+	if waypoint != Vector2.INF and goal == waypoint and player.pos2.distance_to(waypoint) < 12.0:
+		waypoint = Vector2.INF
+		_route = PackedVector2Array()
+		hud.toast("Tu es arrivé.", 2.0)
+		return
+	_route_t -= delta
+	if _route_t > 0.0 and goal == _route_goal:
+		return
+	_route_t = 1.0
+	_route_goal = goal
+	var pts := PackedVector2Array([player.pos2])
+	for p in police.roads.route(player.pos2, goal):
+		pts.append(p)
+	pts.append(goal)
+	_route = pts
+
+
+## Flèche au bord de l'écran vers le but quand il est hors de la vue, avec la distance.
+func _update_pointer() -> void:
+	var goal := _objective()
+	if goal == Vector2.INF or _interior != null:
+		hud.set_pointer(Vector2.INF, 0.0, 0.0)
+		return
+	var p3 := Vector3(goal.x, _ground_at(goal) + 1.5, goal.y)
+	var view := get_viewport().get_visible_rect().size
+	var sp := camera.unproject_position(p3)
+	var behind := camera.is_position_behind(p3)
+	if not behind and Rect2(Vector2.ZERO, view).grow(-40.0).has_point(sp):
+		hud.set_pointer(Vector2.INF, 0.0, 0.0)
+		return
+	# Direction sur l'écran : d'après la carte et l'angle de la vue (fiable même derrière la caméra).
+	var d := goal - player.pos2
+	var screen_dir := Vector2(d.dot(camera.right2()), -d.dot(camera.forward2())).normalized()
+	hud.set_pointer(screen_dir, screen_dir.angle(), d.length())
+
+
 func _update_minimap() -> void:
 	var car := player.vehicle
 	var contacts := []
 	for c: String in Jobs.DATA.CONTACTS:
 		var who := npcs.contact(c)
-		if who and jobs.available(c):
+		if who and (jobs.available(c) or not missions.offers(c, rep).is_empty()):
 			contacts.append(who.pos2)
 	_minimap.set_state({
 		"player": player.pos2,
@@ -1322,10 +1464,197 @@ func _update_minimap() -> void:
 		"officers": police.officers().filter(func(n): return n.alive).map(func(n): return n.pos2),
 		"units": police.units.filter(func(u): return is_instance_valid(u.v) and not (u.v as Vehicle).occupied).map(func(u): return (u.v as Vehicle).pos2),
 		"contacts": contacts,
-		"target": jobs.target(),
+		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
 		"yaw": camera.yaw,
+		"route": _route,
+		"waypoint": waypoint,
 	})
+
+
+# ————————————————————————— Missions, dialogues, téléphone, réputation —————————————————————————
+
+## Qui parle dans les dialogues : nom et apparence (pour le portrait).
+func _speakers() -> Dictionary:
+	var out := {"player": {"name": "Toi", "look": player.look}}
+	for c: String in Jobs.DATA.CONTACTS:
+		var who := npcs.contact(c)
+		out[c] = {"name": Jobs.DATA.CONTACTS[c].name, "look": who.look if who else {}}
+	for id: String in Missions.DATA.PHONE:
+		out[id] = {"name": Missions.DATA.PHONE[id].name, "look": Missions.DATA.PHONE[id].look}
+	return out
+
+
+func _say(lines: Array, then: Callable = Callable()) -> void:
+	_after_dialogue = then
+	_pause_for_overlay()
+	dialogue.open(lines, _speakers())
+
+
+func _dialogue_finished(choice: String) -> void:
+	var then := _after_dialogue
+	_after_dialogue = Callable()
+	if not phone.is_open:
+		_resume_from_overlay()
+	if then.is_valid():
+		then.call(choice)
+
+
+func _pause_for_overlay() -> void:
+	menu.locked = true
+	hud.visible = false
+	get_tree().paused = true
+
+
+func _resume_from_overlay() -> void:
+	menu.locked = false
+	hud.visible = true
+	get_tree().paused = false
+
+
+## Proposer une mission : son introduction, puis « J'en suis » ou « Plus tard ».
+func _offer_mission(id: String) -> void:
+	var lines: Array = missions.intro(id).duplicate(true)
+	if lines.is_empty():
+		lines = [{"who": "player", "text": missions.title_of(id)}]
+	var last: Dictionary = lines[-1].duplicate()
+	last.choices = [["J'en suis.", "yes"], ["Plus tard.", "no"]]
+	lines[-1] = last
+	_say(lines, func(choice: String):
+		if choice == "yes":
+			_mission_events(missions.start(id))
+			hud.recap(missions.title_of(id), [missions.objective_text()], Color("#8a5cf0"), 3.0)
+			sound.play("buy", -14.0))
+
+
+func _mission_events(events: Array) -> void:
+	for e: Dictionary in events:
+		match e.kind:
+			"step":
+				hud.toast(String(e.text), 3.5)
+				sound.play("buy", -18.0)
+			"dialogue":
+				_say(e.lines, func(_c: String): _mission_events(missions.dialogue_done()))
+			"spawn":
+				var n := npcs.add_target(e.at, String(e.name), e.look)
+				missions.set_npc(n)
+			"wanted":
+				police.alarm("robbery" if int(e.stars) >= 2 else "assault", player.pos2)
+			"take_car":
+				var car := player.vehicle
+				if car:
+					_exit_vehicle()
+					car.set_meta("delivered", true)
+					_remove_vehicle(car)
+			"done":
+				var reward: Dictionary = e.reward
+				player.money += int(reward.get("money", 0))
+				for g: String in reward.get("rep", {}):
+					_rep_change(g, int(reward.rep[g]))
+				var lines := ["+%d €" % int(reward.get("money", 0))]
+				for g: String in reward.get("rep", {}):
+					var v := int(reward.rep[g])
+					lines.append("%s : %s%d" % [Reputation.NAMES.get(g, g), "+" if v >= 0 else "", v])
+				hud.recap("Mission réussie", [String(e.title)] + lines, Color("#3e9f62"))
+				sound.play("buy")
+				Controls.rumble(0.3, 0.2, 0.3)
+				if not (e.outro as Array).is_empty():
+					_say(e.outro)
+				_save()
+			"failed":
+				hud.recap("Mission ratée", [String(e.title), String(e.why)], Color("#d4475a"))
+				sound.play("punch", -12.0)
+
+
+## Lieux des missions : [x, y], « contact:<id> », « interior:<id> », « road:<quartier>:<n> »,
+## « road_away:<mètres> ».
+func _resolve_place(at: Variant) -> Vector2:
+	if at is Array:
+		return Vector2(float(at[0]), float(at[1]))
+	var parts := String(at).split(":")
+	match parts[0]:
+		"contact":
+			var who := npcs.contact(parts[1])
+			return who.pos2 if who else player.pos2
+		"interior":
+			for it in world.interiors:
+				if it.def.id == parts[1]:
+					return Vector2(it.def.x + it.def.w / 2.0, it.def.y + it.def.h / 2.0)
+		"road":
+			var area := Rect2()
+			for d in ZONE.get("districts", []):
+				if String(d.id) == parts[1]:
+					area = Rect2(d.x, d.y, d.w, d.h).grow(-10.0)
+			var ids: Array = police.roads.nodes.keys().filter(func(id): return area.has_point(police.roads.nodes[id].pos))
+			ids.sort()
+			if not ids.is_empty():
+				return police.roads.nodes[ids[(int(parts[2]) * 37) % ids.size()]].pos
+		"road_away":
+			var want := float(parts[1])
+			var best := player.pos2
+			var best_d := INF
+			for id in police.roads.nodes:
+				var p: Vector2 = police.roads.nodes[id].pos
+				var d := absf(p.distance_to(player.pos2) - want)
+				if d < best_d:
+					best_d = d
+					best = p
+			return best
+	return player.pos2
+
+
+func _open_phone(tab := 0) -> void:
+	_pause_for_overlay()
+	var msgs := []
+	for m: Dictionary in missions.messages:
+		msgs.append({"name": Missions.DATA.PHONE[m.from].name, "text": m.text})
+	var contacts := []
+	for id: String in missions.phone_contacts:
+		contacts.append({"id": id, "name": Missions.DATA.PHONE[id].name, "offer": not missions.offers("phone:" + id, rep).is_empty()})
+	var reps := []
+	for g: String in Reputation.NAMES:
+		reps.append({"name": Reputation.NAMES[g], "level": rep.level(g), "value": rep.get_rep(g)})
+	var m := {}
+	if not missions.active.is_empty():
+		m = {"title": missions.title_of(missions.active.id), "text": missions.objective_text()}
+	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m}, tab)
+
+
+func _phone_call(id: String) -> void:
+	var offers := missions.offers("phone:" + id, rep)
+	if offers.is_empty():
+		var line := "Rien pour toi en ce moment. Je te rappelle." if missions.active.is_empty() else "Finis d'abord ce que t'as en cours."
+		_say([{"who": id, "text": line}])
+	else:
+		_offer_mission(offers[0])
+
+
+func _rep_change(gang: String, amount: int) -> void:
+	var lvl := rep.change(gang, amount)
+	if lvl == "":
+		return
+	var name: String = Reputation.NAMES.get(gang, gang)
+	match lvl:
+		"ennemi":
+			hud.notify("Les %s veulent ta peau : ils t'attaqueront à vue." % name, Color("#d4475a"))
+		"apprécié":
+			hud.notify("Les %s t'apprécient. Nouvelles missions possibles." % name, Color("#3e9f62"))
+		"allié":
+			hud.notify("Tu es des leurs, chez les %s." % name, Color("#3e9f62"))
+		_:
+			hud.notify("%s : %s" % [name, lvl])
+
+
+## Une fois par seconde : les bandes qui détestent le joueur l'attaquent, les numéros arrivent.
+func _reputation_tick() -> void:
+	if player.alive and _interior == null:
+		npcs.gang_aggro(rep.hostile_gangs(), player.pos2)
+	for p in [["pivoine", 180.0], ["montclar", 420.0]]:
+		if _phone_t > float(p[1]) and missions.add_phone_contact(String(p[0])):
+			hud.notify("Nouveau message de %s (téléphone : %s)." % [Missions.DATA.PHONE[p[0]].name,
+				Controls.pad("phone") if Controls.last_device == "gamepad" else "T"], Color("#8a5cf0"))
+			sound.play("buy", -16.0)
+			Controls.rumble(0.2, 0.0, 0.15)
 
 
 # ————————————————————————— Police —————————————————————————
@@ -1365,6 +1694,8 @@ func _police_event(e: Dictionary) -> void:
 
 ## Arrêté : fondu, puis on ressort du commissariat sans ses armes.
 func _arrested(delta: float) -> void:
+	if _busted < 0.05 and not missions.active.is_empty():
+		_mission_events(missions.fail("Arrêté·e par la police."))
 	_busted += delta
 	player.stun_time = maxf(player.stun_time, 0.2)
 	if _busted > 1.2:
@@ -2042,6 +2373,9 @@ func _process(delta: float) -> void:
 			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
 	sound.siren(siren_d)
 	city_audio.update(delta, player, camera.yaw, vehicles, clock.darkness(), _interior != null)
+	_update_route(delta)
+	_update_pointer()
+	hud.set_objective(missions.objective_text())
 	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
 
@@ -2068,12 +2402,12 @@ func _update_help(delta := 0.0) -> void:
 			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s sortir" % [
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("action")])
 		else:
-			hud.set_help("%s action · %s frapper / tirer · %s viser · %s courir · %s / %s arme (%s maintenu : roue) · Stick droit : vue · %s menu" % [
-				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("menu")])
+			hud.set_help("%s action · %s frapper / tirer · %s viser · %s courir · %s / %s arme (%s maintenu : roue) · Stick droit : vue · %s carte · %s téléphone · %s menu" % [
+				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("map"), p.call("phone"), p.call("menu")])
 	elif mode == "car":
 		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · E : sortir")
 	else:
-		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Tab : arme (maintenu : roue) · J / L : vue · Échap : menu")
+		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Tab : arme (maintenu : roue) · V : carte · T : téléphone · J / L : vue · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -2259,6 +2593,8 @@ func snapshot() -> Dictionary:
 		"heists_wait": heists.snapshot(),
 		"weather": weather.snapshot(),
 		"home": home.snapshot(),
+		"missions": missions.to_save(),
+		"rep": rep.to_save(),
 	}
 
 
@@ -2302,6 +2638,8 @@ func _apply_save(s: Dictionary) -> void:
 	heists.apply_save(s.get("heists_wait", {}))
 	weather.apply_save(s.get("weather", {}))
 	home.apply_save(s.get("home", {}))
+	missions.from_save(s.get("missions", {}))
+	rep.from_save(s.get("rep", {}))
 	player.wardrobe = s.player.get("wardrobe", []).duplicate(true)
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:

@@ -42,6 +42,12 @@ var _gains: Array = []
 ## Récapitulatif plein écran (K.-O., arrêté).
 var _recap: PanelContainer
 var _recap_time := 0.0
+## Objectif de la mission en cours, sous la santé et l'argent.
+var _objective: PanelContainer
+## Flèche au bord de l'écran vers le but (direction écran, INF = cachée) et sa distance.
+var _pointer := Control.new()
+var _pointer_dir := Vector2.INF
+var _pointer_dist := 0.0
 
 
 ## Niveau de recherche : cinq étoiles dessinées (pleines = recherché). Clignotent quand
@@ -198,6 +204,17 @@ void fragment() {
 	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_feed_box)
 
+	_objective = pill(Color("#8a5cf0", 0.92), 14)
+	var ol := _label(_objective, 15, Color.WHITE)
+	_objective.set_meta("label", ol)
+	_objective.visible = false
+	root.add_child(_objective)
+
+	_pointer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pointer.draw.connect(_draw_pointer)
+	root.add_child(_pointer)
+
 	_recap = PanelContainer.new()
 	_recap.add_theme_stylebox_override("panel", round_box(C.PAPER, 26, 26))
 	_recap.modulate.a = 0.0
@@ -343,6 +360,47 @@ func set_clock(text: String, night: bool) -> void:
 		_clock_label.add_theme_color_override("font_color", C.PAPER if night else C.INK)
 		_clock.reset_size()
 	_clock.position.x = _root.size.x - 12 - _clock.size.x
+
+
+func set_objective(text: String) -> void:
+	_objective.visible = text != ""
+	var l: Label = _objective.get_meta("label")
+	if text != "" and l.text != "★ " + text:
+		l.text = "★ " + text
+		_objective.reset_size()
+	var y := _stats.position.y + _stats.size.y + 8.0
+	if _status.visible:
+		y = _status.position.y + _status.size.y + 8.0
+	_objective.position = Vector2(14, y)
+
+
+func set_pointer(dir: Vector2, _angle: float, dist: float) -> void:
+	if dir == _pointer_dir and absf(dist - _pointer_dist) < 1.0:
+		return
+	_pointer_dir = dir
+	_pointer_dist = dist
+	_pointer.queue_redraw()
+
+
+func _draw_pointer() -> void:
+	if _pointer_dir == Vector2.INF:
+		return
+	var view := _pointer.size
+	var mid := view / 2.0
+	var d := _pointer_dir
+	var k := minf(absf((mid.x - 46.0) / d.x) if absf(d.x) > 0.001 else INF, absf((mid.y - 46.0) / d.y) if absf(d.y) > 0.001 else INF)
+	var tip := mid + d * k
+	var side := Vector2(-d.y, d.x)
+	var tri := PackedVector2Array([tip + d * 16.0, tip - d * 6.0 + side * 13.0, tip - d * 6.0 - side * 13.0])
+	_pointer.draw_colored_polygon(tri, Color("#8a5cf0"))
+	tri.append(tri[0])
+	_pointer.draw_polyline(tri, Color.WHITE, 2.5, true)
+	var font := _pointer.get_theme_default_font()
+	var txt := "%d m" % roundi(_pointer_dist)
+	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+	var at := tip - d * 26.0 - Vector2(w.x / 2.0, -5.0)
+	_pointer.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color.WHITE)
+	_pointer.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, C.INK)
 
 
 ## « +320 € » en vert (ou « −40 € » en rouge) qui monte sous l'argent et s'efface.

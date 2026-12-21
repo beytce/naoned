@@ -126,6 +126,7 @@ func _run() -> void:
 	_test_shop_life()
 	print("Le studio")
 	await _test_home()
+	_test_missions()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -2276,3 +2277,79 @@ func _test_home() -> void:
 	menu.queue_free()
 	player.free()
 
+
+
+## Étape 20.6–20.8 : GPS, missions, réputation, sauvegarde v14.
+func _test_missions() -> void:
+	const MDATA := preload("res://data/missions.gd")
+	var w := ZoneWorld.new(ZONE)
+	var g := RoadGraph.new(ZONE.get("roads", []))
+	g.add_net(w.net)
+	var route := g.route(Vector2(-200, -150), Vector2(400, 300))
+	check(route.size() > 5, "le GPS trouve une route d'un bout à l'autre de la ville")
+	# Réputation.
+	var r := Reputation.new()
+	check(r.level("melon") == "neutre" and r.hostile_gangs().is_empty(), "au départ, neutre avec tout le monde")
+	check(r.change("melon", 35) == "apprécié" and r.liked("melon"), "rendre service fait monter la réputation")
+	check(r.change("lapins", -50) == "ennemi" and r.hostile_gangs() == ["lapins"], "frapper une bande la rend hostile")
+	r.change("lapins", -500)
+	check(r.get_rep("lapins") == -100, "la réputation reste entre -100 et 100")
+	# Données : chaque mission a un donneur connu, des étapes connues, des lieux valides.
+	var kinds := ["goto", "steal_car", "deliver", "lose_police", "wanted", "knock", "talk"]
+	for id: String in MDATA.MISSIONS:
+		var m: Dictionary = MDATA.MISSIONS[id]
+		var giver := String(m.giver)
+		check(Jobs.DATA.CONTACTS.has(giver) or (giver.begins_with("phone:") and MDATA.PHONE.has(giver.substr(6))), "mission %s : donneur connu" % id)
+		for st: Dictionary in m.steps:
+			check(kinds.has(st.kind), "mission %s : étape « %s » connue" % [id, st.kind])
+		for d: String in m.get("requires", {}).get("done", []):
+			check(MDATA.MISSIONS.has(d), "mission %s : la mission requise %s existe" % [id, d])
+	# Moteur : offre, début, étapes, fin.
+	var ms := Missions.new()
+	var spots := {}
+	ms.resolve = func(at) -> Vector2:
+		if not spots.has(str(at)):
+			spots[str(at)] = Vector2(spots.size() * 100.0, 0)
+		return spots[str(at)]
+	var rep0 := Reputation.new()
+	check(ms.offers("gaston", rep0) == ["melon_1"], "Gaston propose d'abord le colis")
+	var ev := ms.start("melon_1")
+	check(ev.size() == 1 and ev[0].kind == "step" and ms.target() != Vector2.INF, "la mission commence par un objectif")
+	check(ms.offers("gaston", rep0).is_empty(), "une seule mission à la fois")
+	var t := ms.target()
+	ev = ms.update(0.5, {"pos": t, "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "dialogue", "arrivé : un dialogue")
+	check(ms.update(0.5, {"pos": t, "vehicle": null, "stars": 0}).is_empty(), "le moteur attend la fin du dialogue")
+	ev = ms.dialogue_done()
+	check(ev[0].kind == "step", "puis l'objectif suivant")
+	ev = ms.update(0.5, {"pos": ms.target(), "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "done" and int(ev[0].reward.money) == 250 and ms.done.has("melon_1"), "mission réussie, récompense")
+	check(ms.offers("gaston", rep0).is_empty(), "la suite demande plus de réputation")
+	rep0.change("melon", 15)
+	check(ms.offers("gaston", rep0) == ["melon_2"], "avec la réputation, la suite s'ouvre")
+	# Temps limite.
+	ms.start("lapins_1")
+	ev = ms.update(999.0, {"pos": Vector2(-9999, 0), "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "failed" and ms.active.is_empty(), "trop tard : mission ratée")
+	# Étape « wanted » : la police est prévenue, puis il faut la semer.
+	var ms2 := Missions.new()
+	ms2.resolve = ms.resolve
+	ms2.done = ["lapins_1"]
+	ms2.start("lapins_2")
+	ev = ms2.update(0.1, {"pos": ms2.target(), "vehicle": null, "stars": 0})
+	check(ev.any(func(e): return e.kind == "wanted") and ms2.step_def().kind == "lose_police", "« fais du bruit » : la police arrive")
+	check(ms2.update(0.1, {"pos": Vector2.ZERO, "vehicle": null, "stars": 2}).is_empty(), "tant que la police suit, rien")
+	ev = ms2.update(0.1, {"pos": Vector2.ZERO, "vehicle": null, "stars": 0})
+	check(ev[0].kind == "done", "police semée : mission réussie")
+	# Téléphone.
+	check(ms.add_phone_contact("pivoine") and not ms.add_phone_contact("pivoine") and ms.messages.size() == 1, "un numéro arrive une fois, avec son message")
+	# Sauvegarde v14 (et relecture d'une partie v13).
+	var back := Missions.new()
+	back.from_save(SaveManager.parse(JSON.stringify({"version": 14, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "missions": ms.to_save(), "rep": {"melon": 40, "lapins": "x"}})).missions)
+	check(back.done.has("melon_1") and back.phone_contacts == ["pivoine"] and back.messages.size() == 1, "missions et téléphone se sauvegardent")
+	var parsed := SaveManager.parse(JSON.stringify({"version": 14, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "rep": {"melon": 40, "lapins": "x"}}))
+	check(parsed.rep == {"melon": 40}, "la réputation se relit (valeurs bizarres ignorées)")
+	var v13 := SaveManager.parse(JSON.stringify({"version": 13, "zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}))
+	check(not v13.is_empty() and v13.missions.is_empty() and v13.rep.is_empty(), "une partie d'avant se relit (ni mission ni réputation)")

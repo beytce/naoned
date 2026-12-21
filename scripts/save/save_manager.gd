@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 13
+const VERSION := 14
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -90,7 +90,35 @@ static func parse(text: String) -> Dictionary:
 		"weather": _weather(data.get("weather")),
 		# Version 13 : le studio (acheté ou non, coffre-fort).
 		"home": _home(data.get("home")),
+		# Version 14 : missions faites, numéros du téléphone, messages, réputation auprès des bandes.
+		"missions": _missions(data.get("missions")),
+		"rep": _rep(data.get("rep")),
 	}
+
+
+static func _missions(raw) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var out := {"done": [], "phone": [], "messages": []}
+	for k in ["done", "phone"]:
+		if raw.get(k) is Array:
+			for id in raw[k]:
+				if id is String:
+					out[k].append(id)
+	if raw.get("messages") is Array:
+		for m in raw.messages:
+			if m is Dictionary and m.get("from") is String and m.get("text") is String:
+				out.messages.append({"from": m.from, "text": m.text})
+	return out
+
+
+static func _rep(raw) -> Dictionary:
+	var out := {}
+	if raw is Dictionary:
+		for id in raw:
+			if (raw[id] is float or raw[id] is int) and is_finite(float(raw[id])):
+				out[String(id)] = clampi(int(raw[id]), -100, 100)
+	return out
 
 
 ## Le studio : {owned, stash: {weapons: {id: balles}, loot, gold_piles}} ; {} si absent.
