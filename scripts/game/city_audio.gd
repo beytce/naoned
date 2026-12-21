@@ -48,6 +48,8 @@ var _rng := RandomNumberGenerator.new()
 var _cough := 0.0
 var _shot: AudioStreamPlayer
 var _thunder_t := -1.0
+## Musique (étape 20) : flânerie et poursuite, en fondu de l'une à l'autre.
+var _music := {}
 
 
 func _init(w: ZoneWorld) -> void:
@@ -65,6 +67,7 @@ func _ready() -> void:
 		var file := {"rain": "rain", "wind": "wind", "indoor": "amb_indoor"}.get(id, "amb_" + id) as String
 		var p := _looping(file)
 		p.volume_db = -80.0
+		p.bus = Settings.bus("Ambiance")
 		_layers[id] = {"player": p, "level": 0.0}
 	_engine = _looping("engine_car")
 	_skid = _looping("tire_skid")
@@ -77,15 +80,26 @@ func _ready() -> void:
 		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		p.stream = _stream("engine_car", true)
 		p.volume_db = -80.0
+		p.bus = Settings.bus("Effets")
 		add_child(p)
 		p.set_meta("kind", "engine_car")
 		_near.append(p)
 	for i in 4:
 		var p := AudioStreamPlayer.new()
+		p.bus = Settings.bus("Effets")
 		add_child(p)
 		_steps.append(p)
 	_shot = AudioStreamPlayer.new()
+	_shot.bus = Settings.bus("Effets")
 	add_child(_shot)
+	for id in ["calm", "chase"]:
+		var m := _looping("music_" + id)
+		m.bus = Settings.bus("Musique")
+		# Elle continue sous l'écran titre et le menu pause.
+		m.process_mode = Node.PROCESS_MODE_ALWAYS
+		m.volume_db = -80.0
+		m.play()
+		_music[id] = {"player": m, "level": 0.0}
 
 
 func _stream(file: String, loop: bool) -> AudioStream:
@@ -103,10 +117,24 @@ func _stream(file: String, loop: bool) -> AudioStream:
 
 func _looping(file: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
+	p.bus = Settings.bus("Effets")
 	p.stream = _stream(file, true)
 	p.volume_db = -80.0
 	add_child(p)
 	return p
+
+
+## Musique : « calm » (en ville), « chase » (recherché), « quiet » (à l'intérieur : flânerie plus bas).
+func set_music(mode: String, delta: float) -> void:
+	for id in _music:
+		var m: Dictionary = _music[id]
+		var want := 0.0
+		if id == "chase" and mode == "chase":
+			want = 1.0
+		elif id == "calm" and mode != "chase":
+			want = 0.55 if mode == "quiet" else 1.0
+		m.level = move_toward(m.level, want, delta * (0.6 if want > m.level else 0.35))
+		(m.player as AudioStreamPlayer).volume_db = linear_to_db(maxf(m.level, 0.0001)) - (8.0 if id == "calm" else 5.0)
 
 
 ## Un son ponctuel (clochette de porte, porte, tonnerre).

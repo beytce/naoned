@@ -19,10 +19,12 @@ func _ready() -> void:
 	_siren = AudioStreamPlayer.new()
 	_siren.stream = _siren_loop()
 	_siren.volume_db = -80.0
+	_siren.bus = Settings.bus("Effets")
 	add_child(_siren)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -8.0
+		p.bus = Settings.bus("Effets")
 		add_child(p)
 		_pool.append(p)
 

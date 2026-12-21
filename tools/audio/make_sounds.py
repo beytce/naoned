@@ -336,6 +336,147 @@ def door_swing():
 	return x
 
 
+# ————————————————————————— Musique (étape 20) —————————————————————————
+# Deux boucles jouées sur la piste « Musique » : une flânerie méditerranéenne (cordes pincées,
+# basse ronde, nappe d'accordéon, petit shaker) et une poursuite (basse qui court, batterie,
+# ostinato tendu). Accords et mélodie écrits ici ; rien de repris.
+
+NOTE = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11}
+
+
+def hz(name, octave):
+	return 440.0 * 2.0 ** ((NOTE[name] + 12 * (octave + 1) - 69) / 12.0)
+
+
+def pluck(f, sec, bright=0.5, decay=0.996, seed=0):
+	"""Corde pincée (Karplus-Strong)."""
+	n = int(RATE * sec)
+	period = max(2, int(RATE / f))
+	r = np.random.default_rng(seed)
+	buf = r.uniform(-1.0, 1.0, period)
+	buf = bright * buf + (1.0 - bright) * np.convolve(buf, np.ones(3) / 3.0, mode="same")
+	out = np.zeros(n)
+	out[:period] = buf[: min(period, n)]
+	for i in range(period, n):
+		out[i] = decay * 0.5 * (out[i - period] + out[i - period - 1])
+	return out * env_ad(n, 0.002, sec * 0.6)
+
+
+def bass_note(f, sec):
+	t = t_axis(sec)
+	x = np.sin(2 * np.pi * f * t) + 0.25 * np.sin(4 * np.pi * f * t)
+	return x * env_ad(len(t), 0.01, sec * 0.5)
+
+
+def pad(freqs, sec):
+	"""Nappe d'accordéon : dents de scie un peu désaccordées, adoucies, qui respirent."""
+	t = t_axis(sec)
+	x = np.zeros(len(t))
+	for f in freqs:
+		for det in (0.997, 1.003):
+			ph = (f * det * t) % 1.0
+			x += 2.0 * ph - 1.0
+	x = lowpass_fast(x, 1400.0)
+	x *= 0.75 + 0.25 * np.sin(2 * np.pi * 5.2 * t)
+	n = len(t)
+	e = np.minimum(1.0, t / 0.15) * np.minimum(1.0, (sec - t) / 0.2)
+	return x * e / max(1, len(freqs))
+
+
+def kick(sec=0.35):
+	t = t_axis(sec)
+	f = 50.0 + 90.0 * np.exp(-t * 30.0)
+	return np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 9.0)
+
+
+def snare(sec=0.22):
+	n = int(RATE * sec)
+	t = t_axis(sec)
+	return (bandpass(noise(sec), 900, 6000) * 0.9 + np.sin(2 * np.pi * 190 * t) * 0.4) * env_ad(n, 0.001, 0.06)
+
+
+def shaker(sec=0.08):
+	n = int(RATE * sec)
+	return highpass_fast(noise(sec), 5000) * env_ad(n, 0.004, 0.02)
+
+
+def song(bpm, bars, chords, parts, seed):
+	"""chords : un accord par mesure [(note, octave), ...] ; parts(x, beat, bar, chord, add) remplit x."""
+	beat = 60.0 / bpm
+	sec = beat * 4 * bars + 0.6
+	x = np.zeros(int(RATE * sec))
+
+	def add(sig, at, gain):
+		i = int(at * RATE)
+		j = min(len(x), i + len(sig))
+		if i < len(x):
+			x[i:j] += sig[: j - i] * gain
+
+	r = np.random.default_rng(seed)
+	for b in range(bars):
+		parts(beat, b, chords[b % len(chords)], add, r)
+	return loopify(x, 0.6)
+
+
+def music_calm():
+	# La mineur → ré mineur → sol → do, puis fa → mi (couleur andalouse), 92 battements par minute.
+	chords = [[("A", 2), ("C", 3), ("E", 3)], [("D", 2), ("F", 3), ("A", 3)], [("G", 2), ("B", 2), ("D", 3)],
+		[("C", 2), ("E", 3), ("G", 3)], [("F", 2), ("A", 2), ("C", 3)], [("E", 2), ("G#", 2), ("B", 2)],
+		[("A", 2), ("C", 3), ("E", 3)], [("E", 2), ("G#", 2), ("B", 2)]]
+	scale = [("A", 4), ("B", 4), ("C", 5), ("D", 5), ("E", 5), ("F", 5), ("G#", 4), ("A", 5)]
+
+	def parts(beat, b, chord, add, r):
+		t0 = b * 4 * beat
+		root = chord[0]
+		add(bass_note(hz(*root), beat * 1.6), t0, 0.5)
+		add(bass_note(hz(*chord[2]) / 2.0, beat * 1.2), t0 + 2 * beat, 0.35)
+		add(pad([hz(n, o + 1) for n, o in chord], beat * 4), t0, 0.16)
+		# Arpège de guitare : croches, motif montant et descendant.
+		order = [0, 1, 2, 1, 2, 1, 0, 1]
+		for k in range(8):
+			n, o = chord[order[k]]
+			add(pluck(hz(n, o + 1), beat * 1.2, 0.4, 0.995, seed=b * 8 + k), t0 + k * beat / 2.0, 0.32)
+		for k in range(8):
+			add(shaker(), t0 + k * beat / 2.0 + (0.02 if k % 2 else 0.0), 0.08 if k % 2 else 0.13)
+		# Mélodie de mandoline (une mesure sur deux), notes de la gamme, trémolo léger.
+		if b % 2 == 1:
+			steps = [0, 1.5, 2, 3]
+			for st in steps:
+				n, o = scale[int(r.integers(0, len(scale)))]
+				f = hz(n, o)
+				tone = pluck(f, beat * 1.4, 0.7, 0.997, seed=1000 + b * 4 + int(st * 2))
+				tr = 0.8 + 0.2 * np.sin(2 * np.pi * 11.0 * t_axis(beat * 1.4))
+				add(tone * tr, t0 + st * beat, 0.3)
+
+	return song(92, 16, chords, parts, 77)
+
+
+def music_chase():
+	chords = [[("A", 1), ("C", 2), ("E", 2)], [("F", 1), ("A", 1), ("C", 2)], [("G", 1), ("B", 1), ("D", 2)],
+		[("E", 1), ("G#", 1), ("B", 1)]]
+
+	def parts(beat, b, chord, add, r):
+		t0 = b * 4 * beat
+		root = hz(*chord[0])
+		for k in range(8):
+			# Basse qui court en croches, octave sur les temps faibles.
+			add(bass_note(root * (2.0 if k % 2 else 1.0), beat * 0.45), t0 + k * beat / 2.0, 0.42)
+			add(shaker(0.05), t0 + k * beat / 2.0, 0.12)
+		for k in (0, 2):
+			add(kick(), t0 + k * beat, 0.8)
+		add(kick(), t0 + 2.5 * beat, 0.5)
+		for k in (1, 3):
+			add(snare(), t0 + k * beat, 0.45)
+		# Ostinato pincé, court et sec, sur la quinte et l'octave.
+		for k in range(16):
+			n, o = chord[[0, 2, 1, 2][k % 4]]
+			add(pluck(hz(n, o + 2), beat * 0.3, 0.8, 0.99, seed=500 + b * 16 + k), t0 + k * beat / 4.0, 0.16)
+		if b % 4 == 3:
+			add(pad([hz(n, o + 2) for n, o in chord], beat * 4), t0, 0.12)
+
+	return song(138, 16, chords, parts, 99)
+
+
 def main():
 	save("engine_car", engine(38.0, 1.6, 0.35, [1.0, 0.55, 0.4, 0.22, 0.12, 0.08]), 0.8)
 	save("engine_diesel", engine(30.0, 1.6, 0.6, [1.0, 0.75, 0.5, 0.4, 0.25, 0.2]), 0.8)
@@ -359,6 +500,8 @@ def main():
 	save("thunder", thunder(4.5), 0.95)
 	save("door_bell", door_bell(), 0.6)
 	save("door_swing", door_swing(), 0.6)
+	save("music_calm", music_calm(), 0.7)
+	save("music_chase", music_chase(), 0.7)
 
 
 if __name__ == "__main__":

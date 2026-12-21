@@ -200,7 +200,12 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		# À terre : on glisse et on s'arrête.
 		vel2 *= exp(-5.0 * delta)
 	else:
-		vel2 = vel2.lerp(target, 1.0 - exp(-14.0 * delta))
+		# Élan (étape 20) : on prend de la vitesse en un quart de seconde, on s'arrête un peu plus
+		# vite, et un demi-tour franc casse l'élan au lieu de glisser.
+		var rate := 7.0 if target.length() > vel2.length() + 0.1 else 11.0
+		if target.length() > 0.1 and vel2.length() > 1.0 and vel2.dot(target) < 0.0:
+			rate = 16.0
+		vel2 = vel2.lerp(target, 1.0 - exp(-rate * delta))
 	if move.length() > 0.1:
 		facing = rotate_toward(facing, move.angle(), 14.0 * delta)
 	velocity = Vector3(vel2.x, 0, vel2.y)

@@ -18,6 +18,16 @@ var zoom := 1.0
 var yaw := 0.0
 var _yaw_goal := 0.0
 const TURN_SPEED := 2.4
+## Vue « vitrine » des menus (écran titre, création du personnage) : la caméra tourne seule autour
+## de showcase_at, même jeu en pause. dist et pitch en mètres / radians, spin en radians par seconde.
+var showcase := false
+var showcase_at := Vector3.ZERO
+var showcase_dist := 60.0
+var showcase_pitch := deg_to_rad(40.0)
+var showcase_spin := 0.06
+## Secondes depuis le dernier coup de stick : la caméra ne se recale pas derrière la voiture juste après.
+var manual_t := 99.0
+var _t := 0.0
 
 
 func _init() -> void:
@@ -30,11 +40,38 @@ func _init() -> void:
 ## Tourne la caméra (amount : -1…1 par seconde de rotation, pleine vitesse à 1).
 func turn(amount: float, delta: float) -> void:
 	_yaw_goal += amount * TURN_SPEED * delta
+	if absf(amount) > 0.05:
+		manual_t = 0.0
+
+
+## Ramène doucement la vue vers l'angle goal (derrière la voiture), sauf juste après un réglage à la main.
+func ease_yaw(goal: float, rate: float, delta: float) -> void:
+	manual_t += delta
+	if manual_t < 2.5:
+		return
+	_yaw_goal = _yaw_goal + angle_difference(_yaw_goal, goal) * (1.0 - exp(-rate * delta))
+
+
+## L'angle de vue qui place la caméra derrière une direction de marche (heading, radians, 0 = est).
+static func yaw_behind(heading: float) -> float:
+	return atan2(-cos(heading), -sin(heading))
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if not showcase:
+		return
+	yaw += showcase_spin * delta
+	_yaw_goal = yaw
+	var back := -forward2() * cos(showcase_pitch) * showcase_dist
+	position = showcase_at + Vector3(back.x, sin(showcase_pitch) * showcase_dist, back.y)
+	look_at(showcase_at, Vector3.UP)
 
 
 ## Tourne la caméra d'un angle donné (souris).
 func turn_by(angle: float) -> void:
 	_yaw_goal += angle
+	manual_t = 0.0
 
 
 ## Remet la vue face au nord (le plus court chemin).
@@ -79,8 +116,9 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
 	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
 	_pitch = lerpf(_pitch, deg_to_rad(74.0) if mode == "inside" else PITCH, 1.0 - exp(-3.0 * delta))
+	# Secousse lissée (bruit de sinus plutôt qu'un saut au hasard à chaque image).
 	var s := shake * 0.35
-	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
+	var o := Vector2(sin(_t * 31.0) + sin(_t * 17.3), cos(_t * 27.0) + sin(_t * 13.1)) * 0.5 * s
 	var f := focus + o
 	yaw = lerp_angle(yaw, _yaw_goal, 1.0 - exp(-10.0 * delta))
 	var back := -forward2() * cos(_pitch) * _dist

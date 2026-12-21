@@ -31,6 +31,17 @@ var _clock: PanelContainer
 var _clock_label: Label
 ## Mini-carte (ajoutée par le jeu), en bas au milieu.
 var minimap: Control
+## Fil des messages (à droite, sous l'heure) : les messages qui ont été remplacés au centre restent
+## lisibles quelques secondes. [{box, time}]
+var _feed: Array = []
+var _feed_box: VBoxContainer
+## Argent affiché (il défile jusqu'à la vraie somme) et gains qui montent en s'effaçant.
+var _money_shown := -1.0
+var _money_real := 0
+var _gains: Array = []
+## Récapitulatif plein écran (K.-O., arrêté).
+var _recap: PanelContainer
+var _recap_time := 0.0
 
 
 ## Niveau de recherche : cinq étoiles dessinées (pleines = recherché). Clignotent quand
@@ -181,6 +192,18 @@ void fragment() {
 	_clock.position = Vector2(-12, 66)
 	root.add_child(_clock)
 
+	_feed_box = VBoxContainer.new()
+	_feed_box.add_theme_constant_override("separation", 6)
+	_feed_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_feed_box)
+
+	_recap = PanelContainer.new()
+	_recap.add_theme_stylebox_override("panel", round_box(C.PAPER, 26, 26))
+	_recap.modulate.a = 0.0
+	_recap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_recap)
+
 	_wanted = WantedStars.new()
 	_wanted.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_wanted.position = Vector2(-58 - 12 - _wanted.size.x, 15)
@@ -232,8 +255,44 @@ func _label(parent: Control, size: int, color: Color) -> Label:
 
 
 func toast(text: String, seconds := 2.5) -> void:
+	# Le message précédent, s'il était encore affiché, passe dans le fil à droite.
+	if _toast_time > 0.4 and _toast_label.text != "" and _toast_label.text != text:
+		notify(_toast_label.text)
 	_toast_label.text = text
 	_toast_time = seconds
+
+
+## Ajoute une ligne au fil des messages (4 au plus, chacune 5 s).
+func notify(text: String, color := Color(0, 0, 0, 0)) -> void:
+	var box := pill(Color(C.PAPER, 0.9), 12)
+	var l := _label(box, 13, C.INK if color.a == 0.0 else color)
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 220
+	_feed_box.add_child(box)
+	_feed.append({"box": box, "time": 5.0})
+	while _feed.size() > 4:
+		_feed.pop_front().box.queue_free()
+
+
+## Grand encadré au milieu de l'écran (K.-O., arrêté) : un titre et quelques lignes de bilan.
+func recap(title: String, lines: Array, color: Color, seconds := 4.5) -> void:
+	for c in _recap.get_children():
+		c.queue_free()
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_recap.add_child(col)
+	var t := _label(col, 40, color)
+	t.text = title
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_outline_color", Color.WHITE)
+	t.add_theme_constant_override("outline_size", 8)
+	for line: String in lines:
+		var l := _label(col, 17, C.INK)
+		l.text = line
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_recap.reset_size()
+	_recap_time = seconds
 
 
 func set_prompt(text: String) -> void:
@@ -256,7 +315,12 @@ func set_status(text: String, alert := false) -> void:
 ## Santé (0 → 100), argent, arme tenue (et munitions).
 func set_stats(health: float, money: int, weapon: String) -> void:
 	_health.value = health
-	var m := "%d €" % money
+	if _money_shown < 0.0:
+		_money_shown = money
+	elif money != _money_real:
+		_gain(money - _money_real)
+	_money_real = money
+	var m := "%d €" % roundi(_money_shown)
 	if _money.text != m:
 		_money.text = m
 	if _weapon.text != weapon:
@@ -279,6 +343,19 @@ func set_clock(text: String, night: bool) -> void:
 		_clock_label.add_theme_color_override("font_color", C.PAPER if night else C.INK)
 		_clock.reset_size()
 	_clock.position.x = _root.size.x - 12 - _clock.size.x
+
+
+## « +320 € » en vert (ou « −40 € » en rouge) qui monte sous l'argent et s'efface.
+func _gain(amount: int) -> void:
+	var l := Label.new()
+	l.text = ("+%d €" if amount > 0 else "−%d €") % absi(amount)
+	l.add_theme_font_size_override("font_size", 20 if absi(amount) >= 100 else 16)
+	l.add_theme_color_override("font_color", Color("#3e9f62") if amount > 0 else Color("#d4475a"))
+	l.add_theme_color_override("font_outline_color", Color.WHITE)
+	l.add_theme_constant_override("outline_size", 6)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(l)
+	_gains.append({"label": l, "time": 0.0})
 
 
 func flash_hurt() -> void:
@@ -319,6 +396,30 @@ func _process(delta: float) -> void:
 		minimap.position = Vector2(14, view.y - minimap.size.y - 14)
 		help.position.y = minimap.position.y - 8 - help.size.y
 	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, bottom - _prompt.size.y - 12)
+	# L'argent défile vers la vraie somme (vite pour les grosses sommes).
+	if _money_shown >= 0.0 and absf(_money_shown - _money_real) > 0.5:
+		_money_shown = move_toward(_money_shown, _money_real, maxf(40.0, absf(_money_real - _money_shown) * 3.0) * delta)
+		_money.text = "%d €" % roundi(_money_shown)
+	for g in _gains.duplicate():
+		g.time += delta
+		var lb: Label = g.label
+		lb.position = _stats.position + Vector2(_money.position.x + 6, _stats.size.y + 4 + g.time * 16.0)
+		lb.modulate.a = clampf(2.0 - g.time, 0.0, 1.0)
+		if g.time > 2.0:
+			lb.queue_free()
+			_gains.erase(g)
+	# Fil des messages, à droite sous l'heure.
+	_feed_box.position = Vector2(view.x - 12 - 244, _clock.position.y + _clock.size.y + 10)
+	_feed_box.size.x = 244
+	for f in _feed.duplicate():
+		f.time -= delta
+		(f.box as Control).modulate.a = clampf(f.time, 0.0, 1.0)
+		if f.time <= 0.0:
+			f.box.queue_free()
+			_feed.erase(f)
+	_recap_time -= delta
+	_recap.modulate.a = move_toward(_recap.modulate.a, 1.0 if _recap_time > 0.0 else 0.0, delta * 3.0)
+	_recap.position = (view - _recap.size) / 2.0
 
 
 func begin_bubbles() -> void:

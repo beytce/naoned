@@ -95,9 +95,14 @@ static func _ray_circle(o: Vector2, dir: Vector2, c: Vector2, r: float) -> float
 
 ## Un coup porté par le joueur. Renvoie {facing (direction finale), hits: [{npc|vehicle, damage, point}],
 ## traces: [[from, to]] (pour l'affichage des balles)}.
-func strike(from: Vector2, facing: float, weapon_id: String, npcs: Array, vehicles: Array, own_vehicle: Vehicle = null) -> Dictionary:
+func strike(from: Vector2, facing: float, weapon_id: String, npcs: Array, vehicles: Array, own_vehicle: Vehicle = null, locked: Npc = null) -> Dictionary:
 	var w := def(weapon_id)
-	var target := auto_target(from, facing, w, npcs)
+	# Visée verrouillée : la cible choisie passe avant les autres si elle est à portée.
+	var target: Npc = null
+	if locked and locked.alive and locked.pos2.distance_to(from) <= float(w.range) + Npc.RADIUS + 0.2:
+		target = locked
+	else:
+		target = auto_target(from, facing, w, npcs)
 	var aim := facing
 	if target:
 		aim = (target.pos2 - from).angle()

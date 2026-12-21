@@ -43,6 +43,9 @@ var camera: CameraRig
 var hud: Hud
 var touch: TouchControls
 var menu: PauseMenu
+var options: OptionsMenu
+var title: TitleScreen
+var creator: CharacterCreator
 var saves := SaveManager.new()
 var robbery := Robbery.new()
 ## Casses : bijouteries et banques (étape 17).
@@ -94,6 +97,10 @@ var _busted := -1.0
 
 func _ready() -> void:
 	Controls.setup()
+	Engine.time_scale = 1.0
+	Settings.load_settings()
+	Settings.apply_audio()
+	saves = SaveManager.new(SaveManager.slot_path(Settings.slot))
 	world = ZoneWorld.new(ZONE)
 	_scale_ui()
 	get_tree().root.size_changed.connect(_scale_ui)
@@ -168,12 +175,33 @@ func _ready() -> void:
 	hud.add_child(touch)
 	_minimap = Minimap.new(ZONE)
 	hud.add_minimap(_minimap)
+	wheel = WeaponWheel.new()
+	hud.add_child(wheel)
+	_lock_mark = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.28
+	cone.bottom_radius = 0.0
+	cone.height = 0.45
+	cone.radial_segments = 4
+	_lock_mark.mesh = cone
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Palette.ACCENT
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.no_depth_test = true
+	lm.render_priority = 2
+	_lock_mark.material_override = lm
+	_lock_mark.visible = false
+	add_child(_lock_mark)
 	menu = PauseMenu.new()
 	add_child(menu)
 	menu.resumed.connect(_close_menu)
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
-	menu.quality_chosen.connect(_on_quality)
+	menu.options_requested.connect(_open_options)
+	menu.title_requested.connect(func():
+		_save()
+		_close_menu()
+		_open_title())
 	shop = ShopMenu.new()
 	add_child(shop)
 	shop.closed.connect(_close_shop)
@@ -191,6 +219,23 @@ func _ready() -> void:
 	clothes.bought.connect(_bought_clothes)
 	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
+	title = TitleScreen.new()
+	add_child(title)
+	title.continue_slot.connect(_continue_slot)
+	title.new_game.connect(_new_game)
+	title.options_requested.connect(_open_options)
+	title.quit_requested.connect(func():
+		_save()
+		get_tree().quit())
+	creator = CharacterCreator.new()
+	add_child(creator)
+	creator.preview.connect(func(l: Dictionary): player.set_look(l))
+	creator.done.connect(_creator_done)
+	# Les options en dernier : elles reçoivent les touches avant l'écran titre et le menu pause.
+	options = OptionsMenu.new()
+	add_child(options)
+	options.quality_chosen.connect(_on_quality)
+	options.closed.connect(_options_closed)
 
 	var restored := saves.load_game()
 	_reset_positions()
@@ -221,6 +266,19 @@ func _ready() -> void:
 		if JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')"):
 			_debug_cb = JavaScriptBridge.create_callback(_debug_command)
 			JavaScriptBridge.get_interface("window").pmDebug = _debug_cb
+			Settings.boot = "play"
+	if Settings.quality >= 0 and _quality_auto:
+		_on_quality(Settings.quality)
+	# Écran titre au lancement ; directement en jeu après un changement d'emplacement ;
+	# création du personnage pour une nouvelle partie.
+	match Settings.boot:
+		"play":
+			pass
+		"create":
+			_open_creator()
+		_:
+			_open_title()
+	Settings.boot = ""
 
 
 func _add_vehicle(def: Dictionary) -> Vehicle:
@@ -268,6 +326,30 @@ func _debug_command(args: Array) -> void:
 			clock.hour = fposmod(float(parts[1]), 24.0)
 		"zoom":
 			camera.zoom = float(parts[1])
+		"title":
+			_open_title()
+		"aim":
+			_debug_aim = parts[1] == "1"
+		"wheel":
+			player.weapons = ["fists", "bat", "pistol"]
+			player.ammo["pistol"] = 24
+			wheel.open(player.weapons, player.ammo, player.weapon)
+			wheel.point(Vector2(1, 0.3))
+		"recap":
+			player.money += 320
+			hud.recap("K.-O.", ["Réveil au Dispensaire du Port.", "Frais de soins : 64 €"], Color("#d4475a"), 60.0)
+			hud.toast("Premier message", 60.0)
+			hud.toast("Deuxième message", 60.0)
+		"creator":
+			_open_creator()
+		"options":
+			_open_options()
+		"play":
+			if wheel.is_open:
+				wheel.close()
+			for m in [title, creator, options]:
+				m.close()
+			_hold(false)
 		"weather":
 			weather.force(parts[1] if parts.size() > 1 else "rain", true)
 		"yaw":
@@ -413,7 +495,7 @@ func _debug_command(args: Array) -> void:
 ## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
 func _scale_ui() -> void:
 	var s := Vector2(get_tree().root.size)
-	get_tree().root.content_scale_factor = clampf(minf(s.x, s.y) / 560.0, 1.0, 4.0)
+	get_tree().root.content_scale_factor = clampf(minf(s.x, s.y) / 560.0, 1.0, 4.0) * Settings.text_scale
 
 
 func _setup_environment() -> void:
@@ -519,13 +601,15 @@ func _physics_process(delta: float) -> void:
 	_run_over_player()
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
-	player.walk(delta, camera.to_map(move), Controls.running())
+	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running())
+	_update_lock()
 	if player.vehicle == null:
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
 		# Un passant frappe le joueur.
 		player.hurt(RULES.NPC_PUNCH)
 		hud.flash_hurt()
+		_impact(0.04, 0.25)
 		sound.play("punch", -10.0)
 		effects.star(player.pos2)
 		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
@@ -551,6 +635,9 @@ func _physics_process(delta: float) -> void:
 			sound.play("crash", lerpf(-14.0, -2.0, clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)))
 			var hit_at := car.pos2 + car.forward * signf(car.speed if car.speed != 0.0 else 1.0) * 1.8
 			effects.sparks(hit_at, _ground_at(hit_at), clampf((car.last_hit - 5.0) / 10.0, 0.2, 1.0))
+			var k := clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)
+			Controls.rumble(0.3 + 0.5 * k, k, 0.15 + 0.3 * k)
+			_impact(0.06 if car.last_hit > 11.0 else 0.0, 0.2 + k * 0.6)
 			if car.last_hit > 11.0:
 				effects.glass(hit_at, _ground_at(hit_at))
 		car.last_hit = 0.0
@@ -603,9 +690,39 @@ func _physics_process(delta: float) -> void:
 
 # ————————————————————————— Combat —————————————————————————
 
+var _wheel_since := -1
+var wheel: WeaponWheel
+## Visée verrouillée : la cible, son repère au-dessus de la tête, et le stick droit déjà poussé.
+var _lock: Npc = null
+var _lock_mark: MeshInstance3D
+var _lock_flick := false
+var _debug_aim := false
+
+
 func _weapons_input() -> void:
 	var before := player.weapon
-	if Controls.just("weapon_next"):
+	# Arme suivante : un appui bref change d'arme ; maintenu, la roue s'ouvre et le temps ralentit.
+	var held := Input.is_action_pressed("weapon_next")
+	var just := Controls.just("weapon_next")
+	if held:
+		if _wheel_since < 0:
+			_wheel_since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _wheel_since > 250 and not wheel.is_open and player.weapons.size() > 1:
+			wheel.open(player.weapons, player.ammo, player.weapon)
+			Engine.time_scale = 0.25
+		if wheel.is_open:
+			wheel.point(Controls.move())
+	elif _wheel_since >= 0:
+		_wheel_since = -1
+		if wheel.is_open:
+			var pick := wheel.close()
+			Engine.time_scale = 1.0
+			if pick != "":
+				player.weapon = pick
+		else:
+			player.cycle_weapon(1)
+	elif just:
+		# Appui venant de l'écran tactile.
 		player.cycle_weapon(1)
 	if Controls.just("weapon_prev"):
 		player.cycle_weapon(-1)
@@ -641,7 +758,7 @@ func _attack() -> void:
 			hud.toast("Plus de munitions : l'armurerie en vend.", 1.5)
 			return
 		player.ammo[id] = int(player.ammo[id]) - 1
-	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles)
+	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles, null, _lock)
 	player.facing = res.facing
 	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 		_heist_event(e)
@@ -650,6 +767,9 @@ func _attack() -> void:
 	match w.kind:
 		"gun":
 			sound.play(id, -6.0)
+			Controls.rumble(0.3, 0.9 if id == "shotgun" else 0.45, 0.14 if id == "shotgun" else 0.07)
+			if id == "shotgun":
+				_shake = maxf(_shake, 0.25)
 			effects.muzzle(player.pos2 + Vector2.from_angle(player.facing) * 0.6)
 			for t in res.traces:
 				effects.tracer(t[0], t[1])
@@ -659,11 +779,15 @@ func _attack() -> void:
 			police.crime("gunfire", player.pos2)
 		"stun":
 			sound.play("taser")
+			Controls.rumble(0.6, 0.1, 0.3)
 			for t in res.traces:
 				effects.zap(t[0], t[1])
 		_:
 			if not res.hits.is_empty():
 				sound.play("punch")
+				# Micro-pause à l'impact : le coup « porte ».
+				Controls.rumble(0.3, 0.6, 0.12)
+				_impact(0.06 if w.kind == "melee" or id == "fists" else 0.04, 0.12)
 				effects.star(res.hits[0].point)
 				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	for h in res.hits:
@@ -694,6 +818,8 @@ func _thrown_off() -> void:
 	player.stunned_by = "fall"
 	player.hurt(strength * 3.0)
 	hud.flash_hurt()
+	Controls.rumble(0.6, 1.0, 0.4)
+	_impact(0.08, 0.6)
 	sound.play("punch", -6.0)
 
 
@@ -716,9 +842,74 @@ func _run_over_player() -> void:
 			player.stunned_by = "fall"
 			player.hurt((speed - 3.0) * RULES.RUN_OVER_DAMAGE * 0.6)
 			hud.flash_hurt()
+			Controls.rumble(0.6, 1.0, 0.4)
+			_impact(0.08, 0.6)
 			sound.play("punch", -4.0)
 			v.speed *= 0.85
 			return
+
+
+## Visée verrouillée (gâchette gauche ou C, à pied) : on garde la même cible, on lui fait face en se
+## déplaçant ; un coup sec du stick droit passe à la cible voisine à gauche ou à droite.
+func _update_lock() -> void:
+	var w: Dictionary = WEAPONS[player.weapon]
+	var reach: float = maxf(float(w.range) * 1.3, 8.0)
+	var aiming := (Input.is_action_pressed("aim") or _debug_aim) and player.vehicle == null and player.alive \
+		and player.stun_time <= 0.0 and not wheel.is_open
+	if not aiming:
+		_lock = null
+	else:
+		if _lock and (not _lock.alive or not _lock.visible or _lock.pos2.distance_to(player.pos2) > reach * 1.4):
+			_lock = null
+		var cands: Array = npcs.npcs.filter(func(n: Npc) -> bool:
+			return n.alive and n.visible and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < reach \
+				and world.clear_path(player.pos2, n.pos2, 0.05))
+		if _lock == null and not cands.is_empty():
+			var best_score := INF
+			for n: Npc in cands:
+				var to: Vector2 = n.pos2 - player.pos2
+				var score := to.length() * (1.0 + absf(angle_difference(player.facing, to.angle())))
+				if score < best_score:
+					best_score = score
+					_lock = n
+		# Changer de cible : stick droit poussé d'un coup (pas tenu).
+		var flick := Controls.cam_turn()
+		if _lock and absf(flick) > 0.7 and not _lock_flick:
+			var side := signf(flick)
+			var best: Npc = null
+			var best_d := INF
+			for n: Npc in cands:
+				if n == _lock:
+					continue
+				var lat: float = (n.pos2 - _lock.pos2).dot(camera.right2()) * side
+				if lat > 0.2 and lat < best_d:
+					best_d = lat
+					best = n
+			if best:
+				_lock = best
+				Controls.rumble(0.2, 0.0, 0.05)
+		_lock_flick = absf(flick) > 0.4
+		if _lock:
+			player.facing = (_lock.pos2 - player.pos2).angle()
+			player.model.rotation.y = -player.facing
+	_lock_mark.visible = _lock != null
+	if _lock:
+		_lock_mark.position = Vector3(_lock.pos2.x, _ground_at(_lock.pos2) + 2.45 + sin(_time * 6.0) * 0.08, _lock.pos2.y)
+		_lock_mark.rotation.y += 0.05
+
+
+## Choc ressenti : micro-pause (le temps ralentit presque à l'arrêt pendant stop secondes, en temps
+## réel) et secousse de la caméra. Les vibrations sont réglées à part (Controls.rumble).
+var _stopping := false
+func _impact(stop: float, shake: float) -> void:
+	_shake = maxf(_shake, shake)
+	if stop <= 0.0 or _stopping or get_tree().paused:
+		return
+	_stopping = true
+	Engine.time_scale = 0.06
+	await get_tree().create_timer(stop, true, false, true).timeout
+	Engine.time_scale = 1.0
+	_stopping = false
 
 
 ## Voitures en feu et explosions.
@@ -742,6 +933,10 @@ func _explode(v: Vehicle) -> void:
 	effects.explosion(at, _ground_at(at))
 	sound.play("boom", 0.0)
 	_shake = 1.0 if player.pos2.distance_to(at) < 40.0 else 0.4
+	var near := clampf(1.0 - player.pos2.distance_to(at) / 60.0, 0.0, 1.0)
+	Controls.rumble(near, near, 0.3 + 0.5 * near)
+	if near > 0.6:
+		_impact(0.1, 1.0)
 	props.blast(at, radius * 1.4, 9.0)
 	street.blast(at, radius * 1.4, 9.0)
 	v.speed = 0.0
@@ -790,7 +985,10 @@ func _knocked_out(delta: float) -> void:
 		player.since_hurt = 99.0
 		_wake_at(h)
 		var lost := player.drop_loot()
-		hud.toast("Réveil au %s. Frais : %d €%s" % [h.name, fee, " · butin perdu (%d €)" % lost if lost > 0 else ""], 4.0)
+		var lines := ["Réveil au %s." % h.name, "Frais de soins : %d €" % fee]
+		if lost > 0:
+			lines.append("Butin perdu : %d €" % lost)
+		hud.recap("K.-O.", lines, Color("#d4475a"))
 		_save()
 
 
@@ -1188,11 +1386,14 @@ func _arrested(delta: float) -> void:
 		player.confiscate()
 		# Le butin est saisi, le masque aussi.
 		var lost := player.drop_loot()
-		if lost > 0:
-			hud.toast("La police a saisi ton butin (%d €)." % lost, 4.0)
 		player.set_mask(false)
 		_wake_at(st)
-		hud.toast("Arrêté. %s%s" % [st.name, " : armes à la consigne (guichet)." if had else "."], 4.0)
+		var lines := ["Sortie du %s." % st.name]
+		if had:
+			lines.append("Armes à la consigne : rachetables au guichet pendant une journée.")
+		if lost > 0:
+			lines.append("Butin saisi : %d €" % lost)
+		hud.recap("Arrêté", lines, Color("#3f5f9f"))
 		_save()
 
 
@@ -1653,8 +1854,14 @@ func _ground_at(p: Vector2) -> float:
 const DECOR_BUDGET := 5000
 
 
+var _last_health := -1.0
 func _process(delta: float) -> void:
 	var car := player.vehicle
+	# Chaque blessure se sent dans la manette (balles, coups, chutes…), plus fort si elle est grave.
+	if player.health < _last_health - 0.5:
+		var k := clampf((_last_health - player.health) / 30.0, 0.15, 1.0)
+		Controls.rumble(0.4 * k, k, 0.12 + 0.2 * k)
+	_last_health = player.health
 	# On construit d'abord là où l'on va (un peu devant le joueur).
 	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
@@ -1759,9 +1966,13 @@ func _process(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	if not (menu.is_open or shop.is_open or clothes.is_open):
 		# Vers la droite : on regarde plus à droite (la vue pivote dans le sens des aiguilles d'une montre).
-		camera.turn(-Controls.cam_turn(), delta)
+		if _lock == null:
+			camera.turn(-Controls.cam_turn(), delta)
 		if Controls.just("cam_reset"):
 			camera.recenter()
+		# Option : en roulant, la vue se replace doucement derrière la voiture (vite : plus franchement).
+		if car and Settings.cam_follow_car and car.speed > 3.0:
+			camera.ease_yaw(CameraRig.yaw_behind(car.heading), clampf(car.speed / 12.0, 0.3, 1.6), delta)
 	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
 	# Toits et étages qui passent devant le joueur : effacés en pointillé autour de la ligne de vue.
 	var cut := Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
@@ -1831,6 +2042,7 @@ func _process(delta: float) -> void:
 			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
 	sound.siren(siren_d)
 	city_audio.update(delta, player, camera.yaw, vehicles, clock.darkness(), _interior != null)
+	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
 
 
@@ -1856,12 +2068,12 @@ func _update_help(delta := 0.0) -> void:
 			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s sortir" % [
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("action")])
 		else:
-			hud.set_help("%s action · %s frapper / tirer · %s courir · %s / %s arme · Stick droit : vue · %s menu" % [
-				p.call("action"), p.call("attack"), p.call("run"), p.call("lb"), p.call("rb"), p.call("menu")])
+			hud.set_help("%s action · %s frapper / tirer · %s viser · %s courir · %s / %s arme (%s maintenu : roue) · Stick droit : vue · %s menu" % [
+				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("menu")])
 	elif mode == "car":
 		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · E : sortir")
 	else:
-		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · Tab : arme · J / L : vue · Échap : menu")
+		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Tab : arme (maintenu : roue) · J / L : vue · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -1916,6 +2128,101 @@ func _open_menu() -> void:
 func _close_menu() -> void:
 	menu.close()
 	get_tree().paused = false
+
+
+# ————————————————————————— Écran titre, options, création —————————————————————————
+
+## Met le jeu en pause derrière un écran plein (titre, création) : interface du jeu cachée.
+func _hold(on: bool) -> void:
+	menu.locked = on
+	hud.visible = not on
+	get_tree().paused = on
+	camera.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera.showcase = on
+	# Pas de toits découpés autour du joueur dans les vues de menu.
+	if on:
+		for gm in _decor.glow_materials:
+			gm.set_shader_parameter("cut_target", Vector3(0, -1000, 0))
+
+
+func _open_title() -> void:
+	title.loaded_slot = Settings.slot
+	_hold(true)
+	camera.showcase_at = Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
+	camera.showcase_dist = 78.0
+	camera.showcase_pitch = deg_to_rad(36.0)
+	camera.showcase_spin = 0.045
+	title.open()
+
+
+func _close_title() -> void:
+	title.close()
+	_hold(false)
+	camera.snap(player.pos2)
+
+
+func _continue_slot(n: int) -> void:
+	if n == Settings.slot:
+		_close_title()
+		return
+	Settings.slot = n
+	Settings.save_settings()
+	Settings.boot = "play"
+	_reload()
+
+
+func _new_game(n: int) -> void:
+	SaveManager.new(SaveManager.slot_path(n)).clear()
+	Settings.slot = n
+	Settings.save_settings()
+	Settings.boot = "create"
+	_reload()
+
+
+func _reload() -> void:
+	get_tree().paused = false
+	set_physics_process(false)
+	set_process(false)
+	get_tree().change_scene_to_file("res://scenes/loading.tscn")
+
+
+func _open_creator() -> void:
+	# La ville tourne doucement derrière ; la figurine est montrée dans l'aperçu de l'écran.
+	_hold(true)
+	camera.showcase_at = Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
+	camera.showcase_dist = 60.0
+	camera.showcase_pitch = deg_to_rad(40.0)
+	camera.showcase_spin = 0.03
+	creator.open(player.look)
+
+
+func _creator_done(look: Dictionary) -> void:
+	player.set_look(look)
+	_hold(false)
+	camera.snap(player.pos2)
+	_save()
+	hud.toast("%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
+
+
+func _open_options() -> void:
+	menu.locked = true
+	menu.visible = false
+	title.visible = false
+	creator.visible = false
+	options.open()
+
+
+func _options_closed() -> void:
+	_scale_ui()
+	if title.is_open:
+		title.visible = true
+		title.open()
+	elif menu.is_open:
+		menu.visible = true
+		menu.locked = false
+		menu.open()
+	else:
+		menu.locked = false
 
 
 func _notification(what: int) -> void:
@@ -2017,9 +2324,8 @@ func _reset_positions() -> void:
 				v.place(Vector2(def.x, def.y), deg_to_rad(def.heading))
 
 
-## Nouvelle partie : la sauvegarde est effacée et la ville repart de zéro.
+## Nouvelle partie : la sauvegarde est effacée et la ville repart de zéro (création du personnage).
 func _restart() -> void:
 	saves.clear()
-	get_tree().paused = false
-	set_physics_process(false)
-	get_tree().reload_current_scene()
+	Settings.boot = "create"
+	_reload()

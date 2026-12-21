@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Port-Mirabelle"
 config/description="Jeu en monde ouvert, vue du dessus façon maquette pastel."
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/loading.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.996, 0.902, 0.871, 1)

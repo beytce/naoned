@@ -51,6 +51,8 @@ static func setup(family := "xbox") -> void:
 	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
 	for i in 6:
 		_action("weapon_%d" % (i + 1), [KEY_1 + i], [], [])
+	# À pied : gâchette gauche (ou C) tenue = visée verrouillée ; stick droit d'un coup sec = cible suivante.
+	_action("aim", [KEY_C], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
 	# À pied, le même bouton met ou retire le masque (étape 17).
 	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
@@ -105,9 +107,19 @@ static func move() -> Vector2:
 	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
 
+static var _run_on := false
+
+
 static func running() -> bool:
 	if touch_active:
 		return touch_stick.length() > 0.9
+	if Settings.run_mode == "toggle":
+		# Un appui lance la course, un autre l'arrête ; lâcher le stick l'arrête aussi.
+		if Input.is_action_just_pressed("run"):
+			_run_on = not _run_on
+		if move().length() < 0.2:
+			_run_on = false
+		return _run_on
 	return Input.is_action_pressed("run")
 
 
@@ -118,7 +130,8 @@ static func attacking() -> bool:
 
 ## Rotation de la caméra voulue (-1 vers la gauche … 1 vers la droite).
 static func cam_turn() -> float:
-	return Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
+	var t := Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
+	return t * Settings.cam_speed * (-1.0 if Settings.cam_invert else 1.0)
 
 
 static func handbrake() -> bool:
@@ -131,6 +144,14 @@ static func throttle() -> float:
 	if absf(t) > 0.05:
 		return t
 	return -move().y
+
+
+## Vibration de la manette (weak : petit moteur, strong : gros moteur, 0…1), si activée dans les options.
+static func rumble(weak: float, strong: float, seconds: float) -> void:
+	if not Settings.rumble or last_device != "gamepad":
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
 
 
 ## Appui ponctuel venant de l'interface tactile.

@@ -253,13 +253,38 @@ static func _nums(d: Dictionary, keys: Array) -> bool:
 	return true
 
 
-func load_game() -> Dictionary:
-	if not FileAccess.file_exists(path):
+## Fichier de l'emplacement n (1…3). Le premier garde l'ancien nom : les parties d'avant s'y retrouvent.
+static func slot_path(n: int) -> String:
+	return DEFAULT_PATH if n <= 1 else "user://save_%d.json" % n
+
+
+static func _read(file: String) -> Dictionary:
+	if not FileAccess.file_exists(file):
 		return {}
-	var f := FileAccess.open(path, FileAccess.READ)
+	var f := FileAccess.open(file, FileAccess.READ)
 	if f == null:
 		return {}
 	return parse(f.get_as_text())
+
+
+## Relit la partie ; si le fichier est abîmé (coupure pendant l'écriture), la copie de secours.
+func load_game() -> Dictionary:
+	var data := _read(path)
+	if data.is_empty():
+		data = _read(path + ".bak")
+	return data
+
+
+## Résumé d'un emplacement pour l'écran titre : {} s'il est vide, sinon {money, hour, saved_at, zone}.
+static func summary(file: String) -> Dictionary:
+	var d := _read(file)
+	if d.is_empty():
+		d = _read(file + ".bak")
+	if d.is_empty():
+		return {}
+	var p: Dictionary = d.player
+	return {"money": int(p.get("money", 0)), "hour": float(d.get("hour", 9.0)),
+		"saved_at": float(d.get("saved_at", 0.0)), "zone": String(d.get("zone", ""))}
 
 
 ## data : {zone, player: {x, y, facing, money, health, weapons, ammo, weapon}, driving,
@@ -269,13 +294,26 @@ func write(data: Dictionary) -> void:
 	var full := data.duplicate(true)
 	full.version = VERSION
 	full.saved_at = Time.get_unix_time_from_system()
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	# Écriture sûre (étape 20) : d'abord dans un fichier temporaire, puis l'ancienne partie devient
+	# la copie de secours et le temporaire prend sa place. Une coupure en pleine écriture ne laisse
+	# jamais une partie illisible.
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return # stockage refusé : le jeu continue sans sauvegarder
 	f.store_string(JSON.stringify(full))
 	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.copy_absolute(path, path + ".bak")
+	if DirAccess.rename_absolute(tmp, path) != OK:
+		# Système de fichiers sans renommage : on écrit directement (la copie de secours existe).
+		var g := FileAccess.open(path, FileAccess.WRITE)
+		if g:
+			g.store_string(JSON.stringify(full))
+			g.close()
 
 
 func clear() -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path) if path.begins_with("user://") else path)
+	for file in [path, path + ".bak", path + ".tmp"]:
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(file) if file.begins_with("user://") else file)

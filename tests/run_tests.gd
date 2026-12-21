@@ -226,7 +226,19 @@ func _test_save() -> void:
 	var v2 := {"version": 2, "zone": "carillon", "player": {"x": 1, "y": 2, "facing": 0}, "driving": "", "vehicles": []}
 	var older := SaveManager.parse(JSON.stringify(v2))
 	check(older.player.money == preload("res://data/rules.gd").START_MONEY and older.player.weapons == ["fists"], "partie de l'étape 2 : argent de départ et poings")
+	# Écriture sûre (étape 20) : copie de secours relue si la partie est abîmée.
+	s.write({"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 7.0, "y": 2.0, "facing": 0.0, "money": 11}})
+	s.write({"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 8.0, "y": 2.0, "facing": 0.0, "money": 12}})
+	check(FileAccess.file_exists(path + ".bak") and not FileAccess.file_exists(path + ".tmp"), "garde une copie de secours, sans fichier temporaire")
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string("{coupé en pleine écri")
+	broken.close()
+	back = s.load_game()
+	check(not back.is_empty() and back.player.x == 7.0, "partie abîmée : relit la copie de secours")
+	check(SaveManager.summary(path).get("money", -1) == 11, "résumé de l'emplacement (écran titre)")
+	check(SaveManager.slot_path(1) == SaveManager.DEFAULT_PATH and SaveManager.slot_path(3) != SaveManager.DEFAULT_PATH, "trois emplacements, le premier garde l'ancien fichier")
 	s.clear()
+	check(not FileAccess.file_exists(path + ".bak") and SaveManager.summary(path).is_empty(), "effacer vide aussi la copie de secours")
 	check(s.load_game().is_empty(), "efface la partie")
 
 
