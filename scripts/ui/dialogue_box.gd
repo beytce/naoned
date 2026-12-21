@@ -110,7 +110,7 @@ func _portrait() -> Control:
 	var cam := Camera3D.new()
 	cam.fov = 24.0
 	_stage.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 1.55, 3.4), Vector3(0, 1.3, 0), Vector3.UP)
+	cam.look_at_from_position(Vector3(0, 2.1, 3.8), Vector3(0, 1.88, 0), Vector3.UP)
 	cam.current = true
 	return frame
 
