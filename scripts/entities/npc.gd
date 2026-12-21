@@ -38,6 +38,13 @@ var say_cooldown := 0.0
 var threat := Vector2.ZERO
 ## 0 = debout, 1 = à terre (animation de chute).
 var fall := 0.0
+## Bousculé : il titube (secondes restantes).
+var stagger := 0.0
+## Projeté (voir Flight) : hauteur, vitesse verticale, rotation.
+var air := 0.0
+var vy := 0.0
+var spin := 0.0
+var tumble := 0.0
 var person_name := "Passant"
 var health := RULES.NPC_HEALTH
 ## Rend les coups au lieu de fuir.

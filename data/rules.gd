@@ -33,6 +33,7 @@ const CRIMES := {
 	"break_in": {"points": 20, "range": 12.0, "name": "Vol de voiture"},
 	"gunfire": {"points": 30, "range": 24.0, "name": "Coups de feu"},
 	"murder": {"points": 60, "range": 18.0, "name": "Meurtre"},
+	"explosion": {"points": 50, "range": 30.0, "name": "Explosion"},
 	"steal_police": {"points": 40, "range": 18.0, "name": "Vol d'une voiture de police"},
 	"assault_police": {"points": 50, "range": 20.0, "name": "Agression d'un policier"},
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
@@ -88,3 +89,7 @@ const DUSK := 1.5
 const NIGHT_SIGHT := 0.6
 ## La nuit, moins de monde dehors (part des passants et des voitures de jour).
 const NIGHT_CROWD := 0.5
+
+## Explosion d'une voiture : portée du souffle (m) et blessure au centre.
+const EXPLOSION_RADIUS := 9.0
+const EXPLOSION_DAMAGE := 140.0

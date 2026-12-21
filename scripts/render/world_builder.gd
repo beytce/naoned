@@ -73,6 +73,8 @@ var _pool_mat: ShaderMaterial
 var _into: Node3D
 ## L'herbe en touffes est-elle affichée (qualité) ?
 var grass_visible := true
+## Le mobilier qui se renverse ou se plie est affiché à part (StreetPropsView), pas dans le décor fusionné.
+var loose_props := true
 
 
 func build() -> Node3D:
@@ -154,12 +156,15 @@ var _shown: PackedInt32Array
 
 
 func _signal_lights() -> void:
-	for p: Dictionary in _world.zone.props:
+	var props: Array = _world.zone.props
+	for i in props.size():
+		var p: Dictionary = props[i]
 		if p.type != "traffic_light":
 			continue
 		var ry := -deg_to_rad(float(p.get("rot", 0.0)))
 		var base := Vector3(p.x, _world.relief_at(Vector2(p.x, p.y)) + CURB, p.y)
-		_heads.append({"signal": int(p.signal), "group": int(p.group), "xf": Transform3D(Basis(Vector3.UP, ry), base)})
+		_heads.append({"signal": int(p.signal), "group": int(p.group), "xf": Transform3D(Basis(Vector3.UP, ry), base),
+			"prop": i, "ry": ry})
 	if _heads.is_empty():
 		return
 	var sphere := SphereMesh.new()
@@ -183,6 +188,20 @@ func _signal_lights() -> void:
 	root.add_child(_lights)
 	_shown.resize(_heads.size())
 	_shown.fill(-1)
+
+
+## Un feu plié (StreetProps) : sa lumière suit le poteau.
+func tilt_signal(prop: int, tilt: Basis) -> void:
+	for i in _heads.size():
+		var h: Dictionary = _heads[i]
+		if h.prop == prop:
+			h.xf = Transform3D(tilt * Basis(Vector3.UP, h.ry), (h.xf as Transform3D).origin)
+			_shown[i] = -1
+
+
+## Matériau du décor (partagé par le mobilier de rue affiché à part).
+func decor_material() -> ShaderMaterial:
+	return _decor_mat
 
 
 ## Allume la bonne couleur de chaque feu (vert, orange, rouge).
@@ -1147,20 +1166,26 @@ func _prop(p: Dictionary) -> void:
 			_tree(px, pz, String(p.get("species", "")))
 		"lamp":
 			# Réverbère en fonte modelé (street_kit) ; sa lanterne s'allume la nuit.
-			PlantKit.place(_kit, "lamp_0", Vector3(px, CURB, pz), ry)
+			# Comme le mobilier qu'on renverse, il est affiché à part (StreetPropsView) : il peut plier.
+			if not loose_props:
+				PlantKit.place(_kit, "lamp_0", Vector3(px, CURB, pz), ry)
 			_pools.append(Vector2(px, pz))
 		"bench":
 			PlantKit.place(_kit, "bench_0", Vector3(px, CURB, pz), ry)
 		"traffic_light":
-			PlantKit.place(_kit, "traffic_light_0", Vector3(px, CURB, pz), ry)
+			if not loose_props:
+				PlantKit.place(_kit, "traffic_light_0", Vector3(px, CURB, pz), ry)
 		"sign":
-			PlantKit.place(_kit, "sign_%s_0" % p.get("sign", "priority"), Vector3(px, CURB, pz), ry)
+			if not loose_props:
+				PlantKit.place(_kit, "sign_%s_0" % p.get("sign", "priority"), Vector3(px, CURB, pz), ry)
 		"bin":
-			PlantKit.place(_kit, "bin_0", Vector3(px, CURB, pz), ry)
+			if not loose_props:
+				PlantKit.place(_kit, "bin_0", Vector3(px, CURB, pz), ry)
 		"cafe_table":
-			PlantKit.place(_kit, "cafe_table_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
-			if p.get("parasol", false):
-				PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3(0.95, 1.0, 0.95), 1.0, {"paint": accent})
+			if not loose_props:
+				PlantKit.place(_kit, "cafe_table_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
+				if p.get("parasol", false):
+					PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3(0.95, 1.0, 0.95), 1.0, {"paint": accent})
 		"fountain":
 			# Fontaine modelée pour 3 m de rayon, mise à l'échelle (la hauteur suit moins).
 			var r: float = p.get("size", 3.0)
@@ -1212,6 +1237,8 @@ func _prop(p: Dictionary) -> void:
 					_kit.shape(MeshKit.rounded_box(0.14, 2.3, 0.06, 0.02, 1), local.call(lx, side) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.85), rot)
 			_kit.shape(MeshKit.rounded_box(0.06, 2.4, 2.3, 0.02, 1), local.call(3.02, 0.0) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.75), rot)
 		"crates":
+			if loose_props:
+				return
 			for k in 3:
 				var off: Vector2 = [Vector2(-0.4, -0.35), Vector2(0.4, 0.3), Vector2(-0.1, 0.1)][k]
 				var y0 := CURB + (0.0 if k < 2 else 0.7)
@@ -1243,7 +1270,8 @@ func _prop(p: Dictionary) -> void:
 		"palm":
 			_tree(px, pz, "palm")
 		"parasol":
-			PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
+			if not loose_props:
+				PlantKit.place(_kit, "parasol_0", Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
 		"towel":
 			_kit.shape(MeshKit.rounded_box(1.8, 0.03, 0.9, 0.02, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 0.01, 0), accent, rot)
 			for lx in [-0.5, 0.0, 0.5]:

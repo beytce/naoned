@@ -36,6 +36,13 @@ var since_hurt := 99.0
 var down_time := -1.0
 ## Paralysé par un taser (secondes restantes).
 var stun_time := 0.0
+## Ce qui a mis le joueur à terre : "taser", ou "fall" (renversé, éjecté, soufflé).
+var stunned_by := "taser"
+## Projeté (voir Flight) : hauteur, vitesse verticale, rotation.
+var air := 0.0
+var vy := 0.0
+var spin := 0.0
+var tumble := 0.0
 
 var alive: bool:
 	get: return down_time < 0
@@ -90,7 +97,7 @@ func _init() -> void:
 	name = "Joueur"
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
-	collision_mask = 1 | Vehicle.LAYER
+	collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = RADIUS
@@ -133,7 +140,14 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 	if not alive or stun_time > 0:
 		move = Vector2.ZERO
 	var target := move * (RUN if run else WALK)
-	vel2 = vel2.lerp(target, 1.0 - exp(-14.0 * delta))
+	if Flight.step(self, delta):
+		# En l'air : on ne dirige plus rien.
+		vel2 *= exp(-0.4 * delta)
+	elif not alive or stun_time > 0:
+		# À terre : on glisse et on s'arrête.
+		vel2 *= exp(-5.0 * delta)
+	else:
+		vel2 = vel2.lerp(target, 1.0 - exp(-14.0 * delta))
 	if move.length() > 0.1:
 		facing = rotate_toward(facing, move.angle(), 14.0 * delta)
 	velocity = Vector3(vel2.x, 0, vel2.y)

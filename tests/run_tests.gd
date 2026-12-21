@@ -94,6 +94,9 @@ func _run() -> void:
 	await _test_street_life()
 	_test_station_and_clothes()
 	_test_gamepads()
+	await _test_car_damage()
+	await _test_street_props()
+	await _test_bodies_and_rolls()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -1479,3 +1482,193 @@ func _test_gamepads() -> void:
 	check(button.call("action") == JOY_BUTTON_A and button.call("ui_cancel") == JOY_BUTTON_B and Controls.pad("action") == "Croix",
 		"PlayStation : action sur Croix, retour sur Rond")
 	Controls.setup()
+
+
+func _test_car_damage() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var make := func(style: String) -> Vehicle:
+		var v := Vehicle.new({"id": "dmg", "style": style, "x": 10, "y": 10, "heading": 0, "color": "#ffffff"})
+		scene.add_child(v)
+		return v
+	var go := func(v: Vehicle, frames: int, c: Dictionary) -> void:
+		for i in frames:
+			await physics_frame
+			v.drive(1.0 / 60, c)
+	# Portière laissée ouverte : elle reste ouverte à l'arrêt, se referme quand on accélère.
+	var v: Vehicle = make.call("berline")
+	v.open_door(0)
+	await go.call(v, 90, {})
+	check(v.doors[0].angle > 1.0, "portière laissée ouverte : elle reste ouverte (%.2f rad)" % v.doors[0].angle)
+	await go.call(v, 120, {"throttle": 1.0, "steer": 0.0, "handbrake": false})
+	check(v.doors[0].angle < 0.2, "on démarre : la portière claque (%.2f rad)" % v.doors[0].angle)
+	# Ouvrir pour monter, puis refermer derrière soi
+	v.open_door(1, true)
+	await go.call(v, 120, {})
+	check(v.doors[1].angle == 0.0, "portière ouverte puis refermée en montant")
+	# Choc à l'avant : phares cassés, pare-chocs qui pend puis tombe, capot qui se soulève
+	var f: Vehicle = make.call("citadine")
+	f.damage(14.0, f.pos2 + Vector2(3, 0))
+	check(f.lights_broken.front and not f.lights_broken.rear, "choc à l'avant : phares avant cassés, pas les feux arrière")
+	check(f.dents.size() == 1 and f.dents[0].at.x > 1.5, "un enfoncement à l'avant")
+	check(f.bumpers[0] > 0.0 and f.hood > 0.0, "pare-chocs qui pend, capot soulevé")
+	for k in 3:
+		f.damage(14.0, f.pos2 + Vector2(3, 0))
+	check(f.bumper_lost[0] and f.detached.has("bumper_0"), "à force, le pare-chocs avant tombe")
+	# Choc sur le côté gauche : la portière gauche finit arrachée, la droite tient
+	var s: Vehicle = make.call("citadine")
+	for k in 3:
+		s.damage(14.0, s.pos2 + Vector2(0, -2))
+	check(s.doors[0].lost and not s.doors[1].lost, "choc à gauche : portière gauche arrachée, la droite tient")
+	# Balle dans une roue : pneu crevé, la voiture tire de ce côté
+	var t: Vehicle = make.call("berline")
+	seed(3)
+	for k in 6:
+		t.shot(5.0, t.pos2 + Vector2(t.spec.length * 0.31, -t.spec.width / 2.0))
+	check(t.flat[0] and not t.flat[1], "balles dans la roue avant gauche : pneu crevé")
+	t.place(Vector2(10, 40), 0.0)
+	await go.call(t, 120, {"throttle": 1.0, "steer": 0.0, "handbrake": false})
+	check(t.heading < -0.05, "pneu gauche crevé : la voiture tire à gauche (%.2f rad)" % t.heading)
+	check(t.glass > 0.5, "les balles fêlent les vitres")
+	# Épave : elle prend feu, puis explose après quelques secondes
+	var e: Vehicle = make.call("citadine")
+	e.damage(40.0)
+	check(e.wrecked and e.burning, "une voiture détruite prend feu")
+	await go.call(e, int(Vehicle.FIRE_TIME * 60) + 10, {})
+	check(e.exploded and e.burnt and not e.burning, "elle explose au bout de %d s" % Vehicle.FIRE_TIME)
+	e.damage(30.0)
+	check(e.dents.size() <= 8, "une carcasse brûlée ne s'abîme plus")
+	# Le souffle d'une explosion abîme ce qui est autour
+	var b: Vehicle = make.call("berline")
+	b.place(Vector2(30, 10), 0.0)
+	b.blast(Vector2(30, 13), 0.8)
+	check(b.health < 30.0 and b.doors[1].lost and b.glass > 1.0, "souffle : voiture voisine soufflée (%d %%)" % b.health)
+	# Un vélo ne prend pas feu
+	var bk: Vehicle = make.call("velo")
+	bk.damage(40.0)
+	check(not bk.burning and bk.fallen, "un vélo détruit tombe, sans feu")
+	scene.queue_free()
+
+
+func _test_street_props() -> void:
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var w := ZoneWorld.new(ZONE)
+	var phys := PhysicsProps.new(w)
+	scene.add_child(phys)
+	var street := StreetProps.new(w, phys)
+	scene.add_child(street)
+	var view := StreetPropsView.new(street, w, StandardMaterial3D.new())
+	scene.add_child(view)
+	var kinds := {}
+	for it in street.items:
+		kinds[it.kind] = kinds.get(it.kind, 0) + 1
+	check(kinds.get("bin", 0) > 10 and kinds.get("chair", 0) >= 2 * kinds.get("table", 0) and kinds.get("lamp", 0) > 20,
+		"mobilier de rue repéré : %s" % str(kinds))
+	var bin: Dictionary = street.items.filter(func(it): return it.kind == "bin")[0]
+	var lamp: Dictionary = street.items.filter(func(it): return it.kind == "lamp")[0]
+	var car := Vehicle.new({"id": "sp", "style": "berline", "x": 0, "y": 0, "heading": 0, "color": "#ffffff"})
+	scene.add_child(car)
+	# Voiture lancée sur une poubelle : elle vole, la voiture passe.
+	car.place(bin.pos - Vector2(3.0, 0), 0.0)
+	car.speed = 10.0
+	for i in 30:
+		street.before_vehicles([car], 1.0 / 60)
+		car.position += Vector3(car.speed / 60.0, 0, 0)
+	check(bin.state == "moving" and phys.items.size() == 1, "une voiture renverse une poubelle (corps physique)")
+	var body: RigidBody3D = phys.items[0].body
+	check(body.linear_velocity.x > 8.0 and body.linear_velocity.y > 1.0, "la poubelle part devant, soulevée (%.1f m/s)" % body.linear_velocity.length())
+	check(car.speed > 9.0, "la voiture perd peu de vitesse (%.1f m/s)" % car.speed)
+	# Réverbère : lentement, il ne bouge pas ; vite, il plie et la voiture ralentit, abîmée.
+	car.place(lamp.pos - Vector2(3.0, 0), 0.0)
+	car.health = Vehicle.MAX_HEALTH
+	car.speed = 3.0
+	for i in 40:
+		street.before_vehicles([car], 1.0 / 60)
+		car.position += Vector3(car.speed / 60.0, 0, 0)
+	check(lamp.state == "up", "à 3 m/s, le réverbère tient")
+	car.place(lamp.pos - Vector2(3.0, 0), 0.0)
+	car.speed = 14.0
+	for i in 20:
+		street.before_vehicles([car], 1.0 / 60)
+		car.position += Vector3(car.speed / 60.0, 0, 0)
+	check(lamp.state == "bent" and (lamp.tilt as Basis).y.y < 0.95, "à 50 km/h, le réverbère plie")
+	check(car.speed < 9.0 and car.health < Vehicle.MAX_HEALTH and car.zones.front > 0.0, "la voiture est freinée et abîmée à l'avant")
+	# Explosion : les chaises s'envolent.
+	var chair: Dictionary = street.items.filter(func(it): return it.kind == "chair")[0]
+	street.blast(chair.pos + Vector2(1, 0), 10.0, 9.0)
+	check(chair.state == "moving", "le souffle d'une explosion emporte les chaises")
+	view.update(chair.pos)
+	check(view.get_child_count() > 2, "mobilier affiché par modèle (%d groupes)" % view.get_child_count())
+	# Loin du joueur, tout est remis en place.
+	street.update(Vector2(100000, 100000))
+	phys._physics_process(0.016)
+	check(bin.state == "up" and chair.state == "up" and lamp.state == "up" and phys.items.is_empty(), "loin du joueur, tout est remis en place")
+	scene.queue_free()
+
+
+func _test_bodies_and_rolls() -> void:
+	# Un corps projeté vole, tourne, retombe et finit à plat.
+	var p := Player.new()
+	Flight.launch(p, Vector2(8, 0), 5.0, 9.0)
+	var top := 0.0
+	var t := 0.0
+	while Flight.step(p, 1.0 / 60) and t < 5.0:
+		top = maxf(top, p.air)
+		t += 1.0 / 60
+	check(top > 0.4 and top < 1.0 and t > 0.4 and t < 2.0, "projeté : il vole (%.2f m de haut, %.1f s en l'air)" % [top, t])
+	for i in 120:
+		Flight.step(p, 1.0 / 60)
+	check(p.air == 0.0 and is_zero_approx(fposmod(p.tumble + 0.001, TAU) - 0.001), "il retombe et finit à plat")
+	p.free()
+	# Tonneaux : un petit souffle fait pencher la voiture qui retombe sur ses roues ; un gros la couche.
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var v := Vehicle.new({"id": "roll", "style": "citadine", "x": 0, "y": 0, "heading": 0, "color": "#ffffff"})
+	scene.add_child(v)
+	v.push_roll(1.0, 2.0)
+	var most := 0.0
+	for i in 180:
+		v.drive(1.0 / 60, {})
+		most = maxf(most, absf(v.roll))
+	check(most > 0.1 and v.roll == 0.0 and not v.overturned, "poussée un peu : elle penche (%.2f rad) et retombe sur ses roues" % most)
+	v.blast(v.pos2 + Vector2(0, -2.5), 0.9)
+	for i in 240:
+		v.drive(1.0 / 60, {})
+	check(v.overturned and v.roll > 0.0, "explosion à sa gauche : elle se couche sur la droite (%.2f rad)" % v.roll)
+	check(v.zones.right > 0.0, "en retombant, elle s'abîme du côté qui touche")
+	v.place(Vector2(30, 0), 0.0)
+	var x0 := v.pos2.x
+	for i in 60:
+		v.drive(1.0 / 60, {"throttle": 1.0, "steer": 0.0, "handbrake": false})
+	check(absf(v.pos2.x - x0) < 0.01, "couchée, elle ne roule plus")
+	# Sur le toit, le moteur finit par prendre feu.
+	var r := Vehicle.new({"id": "roof", "style": "berline", "x": 0, "y": 20, "heading": 0, "color": "#ffffff"})
+	scene.add_child(r)
+	r.push_roll(1.0, 9.0)
+	for i in int((Vehicle.ROOF_FIRE + 2.0) * 60):
+		r.drive(1.0 / 60, {})
+	check(absf(r.roll) > 3.0, "très fort : elle finit sur le toit (%.2f rad)" % r.roll)
+	check(r.burning or r.exploded, "sur le toit, le moteur prend feu au bout de %d s" % Vehicle.ROOF_FIRE)
+	# Traces de pneus au freinage brusque.
+	var skid := SkidMarks.new(ZoneWorld.new(ZONE))
+	scene.add_child(skid)
+	var b := Vehicle.new({"id": "skid", "style": "berline", "x": 0, "y": 40, "heading": 0, "color": "#ffffff"})
+	scene.add_child(b)
+	b.speed = 18.0
+	for i in 60:
+		b.drive(1.0 / 60, {"throttle": -1.0, "steer": 0.0, "handbrake": false})
+		skid.update([b])
+	check(skid.multimesh.visible_instance_count >= 8, "freinage brusque : traces de pneus (%d)" % skid.multimesh.visible_instance_count)
+	# Suspension : la caisse plonge au freinage.
+	var m := VehicleModel.new(Color.WHITE, "berline")
+	scene.add_child(m)
+	b.place(Vector2(0, 60), 0.0)
+	b.speed = 15.0
+	var dive := 0.0
+	for i in 30:
+		b.drive(1.0 / 60, {"throttle": -1.0, "steer": 0.0, "handbrake": false})
+		m.sync(b, 1.0 / 60)
+		dive = minf(dive, m.body.rotation.z)
+	check(dive < -0.03, "freinage : le nez de la voiture plonge (%.3f rad)" % dive)
+	scene.queue_free()

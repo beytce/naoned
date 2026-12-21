@@ -378,7 +378,12 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		if n.state == Npc.State.CHAT and int(n.timer / 1.6) % 2 == (n.id_number() % 2):
 			# Celui qui parle fait des gestes.
 			wave = 0.3
-		n.model.animate(speed, delta, n.fall, wave)
+		var tilt := n.tumble
+		if n.stagger > 0.0:
+			# Il titube : la figurine penche d'un côté puis de l'autre.
+			n.stagger -= delta
+			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
+		n.model.animate(speed, delta, n.fall, wave, false, tilt)
 	return events
 
 
@@ -386,9 +391,12 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 func _update_body(n: Npc, delta: float) -> void:
 	n.dead_time += delta
 	n.fall = minf(1.0, n.fall + delta * 5.0)
-	n.vel2 *= exp(-6.0 * delta)
+	if Flight.step(n, delta):
+		n.vel2 *= exp(-0.4 * delta)
+	else:
+		n.vel2 *= exp(-6.0 * delta)
 	n.position += Vector3(n.vel2.x, 0, n.vel2.y) * delta
-	n.model.animate(0, delta, n.fall)
+	n.model.animate(0, delta, n.fall, 0.0, false, n.tumble)
 	if n.dead_time > BODY_TIME:
 		n.model.set_alpha(clampf(1.0 - (n.dead_time - BODY_TIME) / FADE_TIME, 0, 1))
 	if n.dead_time > BODY_TIME + FADE_TIME:
@@ -626,6 +634,15 @@ func _react(n: Npc, from: Vector2) -> void:
 		_flee(n, from, LINES.hurt, 5.0)
 
 
+## Projeté par un choc : il vole (vel au sol, up vers le haut), face au choc, et retombe sur le dos.
+func knock_flight(n: Npc, vel: Vector2, up: float) -> void:
+	if vel.length() > 0.01:
+		n.facing = (-vel).angle()
+	Flight.launch(n, vel, up, vel.length() * 0.9 if up > 1.0 else 0.0)
+	if n.state == Npc.State.KNOCKED:
+		n.timer = maxf(n.timer, 1.2 + up * 0.25)
+
+
 func _die(n: Npc, from: Vector2) -> void:
 	n.state = Npc.State.DEAD
 	n.health = 0
@@ -803,7 +820,9 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		speed = n.walk_speed
 	elif n.state == Npc.State.CHAT and n.chat_with:
 		n.facing = rotate_toward(n.facing, (n.chat_with.pos2 - n.pos2).angle(), 6.0 * delta)
-	if n.state == Npc.State.KNOCKED:
+	if Flight.step(n, delta):
+		n.vel2 *= exp(-0.4 * delta)
+	elif n.state == Npc.State.KNOCKED:
 		n.vel2 *= exp(-4.0 * delta)
 	else:
 		n.vel2 = n.vel2.lerp(want * speed, 1.0 - exp(-10.0 * delta))
@@ -832,15 +851,16 @@ func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
 			var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
 			n.pos2 = n.pos2 + nrm * (m - d.length())
 			if n.state != Npc.State.KNOCKED and speed > 3:
-				var push := clampf(speed, 4, 9)
-				var fling := nrm * push * 0.6 + v.forward * signf(v.speed) * push * 0.5
+				var push := clampf(speed * 0.8, 4, 14)
+				var fling := nrm * push * 0.5 + v.forward * signf(v.speed) * push * 0.7
 				var by_player := v == player.vehicle
 				# Renversé : plus la voiture va vite, plus c'est grave.
 				hurt(n, (speed - 3.0) * RULES.RUN_OVER_DAMAGE, v.pos2, true, 0.0, by_player)
 				if n.state == Npc.State.KNOCKED:
 					n.timer = 1.6
 					n.say(n.pick_line(LINES.knocked), 1.6, true)
-				n.vel2 = fling
+				# Projeté : plus la voiture va vite, plus il vole haut et loin, en tournant.
+				knock_flight(n, fling, clampf((speed - 4.0) * 0.55, 0.0, 8.0))
 				v.speed *= 0.85
 				if not n.alive:
 					return
@@ -853,7 +873,19 @@ func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
 		return
 	var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
 	n.pos2 = n.pos2 + nrm * (m - d.length())
-	if player.speed() > 1.5 and n.bump_cooldown < 1.4:
+	if player.speed() > 4.5 and n.bump_cooldown < 1.4:
+		# Percuté en pleine course : il tombe.
+		n.bump_count += 1
+		n.bump_cooldown = 6.0
+		n.threat = player.pos2
+		n.provoked = n.provoked or n.bump_count >= 2
+		n.state = Npc.State.KNOCKED
+		n.timer = 1.3
+		n.vel2 = nrm * 2.5 + player.vel2 * 0.3
+		n.facing = (-nrm).angle()
+		n.say(n.pick_line(LINES.bump), 1.8, true)
+	elif player.speed() > 1.5 and n.bump_cooldown < 1.4:
+		n.stagger = 0.7
 		n.bump_count += 1
 		n.bump_cooldown = 6.0
 		n.threat = player.pos2

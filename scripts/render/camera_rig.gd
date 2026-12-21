@@ -10,6 +10,8 @@ var _pitch := PITCH
 var _lead := Vector2.ZERO
 ## Hauteur du sol sous le joueur (lissée) : la caméra monte avec les collines.
 var _height := 0.0
+## Essais : rapproche la caméra (1 = normal).
+var zoom := 1.0
 
 
 func _init() -> void:
@@ -37,6 +39,7 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var wanted := (50.0 + vel.length() * 0.6) if mode == "car" else (27.0 if mode == "inside" else 40.0)
 	if portrait:
 		wanted *= 1.55
+	wanted *= zoom
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
 	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
 	_pitch = lerpf(_pitch, deg_to_rad(74.0) if mode == "inside" else PITCH, 1.0 - exp(-3.0 * delta))

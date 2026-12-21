@@ -344,6 +344,7 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 			var hit: bool = rng.randf() < tz.chance
 			if hit:
 				player.stun_time = tz.stun
+				player.stunned_by = "taser"
 			o.say(o.pick_line(LINES.halt), 1.4)
 			events.append({"kind": "zap", "from": o.pos2, "to": player_at if hit else player_at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * 2.0, "hit": hit})
 	else:

@@ -23,6 +23,16 @@ var traffic: Traffic
 var police: Police
 var combat: Combat
 var effects: Effects
+## Objets physiques : débris de voitures, objets de rue renversés.
+var props: PhysicsProps
+var street: StreetProps
+var _street_view: StreetPropsView
+var _skids: SkidMarks
+## Essais : accélérateur tenu (commande « gas 1 »).
+var _debug_gas := 0.0
+## Secousse de la caméra (explosions), qui retombe toute seule.
+var _shake := 0.0
+var _fire_told: Vehicle = null
 var shop: ShopMenu
 var clothes: ClothesMenu
 ## La consigne du commissariat : armes confisquées rachetables {weapons, ammo, time}, {} si vide.
@@ -97,6 +107,19 @@ func _ready() -> void:
 	combat = Combat.new(world)
 	effects = Effects.new()
 	add_child(effects)
+	_skids = SkidMarks.new(world)
+	add_child(_skids)
+	props = PhysicsProps.new(world)
+	add_child(props)
+	VehicleModel.debris_sink = props.add_debris
+	street = StreetProps.new(world, props)
+	add_child(street)
+	street.use_engine_shapes(world.prop_shapes)
+	_street_view = StreetPropsView.new(street, world, _decor.decor_material())
+	add_child(_street_view)
+	street.on_bend = func(it: Dictionary) -> void:
+		if it.kind == "traffic_light":
+			_decor.tilt_signal(it.prop, it.tilt)
 	camera = CameraRig.new()
 	add_child(camera)
 	add_child(sound)
@@ -211,10 +234,60 @@ func _debug_command(args: Array) -> void:
 			jobs.waits.clear()
 		"time":
 			clock.hour = fposmod(float(parts[1]), 24.0)
+		"zoom":
+			camera.zoom = float(parts[1])
+		"gas":
+			_debug_gas = float(parts[1])
+		"spawnhere":
+			# « spawnhere berline 6 » : pose un véhicule à 6 m devant le joueur (essais).
+			var at := player.pos2 - Vector2.from_angle(player.facing) * float(parts[2])
+			var nv := _add_vehicle({"id": "d%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#3f6fb0",
+				"x": at.x, "y": at.y, "heading": rad_to_deg(player.facing)})
+			if parts.size() > 3 and parts[3] == "in":
+				_enter(nv, false)
 		"spawn":
 			# « spawn berline 40 24 » : pose un véhicule (essais).
 			_add_vehicle({"id": "d%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#ffb38a",
 				"x": float(parts[2]), "y": float(parts[3]), "heading": 0.0})
+		"bump", "shoot", "ignite":
+			# « bump front 9 » / « shoot 1.2 -0.9 » / « ignite » : abîme la voiture la plus proche (essais).
+			var near: Vehicle = null
+			for v in vehicles:
+				if near == null or v.pos2.distance_to(player.pos2) < near.pos2.distance_to(player.pos2):
+					near = v
+			if near:
+				if parts[0] == "ignite":
+					near.health = 0.0
+					near._check_fire()
+				elif parts[0] == "shoot":
+					near.shot(10.0, near.pos2 + Vector2(float(parts[1]), float(parts[2])).rotated(near.heading), true)
+				else:
+					var off := {"front": Vector2(3, 0), "rear": Vector2(-3, 0), "left": Vector2(0, -2), "right": Vector2(0, 2)}
+					near.damage(float(parts[2]), near.pos2 + (off.get(parts[1], Vector2(3, 0)) as Vector2).rotated(near.heading))
+		"tpprop":
+			# « tpprop cafe_table » : va près du plus proche objet de ce type (essais).
+			var best := Vector2.INF
+			for pr: Dictionary in world.zone.props:
+				var q := Vector2(pr.x, pr.y)
+				if pr.type == parts[1] and q.distance_to(player.pos2) < best.distance_to(player.pos2):
+					best = q
+			if best != Vector2.INF:
+				if player.vehicle:
+					_exit_vehicle()
+				# Côté rue : le point libre le plus loin des maisons.
+				var spot := best + Vector2(0, 3)
+				for k in 8:
+					var q := best + Vector2.from_angle(k * TAU / 8.0) * 3.0
+					if not world.blocked(q, 0.4) and not world.blocked(best + Vector2.from_angle(k * TAU / 8.0) * 8.0, 0.4):
+						spot = q
+						break
+				player.pos2 = spot
+				player.facing = (best - spot).angle()
+				_decor.build_around(player.pos2)
+		"door":
+			for v in vehicles:
+				if v.pos2.distance_to(player.pos2) < 8.0:
+					v.open_door(int(parts[1]))
 		"wear":
 			# « wear top 2 3 » : enfile un vêtement (essais).
 			player.set_look(preload("res://data/clothes.gd").apply(player.look, parts[1], int(parts[2]), int(parts[3])))
@@ -330,16 +403,24 @@ func _physics_process(delta: float) -> void:
 		elif e.kind == "wreck":
 			# En panne : le conducteur descend et s'en va, furieux.
 			npcs.add_driver(_door_spot(ev), ev.driver, ev.pos2, NpcManager.LINES.wreck, false)
+			ev.open_door(0)
 			traffic.release(ev)
 	var move := Controls.move()
+	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
 		if player.vehicle == v:
-			controls = {"throttle": Controls.throttle(), "steer": move.x, "handbrake": Controls.handbrake()}
+			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": move.x, "handbrake": Controls.handbrake()}
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
 		v.drive(delta, controls)
+	_vehicle_damage()
+	_thrown_off()
+	_run_over_player()
+	street.update(player.pos2)
 	player.walk(delta, move, Controls.running())
+	if player.vehicle == null:
+		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
 		# Un passant frappe le joueur.
 		player.hurt(RULES.NPC_PUNCH)
@@ -363,6 +444,8 @@ func _physics_process(delta: float) -> void:
 		_wreck_told = car
 		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
 	if car:
+		if car.last_hit > 5.0:
+			sound.play("crash", lerpf(-14.0, -2.0, clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)))
 		car.last_hit = 0.0
 
 	parked.update(delta, player.pos2, vehicles)
@@ -462,6 +545,7 @@ func _attack() -> void:
 			for t in res.traces:
 				effects.tracer(t[0], t[1])
 				effects.puff(t[1])
+				street.shot(t[0], t[1])
 			npcs.alarm(player.pos2, 30.0, NpcManager.LINES.gunfire)
 			police.crime("gunfire", player.pos2)
 		"stun":
@@ -477,7 +561,105 @@ func _attack() -> void:
 		if h.npc:
 			npcs.hurt(h.npc, h.damage, player.pos2, w.get("knock", false), w.get("stun", 0.0))
 		elif h.vehicle:
-			(h.vehicle as Vehicle).shot(h.damage)
+			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## Choc violent à vélo ou à trottinette : le joueur passe par-dessus le guidon.
+func _thrown_off() -> void:
+	var car := player.vehicle
+	if car == null or car.thrown <= 0.0:
+		return
+	var strength := car.thrown
+	var dir := car.forward
+	car.thrown = 0.0
+	_exit_vehicle()
+	car.fallen = true
+	Flight.launch(player, dir * strength * 0.7, 2.5 + strength * 0.2, strength * 1.2)
+	player.facing = (-dir).angle()
+	player.stun_time = maxf(player.stun_time, 1.4)
+	player.stunned_by = "fall"
+	player.hurt(strength * 3.0)
+	hud.flash_hurt()
+	sound.play("punch", -6.0)
+
+
+## Une voiture lancée percute le joueur à pied : il est projeté.
+func _run_over_player() -> void:
+	if player.vehicle or not player.alive or player.air > 0.0 or player.stun_time > 0.3:
+		return
+	for v in vehicles:
+		if absf(v.speed) < 5.0 or v.two_wheels:
+			continue
+		for c in v.contact_circles():
+			var d := player.pos2 - c
+			if d.length() > v.spec.width / 2.0 + Player.RADIUS + 0.15:
+				continue
+			var speed := absf(v.speed)
+			var nrm := d.normalized() if d.length() > 0.01 else v.left_side()
+			Flight.launch(player, nrm * speed * 0.4 + v.forward * signf(v.speed) * speed * 0.6, clampf((speed - 4.0) * 0.55, 1.0, 8.0), speed)
+			player.facing = (v.pos2 - player.pos2).angle()
+			player.stun_time = 1.6
+			player.stunned_by = "fall"
+			player.hurt((speed - 3.0) * RULES.RUN_OVER_DAMAGE * 0.6)
+			hud.flash_hurt()
+			sound.play("punch", -4.0)
+			v.speed *= 0.85
+			return
+
+
+## Voitures en feu et explosions.
+func _vehicle_damage() -> void:
+	var car := player.vehicle
+	if car and car.burning and _fire_told != car:
+		_fire_told = car
+		hud.toast("Le moteur prend feu ! Descends vite, elle va exploser.", 4.0)
+		hud.flash_hurt()
+	for v in vehicles.duplicate():
+		if v.exploded:
+			v.exploded = false
+			_explode(v)
+
+
+## Une voiture explose : boule de feu, souffle qui blesse, renverse et abîme tout autour.
+func _explode(v: Vehicle) -> void:
+	var at := v.pos2
+	var by_player := v.blame > 0.0 or v == player.vehicle
+	var radius: float = RULES.EXPLOSION_RADIUS
+	effects.explosion(at, _ground_at(at))
+	sound.play("boom", 0.0)
+	_shake = 1.0 if player.pos2.distance_to(at) < 40.0 else 0.4
+	props.blast(at, radius * 1.4, 9.0)
+	street.blast(at, radius * 1.4, 9.0)
+	v.speed = 0.0
+	if player.vehicle == v:
+		_exit_vehicle()
+		player.hurt(999.0)
+	var d := player.pos2.distance_to(at)
+	if d < radius and player.alive:
+		player.hurt(RULES.EXPLOSION_DAMAGE * (1.0 - d / radius))
+		var k := 1.0 - d / radius
+		Flight.launch(player, (player.pos2 - at).normalized() * 9.0 * k, 6.0 * k, 8.0 * k)
+		player.stun_time = maxf(player.stun_time, 1.2 * (1.0 - d / radius))
+		player.stunned_by = "fall"
+		hud.flash_hurt()
+	for n: Npc in npcs.npcs.duplicate():
+		if not n.alive or n.state == Npc.State.FIXED:
+			continue
+		var dn := n.pos2.distance_to(at)
+		if dn < radius:
+			npcs.hurt(n, RULES.EXPLOSION_DAMAGE * 1.2 * (1.0 - dn / radius), at, true, 0.0, by_player)
+			npcs.knock_flight(n, (n.pos2 - at).normalized() * 10.0 * (1.0 - dn / radius), 8.0 * (1.0 - dn / radius))
+	for o in vehicles:
+		if o == v:
+			continue
+		var dv := o.pos2.distance_to(at)
+		if dv < radius * 1.3:
+			o.blast(at, 1.0 - dv / (radius * 1.3))
+			if by_player:
+				o.blame = 30.0
+	npcs.alarm(at, 45.0, NpcManager.LINES.gunfire)
+	if by_player:
+		police.crime("explosion", at)
 
 
 ## K.-O. : la figurine tombe, fondu au blanc, réveil au dispensaire (frais payés sur l'argent).
@@ -970,6 +1152,7 @@ func _enter(v: Vehicle, save_now := true) -> void:
 		police.vehicle_taken(v)
 		police.crime("steal_police", v.pos2)
 	v.kind = "extra" if v.kind == "police" else v.kind
+	v.open_door(0, true)
 	player.vehicle = v
 	v.occupied = true
 	v.fallen = false
@@ -1006,6 +1189,8 @@ func _exit_vehicle() -> void:
 	var free := _door_spot(v)
 	player.vehicle = null
 	v.occupied = false
+	# On laisse la portière ouverte derrière soi.
+	v.open_door(0)
 	if v.two_wheels:
 		# Pas de béquille en libre-service : rangé à une station il reste debout, sinon il tombe.
 		if rentals.dock(v, vehicles).is_empty():
@@ -1015,7 +1200,7 @@ func _exit_vehicle() -> void:
 	player.pos2 = free
 	player.facing = (free - v.pos2).angle()
 	player.collision_layer = Player.LAYER
-	player.collision_mask = 1 | Vehicle.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
 	_save()
 
 
@@ -1035,30 +1220,50 @@ func _process(delta: float) -> void:
 	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
+	_street_view.update(player.pos2)
+	_skids.update(vehicles)
 	player.model.visible = car == null
-	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20))
+	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
 	player.model.set_weapon(player.weapon)
 	if not menu.is_open and not shop.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
 		if player.stun_time > 0 and _busted < 0:
 			fall = maxf(fall, 0.85)
-		player.model.animate(player.speed(), delta, fall)
+		if player.air > 0.0 or absf(player.tumble) > 0.01:
+			fall = maxf(fall, 0.85)
+		player.model.animate(player.speed(), delta, fall, 0.0, false, player.tumble)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
-		n.model.position.y = _ground_at(n.pos2) + 0.05
+		n.model.position.y = _ground_at(n.pos2) + 0.05 + n.air
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
 		v.model.sync(v, delta)
-		v.model.position.y = lerpf(v.model.position.y, _ground_at(v.pos2), minf(1.0, delta * 12))
+		var g := _ground_at(v.pos2)
+		var last_g: float = v.get_meta("ground", g)
+		v.set_meta("ground", g)
+		v.model.kick(g - last_g, v.speed)
 		# Sur une pente, la voiture penche avec la rue (avant/arrière, et un peu de côté).
 		var sl := world.terrain.slope(v.pos2) if world.is_curved(v.pos2) else Vector2.ZERO
 		var fwd: Vector2 = v.forward
 		var pitch := atan(sl.dot(fwd))
 		var roll := atan(sl.dot(Vector2(-fwd.y, fwd.x)))
+		var slope_roll: float = lerpf(v.get_meta("slope_roll", 0.0), -roll, minf(1.0, delta * 10))
+		v.set_meta("slope_roll", slope_roll)
 		v.model.rotation.z = lerpf(v.model.rotation.z, pitch, minf(1.0, delta * 10))
-		v.model.rotation.x = lerpf(v.model.rotation.x, -roll, minf(1.0, delta * 10))
+		v.model.rotation.x = slope_roll + v.roll
+		# Tonneau : la caisse pivote sur son bord qui touche le sol (puis sur son toit).
+		var lift := 0.0
+		var side := 0.0
+		if v.roll != 0.0:
+			var ze: float = signf(v.roll) * v.spec.width / 2.0
+			var a := absf(v.roll)
+			lift = absf(ze) * sin(a) + smoothstep(PI / 2.0, PI, a) * 1.45
+			side = ze * (1.0 - cos(a))
+		v.model.position.y = lerpf(v.model.position.y - float(v.get_meta("lift", 0.0)), g, minf(1.0, delta * 12)) + lift
+		v.set_meta("lift", lift)
+		v.model.position.z = side
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	for iv in _decor.interiors:
@@ -1078,7 +1283,8 @@ func _process(delta: float) -> void:
 
 	var vel := car.forward * car.speed if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
-	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta, world.relief_at(player.pos2))
+	_shake = maxf(0.0, _shake - delta * 1.5)
+	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
@@ -1110,7 +1316,7 @@ func _process(delta: float) -> void:
 	elif not robbery.active.is_empty():
 		hud.set_status("Braquage : %d €%s" % [robbery.active.taken, "  ·  alarme !" if robbery.active.alarm else ""], robbery.active.alarm)
 	elif player.stun_time > 0 and _busted < 0:
-		hud.set_status("Paralysé par le taser !", true)
+		hud.set_status("Paralysé par le taser !" if player.stunned_by == "taser" else "À terre…", true)
 	elif not jobs.active.is_empty() and not (car and car.health < Vehicle.SMOKE_AT):
 		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
 	elif car:
@@ -1245,6 +1451,8 @@ func _apply_save(s: Dictionary) -> void:
 		if found:
 			found.place(Vector2(sv.x, sv.y), sv.heading)
 			found.health = sv.health
+			if found.wrecked and not found.two_wheels:
+				found.burnt = true
 	robbery.cooldowns = s.get("shops_empty", {}).duplicate()
 	chop.wait = float(s.get("garage_wait", 0.0))
 	jobs.waits = s.get("jobs_wait", {}).duplicate()
@@ -1269,7 +1477,7 @@ func _reset_positions() -> void:
 		player.vehicle.occupied = false
 	player.vehicle = null
 	player.collision_layer = Player.LAYER
-	player.collision_mask = 1 | Vehicle.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
 	player.pos2 = Vector2(ZONE.spawn.x, ZONE.spawn.y)
 	player.facing = deg_to_rad(ZONE.spawn.facing)
 	player.vel2 = Vector2.ZERO

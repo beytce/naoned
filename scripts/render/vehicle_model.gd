@@ -4,12 +4,26 @@ extends Node3D
 ## fume quand elle est abîmée et s'assombrit quand elle est en panne.
 
 const C := preload("res://scripts/render/palette.gd")
+## Pièces mobiles (portières, capot, pare-chocs) : charnières écrites par tools/blender/vehicles.py.
+const RIG_DATA := preload("res://assets/models/vehicles_rig.gd")
+const MODEL_OF := {"citadine": "car_citadine", "police": "car_citadine", "berline": "car_berline", "taxi": "car_berline",
+	"camionnette": "car_camionnette", "pickup": "car_pickup", "cabriolet": "car_cabriolet"}
+
+## Où envoyer une pièce arrachée (portière, pare-chocs…) : f(node, vitesse, taille), réglé par le jeu
+## (elle devient un objet physique). Sans lui, la pièce disparaît.
+static var debris_sink: Callable
 
 var body := Node3D.new()
 var front_wheels: Array[Node3D] = []
 var wheels: Array[MeshInstance3D] = []
 var _spin := 0.0
 var _fall := 0.0
+## Suspension : tangage (x) et roulis (y) de la caisse et leurs vitesses ; débattement vertical.
+var _susp := Vector2.ZERO
+var _susp_v := Vector2.ZERO
+var _heave := 0.0
+var _heave_v := 0.0
+var _last_impact := 0.0
 var _color: Color
 ## Pièces de carrosserie (couleur de la voiture), pour l'aspect « épave ».
 var _paint: Array[MeshInstance3D] = []
@@ -17,6 +31,20 @@ var _driver_look := {}
 var _driver: CharacterModel
 var _smoke: CPUParticles3D
 var _wreck_shown := false
+## Pièces qui se cabossent : {mi, arrays, orig, owner (pièce mobile ou "")}.
+var _deform: Array = []
+## Pivots des pièces mobiles : "door_0", "door_1", "hood", "bumper_0", "bumper_1".
+var _pivots := {}
+var _rig: Dictionary = {}
+var _front_lamps: Array[MeshInstance3D] = []
+var _rear_lamps: Array[MeshInstance3D] = []
+var _glass_parts: Array[MeshInstance3D] = []
+var _glass_level := 0
+var _fire: CPUParticles3D
+var _burnt_shown := false
+var _wheel_holders: Array[Node3D] = []
+var _flat_shown := [false, false, false, false]
+var _broken_shown := {"front": false, "rear": false}
 static var _mats := {}
 static var _glass: StandardMaterial3D
 
@@ -79,7 +107,7 @@ const PART_COLORS := {"trim": "#2b2c30", "chrome": "#dcdcd8", "light_front": "#f
 
 
 ## Pose un modèle Blender : une pièce par matériau (peinture teintée, vitres, feux…).
-func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO) -> Array[MeshInstance3D]:
+func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, deform_owner := "-") -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
 	for part: Dictionary in PlantKit.parts(name):
 		var mi := MeshInstance3D.new()
@@ -88,12 +116,23 @@ func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO) -> 
 		mi.mesh = mesh
 		mi.position = pos
 		var mname: String = part.material
+		if deform_owner != "-":
+			var arrays: Array = part.arrays.duplicate()
+			arrays[Mesh.ARRAY_VERTEX] = (part.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+			if arrays[Mesh.ARRAY_COLOR] != null:
+				arrays[Mesh.ARRAY_COLOR] = (part.arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
+			_deform.append({"mi": mi, "arrays": arrays, "orig": part.arrays[Mesh.ARRAY_VERTEX], "owner": deform_owner})
+		if mname == "light_front":
+			_front_lamps.append(mi)
+		elif mname == "light_rear":
+			_rear_lamps.append(mi)
 		match mname:
 			"paint":
 				mi.material_override = _mat(color)
 				_paint.append(mi)
 			"glass":
 				mi.material_override = _glass_mat()
+				_glass_parts.append(mi)
 			"siren_red", "siren_blue", "sign":
 				mi.material_override = _mat(Color(PART_COLORS[mname])).duplicate()
 				if mname == "sign":
@@ -111,7 +150,7 @@ func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO) -> 
 
 ## Citadine ronde (et sa version police : bandes bleues et rampe lumineuse).
 func _build_city(color: Color, police: bool) -> void:
-	_model("car_citadine", body, color)
+	_rigged("car_citadine", color)
 	_wheels([1.0, -1.0], 0.79, 0.36)
 	if police:
 		for z in [-0.86, 0.86]:
@@ -119,9 +158,37 @@ func _build_city(color: Color, police: bool) -> void:
 		_model("police_bar", body, color, Vector3(-0.2, 1.7, 0))
 
 
+## Carrosserie (qui se cabosse) et ses pièces mobiles posées sur leurs charnières.
+func _rigged(name: String, color: Color) -> void:
+	_model(name, body, color, Vector3.ZERO, "")
+	_rig = RIG_DATA.RIG.get(name, {})
+	for i in _rig.get("doors", []).size():
+		var dd: Dictionary = _rig.doors[i]
+		var pv := Node3D.new()
+		pv.position = Vector3(dd.hinge[0], dd.hinge[1], dd.hinge[2])
+		body.add_child(pv)
+		_model("%s_door_%d" % [name, i], pv, color, Vector3.ZERO, "door_%d" % i)
+		_pivots["door_%d" % i] = pv
+	if _rig.get("hood") != null:
+		var pv := Node3D.new()
+		var h: Array = _rig.hood.hinge
+		pv.position = Vector3(h[0], h[1], h[2])
+		body.add_child(pv)
+		_model(name + "_hood", pv, color, Vector3.ZERO, "hood")
+		_pivots["hood"] = pv
+	for k in _rig.get("bumpers", []).size():
+		var pv := Node3D.new()
+		var a: Array = _rig.bumpers[k].at
+		pv.position = Vector3(a[0], a[1], a[2])
+		pv.set_meta("base", pv.position)
+		body.add_child(pv)
+		_model("%s_bumper_%d" % [name, k], pv, color, Vector3.ZERO, "bumper_%d" % k)
+		_pivots["bumper_%d" % k] = pv
+
+
 ## Berline allongée avec un coffre (et le taxi, enseigne sur le toit et damier).
 func _build_sedan(color: Color, taxi: bool) -> void:
-	_model("car_berline", body, color)
+	_rigged("car_berline", color)
 	_wheels([1.15, -1.15], 0.8, 0.34)
 	if taxi:
 		_model("taxi_sign", body, color, Vector3(-0.15, 1.53, 0))
@@ -132,19 +199,19 @@ func _build_sedan(color: Color, taxi: bool) -> void:
 
 ## Camionnette : petit capot devant, grande caisse derrière.
 func _build_van(color: Color) -> void:
-	_model("car_camionnette", body, color)
+	_rigged("car_camionnette", color)
 	_wheels([1.25, -1.2], 0.88, 0.38)
 
 
 ## Cabriolet : long et bas, sièges à l'air libre.
 func _build_cabriolet(color: Color) -> void:
-	_model("car_cabriolet", body, color)
+	_rigged("car_cabriolet", color)
 	_wheels([1.2, -1.15], 0.8, 0.34)
 
 
 ## Pick-up : cabine et benne ouverte.
 func _build_pickup(color: Color) -> void:
-	_model("car_pickup", body, color)
+	_rigged("car_pickup", color)
 	_part(body, MeshKit.rounded_box(0.6, 0.35, 0.7, 0.1, 2), Color("#c79a6b"), Vector3(-1.1, 1.22, 0.3))
 	_wheels([1.2, -1.2], 0.86, 0.4)
 
@@ -202,6 +269,8 @@ func _wheel(at: Vector3, r: float, width: float, front: bool) -> void:
 	w.scale = Vector3(r, width, r)
 	w.rotation.x = PI / 2
 	wheels.append(w)
+	holder.set_meta("base", at)
+	_wheel_holders.append(holder)
 	if front:
 		front_wheels.append(holder)
 
@@ -331,7 +400,10 @@ func sync(v: Vehicle, delta: float) -> void:
 			roll = lerpf(roll, side * (1.42 - bounce), _fall * _fall)
 		if _driver:
 			_driver.animate(absf(v.speed) * 0.6 if _style == "velo" else 0.0, delta)
-	body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
+	if v.two_wheels:
+		body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
+	else:
+		_suspension(v, delta)
 	body.rotation.y = v.slip
 	body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed)) + _fall * _fall * 0.16
 	# Abîmée : elle fume ; en panne : fumée sombre, peinture ternie, carrosserie affaissée.
@@ -344,9 +416,11 @@ func sync(v: Vehicle, delta: float) -> void:
 		var dull := _mat(_color.darkened(0.45).lerp(Color("#77767a"), 0.35))
 		for part in _paint:
 			part.material_override = dull
-		body.rotation.z = 0.06
 	if v.wrecked:
 		body.position.y = -0.08
+	_sync_damage(v, delta)
+	if not v.two_wheels:
+		body.position.y += _heave
 	if _taxi_sign:
 		var sm := _taxi_sign.material_override as StandardMaterial3D
 		sm.emission_enabled = _night_on and not v.wrecked
@@ -362,3 +436,273 @@ func sync(v: Vehicle, delta: float) -> void:
 			m.emission_enabled = lit
 			m.emission = m.albedo_color
 			m.emission_energy_multiplier = 2.5 if lit else 0.0
+
+
+# ———————————————————————— Dégâts (étape 16) ————————————————————————
+
+func _sync_damage(v: Vehicle, delta: float) -> void:
+	for d: Dictionary in v.dents:
+		_dent(d.at, d.dir, d.amount, d.radius)
+	v.dents.clear()
+	for part: String in v.detached:
+		_detach(part, v)
+	v.detached.clear()
+	# Portières, capot, pare-chocs.
+	for i in 2:
+		var key := "door_%d" % i
+		if _pivots.has(key):
+			(_pivots[key] as Node3D).rotation.y = float(_rig.doors[i].side) * float(v.doors[i].angle)
+	if _pivots.has("hood"):
+		var lift := v.hood * 0.42
+		if v.hood > 0.0 and absf(v.speed) > 3.0:
+			lift += sin(Time.get_ticks_msec() / 55.0) * 0.05 * v.hood
+		(_pivots.hood as Node3D).rotation.z = lerpf((_pivots.hood as Node3D).rotation.z, lift, minf(1.0, delta * 10.0))
+	for k in 2:
+		var key := "bumper_%d" % k
+		if _pivots.has(key):
+			var pv: Node3D = _pivots[key]
+			var hang: float = v.bumpers[k]
+			var sway := sin(Time.get_ticks_msec() / 120.0 + k) * 0.08 * hang * minf(1.0, absf(v.speed) / 6.0)
+			pv.rotation = Vector3(hang * 0.32 + sway, 0.0, (-1.0 if k == 0 else 1.0) * hang * 0.18)
+			pv.position = (pv.get_meta("base") as Vector3) + Vector3(0, -hang * 0.14, 0)
+	# Phares et feux cassés : éteints, verre sombre.
+	for side: String in ["front", "rear"]:
+		if v.lights_broken[side] and not _broken_shown[side]:
+			_broken_shown[side] = true
+			for mi: MeshInstance3D in (_front_lamps if side == "front" else _rear_lamps):
+				mi.material_override = _mat(Color("#3b3a3e"))
+	# Vitres fêlées (blanchies), puis brisées (éclats).
+	var level := 0 if v.glass < 0.35 else (1 if v.glass < 1.0 else 2)
+	if level > _glass_level:
+		_glass_level = level
+		if level == 1:
+			var m := _glass_mat().duplicate() as StandardMaterial3D
+			m.albedo_color = Color(0.86, 0.9, 0.95, 0.78)
+			m.roughness = 0.8
+			for g in _glass_parts:
+				g.material_override = m
+		else:
+			for g in _glass_parts:
+				g.visible = false
+			_shards(v)
+	# Pneus crevés : la roue s'écrase, la caisse penche de ce côté.
+	var tilt := Vector2.ZERO
+	for i in mini(4, _wheel_holders.size()):
+		if v.flat[i]:
+			tilt += Vector2(1.0 if i < 2 else -1.0, -1.0 if i % 2 == 0 else 1.0)
+			if not _flat_shown[i]:
+				_flat_shown[i] = true
+				var h := _wheel_holders[i]
+				h.scale = Vector3(1.0, 0.72, 1.0)
+				h.position = (h.get_meta("base") as Vector3) * Vector3(1, 0.72, 1)
+	if not v.two_wheels:
+		body.rotation.z = (0.06 if v.wrecked else 0.0) - tilt.x * 0.02 + _susp.x
+		body.rotation.x = tilt.y * 0.025 + _susp.y
+	# Feu sous le capot, puis carcasse calcinée.
+	if v.burning and _fire == null:
+		_fire = _make_fire()
+		add_child(_fire)
+		_smoke.amount = 30
+		_smoke.color_ramp.set_color(0, Color(0.16, 0.15, 0.17, 0.9))
+		_smoke.color_ramp.set_color(1, Color(0.35, 0.34, 0.36, 0.0))
+		_smoke.emitting = true
+	if _fire:
+		_fire.emitting = v.burning or (v.burnt and v.fire < Vehicle.FIRE_TIME + 25.0)
+		if v.burnt:
+			v.fire += delta
+			_fire.amount = 10
+	if v.burnt and not _burnt_shown:
+		_burnt_shown = true
+		var char_mat := _mat(Color("#2a2826"))
+		for part in _paint:
+			part.material_override = char_mat
+		for g in _glass_parts:
+			g.visible = false
+		for w in wheels:
+			w.scale.x *= 0.82
+			w.scale.z *= 0.82
+		body.position.y = -0.16
+
+
+## Suspension à ressort : la caisse plonge au freinage, se cabre à l'accélération, penche vers
+## l'extérieur des virages, et rebondit après un choc ou une bordure.
+func _suspension(v: Vehicle, delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var target := Vector2.ZERO
+	if not v.overturned and not v.burnt:
+		target = Vector2(clampf(v.accel * 0.0035, -0.08, 0.06), clampf(-v.lateral * 0.004, -0.09, 0.09))
+	if v.impact > _last_impact + 0.2:
+		# Choc : le nez pique, la caisse se tord un peu.
+		_susp_v += Vector2(-v.impact * 1.6, randf_range(-1.0, 1.0) * v.impact)
+		_heave_v -= v.impact * 0.6
+	_last_impact = v.impact
+	_susp_v += ((target - _susp) * 90.0 - _susp_v * 9.0) * dt
+	_susp += _susp_v * dt
+	_heave_v += (-_heave * 140.0 - _heave_v * 10.0) * dt
+	_heave += _heave_v * dt
+
+
+## La roue passe une marche (bordure de trottoir) de dy mètres : la caisse rebondit.
+func kick(dy: float, speed: float) -> void:
+	if absf(dy) < 0.03 or absf(speed) < 1.5:
+		return
+	_heave_v += dy * 7.0
+	_susp_v.x += signf(speed) * dy * 6.0
+	_susp_v.y += randf_range(-1.0, 1.0) * absf(dy) * 4.0
+
+
+## Cabosse : les sommets proches du point (repère de la voiture, mètres) s'enfoncent vers dir, et
+## s'assombrissent un peu (tôle froissée).
+func _dent(at: Vector3, dir: Vector3, amount: float, radius: float) -> void:
+	if amount <= 0.0:
+		return
+	var inv := transform.basis.inverse()
+	var p_model := inv * at
+	var d_model := (inv * dir).normalized()
+	var s := absf(scale.x)
+	for e: Dictionary in _deform:
+		var mi: MeshInstance3D = e.mi
+		if not is_instance_valid(mi):
+			continue
+		var xf := _xf_to_model(mi).affine_inverse()
+		var p := xf * p_model
+		var dirl := (xf.basis * d_model).normalized()
+		var r := radius / s
+		var push := amount / s
+		var verts: PackedVector3Array = e.arrays[Mesh.ARRAY_VERTEX]
+		var orig: PackedVector3Array = e.orig
+		var cols = e.arrays[Mesh.ARRAY_COLOR]
+		var changed := false
+		for k in verts.size():
+			var dist := verts[k].distance_to(p)
+			if dist >= r:
+				continue
+			var w := 1.0 - dist / r
+			w *= w
+			var o := orig[k]
+			var noise := 0.7 + 0.6 * fposmod(sin(o.x * 12.9898 + o.y * 78.233 + o.z * 37.719) * 43758.5453, 1.0)
+			var nv := verts[k] + dirl * push * w * noise
+			var off := nv - o
+			if off.length() > 0.32 / s:
+				nv = o + off.normalized() * (0.32 / s)
+			verts[k] = nv
+			if cols != null:
+				var c: Color = cols[k]
+				cols[k] = c.darkened(minf(0.4, w * amount * 1.6))
+			changed = true
+		if changed:
+			e.arrays[Mesh.ARRAY_VERTEX] = verts
+			if cols != null:
+				e.arrays[Mesh.ARRAY_COLOR] = cols
+			var mesh := mi.mesh as ArrayMesh
+			mesh.clear_surfaces()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, e.arrays)
+
+
+func _xf_to_model(n: Node3D) -> Transform3D:
+	var t := Transform3D()
+	var cur: Node = n
+	while cur != null and cur != self:
+		t = (cur as Node3D).transform * t
+		cur = cur.get_parent()
+	return t
+
+
+## Une pièce s'arrache : elle devient un débris physique (ou disparaît s'il n'y a pas de physique).
+func _detach(part: String, v: Vehicle) -> void:
+	if not _pivots.has(part):
+		return
+	var pv: Node3D = _pivots[part]
+	_pivots.erase(part)
+	_deform = _deform.filter(func(e): return e.owner != part)
+	if not debris_sink.is_valid() or not pv.is_inside_tree():
+		pv.queue_free()
+		return
+	var out := Vector3.ZERO
+	match part:
+		"door_0": out = -v.global_basis.z
+		"door_1": out = v.global_basis.z
+		"bumper_0": out = v.global_basis.x
+		"bumper_1": out = -v.global_basis.x
+		"hood": out = Vector3.UP
+	var vel := Vector3(v.forward.x, 0, v.forward.y) * v.speed * 0.8 + out * randf_range(1.5, 3.5) + Vector3.UP * randf_range(1.0, 3.0)
+	var size := Vector3(1.0, 0.6, 0.12)
+	match part:
+		"bumper_0", "bumper_1": size = Vector3(0.3, 0.25, float(_rig.bumpers[0].width))
+		"hood": size = Vector3(0.9, 0.08, 1.4)
+		_: size = Vector3(float(_rig.doors[0].length), 0.6, 0.08)
+	size *= Vector3(absf(scale.x), absf(scale.y), absf(scale.z))
+	debris_sink.call(pv, vel, size)
+
+
+## Éclats de verre qui tombent quand les vitres se brisent.
+func _shards(v: Vehicle) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = 40
+	p.lifetime = 0.9
+	p.position = Vector3(0, 1.2, 0)
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.06, 0.01, 0.05)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.85, 0.93, 1.0, 0.8)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.metallic_specular = 1.0
+	m.roughness = 0.1
+	mesh.material = m
+	p.mesh = mesh
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.9, 0.3, 0.7)
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 70.0
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 2.5
+	p.gravity = Vector3(0, -9.8, 0)
+	p.angular_velocity_min = -400
+	p.angular_velocity_max = 400
+	p.local_coords = false
+	add_child(p)
+	p.emitting = true
+	if is_inside_tree():
+		get_tree().create_timer(1.5).timeout.connect(p.queue_free)
+
+
+## Flammes sous le capot : boules orange et jaunes qui montent vite et rapetissent.
+static func _make_fire() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 26
+	p.lifetime = 0.7
+	p.position = Vector3(0.95, 0.95, 0)
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.2
+	mesh.height = 0.4
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = m
+	p.mesh = mesh
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.45, 0.1, 0.5)
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 12.0
+	p.gravity = Vector3(0, 3.0, 0)
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.8
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.4
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0, 1.0))
+	shrink.add_point(Vector2(1, 0.15))
+	p.scale_amount_curve = shrink
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 0.85, 0.35, 0.95))
+	ramp.set_color(1, Color(0.9, 0.25, 0.05, 0.0))
+	ramp.add_point(0.4, Color(1.0, 0.5, 0.1, 0.8))
+	p.color_ramp = ramp
+	p.local_coords = false
+	return p

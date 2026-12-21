@@ -465,6 +465,30 @@ def cafe_table():
 	return b.finish()
 
 
+def cafe_table_alone():
+	"""La même table seule (les chaises sont à part : chacune peut être renversée)."""
+	b = Builder("cafe_table_1", 43, smooth_angle=0.8)
+	b.add(cyl(0.22, 0.2, 0.04, 0, 14), "metal", solid(IRON))
+	b.add(tube((0, 0, 0.02), (0, 0, 0.72), 0.03, 8), "metal", solid(IRON))
+	b.add(cyl(0.33, 0.33, 0.04, 0.72, 24), "stone", solid(lin("#efece4")))
+	b.add(ring(0.33, 0.015, 0.74, 24, 5), "metal", solid(lin("#b8a070")))
+	return b.finish()
+
+
+def cafe_chair():
+	"""Une chaise en rotin, centrée, dossier vers Blender +x (« paint » : couleur du café)."""
+	b = Builder("cafe_chair_0", 44, smooth_angle=0.8)
+	rattan = lin("#b98250")
+	for dx, dy in ((-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)):
+		b.add(tube((dx, dy, 0), (dx * 0.9, dy * 0.9, 0.44), 0.018, 5), "wood", solid(rattan))
+	b.add(rbox(-0.21, 0.21, -0.21, 0.21, 0.43, 0.47, 0.03, 1), "paint", solid(W))
+	bx = 0.2
+	for dy in (-0.18, 0.18):
+		b.add(tube((bx, dy, 0.44), (bx + 0.05, dy, 0.88), 0.018, 5), "wood", solid(rattan))
+	b.add(rbox(bx - 0.02, bx + 0.02, -0.19, 0.19, 0.62, 0.86, 0.02, 1), "paint", solid(W))
+	return b.finish()
+
+
 # ————————————————————— Commissariat et magasin de vêtements (modules de 1 m) —————————————————————
 
 def desk():
@@ -567,6 +591,8 @@ def main():
 	sign("sign_crossing_0", 44, crossing_face)
 	street_bin()
 	cafe_table()
+	cafe_table_alone()
+	cafe_chair()
 	lamp()
 	bench()
 	fountain()

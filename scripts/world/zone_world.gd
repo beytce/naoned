@@ -82,8 +82,9 @@ func _init(zone_def: Dictionary) -> void:
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
 		elif g.kind in ["sidewalk", "plaza", "grass", "sand", "court", "boardwalk"]:
 			_walkable.append(Rect2(g.x, g.y, g.w, g.h))
-	for p in zone.props:
-		for c in prop_colliders(p):
+	for i in zone.props.size():
+		for c in prop_colliders(zone.props[i]):
+			c.prop = i
 			colliders.append(c)
 	for def in zone.interiors:
 		var it := _build_interior(def)
@@ -569,6 +570,12 @@ func nearest_node(p: Vector2, must_be_visible := false) -> Dictionary:
 # ———————————————————————— Physique du moteur ————————————————————————
 
 ## Crée les obstacles dans le moteur physique (couche 1 : le décor).
+## Obstacles qui ne sont pas dans le moteur physique : le mobilier qu'on renverse (StreetProps).
+const LOOSE_TAGS := ["bin", "terrace", "crates", "parasol"]
+## Formes des réverbères, panneaux et feux (index de l'objet → [CollisionShape3D]) : retirées s'ils sont pliés.
+var prop_shapes := {}
+
+
 func build_physics(parent: Node3D) -> void:
 	var body := StaticBody3D.new()
 	body.name = "Obstacles"
@@ -576,7 +583,13 @@ func build_physics(parent: Node3D) -> void:
 	body.collision_mask = 0
 	parent.add_child(body)
 	for c in colliders:
+		if c.get("tag", "") in LOOSE_TAGS:
+			continue
 		var shape := CollisionShape3D.new()
+		if c.get("tag", "") == "lamp" and c.has("prop"):
+			if not prop_shapes.has(c.prop):
+				prop_shapes[c.prop] = []
+			prop_shapes[c.prop].append(shape)
 		if c.kind == "rect":
 			var box := BoxShape3D.new()
 			box.size = Vector3(c.w, COLLIDER_HEIGHT, c.h)

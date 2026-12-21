@@ -85,15 +85,44 @@ func zap(a: Vector2, b: Vector2) -> void:
 	m.scale = Vector3.ONE * 0.35
 
 
+## Explosion d'une voiture : éclair, boules de feu qui gonflent, fumée sombre qui monte.
+## ground : hauteur du sol à cet endroit.
+func explosion(p: Vector2, ground := 0.0) -> void:
+	var c := Vector3(p.x, ground + 1.0, p.y)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.7, 0.35)
+	flash.light_energy = 6.0
+	flash.omni_range = 18.0
+	flash.position = c + Vector3(0, 1.5, 0)
+	add_child(flash)
+	_live.append({"node": flash, "life": 0.45, "max": 0.45, "grow": 0.0, "light": 6.0})
+	for k in 7:
+		var off := Vector3(randf_range(-1.2, 1.2), randf_range(0.0, 1.2), randf_range(-1.2, 1.2))
+		var col: Color = [Color(1.0, 0.95, 0.6, 0.95), Color(1.0, 0.6, 0.15, 0.9), Color(0.95, 0.35, 0.08, 0.85)][k % 3]
+		var m := _add(_ball(), col, c + off, randf_range(0.45, 0.8), 2.2)
+		m.scale = Vector3.ONE * randf_range(1.2, 2.2)
+	for k in 9:
+		var off := Vector3(randf_range(-2.0, 2.0), randf_range(0.5, 2.5), randf_range(-2.0, 2.0))
+		var m := _add(_ball(), Color(0.2, 0.19, 0.21, 0.7), c + off, randf_range(1.6, 2.6), 0.6)
+		m.scale = Vector3.ONE * randf_range(1.0, 1.8)
+		_live[-1]["rise"] = randf_range(1.0, 2.2)
+
+
 func _process(delta: float) -> void:
 	for e in _live.duplicate():
 		e.life -= delta
-		var m: MeshInstance3D = e.node
+		var node: Node3D = e.node
 		if e.life <= 0:
 			_live.erase(e)
-			m.queue_free()
+			node.queue_free()
 			continue
+		var m := node as MeshInstance3D
 		var t: float = e.life / e.max
+		if e.has("light"):
+			(e.node as OmniLight3D).light_energy = e.light * t
+			continue
+		if e.has("rise"):
+			m.position.y += e.rise * delta
 		m.transparency = 1.0 - t
 		if e.grow > 0:
 			m.scale *= 1.0 + e.grow * delta

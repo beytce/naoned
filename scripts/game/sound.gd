@@ -14,7 +14,7 @@ func _ready() -> void:
 	name = "Sons"
 	_streams = {
 		"horn": _horn(), "punch": _punch(), "pistol": _shot(0.16, 0.55), "shotgun": _shot(0.32, 0.8),
-		"taser": _buzz(), "buy": _chime(),
+		"taser": _buzz(), "buy": _chime(), "boom": _boom(), "crash": _crash(),
 	}
 	_siren = AudioStreamPlayer.new()
 	_siren.stream = _siren_loop()
@@ -101,6 +101,36 @@ static func _shot(length: float, body: float) -> AudioStreamWAV:
 		var n := rng.randf_range(-1, 1)
 		low = lerpf(low, n, 0.08)
 		s.append((n * (1.0 - body) + low * body * 3.0 + sin(TAU * 70.0 * t) * body * 0.4) * env)
+	return _wav(s)
+
+
+## Explosion : souffle grave et long, grondement qui roule.
+static func _boom() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var low := 0.0
+	var lower := 0.0
+	for i in int(RATE * 1.6):
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.01) * exp(-t * 2.6)
+		var n := rng.randf_range(-1, 1)
+		low = lerpf(low, n, 0.05)
+		lower = lerpf(lower, low, 0.05)
+		s.append((low * 2.2 + lower * 5.0 + sin(TAU * (48.0 - t * 12.0) * t) * 0.5 + n * 0.25 * exp(-t * 9.0)) * env)
+	return _wav(s)
+
+
+## Choc de tôle : bruit métallique bref.
+static func _crash() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in int(RATE * 0.35):
+		var t := float(i) / RATE
+		var env := exp(-t * 11.0)
+		var ring := sin(TAU * 410.0 * t) * 0.3 + sin(TAU * 645.0 * t) * 0.22 + sin(TAU * 1130.0 * t) * 0.12
+		s.append((rng.randf_range(-1, 1) * 0.6 + ring) * env)
 	return _wav(s)
 
 

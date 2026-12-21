@@ -248,7 +248,8 @@ func _fade_children(n: Node, t: float) -> void:
 
 
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
-func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false) -> void:
+## tumble : rotation en plus (corps projeté qui tourne, ou qui titube).
+func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false, tumble := 0.0) -> void:
 	var moving := minf(1.0, speed / 2.0)
 	phase += delta * (4.0 + speed * 2.4)
 	var s := sin(phase) * 0.7 * moving
@@ -259,7 +260,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	arm_r.rotation.x = -wave * 0.4
 	body.position.y = absf(cos(phase)) * 0.06 * moving
 	body.rotation.z = -0.08 * minf(1.0, speed / 6.0)
-	pivot.rotation.z = fall * PI / 2.1
+	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
 	if sit > 0.0:
 		# Assis au bord du banc : jambes en avant, pieds qui pendent et se balancent un peu.
