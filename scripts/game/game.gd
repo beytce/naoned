@@ -77,6 +77,7 @@ var city_audio: CityAudio
 var _decor: WorldBuilder
 var _sun: DirectionalLight3D
 var _tilt: ColorRect
+var _dust_t := 0.0
 var _interior = null
 var _horn_bubble := 0.0
 var _save_timer := 0.0
@@ -548,6 +549,10 @@ func _physics_process(delta: float) -> void:
 	if car:
 		if car.last_hit > 5.0:
 			sound.play("crash", lerpf(-14.0, -2.0, clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)))
+			var hit_at := car.pos2 + car.forward * signf(car.speed if car.speed != 0.0 else 1.0) * 1.8
+			effects.sparks(hit_at, _ground_at(hit_at), clampf((car.last_hit - 5.0) / 10.0, 0.2, 1.0))
+			if car.last_hit > 11.0:
+				effects.glass(hit_at, _ground_at(hit_at))
 		car.last_hit = 0.0
 
 	parked.update(delta, player.pos2, vehicles)
@@ -1664,6 +1669,16 @@ func _process(delta: float) -> void:
 	if _shop_doors.sound != "":
 		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
+	# Poussière (étape 20) : sous les pas quand on court, sous les pneus qui dérapent.
+	_dust_t -= delta
+	if _dust_t <= 0.0:
+		_dust_t = 0.16
+		if car == null and player.speed() > 5.0 and player.air <= 0.0:
+			effects.dust(player.pos2 - player.vel2.normalized() * 0.3, _ground_at(player.pos2))
+		for v in vehicles:
+			if not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":
+				var back: Vector2 = v.pos2 - v.forward * float(v.spec.length) * 0.4
+				effects.dust(back, _ground_at(back), Color(0.86, 0.85, 0.84, 0.85))
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
 	player.model.set_weapon(player.weapon)
@@ -1750,6 +1765,13 @@ func _process(delta: float) -> void:
 	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
 	# Toits et étages qui passent devant le joueur : effacés en pointillé autour de la ligne de vue.
 	var cut := Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
+	if _tilt.visible:
+		var vs := get_viewport().get_visible_rect().size
+		var fp := camera.unproject_position(cut + Vector3(0, 1.0, 0)) / vs
+		var tm := _tilt.material as ShaderMaterial
+		var pv: Variant = tm.get_shader_parameter("focus")
+		var prev: Vector2 = pv if pv is Vector2 else Vector2(0.5, 0.54)
+		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
 	for gm in _decor.glow_materials:
 		gm.set_shader_parameter("cut_target", cut)
 		gm.set_shader_parameter("cut_radius", 7.5 if car else 5.5)

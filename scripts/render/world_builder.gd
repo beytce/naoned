@@ -517,6 +517,18 @@ func _build_far(t: Dictionary) -> void:
 	t.far = far
 
 
+var _water_mat: ShaderMaterial
+
+
+## Mer « jouet » partagée (vaguelettes, écume au bord, scintillements) : scripts/render/water.gdshader.
+func _water_material() -> ShaderMaterial:
+	if _water_mat == null:
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = preload("res://scripts/render/water.gdshader")
+		glow_materials.append(_water_mat)
+	return _water_mat
+
+
 ## La mer des quartiers en relief : un seul plan au niveau de l'eau ; la terre le recouvre.
 func _sea(r: Rect2) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
@@ -524,15 +536,7 @@ func _sea(r: Rect2) -> MeshInstance3D:
 	var sea := MeshInstance3D.new()
 	sea.name = "Mer"
 	sea.mesh = plane
-	var m := StandardMaterial3D.new()
-	# En mode navigateur, les surfaces transparentes ressortent trop claires : on passe la teinte en linéaire.
-	m.albedo_color = Color(C.WATER.srgb_to_linear(), 0.9)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	# Reflet discret : une vraie mer vue d'en haut reste sombre, sans grosse tache de soleil.
-	m.roughness = 0.65
-	m.metallic_specular = 0.25
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	sea.material_override = m
+	sea.material_override = _water_material()
 	sea.position = Vector3(r.get_center().x, Terrain.WATER, r.get_center().y)
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	waters.append(sea)
@@ -688,13 +692,7 @@ func _ground(g: Dictionary) -> void:
 		plane.size = Vector2(g.w, g.h)
 		water = MeshInstance3D.new()
 		water.mesh = plane
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(C.WATER.srgb_to_linear(), 0.92)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.roughness = 0.65
-		m.metallic_specular = 0.25
-		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		water.material_override = m
+		water.material_override = _water_material()
 		water.position = Vector3(cx, -0.55, cz)
 		_into.add_child(water)
 		waters.append(water)
@@ -847,14 +845,14 @@ func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 			put.call("door_1" if look.wide_door else "door_0", t, y0, paint)
 			put.call("lantern_0", t + (0.95 if look.wide_door else 0.8), y0 + 2.5, {}, true)
 		else:
-			put.call("window_0", t, y0 + 1.0, paint, _rng.randf() < 0.45)
+			put.call("window_0", t, y0 + 1.0, paint, _rng.randf() < 0.6)
 			if shutters:
 				put.call("shutters_flat_0", t, y0 + 1.0, paint)
 		# Étages.
 		for f in levels:
 			var level := y0 + GROUND_FLOOR + f * FLOOR
 			var tall: bool = look.tall_windows and f < 2
-			var lit := _rng.randf() < 0.55
+			var lit := _rng.randf() < 0.65
 			var balcony: bool = f == 0 and door and look.balcony and (k == door_bay or (n_bays >= 4 and (k == 0 or k == n_bays - 1)))
 			if tall or balcony:
 				put.call("window_1", t, level + 0.1, paint, lit)
@@ -918,6 +916,11 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 		var n := maxi(1, roundi((t1 - t0) / 1.6))
 		for k in n + 1:
 			slab.call(t0 + (t1 - t0) * k / n, 0.05, CURB + 0.5, 0.08, top - 0.9 - CURB - 0.5, 0.08, frame, 0.02)
+	# Vitrines éclairées la nuit : flaques de lumière chaude sur le trottoir (étape 20).
+	var pk := 0.0
+	while pk < length:
+		_pools.append(at.call(minf(length / 2.0, 2.0) + pk, 2.0))
+		pk += 5.0
 	# Porte vitrée dans son encadrement.
 	_kit.glow = 1.0
 	slab.call(t_door, 0.025, CURB, dw - 0.1, 2.3, 0.04, C.WINDOW_GLASS.lightened(0.05), 0.0)

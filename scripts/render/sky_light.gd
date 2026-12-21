@@ -5,12 +5,12 @@ extends RefCounted
 ## nuit bleu nuit assez claire pour jouer. Réverbères et fenêtres s'allument.
 
 ## Teintes : jour, heure dorée / crépuscule, nuit.
-const SKY := [Color("#a8d3ee"), Color("#f0b080"), Color("#1d2440")]
-const AMBIENT := [Color("#bfd0e6"), Color("#e6c2a6"), Color("#7c86a8")]
+const SKY := [Color("#a8d3ee"), Color("#f0b080"), Color("#192a5e")]
+const AMBIENT := [Color("#bfd0e6"), Color("#e6c2a6"), Color("#6f84c0")]
 const AMBIENT_ENERGY := [0.5, 0.48, 0.52]
 const SUN := [Color("#fff0d2"), Color("#ffac66"), Color("#b4c0e0")]
 const SUN_ENERGY := [1.0, 0.8, 0.16]
-const FOG := [Color("#cfe3ee"), Color("#ecc4a0"), Color("#263048")]
+const FOG := [Color("#cfe3ee"), Color("#ecc4a0"), Color("#213563")]
 
 var env: Environment
 var sun: DirectionalLight3D

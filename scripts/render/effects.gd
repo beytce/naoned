@@ -2,11 +2,15 @@ class_name Effects
 extends Node3D
 ## Petits effets de combat, sobres : traits de balle, éclair au bout du canon, « pouf » à l'impact,
 ## étoile quand un coup porte, arc bleu du taser. Aucun sang.
+## Style jouet (étape 20) : bouffées de coton qui gonflent puis rétrécissent, étoiles qui tournent,
+## étincelles en petites étoiles, confettis de verre, poussière sous les pas et les pneus.
 
 var _live: Array[Dictionary] = []   # {node, life, max, grow}
 static var _mats := {}
 static var _sphere: SphereMesh
 static var _box: BoxMesh
+static var _star_mesh: ArrayMesh
+static var _shaded := {}
 
 
 func _init() -> void:
@@ -22,6 +26,67 @@ static func _mat(color: Color) -> StandardMaterial3D:
 		m.albedo_color = color
 		_mats[key] = m
 	return _mats[key]
+
+
+## Matière de coton / pâte (éclairée, mate) pour la fumée et la poussière.
+static func _soft(color: Color) -> StandardMaterial3D:
+	var key := color.to_html()
+	if not _shaded.has(key):
+		var m := StandardMaterial3D.new()
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = color
+		m.roughness = 0.9
+		m.rim_enabled = true
+		m.rim = 0.5
+		_shaded[key] = m
+	return _shaded[key]
+
+
+## Étoile à cinq branches, épaisse et bombée (jouet).
+static func _star() -> ArrayMesh:
+	if _star_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts: Array[Vector2] = []
+		for k in 10:
+			var r := 0.5 if k % 2 == 0 else 0.22
+			var a := k * PI / 5.0 - PI / 2.0
+			pts.append(Vector2(cos(a), sin(a)) * r)
+		for side in [-1.0, 1.0]:
+			var tip := Vector3(0, 0, 0.12 * side)
+			for k in 10:
+				var a := pts[k]
+				var b := pts[(k + 1) % 10]
+				var va := Vector3(a.x, a.y, 0)
+				var vb := Vector3(b.x, b.y, 0)
+				var nrm: Vector3 = (vb - va).cross(tip - va).normalized() * float(side)
+				st.set_normal(nrm)
+				if side > 0:
+					st.add_vertex(va); st.add_vertex(vb); st.add_vertex(tip)
+				else:
+					st.add_vertex(vb); st.add_vertex(va); st.add_vertex(tip)
+		_star_mesh = st.commit()
+	return _star_mesh
+
+
+## Effet avec vitesse et gravité (étincelles, confettis) ; spin : rotation (rad/s).
+func _fly(mesh: Mesh, mat: Material, pos: Vector3, vel: Vector3, life: float, size: float, gravity := 9.0, spin := 0.0) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position = pos
+	m.scale = Vector3.ONE * size
+	add_child(m)
+	_live.append({"node": m, "life": life, "max": life, "grow": 0.0, "vel": vel, "gravity": gravity, "spin": spin, "size": size})
+	return m
+
+
+## Bouffée de coton : gonfle vite, puis se dégonfle doucement en montant.
+func _cotton(pos: Vector3, color: Color, size: float, life: float, rise := 0.6) -> void:
+	var m := _fly(_ball(), _soft(color), pos, Vector3(randf_range(-0.3, 0.3), rise, randf_range(-0.3, 0.3)), life, size, 0.0)
+	_live[-1]["pop"] = true
+	m.scale = Vector3.ONE * size * 0.3
 
 
 func _add(mesh: Mesh, color: Color, pos: Vector3, life: float, grow: float) -> MeshInstance3D:
@@ -69,14 +134,43 @@ func muzzle(p: Vector2, height := 1.0) -> void:
 
 ## Petit nuage clair à l'impact (balle dans un mur, une voiture, une figurine).
 func puff(p: Vector2, height := 0.9) -> void:
-	var m := _add(_ball(), Color(1, 1, 1, 0.8), Vector3(p.x, height, p.y), 0.35, 2.5)
-	m.scale = Vector3.ONE * 0.25
+	for k in 3:
+		_cotton(Vector3(p.x + randf_range(-0.15, 0.15), height + randf_range(-0.1, 0.15), p.y + randf_range(-0.15, 0.15)),
+			Color(0.97, 0.96, 0.93, 0.95), randf_range(0.22, 0.34), randf_range(0.35, 0.55), 0.8)
 
 
 ## Étoile jaune quand un coup de poing ou de batte porte.
 func star(p: Vector2) -> void:
-	var m := _add(_ball(), Color(1.0, 0.88, 0.35, 0.9), Vector3(p.x, 1.3, p.y), 0.25, 3.0)
-	m.scale = Vector3.ONE * 0.2
+	# Une grosse étoile qui tourne et quatre petites qui jaillissent.
+	var big := _fly(_star(), _mat(Color(1.0, 0.86, 0.3, 1.0)), Vector3(p.x, 1.35, p.y), Vector3(0, 1.2, 0), 0.32, 0.5, 0.0, 9.0)
+	big.rotation.x = -0.9
+	for k in 4:
+		var a := randf() * TAU
+		_fly(_star(), _mat(Color(1.0, 0.95, 0.6, 1.0)), Vector3(p.x, 1.3, p.y), Vector3(cos(a) * 3.0, 3.0, sin(a) * 3.0), 0.4, 0.18, 12.0, 12.0)
+
+
+## Étincelles en petites étoiles (choc de carrosserie) ; force : 0…1.
+func sparks(p: Vector2, ground := 0.0, force := 1.0) -> void:
+	for k in int(4 + force * 8):
+		var a := randf() * TAU
+		var sp := randf_range(2.0, 6.0) * (0.5 + force)
+		_fly(_star(), _mat(Color(1.0, randf_range(0.75, 0.95), 0.35, 1.0)), Vector3(p.x, ground + 0.6, p.y),
+			Vector3(cos(a) * sp, randf_range(2.0, 5.0), sin(a) * sp), randf_range(0.3, 0.6), randf_range(0.1, 0.18), 14.0, 15.0)
+
+
+## Confettis de verre (vitre brisée) : petits carrés bleu clair qui tombent en tournant.
+func glass(p: Vector2, ground := 0.0) -> void:
+	for k in 10:
+		var a := randf() * TAU
+		var sp := randf_range(1.0, 3.5)
+		var m := _fly(_bar(), _mat(Color(0.75, 0.9, 1.0, 0.9)), Vector3(p.x, ground + 1.1, p.y),
+			Vector3(cos(a) * sp, randf_range(1.0, 3.0), sin(a) * sp), randf_range(0.5, 0.9), 0.09, 11.0, 10.0)
+		m.scale.y = 0.02
+
+
+## Petite bouffée de poussière au sol (pas de course, freinage, dérapage).
+func dust(p: Vector2, ground := 0.0, color := Color(0.9, 0.86, 0.78, 0.8)) -> void:
+	_cotton(Vector3(p.x, ground + 0.15, p.y), color, randf_range(0.25, 0.4), randf_range(0.4, 0.7), 0.35)
 
 
 func zap(a: Vector2, b: Vector2) -> void:
@@ -103,9 +197,8 @@ func explosion(p: Vector2, ground := 0.0) -> void:
 		m.scale = Vector3.ONE * randf_range(1.2, 2.2)
 	for k in 9:
 		var off := Vector3(randf_range(-2.0, 2.0), randf_range(0.5, 2.5), randf_range(-2.0, 2.0))
-		var m := _add(_ball(), Color(0.2, 0.19, 0.21, 0.7), c + off, randf_range(1.6, 2.6), 0.6)
-		m.scale = Vector3.ONE * randf_range(1.0, 1.8)
-		_live[-1]["rise"] = randf_range(1.0, 2.2)
+		_cotton(c + off, Color(0.3, 0.29, 0.32, 0.9), randf_range(1.2, 2.0), randf_range(1.8, 2.8), randf_range(1.0, 2.2))
+	sparks(p, ground, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -120,6 +213,21 @@ func _process(delta: float) -> void:
 		var t: float = e.life / e.max
 		if e.has("light"):
 			(e.node as OmniLight3D).light_energy = e.light * t
+			continue
+		if e.has("vel"):
+			e.vel.y -= e.gravity * delta
+			m.position += e.vel * delta
+			if e.spin != 0.0:
+				m.rotate_y(e.spin * delta)
+			if e.has("pop"):
+				# Coton : gonfle en 15 % de sa vie (avec un petit rebond), puis fond.
+				var age := 1.0 - t
+				var k := minf(1.0, age / 0.15)
+				var bump := 1.0 + 0.25 * sin(k * PI) if age < 0.15 else lerpf(1.0, 0.2, (age - 0.15) / 0.85)
+				m.scale = Vector3.ONE * e.size * k * bump
+				m.transparency = smoothstep(0.6, 1.0, age)
+			else:
+				m.scale = Vector3.ONE * e.size * minf(1.0, t * 3.0) * Vector3(1, 0.25 if m.mesh == _box else 1.0, 1)
 			continue
 		if e.has("rise"):
 			m.position.y += e.rise * delta

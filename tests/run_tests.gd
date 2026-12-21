@@ -46,11 +46,30 @@ func check(cond: bool, what: String) -> void:
 		printerr("  ✗ ", what)
 
 
+## Chaque script du jeu se charge sans erreur (le jeu lui-même n'est pas lancé par les tests :
+## une erreur dans game.gd ou l'affichage passerait sinon inaperçue).
+func _test_scripts_compile() -> void:
+	var dirs := ["res://scripts", "res://data"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		var da := DirAccess.open(d)
+		if da == null:
+			continue
+		for sub in da.get_directories():
+			dirs.append(d + "/" + sub)
+		for f in da.get_files():
+			if f.ends_with(".gd"):
+				var sc := load(d + "/" + f) as GDScript
+				check(sc != null and sc.can_instantiate(), "le script %s/%s compile" % [d, f])
+
+
 func _initialize() -> void:
 	_run()
 
 
 func _run() -> void:
+	print("Scripts qui compilent")
+	_test_scripts_compile()
 	print("Carte du Carillon")
 	_test_zone()
 	print("Sauvegarde")

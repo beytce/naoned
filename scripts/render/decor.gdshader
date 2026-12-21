@@ -18,6 +18,8 @@ uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 // disparaît en pointillé autour de la ligne de vue (le joueur reste toujours visible).
 uniform vec3 cut_target = vec3(0.0, -1000.0, 0.0);
 uniform float cut_radius = 6.0;
+// Niveau de la mer (Terrain.WATER) et sa petite houle : écume peinte à la ligne d'eau.
+uniform float water_level = -0.55;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -209,6 +211,17 @@ void fragment() {
 				}
 			}
 		}
+	}
+	// Écume à la ligne d'eau : liseré blanc festonné qui monte et descend sur les quais, les rochers
+	// et le sable, là où le décor entre dans la mer.
+	float wl = water_level + 0.05 * sin(TIME * 1.3 + (wpos.x + wpos.z) * 0.35);
+	float dh = wpos.y - wl;
+	if (dh > -0.6 && dh < 0.5 && p != 8) {
+		float lace = noise(vec2(wpos.x + wpos.z, TIME * 0.5) * 1.7);
+		float band = 0.1 + 0.14 * lace + (up > 0.5 ? 0.35 : 0.0);
+		float f = smoothstep(band, band * 0.4, abs(dh + 0.04));
+		c = mix(c, vec3(0.97, 0.98, 1.0), f * 0.85);
+		rough = mix(rough, 0.3, f);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rough;

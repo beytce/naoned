@@ -1,9 +1,11 @@
-// Effet maquette : flou de profondeur marqué en haut et en bas de l'écran (comme une photo de
+// Effet maquette : flou marqué autour du point de mise au point (le joueur) (comme une photo de
 // maquette prise de près), couleurs vives et chaudes, contraste doux, léger vignettage.
 shader_type canvas_item;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float strength = 1.0;
+// Point de mise au point à l'écran (le joueur), 0…1 (étape 20) : la zone nette le suit.
+uniform vec2 focus = vec2(0.5, 0.54);
 
 const vec2 TAPS[12] = vec2[](
 	vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
@@ -14,18 +16,26 @@ const vec2 TAPS[12] = vec2[](
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec3 col = texture(screen_tex, uv).rgb;
-	// Plus flou vers le haut (le lointain) que vers le bas.
-	float dy = uv.y - 0.54;
-	float band = smoothstep(0.12, 0.42, dy < 0.0 ? -dy * 1.15 : dy) * strength;
+	// Mise au point sur le joueur : net autour de lui (bande un peu ovale), de plus en plus flou
+	// vers le haut (le lointain) et vers le bas ; les points lumineux pèsent plus (bokeh rond).
+	float dy = uv.y - focus.y;
+	float dx = (uv.x - focus.x) * 0.35;
+	float d = length(vec2(dx, dy < 0.0 ? -dy * 1.2 : dy));
+	float band = smoothstep(0.1, 0.4, d) * strength;
 	if (band > 0.01) {
 		// Rayon du flou proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
-		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * band * 5.5 / 720.0;
+		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * band * 7.0 / 720.0;
 		vec3 sum = col;
+		float wsum = 1.0;
 		for (int i = 0; i < 12; i++) {
-			sum += texture(screen_tex, uv + TAPS[i] * texel).rgb;
-			sum += texture(screen_tex, uv - TAPS[i].yx * texel * 0.5).rgb;
+			vec3 a = texture(screen_tex, uv + TAPS[i] * texel).rgb;
+			vec3 b = texture(screen_tex, uv - TAPS[i].yx * texel * 0.55).rgb;
+			float wa = 1.0 + 2.5 * smoothstep(0.75, 1.0, dot(a, vec3(0.33)));
+			float wb = 1.0 + 2.5 * smoothstep(0.75, 1.0, dot(b, vec3(0.33)));
+			sum += a * wa + b * wb;
+			wsum += wa + wb;
 		}
-		col = sum / 25.0;
+		col = sum / wsum;
 	}
 	// Étalonnage : couleurs vives, contraste en S doux, ombres un peu bleutées, lumières chaudes.
 	col = clamp(col, 0.0, 1.0);
