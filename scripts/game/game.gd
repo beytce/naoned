@@ -1627,6 +1627,17 @@ func _exit_vehicle() -> void:
 	_save()
 
 
+## Le bâtiment (rectangle x, y, w, h des données) cache-t-il le joueur à la caméra ?
+func _hides_player(d: Dictionary) -> bool:
+	# Le store et l'enseigne dépassent sur le trottoir : rectangle élargi.
+	var r := Rect2(d.x, d.y, d.w, d.h).grow(2.4)
+	var back := -camera.forward2()
+	for k in 7:
+		if r.has_point(player.pos2 + back * (k * 1.4)):
+			return true
+	return false
+
+
 func _ground_at(p: Vector2) -> float:
 	return world.ground_at(p)
 
@@ -1699,6 +1710,9 @@ func _process(delta: float) -> void:
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	for iv in _decor.interiors:
 		var target := 0.0 if _interior != null and _interior == iv.interior else 1.0
+		if _interior == null and _hides_player(iv.interior.def):
+			# Dehors, le bâtiment passe entre la caméra et le joueur : il devient translucide.
+			target = 0.3
 		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
 		for m: StandardMaterial3D in iv.mats:
 			m.albedo_color.a = iv.opacity
@@ -1734,6 +1748,11 @@ func _process(delta: float) -> void:
 		if Controls.just("cam_reset"):
 			camera.recenter()
 	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
+	# Toits et étages qui passent devant le joueur : effacés en pointillé autour de la ligne de vue.
+	var cut := Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
+	for gm in _decor.glow_materials:
+		gm.set_shader_parameter("cut_target", cut)
+		gm.set_shader_parameter("cut_radius", 7.5 if car else 5.5)
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()

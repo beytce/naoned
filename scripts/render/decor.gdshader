@@ -14,6 +14,10 @@ uniform float wetness = 0.0;
 uniform float rain = 0.0;
 uniform float wind = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
+// Toits qui s'effacent (étape 20) : ce qui passe entre la caméra et le joueur, au-dessus de lui,
+// disparaît en pointillé autour de la ligne de vue (le joueur reste toujours visible).
+uniform vec3 cut_target = vec3(0.0, -1000.0, 0.0);
+uniform float cut_radius = 6.0;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -74,7 +78,31 @@ float scales(vec2 t) {
 	return best;
 }
 
+// Seuil de tramage ordonné 4×4 (fondu sans transparence ni tri).
+float bayer4(vec2 fc) {
+	ivec2 q = ivec2(mod(fc, 4.0));
+	int i = q.x + q.y * 4;
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return (float(m[i]) + 0.5) / 16.0;
+}
+
 void fragment() {
+	if (cut_target.y > -999.0) {
+		vec3 cam = INV_VIEW_MATRIX[3].xyz;
+		vec3 to_t = cut_target - cam;
+		float len_t = length(to_t);
+		vec3 dir = to_t / len_t;
+		vec3 rel = wpos - cam;
+		float along = dot(rel, dir);
+		float above = wpos.y - (cut_target.y + 2.0);
+		if (along < len_t - 1.0 && above > 0.0) {
+			float perp = length(rel - dir * along);
+			float k = smoothstep(cut_radius, cut_radius * 0.55, perp) * smoothstep(0.0, 0.8, above);
+			if (k > bayer4(FRAGCOORD.xy)) {
+				discard;
+			}
+		}
+	}
 	vec3 c = COLOR.rgb;
 	float rough = 0.85;
 	int p = int(pat + 0.5);

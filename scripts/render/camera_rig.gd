@@ -2,10 +2,11 @@ class_name CameraRig
 extends Camera3D
 ## Caméra qui suit le joueur, vue du dessus inclinée, avec un peu d'avance dans la direction du mouvement.
 
-const PITCH := deg_to_rad(54.0)
+## Vue plus proche et un peu plus plongeante (étape 20) : figurines lisibles, décor tout proche.
+const PITCH := deg_to_rad(57.0)
 
 var focus := Vector2.ZERO
-var _dist := 40.0
+var _dist := 31.0
 var _pitch := PITCH
 var _lead := Vector2.ZERO
 ## Hauteur du sol sous le joueur (lissée) : la caméra monte avec les collines.
@@ -71,7 +72,7 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var lead := 0.55 if mode == "car" else (0.0 if mode == "inside" else 0.35)
 	_lead = _lead.lerp(vel * lead, 1.0 - exp(-3.0 * delta))
 	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
-	var wanted := (50.0 + vel.length() * 0.6) if mode == "car" else (27.0 if mode == "inside" else 40.0)
+	var wanted := (42.0 + vel.length() * 0.6) if mode == "car" else (24.0 if mode == "inside" else 31.0)
 	if portrait:
 		wanted *= 1.55
 	wanted *= zoom

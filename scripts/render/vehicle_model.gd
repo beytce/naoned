@@ -94,6 +94,9 @@ func _init(color: Color, style := "citadine") -> void:
 	var drawn: Array = DRAWN.get(style, DRAWN.citadine)
 	var s: float = spec.length / drawn[0]
 	scale = Vector3(s, s, spec.width / drawn[1])
+	# Ombre de contact douce sous la caisse (rectangle arrondi), à la taille du modèle dessiné.
+	var two_wheels: bool = style in ["velo", "trottinette"]
+	add_child(BlobShadow.make(Vector2(drawn[0] * 1.06, drawn[1] * (0.8 if two_wheels else 1.08)), 0.5, 1.0 if two_wheels else 0.45))
 	_smoke = _make_smoke()
 	if style in ["velo", "trottinette"]:
 		_smoke.amount = 1
@@ -348,7 +351,10 @@ func set_driver(look: Dictionary) -> void:
 		_driver = null
 	if look.is_empty():
 		return
-	_driver = CharacterModel.new(look)
+	# Silhouette visible à travers les murs comme la carrosserie : sinon la carrosserie (x-ray)
+	# se dessinait en violet à travers le conducteur.
+	_driver = CharacterModel.new(look, true)
+	_driver.shadow.visible = false
 	var seat: Array = SEATS.get(_style, SEATS.citadine)
 	_driver.scale *= seat[1]
 	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;

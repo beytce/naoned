@@ -110,6 +110,13 @@ func _init(look: Dictionary, xray := false) -> void:
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+	# Ombre de contact douce sous la figurine (posée au sol, ne suit pas le corps qui tombe).
+	shadow = BlobShadow.make(Vector2(0.62, 0.56) * build, 0.45)
+	add_child(shadow)
+
+
+## Ombre au sol (cachée pour un conducteur assis dans sa voiture).
+var shadow: MeshInstance3D
 
 
 var _mask: Node3D
