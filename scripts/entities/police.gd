@@ -11,6 +11,7 @@ const LINES := {
 	"halt": ["Police ! Pas un geste !", "Halte !", "On ne bouge plus !", "Les mains en l'air !"],
 	"spot": ["Il est là !", "Je le vois !", "Suspect en vue !"],
 	"arrest": ["On te tient !", "C'est fini pour toi !", "Au poste !"],
+	"masked": ["Hé, toi ! Enlève ce masque !", "Pourquoi tu es masqué, toi ?", "Contrôle ! Bas le masque !"],
 }
 ## Les voitures de police apparaissent entre ces distances du joueur (hors de sa vue).
 const SPAWN_MIN := 45.0
@@ -42,6 +43,13 @@ var pending: Array = []
 var units: Array = []
 ## Progression de l'arrestation (secondes passées à portée d'un agent).
 var arrest := 0.0
+## Étape 17. Le joueur porte un masque (mis à jour par le jeu à chaque tour).
+var masked := false
+## Son visage a été vu pendant un crime : la police met plus longtemps à lâcher.
+var identified := false
+## La voiture dans laquelle la police l'a vu fuir.
+var known_car: Vehicle = null
+var _mask_noticed := -99.0
 var _cooldown := {}
 ## Horloge de jeu (s'arrête quand le jeu est en pause).
 var _clock := 0.0
@@ -126,13 +134,16 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 			best = n
 	if best == null:
 		return
-	pending.append({"npc": best, "kind": kind, "pos": pos, "t": RULES.CALL_DELAY})
+	pending.append({"npc": best, "kind": kind, "pos": pos, "t": RULES.CALL_DELAY, "masked": masked})
 	best.say(best.pick_line(LINES.call), 2.2, true)
 
 
-func _report(kind: String, pos: Vector2, by_police: bool) -> void:
+func _report(kind: String, pos: Vector2, by_police: bool, was_masked := masked) -> void:
 	if by_police and _clock - float(_cooldown.get(kind, -99.0)) < 2.5:
 		return
+	# Visage découvert au moment du crime : il est reconnu.
+	if not was_masked:
+		identified = true
 	_cooldown[kind] = _clock
 	points = minf(RULES.WANTED_MAX_POINTS, points + float(RULES.CRIMES[kind].points))
 	last_known = pos
@@ -144,8 +155,30 @@ func _report(kind: String, pos: Vector2, by_police: bool) -> void:
 
 
 ## Une alarme (braquage) prévient la police directement, sans témoin.
-func alarm(kind: String, pos: Vector2) -> void:
-	_report(kind, pos, false)
+## face : le visage a été vu (marchand, caméra) ; par défaut, s'il ne porte pas de masque.
+func alarm(kind: String, pos: Vector2, face := not masked) -> void:
+	_report(kind, pos, false, not face)
+
+
+## Temps sans être vu au bout duquel la police lâche (plus long si reconnu, ou dans la voiture repérée).
+func lose_time(player: Player) -> float:
+	var t := RULES.LOSE_BASE + RULES.LOSE_PER_STAR * stars
+	if identified:
+		t *= RULES.IDENTIFIED_LOSE
+	if known_car != null and player.vehicle == known_car:
+		t *= RULES.KNOWN_CAR_LOSE
+	return t
+
+
+## Retirer son masque hors de vue : s'il n'a pas été reconnu, la police cherche quelqu'un d'autre.
+## Renvoie le nombre d'étoiles perdues.
+func unmasked() -> int:
+	if stars == 0 or seen or identified:
+		return 0
+	var before := stars
+	for i in RULES.UNMASK_STARS:
+		drop_star()
+	return before - stars
 
 
 ## Une étoile de moins (le joueur a changé de tenue hors de vue).
@@ -160,6 +193,8 @@ func drop_star() -> void:
 ## Fin de la poursuite (semé, arrêté ou K.-O.) : tout le monde rentre.
 func clear() -> void:
 	points = 0.0
+	identified = false
+	known_car = null
 	pending.clear()
 	arrest = 0.0
 	seen = false
@@ -221,7 +256,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		p.t -= delta
 		if p.t <= 0:
 			pending.erase(p)
-			_report(p.kind, p.pos, false)
+			_report(p.kind, p.pos, false, bool(p.get("masked", false)))
 			events.append({"kind": "called", "npc": n, "crime": p.kind})
 	if stars > before:
 		events.append({"kind": "wanted", "stars": stars})
@@ -230,13 +265,26 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 	if _sight_timer <= 0:
 		_sight_timer = 0.2
 		_look(player)
+		# Recherché et vu au volant : la police retient la voiture.
+		if seen and stars > 0 and player.vehicle and known_car != player.vehicle and not player.vehicle.two_wheels:
+			known_car = player.vehicle
+			events.append({"kind": "car_known", "v": player.vehicle})
+		# Un agent croise quelqu'un de masqué à pied : il le trouve louche.
+		if masked and player.vehicle == null and stars == 0 and _clock - _mask_noticed > RULES.MASK_SUSPICION_GAP:
+			for o in officers():
+				if o.get_meta("sees", false) and o.pos2.distance_to(player.pos2) < float(RULES.CRIMES.masked.range) * sight:
+					_mask_noticed = _clock
+					o.say(o.pick_line(LINES.masked), 2.0, true)
+					_report("masked", player.pos2, true)
+					events.append({"kind": "masked"})
+					break
 	if stars > 0:
 		if seen:
 			last_known = player.vehicle.pos2 if player.vehicle else player.pos2
 			unseen_time = 0.0
 		else:
 			unseen_time += delta
-			if unseen_time > RULES.LOSE_BASE + RULES.LOSE_PER_STAR * stars:
+			if unseen_time > lose_time(player):
 				clear()
 				events.append({"kind": "lost"})
 

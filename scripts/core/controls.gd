@@ -52,6 +52,8 @@ static func setup(family := "xbox") -> void:
 	for i in 6:
 		_action("weapon_%d" % (i + 1), [KEY_1 + i], [], [])
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
+	# À pied, le même bouton met ou retire le masque (étape 17).
+	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])

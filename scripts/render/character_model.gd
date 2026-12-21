@@ -81,9 +81,21 @@ func _init(look: Dictionary, xray := false) -> void:
 	var hair_model := "hair_" + style
 	if not PlantKit.has(hair_model):
 		hair_model = "hair_short"
-	_model(head, hair_model, hair_colors)
+	_hair = Node3D.new()
+	head.add_child(_hair)
+	_model(_hair, hair_model, hair_colors)
 	if look.get("glasses", false):
 		_model(head, "glasses_0", {"frame": "#2f2a3a", "lens": "#a9d4ea"})
+	# Masque (étape 17) : posé sur la tête, visible seulement quand on le met (set_mask).
+	var mask: String = look.get("mask", "")
+	if mask != "" and PlantKit.has("mask_" + mask):
+		_mask = Node3D.new()
+		_mask.visible = false
+		_hides_hair = mask == "balaclava"
+		head.add_child(_mask)
+		var mc: String = look.get("mask_color", "#2e2f35")
+		_model(_mask, "mask_" + mask, {"cloth": mc, "trim": Color(mc).lightened(0.35), "eye": "#231f2b", "white": C_WHITE,
+			"gold": "#d8b45a"})
 	if look.has("backpack"):
 		var pack: Color = Color(look.backpack)
 		_model(body, "backpack_0", {"cloth": pack, "strap": pack.darkened(0.35)})
@@ -98,6 +110,18 @@ func _init(look: Dictionary, xray := false) -> void:
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+
+
+var _mask: Node3D
+var _hair: Node3D
+var _hides_hair := false
+
+
+func set_mask(on: bool) -> void:
+	if _mask:
+		_mask.visible = on
+		# La cagoule couvre toute la tête : les cheveux (et le chapeau) disparaissent dessous.
+		_hair.visible = not (on and _hides_hair)
 
 
 ## Pièce modelée : une maille par matériau, teinte prise dans colors (nom du matériau → couleur).

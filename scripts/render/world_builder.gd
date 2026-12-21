@@ -1632,6 +1632,22 @@ func _interior(it: Dictionary) -> Dictionary:
 				_furnish(f, "clothes_rack_0", middle)
 			"fitting":
 				_furnish(f, "fitting_0", middle, {"paint": roof_color})
+			# Étape 17 : banques. Vitrines, portes, caméras et butin changent : HeistView les dessine.
+			"showcase", "gate", "staff_door", "vault_door":
+				pass
+			"bank_counter":
+				_furnish(f, "bank_counter_0", door_out, {"paint": roof_color})
+			"lockers":
+				_furnish(f, "lockers_0", middle)
+			"bench":
+				_furnish(f, "bench_0", middle)
+			"wall":
+				# Cloison intérieure (bureau, salle du coffre), un peu plus claire que les murs.
+				_kit.box(f.x + f.w / 2.0, 0, f.y + f.h / 2.0, f.w, d.height, f.h, wall_color.lightened(0.08), 0.05)
+			"plant":
+				var bushes := PlantKit.variants("bush")
+				if not bushes.is_empty():
+					PlantKit.place(_kit, bushes[0], Vector3(f.x + f.w / 2.0, CURB, f.y + f.h / 2.0), 0.0, Vector3.ONE * 0.6)
 			_:
 				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
 				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})

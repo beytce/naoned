@@ -579,6 +579,233 @@ def fitting():
 	return b.finish()
 
 
+# ————————————————————— Casses (étape 17) —————————————————————
+# Modules d'un mètre (vitrine, comptoir, casiers) mis à la taille du meuble par le jeu ; portes avec
+# l'origine sur la charnière (elles tournent autour) ; le devant regarde vers Blender -y (Godot +z).
+
+GOLD = lin("#d9b04a")
+
+
+def bead(c, r):
+	"""Petite boule (perle, pierre, bouton)."""
+	bm = bmesh.new()
+	bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r)
+	bm.transform(Matrix.Translation(c))
+	return bm
+STEEL = lin("#9aa3ab")
+STEEL_DARK = lin("#5d666e")
+VELVET = lin("#5a2f4a")
+
+
+def jewels(b, rng, z):
+	"""Bagues, colliers de perles et broches posés sur le velours."""
+	for k in range(7):
+		x = rng.uniform(-0.38, 0.38)
+		y = rng.uniform(-0.3, 0.3)
+		kind = rng.randrange(3)
+		if kind == 0:
+			rb = ring(0.035, 0.008, z + 0.01, 12, 5)
+			rb.transform(Matrix.Translation((x, y, 0)))
+			b.add(rb, "metal", solid(GOLD))
+			b.add(bead((x, y, z + 0.03), 0.018), "glass", solid(lin(rng.choice(["#e04a6a", "#4ab0e0", "#7fe0b0", "#ffffff"]))))
+		elif kind == 1:
+			for i in range(8):
+				a = i * math.tau / 8
+				b.add(bead((x + math.cos(a) * 0.06, y + math.sin(a) * 0.04, z + 0.012), 0.013), "plain", solid(lin("#f4efe6")))
+		else:
+			b.add(cyl(0.04, 0.04, 0.012, z, 10, x, y), "metal", solid(GOLD))
+			b.add(bead((x, y, z + 0.02), 0.022), "glass", solid(lin(rng.choice(["#b04ae0", "#e0c04a", "#4ae07f"]))))
+
+
+def showcase(name, seed, broken):
+	"""Vitrine de bijoutier : meuble laqué (paint), plateau de velours, cloche de verre (ou cassée)."""
+	b = Builder(name, seed, smooth_angle=0.75)
+	rng = random.Random(seed)
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 0.0, 0.82, 0.03, 2), "paint", ao(W, 0, 0.82, 0.78))
+	b.add(rbox(-0.5, 0.5, -0.52, 0.52, 0.0, 0.07, 0.02, 1), "wood", solid(WOOD_DARK))
+	b.add(rbox(-0.47, 0.47, -0.47, 0.47, 0.82, 0.86, 0.01, 1), "plain", solid(VELVET))
+	gl = lin("#cfe6f0")
+	if not broken:
+		jewels(b, rng, 0.86)
+		for x0, x1, y0, y1 in ((-0.5, 0.5, -0.5, -0.47), (-0.5, 0.5, 0.47, 0.5), (-0.5, -0.47, -0.5, 0.5), (0.47, 0.5, -0.5, 0.5)):
+			b.add(rbox(x0, x1, y0, y1, 0.86, 1.24, 0.0, 1), "glass", solid(gl))
+		b.add(rbox(-0.5, 0.5, -0.5, 0.5, 1.24, 1.27, 0.0, 1), "glass", solid(gl))
+		for x in (-0.49, 0.49):
+			for y in (-0.49, 0.49):
+				b.add(rbox(x - 0.015, x + 0.015, y - 0.015, y + 0.015, 0.86, 1.27, 0.0, 1), "metal", solid(GOLD))
+	else:
+		# Il ne reste que des morceaux de verre accrochés au cadre, et des éclats sur le velours.
+		for x in (-0.49, 0.49):
+			for y in (-0.49, 0.49):
+				b.add(rbox(x - 0.015, x + 0.015, y - 0.015, y + 0.015, 0.86, 1.27, 0.0, 1), "metal", solid(GOLD))
+		for k in range(9):
+			x = rng.uniform(-0.45, 0.45)
+			y = rng.choice((-0.48, 0.48)) if k % 2 else rng.uniform(-0.45, 0.45)
+			h = rng.uniform(0.04, 0.16)
+			bm = bmesh.new()
+			v0 = bm.verts.new((x - 0.05, y, 0.86))
+			v1 = bm.verts.new((x + 0.05, y, 0.86))
+			v2 = bm.verts.new((x + rng.uniform(-0.03, 0.03), y, 0.86 + h))
+			bm.faces.new((v0, v1, v2))
+			dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
+			bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
+			b.add(bm, "glass", solid(gl))
+		for k in range(10):
+			x, y = rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4)
+			b.add(rbox(x - 0.03, x + 0.03, y - 0.02, y + 0.02, 0.86, 0.875, 0.0, 1), "glass", solid(gl))
+	return b.finish()
+
+
+def bank_counter():
+	"""Guichet de banque : comptoir laqué, plateau de pierre, vitre de sécurité sur montants."""
+	b = Builder("bank_counter_0", 50, smooth_angle=0.75)
+	b.add(rbox(-0.5, 0.5, -0.45, 0.45, 0.0, 1.0, 0.03, 2), "paint", ao(W, 0, 1.0, 0.8))
+	b.add(rbox(-0.5, 0.5, -0.47, 0.47, 0.0, 0.08, 0.02, 1), "wood", solid(WOOD_DARK))
+	b.add(rbox(-0.4, 0.4, -0.475, -0.45, 0.2, 0.82, 0.02, 1), "paint", solid(scale_col(W, 0.88)))
+	b.add(rbox(-0.52, 0.52, -0.5, 0.5, 1.0, 1.07, 0.025, 2), "stone", solid(lin("#efe6d6")))
+	b.add(rbox(-0.5, 0.5, -0.02, 0.02, 1.25, 1.95, 0.0, 1), "glass", solid(lin("#d5e8f0")))
+	b.add(rbox(-0.18, 0.18, -0.03, 0.03, 1.07, 1.25, 0.0, 1), "glass", solid(lin("#d5e8f0")))
+	for x in (-0.49, 0.49):
+		b.add(rbox(x - 0.02, x + 0.02, -0.03, 0.03, 1.07, 1.97, 0.005, 1), "metal", solid(STEEL_DARK))
+	b.add(rbox(-0.5, 0.5, -0.03, 0.03, 1.95, 1.99, 0.005, 1), "metal", solid(STEEL_DARK))
+	return b.finish()
+
+
+def lockers():
+	"""Coffres-forts individuels : un mur de petites portes d'acier numérotées, avec leur serrure."""
+	b = Builder("lockers_0", 51, smooth_angle=0.75)
+	b.add(rbox(-0.5, 0.5, -0.22, 0.22, 0.0, 2.3, 0.01, 1), "metal", ao(STEEL, 0, 2.3, 0.75))
+	rng = random.Random(51)
+	for i in range(3):
+		for j in range(6):
+			x0 = -0.47 + i * 0.315
+			z0 = 0.12 + j * 0.35
+			k = rng.uniform(0.9, 1.05)
+			b.add(rbox(x0, x0 + 0.29, -0.245, -0.22, z0, z0 + 0.32, 0.008, 1), "metal", solid(scale_col(STEEL, k)))
+			b.add(bead((x0 + 0.24, -0.255, z0 + 0.16), 0.018), "metal", solid(GOLD))
+	return b.finish()
+
+
+def vault_door():
+	"""Porte de coffre ronde, épaisse, à verrous et volant ; origine sur la charnière (à gauche)."""
+	b = Builder("vault_door_0", 52, smooth_angle=0.6)
+	r = 1.15
+	bm = disc(1.4, 0, 1.25, r, 0.32, 40, "y")
+	b.add(bm, "metal", ao(STEEL, 0.1, 2.4, 0.8))
+	b.add(disc(1.4, -0.17, 1.25, r * 0.82, 0.04, 40, "y"), "metal", solid(scale_col(STEEL, 1.1)))
+	for k in range(10):
+		a = k * math.tau / 10
+		b.add(disc(1.4 + math.cos(a) * r * 0.9, -0.18, 1.25 + math.sin(a) * r * 0.9, 0.05, 0.04, 10, "y"), "metal", solid(STEEL_DARK))
+	# Volant à trois branches.
+	b.add(disc(1.4, -0.22, 1.25, 0.1, 0.08, 16, "y"), "metal", solid(GOLD))
+	for k in range(3):
+		a = k * math.tau / 3 + 0.3
+		b.add(tube((1.4, -0.24, 1.25), (1.4 + math.cos(a) * 0.38, -0.24, 1.25 + math.sin(a) * 0.38), 0.025, 6), "metal", solid(GOLD))
+		b.add(bead((1.4 + math.cos(a) * 0.4, -0.24, 1.25 + math.sin(a) * 0.4), 0.04), "metal", solid(GOLD))
+	# Gonds.
+	for z in (0.6, 1.9):
+		b.add(cyl(0.07, 0.07, 0.3, z - 0.15, 10, 0.1, 0.0), "metal", solid(STEEL_DARK))
+	return b.finish()
+
+
+def staff_door():
+	"""Porte de service en bois, poignée et plaque « Personnel » ; origine sur la charnière."""
+	b = Builder("staff_door_0", 53, smooth_angle=0.75)
+	b.add(rbox(0.0, 1.0, -0.04, 0.04, 0.0, 2.1, 0.01, 1), "wood", ao(lin("#8a6a4a"), 0, 2.1, 0.85))
+	b.add(rbox(0.12, 0.88, -0.05, -0.04, 1.2, 1.9, 0.01, 1), "wood", solid(lin("#7a5a3c")))
+	b.add(rbox(0.12, 0.88, -0.05, -0.04, 0.2, 1.05, 0.01, 1), "wood", solid(lin("#7a5a3c")))
+	b.add(rbox(0.78, 0.92, -0.08, -0.04, 1.0, 1.04, 0.01, 1), "metal", solid(GOLD))
+	b.add(rbox(0.3, 0.7, -0.055, -0.05, 1.55, 1.68, 0.005, 1), "metal", solid(lin("#f0ece2")))
+	return b.finish()
+
+
+def gate():
+	"""Battant de porte vitrée (entrée), cadre de métal sombre ; origine sur la charnière, largeur 1."""
+	b = Builder("gate_0", 54, smooth_angle=0.75)
+	dark = lin("#3a3f46")
+	b.add(rbox(0.0, 1.0, -0.03, 0.03, 0.0, 0.12, 0.005, 1), "metal", solid(dark))
+	b.add(rbox(0.0, 1.0, -0.03, 0.03, 2.15, 2.25, 0.005, 1), "metal", solid(dark))
+	b.add(rbox(0.0, 0.07, -0.03, 0.03, 0.0, 2.25, 0.005, 1), "metal", solid(dark))
+	b.add(rbox(0.93, 1.0, -0.03, 0.03, 0.0, 2.25, 0.005, 1), "metal", solid(dark))
+	b.add(rbox(0.07, 0.93, -0.012, 0.012, 0.12, 2.15, 0.0, 1), "glass", solid(lin("#bcd8e6")))
+	b.add(rbox(0.82, 0.86, -0.09, -0.03, 0.8, 1.4, 0.01, 1), "metal", solid(STEEL))
+	return b.finish()
+
+
+def cash():
+	"""Palette de liasses de billets sous film, bandes de papier."""
+	b = Builder("cash_0", 55, smooth_angle=0.75)
+	b.add(rbox(-0.4, 0.4, -0.3, 0.3, 0.0, 0.1, 0.01, 1), "wood", solid(WOOD))
+	note = lin("#9cbf8f")
+	band = lin("#f2ead8")
+	for i in range(4):
+		for j in range(3):
+			for k in range(3):
+				x = -0.3 + i * 0.2
+				y = -0.2 + j * 0.2
+				z = 0.1 + k * 0.1
+				b.add(rbox(x - 0.09, x + 0.09, y - 0.085, y + 0.085, z, z + 0.095, 0.01, 1), "plain", ao(note, 0.1, 0.4, 0.85))
+				b.add(rbox(x - 0.02, x + 0.02, y - 0.088, y + 0.088, z + 0.002, z + 0.097, 0.0, 1), "plain", solid(band))
+	return b.finish()
+
+
+def gold():
+	"""Lingots d'or empilés en quinconce sur une palette."""
+	b = Builder("gold_0", 56, smooth_angle=0.6)
+	b.add(rbox(-0.35, 0.35, -0.25, 0.25, 0.0, 0.1, 0.01, 1), "wood", solid(WOOD))
+	for k in range(4):
+		z = 0.1 + k * 0.07
+		turn = k % 2
+		for i in range(3 - (k // 2)):
+			off = -0.18 + i * 0.18 + (0.09 if k >= 2 else 0.0)
+			if turn:
+				b.add(rbox(-0.13, 0.13, off - 0.06, off + 0.06, z, z + 0.065, 0.015, 1, taper=(0.02, 0.02, 0.015)), "metal", solid(GOLD))
+			else:
+				b.add(rbox(off - 0.06, off + 0.06, -0.13, 0.13, z, z + 0.065, 0.015, 1, taper=(0.015, 0.015, 0.02)), "metal", solid(GOLD))
+	return b.finish()
+
+
+def camera():
+	"""Caméra de surveillance sur son bras, au mur ; elle regarde devant (Blender -y)."""
+	b = Builder("camera_0", 57, smooth_angle=0.75)
+	white = lin("#eeeae2")
+	b.add(rbox(-0.08, 0.08, 0.0, 0.04, -0.1, 0.1, 0.01, 1), "plain", solid(white))
+	b.add(tube((0, 0.0, 0.0), (0, -0.14, -0.06), 0.02, 6), "plain", solid(white))
+	b.add(rbox(-0.07, 0.07, -0.42, -0.1, -0.15, -0.02, 0.03, 2), "plain", ao(white, -0.15, 0.0, 0.8))
+	b.add(disc(0, -0.43, -0.085, 0.045, 0.02, 12, "y"), "glass", solid(lin("#202830")))
+	b.add(bead((0.05, -0.4, -0.02), 0.012), "lamp", solid(lin("#ff3030")))
+	return b.finish()
+
+
+def fuse_box():
+	"""Boîtier électrique gris sur la façade, autocollant jaune « danger »."""
+	b = Builder("fuse_box_0", 58, smooth_angle=0.75)
+	grey = lin("#a9aea8")
+	b.add(rbox(-0.25, 0.25, -0.16, 0.0, 1.0, 1.75, 0.02, 2), "metal", ao(grey, 1.0, 1.75, 0.85))
+	b.add(rbox(-0.22, 0.22, -0.17, -0.15, 1.04, 1.71, 0.01, 1), "metal", solid(scale_col(grey, 1.08)))
+	bm = bmesh.new()
+	v0 = bm.verts.new((-0.07, -0.175, 1.45))
+	v1 = bm.verts.new((0.07, -0.175, 1.45))
+	v2 = bm.verts.new((0.0, -0.175, 1.57))
+	bm.faces.new((v0, v2, v1))
+	b.add(bm, "plain", solid(lin("#f2c230")))
+	b.add(rbox(0.16, 0.2, -0.2, -0.16, 1.3, 1.42, 0.005, 1), "metal", solid(STEEL_DARK))
+	b.add(tube((0.0, -0.08, 1.0), (0.0, -0.08, 0.0), 0.025, 6), "metal", solid(STEEL_DARK))
+	return b.finish()
+
+
+def drill():
+	"""Perceuse à coffre sur trépied : moteur jaune, mèche contre la porte (devant, Blender -y)."""
+	b = Builder("drill_0", 59, smooth_angle=0.75)
+	yellow = lin("#e8b820")
+	for a in (0.5, 2.6, 4.7):
+		b.add(tube((0, 0.1, 1.0), (math.cos(a) * 0.4, 0.1 + math.sin(a) * 0.4, 0.0), 0.02, 6), "metal", solid(STEEL_DARK))
+	b.add(rbox(-0.12, 0.12, -0.15, 0.35, 0.95, 1.2, 0.04, 2), "plain", ao(yellow, 0.95, 1.2, 0.8))
+	b.add(disc(0, 0.38, 1.075, 0.08, 0.06, 12, "y"), "metal", solid(STEEL_DARK))
+	b.add(tube((0, -0.15, 1.075), (0, -0.45, 1.075), 0.025, 8), "metal", solid(STEEL))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	desk()
@@ -604,6 +831,18 @@ def main():
 	counter()
 	register()
 	rack()
+	showcase("showcase_0", 60, False)
+	showcase("showcase_1", 61, True)
+	bank_counter()
+	lockers()
+	vault_door()
+	staff_door()
+	gate()
+	cash()
+	gold()
+	camera()
+	fuse_box()
+	drill()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

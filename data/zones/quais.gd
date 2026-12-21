@@ -157,6 +157,14 @@ const ZONE := {
 			"defend": ["Touche pas aux Melons !", "Tu vas le regretter !", "Les gars, on s'en occupe !"]},
 	],
 
+	# Étape 17 : le receleur, caché derrière les conteneurs des docks. Il rachète le butin des casses
+	# (60 % de sa valeur), la nuit seulement, et vend les outils (pied-de-biche, perceuse, grand sac).
+	"fences": [
+		{"id": "fouine", "x": 150.6, "y": 88.6, "facing": 180, "name": "La Fouine", "hours": [21, 5],
+			"look": {"skin": "#d8b08c", "shirt": "#4f5a3e", "pants": "#2e3038", "hair": "#3a3030", "hair_style": "beanie",
+				"scale": 0.95, "outfit": "coat", "coat": "#5a4e44"}},
+	],
+
 	"jobs": {
 		"contacts": [
 			{"id": "gaston", "x": 143.2, "y": 33, "facing": 180, "name": "Gaston",

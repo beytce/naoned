@@ -147,6 +147,17 @@ func _init(w: ZoneWorld) -> void:
 		who.collision_mask = 0
 		npcs.append(who)
 		add_child(who)
+	# Le receleur (étape 17).
+	for c: Dictionary in world.zone.get("fences", []):
+		var who := Npc.new(980 + npcs.size(), Vector2(c.x, c.y), "", c.name, c.get("look", KEEPER_LOOK))
+		who.state = Npc.State.FIXED
+		who.set_meta("fence", c.id)
+		who.set_meta("hours", c.get("hours", []))
+		who.facing = deg_to_rad(c.get("facing", 90))
+		who.collision_layer = 0
+		who.collision_mask = 0
+		npcs.append(who)
+		add_child(who)
 
 
 ## Deux places par banc, chacune reliée aux points de passage proches d'où l'on y va en ligne droite.
@@ -230,7 +241,7 @@ func _leave_seat(n: Npc) -> void:
 
 ## Un passant libre pour faire une pause (ni agent, ni gang, ni conducteur descendu, ni personnage).
 func _idler(n: Npc) -> bool:
-	return not n.police and not n.extra and not n.has_meta("gang") and not n.has_meta("talk_lines") and n.alive
+	return not n.police and not n.extra and not n.has_meta("gang") and not n.has_meta("talk_lines") and n.alive and not n.has_meta("heist_guard")
 
 
 ## Un membre de gang, sur un chemin de son territoire (loin du joueur, sauf au départ).
@@ -358,7 +369,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 			_leave_seat(n)
 		if n.chat_with and n.state != Npc.State.CHAT:
 			n.chat_with = null
-		if n.state != Npc.State.CHASE:
+		# Les gardes des casses (Heists) sont menés à part, sauf quand ils sont à terre.
+		if n.state != Npc.State.CHASE and (not n.has_meta("heist_guard") or n.state == Npc.State.KNOCKED):
 			_perceive(n, car, horn)
 			_think(n, delta, player)
 			if n.state == Npc.State.SIT:
@@ -467,7 +479,7 @@ func back_to_patrol(n: Npc) -> void:
 ## Les passants qui voient la scène prennent peur.
 func alarm(at: Vector2, radius: float, lines: Array) -> void:
 	for n in npcs:
-		if n.state == Npc.State.FIXED or n.police:
+		if n.state == Npc.State.FIXED or n.police or n.has_meta("heist_guard"):
 			continue
 		if n.pos2.distance_to(at) < radius and not n.busy():
 			_flee(n, at, lines, 3.0)
@@ -548,7 +560,7 @@ func cull(player_pos: Vector2) -> void:
 
 
 func _regulars() -> Array:
-	return npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED and n.alive and not n.has_meta("gang"))
+	return npcs.filter(func(n): return not n.extra and not n.police and n.state != Npc.State.FIXED and n.alive and not n.has_meta("gang") and not n.has_meta("heist_guard"))
 
 
 func _crowd_target() -> int:
@@ -622,7 +634,7 @@ func _gang_defends(victim: Npc, from: Vector2) -> void:
 
 ## Après un coup : les courageux se battent, les autres s'enfuient.
 func _react(n: Npc, from: Vector2) -> void:
-	if n.police:
+	if n.police or n.has_meta("heist_guard"):
 		n.state = Npc.State.CHASE
 		return
 	if n.brave and n.provoked and n.health > RULES.NPC_HEALTH * 0.35:

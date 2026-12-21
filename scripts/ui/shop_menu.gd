@@ -7,6 +7,9 @@ extends CanvasLayer
 signal closed
 signal buy(id: String, ammo: bool)
 signal reclaim(id: String)
+## Receleur (étape 17) : écouler le butin, acheter un outil.
+signal sell_loot
+signal buy_tool(id: String)
 
 const C := preload("res://scripts/render/palette.gd")
 const W := preload("res://data/weapons.gd")
@@ -93,6 +96,12 @@ func refresh(player: Player) -> void:
 	var refocus: Button = null
 	var after_focus := false
 	var next_enabled: Button = null
+	if mode == "fence":
+		_fence_rows(player)
+		var first := _first_enabled()
+		var keep := _find_key(focus_key)
+		(keep if keep else (first if first else _close)).call_deferred("grab_focus")
+		return
 	if mode == "impound":
 		_impound_rows(player)
 		var first := _first_enabled()
@@ -167,6 +176,72 @@ func _impound_rows(player: Player) -> void:
 		b.pressed.connect(func(): reclaim.emit(id))
 		b.custom_minimum_size.x = 190
 		row.add_child(b)
+
+
+## Ce que le receleur paie pour le butin (60 %).
+static func fence_price(player: Player) -> int:
+	return int(round(float(player.loot_total()) * RULES.FENCE_SHARE))
+
+
+func _fence_rows(player: Player) -> void:
+	var total := player.loot_total()
+	_rows.add_child(_label("« Je prends tout, je paie cash. Soixante pour cent, c'est le tarif. »", 14, Color(C.INK, 0.7)))
+	var parts := []
+	for pair in [["jewels", "bijoux"], ["cash", "billets marqués"], ["gold", "lingots"]]:
+		if int(player.loot[pair[0]]) > 0:
+			parts.append("%s %d €" % [pair[1], int(player.loot[pair[0]])])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_rows.add_child(row)
+	var what := _label("Butin : " + (", ".join(parts) if not parts.is_empty() else "rien"), 16, C.INK)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.custom_minimum_size.x = 200
+	row.add_child(what)
+	var sell := _button("Écouler · %d €" % fence_price(player), C.ACCENT, Color.WHITE)
+	sell.disabled = total <= 0
+	sell.custom_minimum_size.x = 190
+	sell.set_meta("key", "sell")
+	sell.pressed.connect(func(): sell_loot.emit())
+	row.add_child(sell)
+	_rows.add_child(_label("Outils", 18, C.INK))
+	var about := {"crowbar": "Force les portes fermées (entrée la nuit, porte du personnel).",
+		"drill": "Perce la porte d'un coffre de banque. Bruyante, elle se coince parfois.",
+		"big_bag": "Contient bien plus de butin (%d € au lieu de %d €)." % [RULES.BIG_BAG_CAP, RULES.BAG_CAP]}
+	for id: String in RULES.TOOLS:
+		var t: Array = RULES.TOOLS[id]
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 10)
+		_rows.add_child(r)
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.add_theme_constant_override("separation", 0)
+		r.add_child(text)
+		text.add_child(_label(t[0], 18, C.INK))
+		text.add_child(_label(about[id], 13, Color(C.INK, 0.65)))
+		var b: Button
+		if player.tools.has(id):
+			b = _button("Acheté", Color("#efe7f5"), Color(C.INK, 0.6))
+			b.disabled = true
+		else:
+			b = _button("Acheter · %d €" % int(t[1]), C.TEAL, Color.WHITE)
+			b.disabled = player.money < int(t[1])
+			b.pressed.connect(func(): buy_tool.emit(id))
+			b.set_meta("key", id)
+		b.custom_minimum_size.x = 190
+		r.add_child(b)
+
+
+func _find_key(key: String) -> Button:
+	if key == "":
+		return null
+	for row in _rows.get_children():
+		if row.is_queued_for_deletion():
+			continue
+		for c in row.get_children():
+			if c is Button and not c.disabled and c.get_meta("key", "") == key:
+				return c
+	return null
 
 
 func _first_enabled() -> Button:

@@ -31,7 +31,9 @@ const LANDMARK_HEIGHT := 1.3
 const OLD_SIDEWALK := 1.8
 
 ## Listes mises bout à bout d'un quartier à l'autre.
-const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve"]
+const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences"]
+## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
+const BANKS := preload("res://data/banks.gd")
 ## Parties du relief mises bout à bout.
 const RELIEF := ["hills", "water", "flats"]
 
@@ -77,7 +79,9 @@ static func build(generate := true) -> Dictionary:
 	var width := 0.0
 	var height := 0.0
 	for script in DISTRICTS:
-		var z: Dictionary = to_real(script.ZONE.duplicate(true), old_streets)
+		var src: Dictionary = script.ZONE.duplicate(true)
+		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id))
+		var z: Dictionary = to_real(src, old_streets)
 		for key in LISTS:
 			city[key].append_array(z.get(key, []))
 		city.walk_nodes.merge(z.get("walk_nodes", {}))
@@ -365,7 +369,7 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 	for key in ["spawn", "hospital", "police_station"]:
 		if z.has(key):
 			move_item.call(z[key])
-	for key in ["props", "vehicles", "rentals"]:
+	for key in ["props", "vehicles", "rentals", "fences"]:
 		for d: Dictionary in z.get(key, []):
 			move_item.call(d)
 			if key == "props" and d.get("type", "") == "fountain" and d.has("size"):

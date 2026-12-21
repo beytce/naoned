@@ -28,6 +28,9 @@ const SECTIONS := [
 	{"id": "hat", "name": "Chapeau", "colors": [], "models": [
 		["", "Tête nue", 0], ["cap", "Casquette", 20], ["beret", "Béret", 25], ["beanie", "Bonnet", 15], ["sunhat", "Chapeau de paille", 30]]},
 	{"id": "glasses", "name": "Lunettes", "colors": [], "models": [["", "Sans lunettes", 0], ["glasses", "Lunettes", 40]]},
+	# Étape 17 : masques pour les casses (on le met et l'enlève avec une touche : voir Controls « mask »).
+	{"id": "mask", "name": "Masque", "colors": COLORS, "models": [
+		["", "Sans masque", 0], ["balaclava", "Cagoule", 35], ["bandana", "Bandana", 15], ["carnival", "Loup de carnaval", 25]]},
 	{"id": "bag", "name": "Sac", "colors": COLORS, "models": [["", "Sans sac", 0], ["backpack", "Sac à dos", 35], ["bag", "Sac en bandoulière", 30]]},
 ]
 
@@ -73,6 +76,12 @@ static func apply(look: Dictionary, section_id: String, m: int, c: int) -> Dicti
 			out.erase("bag")
 			if model != "":
 				out[model] = color
+		"mask":
+			out.erase("mask")
+			out.erase("mask_color")
+			if model != "":
+				out.mask = model
+				out.mask_color = color
 	return out
 
 
@@ -98,6 +107,9 @@ static func current(look: Dictionary, section_id: String) -> Array:
 		"bag":
 			model = "backpack" if look.has("backpack") else ("bag" if look.has("bag") else "")
 			color = String(look.get(model, "")) if model != "" else ""
+		"mask":
+			model = String(look.get("mask", ""))
+			color = String(look.get("mask_color", ""))
 	var m := 0
 	for i in s.models.size():
 		if s.models[i][0] == model:

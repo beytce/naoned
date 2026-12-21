@@ -40,6 +40,13 @@ const CRIMES := {
 	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
 	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.
 	"robbery_big": {"points": 110, "range": 18.0, "name": "Braquage d'une bijouterie"},
+	# Étape 17 : les casses.
+	"burglary": {"points": 30, "range": 12.0, "name": "Effraction"},
+	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},
+	"bank_heist": {"points": 110, "range": 18.0, "name": "Braquage d'une banque"},
+	"bank_heist_big": {"points": 200, "range": 20.0, "name": "Braquage de la Banque de la Mirabelle"},
+	# Un agent croise quelqu'un de masqué : il le trouve louche (une étoile).
+	"masked": {"points": 20, "range": 14.0, "name": "Individu masqué"},
 }
 ## Une voiture garée qu'on force a une chance sur trois d'avoir une alarme (les passants l'entendent).
 const CAR_ALARM_CHANCE := 0.35
@@ -93,3 +100,56 @@ const NIGHT_CROWD := 0.5
 ## Explosion d'une voiture : portée du souffle (m) et blessure au centre.
 const EXPLOSION_RADIUS := 9.0
 const EXPLOSION_DAMAGE := 140.0
+
+# ————————————————————————— Casses (étape 17) —————————————————————————
+## Le butin (bijoux, billets marqués, lingots) ne se dépense pas : il faut le revendre au receleur,
+## qui en donne cette part (décision du porteur : 60 %), la nuit seulement, et rien si la police suit.
+const FENCE_SHARE := 0.6
+const FENCE_HOURS := [21, 5]
+## Ce que tient le sac (valeur du butin, en euros) ; le grand sac du receleur en tient plus.
+const BAG_CAP := 15000
+const BIG_BAG_CAP := 40000
+## Les lingots pèsent : chaque pile de lingots ralentit la course (au plus -35 %).
+const GOLD_SLOW := 0.1
+const GOLD_SLOW_MAX := 0.35
+## Outils du receleur : [nom, prix].
+const TOOLS := {
+	"crowbar": ["Pied-de-biche", 90],
+	"drill": ["Perceuse à coffre", 650],
+	"big_bag": ["Grand sac", 300],
+}
+## Temps des gestes (secondes) : forcer une porte, couper le courant, prendre une pile du coffre.
+const CROWBAR_TIME := 2.5
+const FUSE_WORK := 2.0
+const GRAB_TIME := 1.2
+## Courant coupé au boîtier électrique : caméras et alarme éteintes pendant ce temps.
+const POWER_CUT := 150.0
+## Perceuse sur la porte du coffre : durée (agence, banque centrale) ; elle se coince parfois.
+const DRILL_TIME := {"agency": 20.0, "central": 35.0}
+const DRILL_JAMS := 2
+## Le directeur menacé ouvre le coffre en ce temps (l'alarme silencieuse part tout de suite).
+const DIRECTOR_TIME := 10.0
+## Après un casse, le coffre (ou les vitrines) reste vide ce temps (2 journées de jeu).
+const HEIST_COOLDOWN := 2160.0
+## Caméras : portée (m) et demi-angle de vue (radians). Elles voient le visage de qui n'est pas masqué.
+const CAMERA_RANGE := 10.0
+const CAMERA_HALF_ANGLE := 0.6
+## Un visage filmé reste « reconnu » ce temps après le passage devant la caméra.
+const FACE_MEMORY := 90.0
+## Vigile de nuit : portée et demi-angle de sa lampe ; il entend le bruit (vitre, perceuse) d'ici.
+const GUARD_SIGHT := 9.0
+const GUARD_HALF_ANGLE := 0.7
+const GUARD_HEARING := 14.0
+## Gardes armés des banques (le jour).
+const GUARD_PISTOL := {"range": 13.0, "cooldown": 1.25, "chance": 0.4, "damage": 9.0}
+## Un garde remarque quelqu'un de masqué dans la banque (à cette distance, après ce temps).
+const MASK_NOTICE := 10.0
+const MASK_NOTICE_TIME := 1.5
+## Retirer son masque hors de vue de la police, sans avoir été reconnu : deux étoiles de moins.
+const UNMASK_STARS := 2
+## Reconnu (visage vu pendant un crime) : la police met plus longtemps à lâcher.
+const IDENTIFIED_LOSE := 1.5
+## Dans la voiture que la police a repérée : plus longtemps aussi.
+const KNOWN_CAR_LOSE := 1.5
+## Un agent ne signale pas un masque plus d'une fois par ce temps.
+const MASK_SUSPICION_GAP := 30.0

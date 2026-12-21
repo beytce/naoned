@@ -44,6 +44,15 @@ var vy := 0.0
 var spin := 0.0
 var tumble := 0.0
 
+## Butin des casses (étape 17), en euros de valeur : il se revend au receleur.
+## jewels : bijoux ; cash : billets marqués du coffre ; gold : lingots (gold_piles : piles portées).
+var loot := {"jewels": 0, "cash": 0, "gold": 0}
+var gold_piles := 0
+## Outils achetés au receleur (pied-de-biche, perceuse, grand sac).
+var tools: Array = []
+## Masque sur le visage (il faut en avoir un : look.mask).
+var mask_on := false
+
 var alive: bool:
 	get: return down_time < 0
 
@@ -67,6 +76,40 @@ func confiscate() -> void:
 	weapons = ["fists"]
 	ammo = {}
 	weapon = "fists"
+
+
+func loot_total() -> int:
+	return int(loot.jewels) + int(loot.cash) + int(loot.gold)
+
+
+## Ce que le sac peut encore contenir.
+func bag_room() -> int:
+	return maxi(0, (RULES.BIG_BAG_CAP if tools.has("big_bag") else RULES.BAG_CAP) - loot_total())
+
+
+func add_loot(kind: String, value: int) -> int:
+	var v := mini(value, bag_room())
+	loot[kind] = int(loot[kind]) + v
+	if kind == "gold" and v > 0:
+		gold_piles += 1
+	return v
+
+
+## Arrêté ou K.-O. : le butin est perdu.
+func drop_loot() -> int:
+	var had := loot_total()
+	loot = {"jewels": 0, "cash": 0, "gold": 0}
+	gold_piles = 0
+	return had
+
+
+func has_mask() -> bool:
+	return String(look.get("mask", "")) != ""
+
+
+## Les lingots ralentissent (1 = normal).
+func burden() -> float:
+	return 1.0 - minf(RULES.GOLD_SLOW_MAX, RULES.GOLD_SLOW * gold_piles)
 
 
 func cycle_weapon(step: int) -> void:
@@ -106,6 +149,7 @@ func _init() -> void:
 	shape.position.y = 0.8
 	add_child(shape)
 	model = CharacterModel.new(look, true)
+	model.set_mask(false)
 	add_child(model)
 
 
@@ -114,6 +158,7 @@ func set_look(l: Dictionary) -> void:
 	look = l.duplicate(true)
 	var old := model
 	model = CharacterModel.new(look, true)
+	model.set_mask(mask_on)
 	model.position = old.position
 	model.rotation = old.rotation
 	model.visible = old.visible
@@ -125,6 +170,12 @@ func set_look(l: Dictionary) -> void:
 var pos2: Vector2:
 	get: return Vector2(position.x, position.z)
 	set(v): position = Vector3(v.x, 0, v.y)
+
+
+## Met ou retire le masque (rien si on n'en a pas).
+func set_mask(on: bool) -> void:
+	mask_on = on and has_mask()
+	model.set_mask(mask_on)
 
 
 func speed() -> float:
@@ -139,7 +190,7 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		return
 	if not alive or stun_time > 0:
 		move = Vector2.ZERO
-	var target := move * (RUN if run else WALK)
+	var target := move * (RUN * burden() if run else WALK)
 	if Flight.step(self, delta):
 		# En l'air : on ne dirige plus rien.
 		vel2 *= exp(-0.4 * delta)

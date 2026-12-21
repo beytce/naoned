@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 10
+const VERSION := 11
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -82,6 +82,8 @@ static func parse(text: String) -> Dictionary:
 		"hour": fposmod(float(data.hour), 24.0) if _nums(data, ["hour"]) else RULES.START_HOUR,
 		# Version 10 : armes confisquées à la consigne du commissariat (rachetables un temps).
 		"impound": _impound(data.get("impound")),
+		# Version 11 : casses (vitrines et coffres vides : id → secondes).
+		"heists_wait": _waits(data.get("heists_wait"), RULES.HEIST_COOLDOWN),
 	}
 
 
@@ -104,7 +106,8 @@ static func _impound(raw) -> Dictionary:
 
 
 ## Apparence du joueur (version 10) : seulement des clés connues, des couleurs valides.
-const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag"]
+const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag", "mask_color"]
+const LOOK_MASKS := ["balaclava", "bandana", "carnival"]
 const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat"]
 const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit"]
 
@@ -116,7 +119,7 @@ static func _look(raw) -> Dictionary:
 	for k in LOOK_COLORS:
 		if raw.get(k) is String and Color.html_is_valid(raw[k]):
 			out[k] = raw[k]
-		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag"]:
+		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag", "mask_color"]:
 			out.erase(k)
 	if raw.get("hair_style") in LOOK_STYLES:
 		out.hair_style = raw.hair_style
@@ -126,6 +129,10 @@ static func _look(raw) -> Dictionary:
 		out.outfit = raw.outfit
 	if raw.get("glasses") == true:
 		out.glasses = true
+	if raw.get("mask") in LOOK_MASKS:
+		out.mask = raw.mask
+		if not out.has("mask_color"):
+			out.mask_color = "#2e2f35"
 	return out
 
 
@@ -162,7 +169,21 @@ static func _player(p: Dictionary) -> Dictionary:
 		"health": clampf(float(p.health), 1.0, RULES.PLAYER_HEALTH) if _nums(p, ["health"]) else RULES.PLAYER_HEALTH,
 		"weapons": weapons, "ammo": ammo, "weapon": weapon,
 		"look": _look(p.get("look")),
+		# Version 11 : butin à revendre, outils du receleur, masque mis.
+		"loot": _loot(p.get("loot")),
+		"gold_piles": clampi(int(p.gold_piles), 0, 50) if _nums(p, ["gold_piles"]) else 0,
+		"tools": (p.tools as Array).filter(func(t): return t is String and RULES.TOOLS.has(t)) if p.get("tools") is Array else [],
+		"mask_on": p.get("mask_on") == true,
 	}
+
+
+static func _loot(raw) -> Dictionary:
+	var out := {"jewels": 0, "cash": 0, "gold": 0}
+	if raw is Dictionary:
+		for k in out:
+			if raw.get(k) is float or raw.get(k) is int:
+				out[k] = clampi(int(raw[k]), 0, RULES.BIG_BAG_CAP)
+	return out
 
 
 static func _nums(d: Dictionary, keys: Array) -> bool:

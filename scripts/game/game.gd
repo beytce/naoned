@@ -45,6 +45,9 @@ var touch: TouchControls
 var menu: PauseMenu
 var saves := SaveManager.new()
 var robbery := Robbery.new()
+## Casses : bijouteries et banques (étape 17).
+var heists: Heists
+var _heist_view: HeistView
 var chop := ChopShop.new(ZONE)
 var jobs := Jobs.new(ZONE)
 ## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
@@ -104,6 +107,8 @@ func _ready() -> void:
 	add_child(traffic)
 	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
 	add_child(police)
+	heists = Heists.new(world, npcs)
+	heists.is_open = clock.is_open
 	combat = Combat.new(world)
 	effects = Effects.new()
 	add_child(effects)
@@ -117,6 +122,8 @@ func _ready() -> void:
 	street.use_engine_shapes(world.prop_shapes)
 	_street_view = StreetPropsView.new(street, world, _decor.decor_material())
 	add_child(_street_view)
+	_heist_view = HeistView.new(heists, _decor.decor_material())
+	add_child(_heist_view)
 	street.on_bend = func(it: Dictionary) -> void:
 		if it.kind == "traffic_light":
 			_decor.tilt_signal(it.prop, it.tilt)
@@ -154,9 +161,14 @@ func _ready() -> void:
 	shop.closed.connect(_close_shop)
 	shop.buy.connect(_buy)
 	shop.reclaim.connect(_reclaim)
+	shop.sell_loot.connect(_sell_loot)
+	shop.buy_tool.connect(_buy_tool)
 	clothes = ClothesMenu.new()
 	add_child(clothes)
-	clothes.preview.connect(func(l: Dictionary): player.set_look(l))
+	clothes.preview.connect(func(l: Dictionary):
+		player.set_look(l)
+		# Dans la cabine, on voit le masque sur le visage.
+		player.model.set_mask(l.has("mask")))
 	clothes.bought.connect(_bought_clothes)
 	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
@@ -296,6 +308,37 @@ func _debug_command(args: Array) -> void:
 				clothes._tint(parts[1])
 			else:
 				clothes._step(parts[1], int(parts[2]))
+		# Étape 17 : « tools » (tous les outils), « maskon balaclava », « loot 3000 »,
+		# « tpsite banque_carillon [in|fuse|vault] ».
+		"tools":
+			player.tools = RULES.TOOLS.keys()
+		"maskon":
+			var l := player.look.duplicate(true)
+			l.mask = parts[1] if parts.size() > 1 else "balaclava"
+			l.mask_color = "#2e2f35"
+			player.set_look(l)
+			player.set_mask(true)
+		"loot":
+			player.add_loot("jewels", int(parts[1]))
+		"tpsite":
+			var site: Dictionary = heists.sites.get(parts[1], {})
+			if not site.is_empty():
+				if player.vehicle:
+					_exit_vehicle()
+				var where: String = parts[2] if parts.size() > 2 else ""
+				var p2: Vector2 = site.it.door_outside
+				match where:
+					"in":
+						p2 = site.it.door_outside + ((site.it.inner as Rect2).get_center() - site.it.door_outside).normalized() * 2.5
+					"fuse":
+						p2 = site.fuse
+					"vault":
+						var vr := heists.door_rect(site, "vault_door")
+						p2 = vr.get_center() + (site.center - vr.get_center()).normalized() * 1.1
+				player.pos2 = p2
+				player.facing = (site.center - p2).angle()
+				camera.snap(player.pos2)
+				_decor.build_around(player.pos2)
 		"closemenu":
 			if clothes.visible:
 				clothes.closed.emit()
@@ -389,6 +432,9 @@ func _physics_process(delta: float) -> void:
 		_do_action()
 	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0:
 		_weapons_input()
+		if Controls.just("mask"):
+			_toggle_mask()
+	police.masked = player.mask_on
 	var horn := false
 	if Controls.just("horn") and player.vehicle:
 		horn = true
@@ -436,6 +482,8 @@ func _physics_process(delta: float) -> void:
 		_police_event(e)
 	for e in robbery.update(delta, player, _interior):
 		_robbery_event(e)
+	for e in heists.update(delta, player, _interior):
+		_heist_event(e)
 	_garage(delta)
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
@@ -536,6 +584,8 @@ func _attack() -> void:
 		player.ammo[id] = int(player.ammo[id]) - 1
 	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles)
 	player.facing = res.facing
+	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
+		_heist_event(e)
 	player.model.rotation.y = -player.facing
 	player.model.attack(w.kind)
 	match w.kind:
@@ -558,6 +608,11 @@ func _attack() -> void:
 				effects.star(res.hits[0].point)
 				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	for h in res.hits:
+		if h.npc and w.kind != "gun" and heists.takedown(h.npc, player.pos2):
+			# Garde assommé par derrière : il ne donne pas l'alerte.
+			sound.play("punch")
+			hud.toast("Garde assommé.", 1.5)
+			continue
 		if h.npc:
 			npcs.hurt(h.npc, h.damage, player.pos2, w.get("knock", false), w.get("stun", 0.0))
 		elif h.vehicle:
@@ -675,7 +730,8 @@ func _knocked_out(delta: float) -> void:
 		player.down_time = -1.0
 		player.since_hurt = 99.0
 		_wake_at(h)
-		hud.toast("Réveil au %s. Frais : %d €" % [h.name, fee], 4.0)
+		var lost := player.drop_loot()
+		hud.toast("Réveil au %s. Frais : %d €%s" % [h.name, fee, " · butin perdu (%d €)" % lost if lost > 0 else ""], 4.0)
 		_save()
 
 
@@ -710,6 +766,8 @@ func _robbery_event(e: Dictionary) -> void:
 			player.money += int(e.amount)
 		"alarm":
 			police.alarm(String(e.get("crime", "robbery")), e.pos)
+			for he in heists.robbery_alarm(_interior, player):
+				_heist_event(he)
 			if String(e.get("guards", "")) != "":
 				npcs.gang_alert(e.guards, e.pos, player.pos2)
 				hud.toast("L'alarme a sonné ! Les vigiles et la police arrivent.", 2.5)
@@ -717,13 +775,127 @@ func _robbery_event(e: Dictionary) -> void:
 				hud.toast("L'alarme a sonné ! La police arrive.", 2.5)
 		"done":
 			sound.play("buy")
-			hud.toast("Caisse vidée : %d €. File !" % e.taken, 2.5)
+			if heists.robbery_done(_interior, npcs.keeper_of(_interior)):
+				hud.toast("Caisse vidée : %d €. Le guichetier t'a lancé son badge : la porte du personnel est ouverte." % e.taken, 4.0)
+			else:
+				hud.toast("Caisse vidée : %d €. File !" % e.taken, 2.5)
 			_save()
 		"left":
 			if e.taken > 0:
 				sound.play("buy", -12.0)
 				hud.toast("Tu pars avec %d €." % e.taken, 2.0)
 			_save()
+
+
+# ————————————————————————— Casses (étape 17) —————————————————————————
+
+func _heist_event(e: Dictionary) -> void:
+	match String(e.kind):
+		"toast":
+			hud.toast(e.text, float(e.get("time", 2.5)))
+		"sound":
+			sound.play(String(e.name), float(e.get("db", 0.0)))
+		"shards":
+			effects.puff(e.pos)
+			effects.star(e.pos)
+		"loot":
+			hud.toast("+%d € de butin dans le sac (%d €)" % [int(e.value), player.loot_total()], 2.0)
+			if not _fence_told:
+				_fence_told = true
+				hud.toast("Le butin se revend la nuit, à La Fouine, derrière les conteneurs des docks.", 4.5)
+		"crime":
+			police.crime(String(e.crime), e.pos)
+		"face":
+			if police.stars > 0:
+				police.identified = true
+		"shot":
+			_police_event(e)
+		"alarm":
+			police.alarm(String(e.crime), e.pos, bool(e.face))
+			sound.honk()
+			var guards := String(e.get("gang", ""))
+			if guards != "":
+				npcs.gang_alert(guards, e.pos, player.pos2)
+			var text := String(e.get("text", ""))
+			hud.toast(text if text != "" else "L'alarme a sonné ! La police arrive.", 2.5)
+			if bool(e.face):
+				hud.toast("Ton visage a été vu : la police te reconnaîtra.", 3.0)
+
+
+var _fence_told := false
+
+
+## Ce qui presse pendant un casse (perceuse, directeur, courant coupé), pour la ligne d'état.
+func _heist_status() -> String:
+	var site := heists.site_of(_interior)
+	if site.is_empty():
+		for id: String in heists.order:
+			var s2: Dictionary = heists.sites[id]
+			if s2.power_off > 0.0 and player.pos2.distance_to(s2.center) < 30.0:
+				site = s2
+		if site.is_empty():
+			return ""
+	var parts := []
+	if not site.drill.is_empty():
+		parts.append("Perceuse %d %%%s" % [int(heists.drill_progress(site) * 100.0), " · coincée !" if site.drill.jammed else ""])
+	if float(site.director_t) >= 0.0:
+		parts.append("Le directeur ouvre le coffre… %d s" % ceili(RULES.DIRECTOR_TIME - float(site.director_t)))
+	if site.power_off > 0.0:
+		parts.append("Courant coupé : %d s" % ceili(site.power_off))
+	if site.alarm:
+		parts.append("ALARME")
+	return "  ·  ".join(parts)
+
+
+## Mettre ou retirer le masque. Retiré hors de vue sans avoir été reconnu : la police perd ta trace.
+func _toggle_mask() -> void:
+	if not player.has_mask():
+		hud.toast("Tu n'as pas de masque. La Maison Bobine en vend.", 2.5)
+		return
+	player.set_mask(not player.mask_on)
+	if player.mask_on:
+		hud.toast("Masque mis.", 1.2)
+		return
+	var lost := police.unmasked()
+	if lost > 0:
+		hud.toast("Masque retiré hors de vue : la police cherche quelqu'un d'autre (%d étoile%s de moins)." % [lost, "s" if lost > 1 else ""], 3.5)
+	elif police.stars > 0 and police.identified:
+		hud.toast("Masque retiré… mais ton visage est connu.", 2.5)
+	else:
+		hud.toast("Masque retiré.", 1.2)
+
+
+func _open_fence(n: Npc) -> void:
+	n.facing = (player.pos2 - n.pos2).angle()
+	if police.stars > 0:
+		n.say("T'as les flics aux fesses ! Dégage, je te connais pas.", 3.0, true)
+		return
+	n.say("Fais voir ce que t'as…", 2.0, true)
+	shop.open(n.person_name + " · receleur", player, "fence")
+	get_tree().paused = true
+
+
+func _sell_loot() -> void:
+	var pay := ShopMenu.fence_price(player)
+	if pay <= 0:
+		return
+	player.money += pay
+	player.drop_loot()
+	sound.play("buy")
+	hud.toast("Butin écoulé : +%d €." % pay, 2.5)
+	shop.refresh(player)
+	_save()
+
+
+func _buy_tool(id: String) -> void:
+	var price := int(RULES.TOOLS[id][1])
+	if player.money < price or player.tools.has(id):
+		return
+	player.money -= price
+	player.tools.append(id)
+	sound.play("buy")
+	shop.refresh(player)
+	_save()
 
 
 # ————————————————————————— Garage clandestin —————————————————————————
@@ -867,6 +1039,9 @@ func _daytime() -> void:
 		# Gégé reste au garage (il achète à toute heure) ; Basile ne sort qu'à ses heures.
 		if who and not who.has_meta("garage"):
 			npcs.set_present(who, jobs.on_duty(c) or jobs.active.get("contact", "") == c)
+	for n in npcs.npcs:
+		if n.has_meta("fence"):
+			npcs.set_present(n, clock.is_open(n.get_meta("hours", [])))
 	VehicleModel.set_night(clock.darkness() > 0.4)
 	var night := 1 if clock.is_night() else 0
 	if night == _night_was:
@@ -906,6 +1081,10 @@ func _police_event(e: Dictionary) -> void:
 				hud.toast("La police tire à vue !", 2.0)
 		"lost":
 			hud.toast("Tu as semé la police.", 2.5)
+		"car_known":
+			hud.toast("La police a repéré ta voiture. Changes-en hors de sa vue.", 3.0)
+		"masked":
+			hud.toast("Un agent te trouve louche avec ce masque !", 2.5)
 		"zap":
 			sound.play("taser", -10.0)
 			effects.zap(e.from, e.to)
@@ -947,6 +1126,11 @@ func _arrested(delta: float) -> void:
 					ammo[w] = int(ammo.get(w, 0)) + int(player.ammo[w])
 			impound = {"weapons": held, "ammo": ammo, "time": RULES.IMPOUND_TIME}
 		player.confiscate()
+		# Le butin est saisi, le masque aussi.
+		var lost := player.drop_loot()
+		if lost > 0:
+			hud.toast("La police a saisi ton butin (%d €)." % lost, 4.0)
+		player.set_mask(false)
 		_wake_at(st)
 		hud.toast("Arrêté. %s%s" % [st.name, " : armes à la consigne (guichet)." if had else "."], 4.0)
 		_save()
@@ -1002,7 +1186,11 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 ## nouvelle tenue fait perdre une étoile (décision du porteur).
 func _close_clothes() -> void:
 	clothes.close()
+	var had_mask := player.has_mask()
 	player.set_look(clothes.owned)
+	player.set_mask(player.mask_on)
+	if player.has_mask() and not had_mask:
+		hud.toast("Masque dans la poche : %s pour le mettre ou l'enlever." % ("M" if Controls.last_device != "gamepad" else Controls.pad("horn")), 4.0)
 	get_tree().paused = false
 	if _new_outfit and police.stars > 0 and not police.seen:
 		police.drop_star()
@@ -1074,10 +1262,15 @@ func _context() -> Array:
 		return ["Voler", "Voler la voiture"]
 	if not robbery.active.is_empty():
 		return []
+	var hc := heists.context(player, _interior)
+	if not hc.is_empty():
+		return [hc[0], hc[1]]
 	var robbed := _robbable_keeper()
 	if robbed:
 		return ["Braquer", "Braquer " + robbed.person_name]
 	var n := npcs.nearest_talkable(player.pos2)
+	if n and n.has_meta("fence"):
+		return ["Receleur", "Parler à %s (butin, outils)" % n.person_name]
 	if n:
 		if n.has_meta("shop"):
 			match String(n.get_meta("shop")):
@@ -1132,13 +1325,19 @@ func _do_action() -> void:
 		return
 	if not robbery.active.is_empty():
 		return
+	if not heists.context(player, _interior).is_empty():
+		for e in heists.act(player, _interior):
+			_heist_event(e)
+		return
 	var robbed := _robbable_keeper()
 	if robbed:
 		robbed.facing = (player.pos2 - robbed.pos2).angle()
 		robbery.start(_interior, robbed)
 		return
 	var n := npcs.nearest_talkable(player.pos2)
-	if n and n.has_meta("shop"):
+	if n and n.has_meta("fence"):
+		_open_fence(n)
+	elif n and n.has_meta("shop"):
 		_open_shop(n)
 	elif n and n.has_meta("contact"):
 		_talk_contact(n)
@@ -1221,6 +1420,7 @@ func _process(delta: float) -> void:
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
+	_heist_view.update(player.pos2, delta)
 	_skids.update(vehicles)
 	player.model.visible = car == null
 	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
@@ -1313,6 +1513,11 @@ func _process(delta: float) -> void:
 		hud.set_status("Arrêté !", true)
 	elif police.arrest > 0:
 		hud.set_status("La police t'arrête ! Fuis !", true)
+	elif not heists.progress().is_empty():
+		var pr := heists.progress()
+		hud.set_status("%s %d %%" % [pr[0], int(pr[1] * 100.0)])
+	elif _heist_status() != "":
+		hud.set_status(_heist_status(), true)
 	elif not robbery.active.is_empty():
 		hud.set_status("Braquage : %d €%s" % [robbery.active.taken, "  ·  alarme !" if robbery.active.alarm else ""], robbery.active.alarm)
 	elif player.stun_time > 0 and _busted < 0:
@@ -1321,6 +1526,10 @@ func _process(delta: float) -> void:
 		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
+	elif player.loot_total() > 0:
+		hud.set_status("Sac : %d € à écouler%s" % [player.loot_total(), " · masqué" if player.mask_on else ""])
+	elif player.mask_on:
+		hud.set_status("Masqué")
 	else:
 		hud.set_status("")
 	hud.set_wanted(police.stars, police.stars > 0 and not police.seen)
@@ -1340,11 +1549,11 @@ func _update_help() -> void:
 			hud.set_help("")
 		"gamepad":
 			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme\nEn voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
-				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"),
+			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nEn voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
+				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"),
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
 		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nEn voiture : Espace frein à main · H klaxon · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -1422,7 +1631,8 @@ func snapshot() -> Dictionary:
 		"zone": ZONE.id,
 		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
-			"ammo": player.ammo, "weapon": player.weapon, "look": player.look},
+			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
+			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on},
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
@@ -1430,6 +1640,7 @@ func snapshot() -> Dictionary:
 		"jobs_wait": jobs.waits.duplicate(),
 		"hour": clock.hour,
 		"impound": impound.duplicate(true),
+		"heists_wait": heists.snapshot(),
 	}
 
 
@@ -1466,6 +1677,11 @@ func _apply_save(s: Dictionary) -> void:
 	player.ammo = s.player.ammo
 	player.weapon = s.player.weapon
 	player.set_look(s.player.get("look", Player.LOOK))
+	player.loot = s.player.get("loot", {"jewels": 0, "cash": 0, "gold": 0}).duplicate()
+	player.gold_piles = int(s.player.get("gold_piles", 0))
+	player.tools = s.player.get("tools", []).duplicate()
+	player.set_mask(bool(s.player.get("mask_on", false)))
+	heists.apply_save(s.get("heists_wait", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

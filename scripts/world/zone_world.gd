@@ -92,6 +92,13 @@ func _init(zone_def: Dictionary) -> void:
 		for w in it.walls:
 			_add_rect(w.rect, "wall")
 		for f in def.furniture:
+			if f.kind in DOOR_KINDS:
+				# Porte qui s'ouvre (casses) : l'entrée est ouverte au départ, les autres fermées.
+				var key: String = def.id + ":" + String(f.kind)
+				var dc := {"kind": "rect", "x": f.x, "y": f.y, "w": f.w, "h": f.h, "tag": f.kind, "door": key, "off": f.kind == "gate"}
+				doors[key] = dc
+				colliders.append(dc)
+				continue
 			_add_rect(Rect2(f.x, f.y, f.w, f.h), f.kind)
 		if def.has("keeper"):
 			colliders.append({"kind": "circle", "x": def.keeper.x, "y": def.keeper.y, "r": 0.35, "tag": "keeper"})
@@ -99,7 +106,7 @@ func _init(zone_def: Dictionary) -> void:
 	var garage: Dictionary = zone.get("chop_shop", {})
 	if garage.has("keeper"):
 		colliders.append({"kind": "circle", "x": garage.keeper.x, "y": garage.keeper.y, "r": 0.35, "tag": "keeper"})
-	for c in zone.get("jobs", {}).get("contacts", []):
+	for c in zone.get("jobs", {}).get("contacts", []) + zone.get("fences", []):
 		colliders.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.35, "tag": "keeper"})
 
 	_index_colliders()
@@ -153,6 +160,25 @@ func _water_walls() -> void:
 				var c := m + into * (off + 0.3)
 				colliders.append({"kind": "obox", "x": c.x, "y": c.y, "hw": len / pieces / 2.0 + 0.3, "hh": 0.3,
 					"rot": dir.angle(), "tag": "water"})
+
+
+## Portes des casses (étape 17) : entrée de la boutique (fermée la nuit), porte du personnel, coffre.
+const DOOR_KINDS := ["gate", "staff_door", "vault_door"]
+## « id de la boutique:sorte » → l'obstacle (off : porte ouverte).
+var doors := {}
+var door_shapes := {}
+
+
+func set_door(key: String, open: bool) -> void:
+	if not doors.has(key):
+		return
+	doors[key].off = open
+	for shape: CollisionShape3D in door_shapes.get(key, []):
+		shape.disabled = open
+
+
+func door_open(key: String) -> bool:
+	return doors.has(key) and bool(doors[key].off)
 
 
 func _add_rect(r: Rect2, tag: String) -> void:
@@ -533,7 +559,7 @@ func colliders_near(p: Vector2, r: float) -> Array:
 	for x in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
 		for y in range(floori((p.y - r) / CELL), floori((p.y + r) / CELL) + 1):
 			for i: int in _cells.get(Vector2i(x, y), []):
-				if not seen.has(i):
+				if not seen.has(i) and not colliders[i].get("off", false):
 					seen[i] = true
 					out.append(colliders[i])
 	return out
@@ -586,6 +612,11 @@ func build_physics(parent: Node3D) -> void:
 		if c.get("tag", "") in LOOSE_TAGS:
 			continue
 		var shape := CollisionShape3D.new()
+		if c.has("door"):
+			if not door_shapes.has(c.door):
+				door_shapes[c.door] = []
+			door_shapes[c.door].append(shape)
+			shape.disabled = bool(c.off)
 		if c.get("tag", "") == "lamp" and c.has("prop"):
 			if not prop_shapes.has(c.prop):
 				prop_shapes[c.prop] = []

@@ -84,8 +84,16 @@ const ZONE := {
 			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			"hours": [9, 19],
 			"furniture": [
-				{"kind": "counter", "x": -28.8, "y": -25.6, "w": 6, "h": 0.8},
+				{"kind": "counter", "x": -27.6, "y": -26.3, "w": 3.7, "h": 0.7},
 				{"kind": "shelf", "x": -28.8, "y": -28.0, "w": 6, "h": 0.7},
+				# Étape 17 : les vitrines se cassent (bijoux dans le sac).
+				{"kind": "showcase", "x": -29.6, "y": -25.2, "w": 0.7, "h": 1.2},
+				{"kind": "showcase", "x": -29.6, "y": -23.7, "w": 0.7, "h": 1.2},
+				{"kind": "showcase", "x": -22.6, "y": -25.2, "w": 0.7, "h": 1.2},
+				{"kind": "showcase", "x": -22.6, "y": -23.7, "w": 0.7, "h": 1.2},
+				{"kind": "showcase", "x": -27.3, "y": -24.4, "w": 1.3, "h": 0.7},
+				{"kind": "showcase", "x": -25.5, "y": -24.4, "w": 1.3, "h": 0.7},
+				{"kind": "gate", "x": -26.55, "y": -21.3, "w": 1.6, "h": 0.3},
 			],
 			"keeper": {"x": -25.75, "y": -26.8, "facing": 90, "name": "Monsieur Fondant", "greeting": "Bienvenue. Vous cherchez un cadeau ?",
 				"look": {"skin": "#e6bb98", "shirt": "#3d3550", "pants": "#2d2430", "hair": "#d7d0e0", "hair_style": "short", "scale": 1.0, "outfit": "suit", "glasses": true}},
@@ -93,6 +101,10 @@ const ZONE := {
 			# alarm : secondes avant l'alarme ; time : secondes pour tout vider ; crime : voir data/rules.gd ;
 			# guards : le gang qui accourt quand l'alarme sonne.
 			"robbery": {"cash_min": 400, "cash_max": 700, "alarm": 2.0, "time": 10.0, "crime": "robbery_big", "guards": "vigiles"},
+			# Étape 17 : casse des vitrines (voir data/banks.gd et scripts/entities/heists.gd). Positions en
+			# mètres depuis le coin de la boutique.
+			"heist": {"kind": "jewelry", "crime": "jewelry_heist", "jewels": [250, 450], "gang": "vigiles",
+				"guards": [], "patrol": [], "cameras": [[0.6, 0.6, 6.0, 6.0]], "fuse": [6.6, 7.95]},
 		},
 	],
 

@@ -243,6 +243,66 @@ def glasses():
 	return b.finish()
 
 
+# Masques (étape 17) : repère de la tête, comme les lunettes. Matériaux cloth (teinte choisie),
+# trim (liseré), gold (dorure du loup).
+
+def masks():
+	# Cagoule : une calotte un peu plus grande que la tête, trouée aux yeux et à la bouche.
+	b = Builder("mask_balaclava", 29, smooth_angle=0.9)
+	bm = ball((0, 0, 0.0), 0.322, 3, 1.0, 1.05, 1.0)
+	kill = []
+	for v in bm.verts:
+		c = v.co
+		eyes = c.x > 0.18 and abs(c.z - 0.01) < 0.075 and abs(c.y) < 0.2
+		mouth = c.x > 0.22 and abs(c.z + 0.135) < 0.045 and abs(c.y) < 0.07
+		if eyes or mouth or c.z < -0.27:
+			kill.append(v)
+	bmesh.ops.delete(bm, geom=kill, context="VERTS")
+	b.add(bm, "cloth", shade)
+	# Liseré autour des yeux, pompon de laine au sommet.
+	b.add(tube((0.29, -0.2, 0.09), (0.29, 0.2, 0.09), 0.018, 0.018, 6), "trim", plain)
+	b.add(tube((0.29, -0.2, -0.07), (0.29, 0.2, -0.07), 0.018, 0.018, 6), "trim", plain)
+	b.add(ball((0, 0, -0.27), 0.25, 2, 1.0, 1.0, 0.25), "cloth", shade)  # col roulé
+	b.finish()
+
+	# Bandana : un foulard noué sur le bas du visage, pointe vers le bas, nœud derrière.
+	b = Builder("mask_bandana", 30, smooth_angle=0.9)
+	bm = ball((0, 0, 0.0), 0.318, 3, 1.0, 1.05, 1.0)
+	kill = [v for v in bm.verts if v.co.z > -0.035 or v.co.z < -0.245]
+	bmesh.ops.delete(bm, geom=kill, context="VERTS")
+	b.add(bm, "cloth", shade)
+	tri = bmesh.new()
+	a = tri.verts.new((0.3, -0.14, -0.2))
+	c = tri.verts.new((0.3, 0.14, -0.2))
+	d = tri.verts.new((0.27, 0.0, -0.36))
+	tri.faces.new((a, c, d))
+	dup = bmesh.ops.duplicate(tri, geom=tri.faces[:])
+	bmesh.ops.reverse_faces(tri, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
+	b.add(tri, "cloth", plain)
+	b.add(ball((-0.31, 0, -0.12), 0.05, 2, 0.8, 1.2, 0.8), "cloth", shade)
+	for s_ in (-1, 1):
+		b.add(tube((-0.32, s_ * 0.02, -0.13), (-0.4, s_ * 0.07, -0.26), 0.022, 0.012, 6), "trim", plain)
+	b.finish()
+
+	# Loup de carnaval : un masque des yeux galbé, liseré doré, petites cornes en volute.
+	b = Builder("mask_carnival", 31, smooth_angle=0.9)
+	bm = ball((0, 0, 0.0), 0.33, 3, 1.0, 1.06, 1.0)
+	kill = []
+	for v in bm.verts:
+		c = v.co
+		keep = c.x > 0.12 and -0.07 < c.z < 0.12 + 0.12 * abs(c.y) and abs(c.y) < 0.29
+		hole = c.x > 0.2 and abs(c.z - 0.01) < 0.05 and 0.04 < abs(c.y) < 0.17
+		if not keep or hole:
+			kill.append(v)
+	bmesh.ops.delete(bm, geom=kill, context="VERTS")
+	b.add(bm, "cloth", shade)
+	for s_ in (-1, 1):
+		b.add(tube((0.27, s_ * 0.16, 0.12), (0.2, s_ * 0.27, 0.22), 0.02, 0.008, 6), "gold", plain)
+		b.add(tube((0.12, s_ * 0.3, 0.02), (-0.15, s_ * 0.31, 0.03), 0.01, 0.01, 5), "trim", plain)
+	b.add(tube((0.33, -0.05, 0.08), (0.33, 0.05, 0.08), 0.012, 0.012, 5), "gold", plain)
+	b.finish()
+
+
 def bmesh_disc_x(r, h, c, sub=12):
 	"""Disque dont l'axe regarde devant (+x)."""
 	bm = bmesh_disc(r, h, (0, 0, 0), sub)
@@ -333,6 +393,7 @@ def main():
 	arm()
 	leg()
 	glasses()
+	masks()
 	backpack()
 	satchel()
 	phone()

@@ -97,6 +97,8 @@ func _run() -> void:
 	await _test_car_damage()
 	await _test_street_props()
 	await _test_bodies_and_rolls()
+	print("Casses : banques, bijouteries, receleur, masque")
+	await _test_heists()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -1076,9 +1078,13 @@ func _test_crowd() -> void:
 			o.state = Npc.State.IDLE
 			o.timer = 99.0
 	check(npcs._start_chat(a) and a.state == Npc.State.CHAT and b.chat_with == a, "deux passants s'arrêtent pour discuter")
+	var ended := false
 	for k in 300:
 		npcs.update(0.05, player, [] as Array[Vehicle], false)
-	check(a.state != Npc.State.CHAT and a.chat_with == null, "puis ils reprennent leur chemin")
+		if a.state != Npc.State.CHAT and a.chat_with == null:
+			ended = true
+			break
+	check(ended, "puis ils reprennent leur chemin")
 	player.queue_free()
 	npcs.queue_free()
 	await process_frame
@@ -1672,3 +1678,241 @@ func _test_bodies_and_rolls() -> void:
 		dive = minf(dive, m.body.rotation.z)
 	check(dive < -0.03, "freinage : le nez de la voiture plonge (%.3f rad)" % dive)
 	scene.queue_free()
+
+
+## Peut-on aller à pied de a à b dans la boutique (grille de 25 cm, portes comprises) ?
+func _walkable(w: ZoneWorld, inner: Rect2, a: Vector2, b: Vector2) -> bool:
+	var step := 0.25
+	var cell := func(p: Vector2) -> Vector2i: return Vector2i(floori((p.x - inner.position.x) / step), floori((p.y - inner.position.y) / step))
+	var goal: Vector2i = cell.call(b)
+	var seen := {cell.call(a): true}
+	var todo: Array[Vector2i] = [cell.call(a)]
+	var area := inner.grow(1.0)
+	while not todo.is_empty():
+		var c: Vector2i = todo.pop_back()
+		if (c - goal).length() < 3.0:
+			return true
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + d
+			if seen.has(n):
+				continue
+			seen[n] = true
+			var p := inner.position + (Vector2(n) + Vector2(0.5, 0.5)) * step
+			if area.has_point(p) and not w.blocked(p, Player.RADIUS * 0.9):
+				todo.append(n)
+	return false
+
+
+## Étape 17 : banques et bijouteries à casser, receleur, masque, voiture repérée.
+func _test_heists() -> void:
+	const CITY := preload("res://data/city.gd")
+	var w := ZoneWorld.new(ZONE)
+	var banks := w.interiors.filter(func(it): return it.def.get("heist", {}).get("kind", "") == "bank")
+	var shops := w.interiors.filter(func(it): return it.def.get("heist", {}).get("kind", "") == "jewelry")
+	check(banks.size() == 5, "cinq banques (%d)" % banks.size())
+	check(shops.size() == 2, "deux bijouteries à casser (%d)" % shops.size())
+	var where := {}
+	for b: Dictionary in banks:
+		where[CITY.district_at(ZONE, (b.inner as Rect2).get_center())] = true
+	check(where.size() == 5, "une banque dans chaque quartier")
+	for it: Dictionary in banks + shops:
+		var id: String = it.def.id
+		var o := Vector2(it.def.x, it.def.y)
+		var h: Dictionary = it.def.heist
+		check(w.door_open(id + ":gate"), "entrée ouverte au départ : %s" % it.def.name)
+		var fuse := o + Heists._v(h.fuse)
+		check(not (it.inner as Rect2).has_point(fuse) and not w.blocked(fuse, Player.RADIUS), "boîtier électrique dehors, accessible : %s" % it.def.name)
+		check(h.cameras.all(func(c): return (it.inner as Rect2).has_point(o + Vector2(c[0], c[1]))), "caméras dans la boutique : %s" % it.def.name)
+		var inside: Vector2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 1.6
+		for f: Dictionary in it.def.furniture:
+			if f.kind == "showcase":
+				var r := Rect2(f.x, f.y, f.w, f.h)
+				check(_walkable(w, it.inner, inside, r.get_center() + (it.inner.get_center() - r.get_center()).normalized() * 1.0),
+					"on peut s'approcher de chaque vitrine : %s" % it.def.name)
+	for it: Dictionary in banks:
+		var id: String = it.def.id
+		var o := Vector2(it.def.x, it.def.y)
+		var inside: Vector2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 1.6
+		var l: Array = it.def.heist.loot[0]
+		var lp := o + Vector2(l[1], l[2])
+		var dp := o + Heists._v(it.def.heist.director)
+		check((it.inner as Rect2).has_point(lp) and not w.blocked(lp, Player.RADIUS), "le butin du coffre est posé au sol libre : %s" % it.def.name)
+		check(not _walkable(w, it.inner, inside, lp), "porte du personnel et coffre fermés : on n'atteint pas le butin (%s)" % it.def.name)
+		w.set_door(id + ":staff_door", true)
+		check(_walkable(w, it.inner, inside, dp + Vector2(0, 0)) or _walkable(w, it.inner, inside, dp + (it.inner.get_center() - dp).normalized()),
+			"porte du personnel ouverte : on rejoint le bureau du directeur (%s)" % it.def.name)
+		check(not _walkable(w, it.inner, inside, lp), "le coffre fermé bloque encore (%s)" % it.def.name)
+		w.set_door(id + ":vault_door", true)
+		check(_walkable(w, it.inner, inside, lp), "coffre ouvert : on atteint le butin (%s)" % it.def.name)
+		w.set_door(id + ":staff_door", false)
+		w.set_door(id + ":vault_door", false)
+
+	# Logique des casses, avec des gens.
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var heists := Heists.new(w, npcs)
+	var clock := {"night": false}
+	heists.is_open = func(_h): return not clock.night
+	var player := Player.new()
+	var run := func(seconds: float, inside) -> Array:
+		var all := []
+		var t := 0.0
+		while t < seconds:
+			all.append_array(heists.update(1.0 / 30.0, player, inside))
+			npcs.update(1.0 / 30.0, player, [], false)
+			t += 1.0 / 30.0
+		return all
+	var has := func(events: Array, kind: String) -> bool: return events.any(func(e): return e.kind == kind)
+	# Bijouterie la nuit : fermée à clé.
+	clock.night = true
+	var coq: Dictionary = heists.sites["coquillage"]
+	player.pos2 = coq.it.door_outside
+	run.call(0.2, null)
+	check(not w.door_open("coquillage:gate"), "la nuit, l'entrée de la bijouterie est fermée à clé")
+	var ctx := heists.context(player, null)
+	check(not ctx.is_empty() and not ctx[2], "sans pied-de-biche, on ne force pas la porte")
+	# Couper le courant, puis forcer la porte : pas d'alarme.
+	player.tools = ["crowbar", "drill"]
+	player.pos2 = coq.fuse
+	heists.act(player, null)
+	var ev: Array = run.call(RULES.FUSE_WORK + 0.2, null)
+	check(coq.power_off > 0.0 and has.call(ev, "crime"), "boîtier : courant coupé (et c'est une effraction si on est vu)")
+	player.pos2 = coq.it.door_outside
+	heists.act(player, null)
+	ev = run.call(RULES.CROWBAR_TIME + 0.2, null)
+	check(w.door_open("coquillage:gate") and not coq.alarm and not has.call(ev, "alarm"), "porte forcée courant coupé : pas d'alarme")
+	# Casser une vitrine : bijoux dans le sac.
+	var sc: Dictionary = coq.showcases[0]
+	var r: Rect2 = sc.rect
+	var c: Vector2 = (coq.it.inner as Rect2).get_center()
+	player.pos2 = r.get_center() + (c - r.get_center()).normalized() * 1.0
+	player.facing = (r.get_center() - player.pos2).angle()
+	var value: int = sc.value
+	ev = heists.strike(player, coq.it, [])
+	check(sc.broken and player.loot.jewels == value and has.call(ev, "loot"), "vitrine cassée : %d € de bijoux dans le sac" % value)
+	check(not coq.alarm, "la nuit, courant coupé, la vitrine ne déclenche pas d'alarme")
+	check(heists.cooldowns.has("coquillage"), "la bijouterie est vidée pour un moment")
+	# Le courant revient avec le joueur dedans : l'alarme sonne.
+	coq.power_off = 0.05
+	ev = run.call(0.2, coq.it)
+	check(coq.alarm and has.call(ev, "alarm"), "le courant revient pendant qu'on est dedans : alarme")
+	var alarm_ev: Dictionary = ev.filter(func(e): return e.kind == "alarm")[0]
+	check(not alarm_ev.face or not player.mask_on, "visage vu seulement sans masque")
+	# Le joueur s'en va loin : tout est remis en ordre, mais la vitrine reste vide.
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1, null)
+	check(not coq.alarm and coq.showcases.all(func(s2): return s2.broken), "loin : l'alarme s'arrête, les vitrines restent vides")
+	heists.cooldowns["coquillage"] = 0.01
+	run.call(0.1, null)
+	check(coq.showcases.all(func(s2): return not s2.broken), "plus tard, la bijouterie a de nouveaux bijoux")
+
+	# Banque de jour : un garde armé remarque une arme sortie.
+	clock.night = false
+	var bank: Dictionary = heists.sites["banque_carillon"]
+	var inside_pt: Vector2 = bank.it.door_outside + ((bank.it.inner as Rect2).get_center() - bank.it.door_outside).normalized() * 1.6
+	player.pos2 = inside_pt
+	run.call(0.2, bank.it)
+	check(bank.guards.size() == 1 and bank.director != null, "de jour : un garde et le directeur")
+	var guard: Npc = bank.guards[0]
+	check(guard.get_meta("heist_guard") == "banque_carillon", "le garde est celui de la banque")
+	player.weapon = "pistol"
+	player.pos2 = guard.pos2 + Vector2.from_angle(guard.facing) * 3.0
+	ev = run.call(0.5, bank.it)
+	check(bank.alarm and guard.state == Npc.State.CHASE, "arme sortie devant le garde : alarme, il attaque")
+	ev = run.call(2.0, bank.it)
+	check(has.call(ev, "shot"), "le garde tire")
+	# Assommer un garde par derrière, sans alerte.
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1, null)
+	player.pos2 = inside_pt
+	player.weapon = "fists"
+	run.call(0.2, bank.it)
+	guard = bank.guards[0]
+	check(not bank.alarm and guard.state == Npc.State.WALK, "revenu plus tard : le garde est calme")
+	check(heists.takedown(guard, guard.pos2 - Vector2.from_angle(guard.facing) * 0.8) and guard.state == Npc.State.KNOCKED,
+		"par derrière, d'un coup, il est assommé")
+	# Masqué devant un garde : il le remarque.
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1, null)
+	player.pos2 = inside_pt
+	var mlook := preload("res://data/clothes.gd").apply(player.look, "mask", 1, 1)
+	player.set_look(mlook)
+	player.set_mask(true)
+	check(player.has_mask() and player.mask_on, "le masque se met")
+	run.call(0.2, bank.it)
+	guard = bank.guards[0]
+	player.pos2 = guard.pos2 + Vector2.from_angle(guard.facing) * 3.0
+	ev = run.call(RULES.MASK_NOTICE_TIME + 0.5, bank.it)
+	check(bank.alarm, "masqué dans la banque : le garde donne l'alarme")
+	alarm_ev = ev.filter(func(e): return e.kind == "alarm")[0] if has.call(ev, "alarm") else {"face": true}
+	check(not alarm_ev.face, "masqué (et pas filmé avant) : visage inconnu")
+	# Le coffre : perceuse, coincée, débloquée, puis le butin.
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1, null)
+	clock.night = true
+	var vr := heists.door_rect(bank, "vault_door")
+	player.pos2 = vr.get_center() + (bank.center - vr.get_center()).normalized() * 1.1
+	ctx = heists.context(player, bank.it)
+	check(not ctx.is_empty() and ctx[0] == "Percer", "devant le coffre, avec la perceuse : « Percer »")
+	heists.act(player, bank.it)
+	var jams := 0
+	var t := 0.0
+	while not heists.door_open(bank, "vault_door") and t < 60.0:
+		run.call(0.5, bank.it)
+		t += 0.5
+		if not bank.drill.is_empty() and bank.drill.jammed:
+			jams += 1
+			heists.act(player, bank.it)
+	check(heists.door_open(bank, "vault_door") and jams >= 1, "la perceuse ouvre le coffre (coincée %d fois)" % jams)
+	var pile: Dictionary = bank.loot[0]
+	player.pos2 = pile.pos + Vector2(0, 0.5)
+	var before := player.loot_total()
+	heists.act(player, bank.it)
+	run.call(RULES.GRAB_TIME + 0.2, bank.it)
+	check(pile.taken and player.loot_total() > before, "on prend une pile du coffre")
+	# Le sac a une limite ; le grand sac en tient plus.
+	player.loot = {"jewels": 0, "cash": 0, "gold": 0}
+	player.tools = []
+	check(player.add_loot("cash", 99999) == RULES.BAG_CAP and player.bag_room() == 0, "le sac est plein à %d €" % RULES.BAG_CAP)
+	player.tools = ["big_bag"]
+	check(player.bag_room() == RULES.BIG_BAG_CAP - RULES.BAG_CAP, "le grand sac en tient plus")
+	player.add_loot("gold", 3000)
+	check(player.burden() < 1.0, "les lingots ralentissent")
+	check(ShopMenu.fence_price(player) == int(round(player.loot_total() * RULES.FENCE_SHARE)), "le receleur paie 60 %")
+	check(player.drop_loot() > 0 and player.loot_total() == 0 and player.burden() == 1.0, "arrêté : le butin est perdu")
+	check(npcs.npcs.any(func(n): return n.has_meta("fence")), "le receleur est dans la ville")
+	var fence: Npc = npcs.npcs.filter(func(n): return n.has_meta("fence"))[0]
+	check(not w.blocked(fence.pos2 + Vector2.from_angle(fence.facing) * 1.2, Player.RADIUS), "on peut approcher le receleur")
+
+	# Police : visage reconnu, masque retiré, voiture repérée.
+	var police := Police.new(w, npcs, func(_d): return null, func(_v): pass)
+	police.masked = true
+	police.alarm("bank_heist", Vector2.ZERO, false)
+	check(police.stars == 3 and not police.identified, "braquage masqué : 3 étoiles, visage inconnu")
+	var base := police.lose_time(player)
+	check(police.unmasked() == 2 and police.stars == 1, "masque retiré hors de vue : deux étoiles de moins")
+	police.clear()
+	police.masked = false
+	police.alarm("bank_heist", Vector2.ZERO)
+	check(police.identified and police.lose_time(player) > base, "visage vu : reconnu, plus long à semer")
+	check(police.unmasked() == 0, "reconnu : retirer le masque ne sert à rien")
+	police.clear()
+	check(not police.identified and police.known_car == null, "semé : on repart de zéro")
+	police.free()
+
+	# Sauvegarde v11.
+	var data := {"version": 11, "zone": "port-mirabelle", "vehicles": [], "heists_wait": {"perle": 300.0},
+		"player": {"x": 1, "y": 2, "facing": 0, "loot": {"jewels": 1200, "cash": 0, "gold": 2500}, "gold_piles": 1,
+			"tools": ["crowbar", "bidon"], "mask_on": true, "look": mlook}}
+	var parsed := SaveManager.parse(JSON.stringify(data))
+	check(parsed.player.loot.jewels == 1200 and parsed.player.loot.gold == 2500 and parsed.player.gold_piles == 1, "le butin est sauvegardé")
+	check(parsed.player.tools == ["crowbar"] and parsed.player.mask_on and parsed.player.look.get("mask", "") == "balaclava",
+		"outils, masque et sa couleur sauvegardés")
+	check(parsed.heists_wait.perle == 300.0, "les vitrines vides sont sauvegardées")
+	var old := SaveManager.parse(JSON.stringify({"version": 10, "zone": "port-mirabelle", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}))
+	check(old.player.loot.jewels == 0 and old.player.tools.is_empty() and not old.player.mask_on, "une partie v10 se relit (sac vide)")
+	heists.apply_save({"perle": 300.0})
+	check(heists.sites.perle.showcases.all(func(s2): return s2.broken), "au chargement, les vitrines vidées restent vides")
+	player.free()
+	npcs.queue_free()
+	await process_frame

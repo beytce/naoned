@@ -32,8 +32,16 @@ static func places_of(z: Dictionary) -> Array:
 	var out := []
 	for it in z.get("interiors", []):
 		var letter := "A" if it.get("shop", "") == "weapons" else "€"
-		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter,
-			"color": Color("#b9a4f0") if letter == "A" else Color("#8fd6c9")})
+		var color := Color("#b9a4f0") if letter == "A" else Color("#8fd6c9")
+		# Étape 17 : banques (B) et bijouteries (◆), en or.
+		match String(it.get("heist", {}).get("kind", "")):
+			"bank":
+				letter = "B"
+				color = Color("#f2c95a")
+			"jewelry":
+				letter = "◆"
+				color = Color("#f2c95a")
+		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color})
 	var g: Dictionary = z.get("chop_shop", {})
 	if not g.is_empty():
 		out.append({"pos": Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0), "letter": "G", "color": Color("#ffb38a")})
