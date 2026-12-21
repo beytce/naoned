@@ -67,14 +67,66 @@ const ZONE := {
 	"buildings": [
 		# L'entrepôt des Chapeaux-Melon, sur les docks.
 		{"id": "melon", "x": 144.5, "y": 20.5, "w": 9, "h": 25, "height": 9, "color": "#b8a58c", "roof": "gable", "roof_color": "#5d5a58", "door": "w"},
-		# Le commissariat, au fond du port.
-		{"id": "commissariat", "x": 120.5, "y": 21, "w": 11, "h": 10.5, "height": 10, "color": "#e2e0da", "roof": "flat", "roof_color": "#7a7f88", "door": "s"},
 		# Le fort de la Pastille et sa tour.
 		{"id": "fort", "x": 85.5, "y": 99.5, "w": 11, "h": 9.5, "height": 5.5, "color": "#e8d9c4", "roof": "flat", "roof_color": "#cdb89c"},
 		{"id": "fort_tour", "x": 91, "y": 101, "w": 4.5, "h": 4.5, "height": 10, "color": "#e8d9c4", "roof": "flat", "roof_color": "#cdb89c"},
 	],
 
 	"interiors": [
+		# Le commissariat du Port (au fond du port) : accueil, guichet de la consigne, bureaux, deux
+		# cellules. On y ressort après une arrestation ; entrer en étant recherché, c'est se rendre.
+		# Les meubles sont en mètres réels, à partir du coin (x, y) du bâtiment.
+		{
+			"id": "commissariat",
+			"name": "Commissariat du Port",
+			"sign": "POLICE",
+			"x": 120, "y": 19, "w": 16, "h": 12,
+			"height": 4.6,
+			"color": "#e6e3dc",
+			"roof_color": "#2f4a7a",
+			"awning": false,
+			"door": {"side": "s", "at": 0.3, "width": 1.8},
+			"no_robbery": "Ici ? Vraiment ? Range ça.",
+			"furniture": [
+				{"kind": "desk", "x": 121.5, "y": 26.4, "w": 5, "h": 0.9},
+				{"kind": "desk", "x": 121, "y": 19.6, "w": 2.2, "h": 0.9},
+				{"kind": "desk", "x": 124.4, "y": 19.6, "w": 2.2, "h": 0.9},
+				{"kind": "bars", "x": 129.8, "y": 19.3, "w": 0.2, "h": 7.9},
+				{"kind": "bars", "x": 130, "y": 23, "w": 5.7, "h": 0.2},
+				{"kind": "bars", "x": 130, "y": 27, "w": 5.7, "h": 0.2},
+				{"kind": "cot", "x": 134.6, "y": 19.8, "w": 0.8, "h": 2.6},
+				{"kind": "cot", "x": 134.6, "y": 23.8, "w": 0.8, "h": 2.6},
+			],
+			"keeper": {"x": 124, "y": 25.4, "facing": 90, "name": "Brigadière Mistral", "greeting": "Commissariat, j'écoute.",
+				"look": {"skin": "#cf9a73", "shirt": "#2f3a52", "pants": "#263248", "hair": "#241e1c", "hair_style": "cap", "scale": 1.0}},
+			# Le guichet de la consigne : on y rachète ses armes confisquées.
+			"shop": "impound",
+			# Après une arrestation, on se retrouve ici, dans le hall, devant les cellules.
+			"wake": {"x": 127, "y": 28.6, "facing": 90},
+		},
+		# Maison Bobine, magasin de vêtements sur le Cours des Dragées.
+		{
+			"id": "bobine",
+			"name": "Maison Bobine",
+			"sign": "MAISON BOBINE",
+			"x": 95, "y": -2, "w": 12, "h": 8,
+			"height": 4.2,
+			"color": "#efe4d2",
+			"roof_color": "#7a3f5a",
+			"door": {"side": "s", "at": 0.5, "width": 1.8},
+			"hours": [9, 20],
+			"furniture": [
+				{"kind": "clothes", "x": 95.6, "y": -1.4, "w": 4, "h": 0.7},
+				{"kind": "clothes", "x": 102.4, "y": -1.4, "w": 4, "h": 0.7},
+				{"kind": "clothes", "x": 95.5, "y": 1, "w": 0.7, "h": 3},
+				{"kind": "fitting", "x": 104.9, "y": 0.4, "w": 1.5, "h": 3.4},
+				{"kind": "counter", "x": 99.3, "y": 1.8, "w": 3, "h": 0.8},
+			],
+			"keeper": {"x": 100.8, "y": 1.0, "facing": 90, "name": "Madame Bobine", "greeting": "Bonjour ! On cherche un nouveau style ?",
+				"look": {"skin": "#e6bb98", "shirt": "#7a3f5a", "pants": "#2e3038", "hair": "#a5532e", "hair_style": "long", "scale": 1.0, "glasses": true}},
+			"shop": "clothes",
+			"robbery": {"cash_min": 120, "cash_max": 260},
+		},
 		{
 			"id": "sardine",
 			"name": "Poissonnerie La Sardine Dorée",

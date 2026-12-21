@@ -1446,8 +1446,8 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	# Encadrement de la porte.
 	for sx in [-1.0, 1.0]:
 		slab.call(t_door + sx * (dw / 2.0 + 0.06), 0.05, CURB, 0.12, 2.35, 0.12, frame, 0.03)
-	# Store en toile rayée : pente vers la rue, festons au bord.
-	var stripes := maxi(2, floori((length - 0.6) / 0.5))
+	# Store en toile rayée : pente vers la rue, festons au bord (pas au commissariat).
+	var stripes := maxi(2, floori((length - 0.6) / 0.5)) if d.get("awning", true) else 0
 	var sw := (length - 0.6) / stripes
 	var tilt := Vector3(out_dir.y * 0.32, 0, -out_dir.x * 0.32)
 	for k in stripes:
@@ -1594,6 +1594,16 @@ func _interior(it: Dictionary) -> Dictionary:
 				_furnish(f, "rack_0", middle)
 			"fridge":
 				_furnish(f, "fridge_0", middle)
+			"desk":
+				_furnish(f, "desk_0", middle)
+			"cot":
+				_furnish(f, "cot_0", middle, {"paint": Color("#8a9aa8")})
+			"bars":
+				_furnish(f, "cell_bars_0", middle)
+			"clothes":
+				_furnish(f, "clothes_rack_0", middle)
+			"fitting":
+				_furnish(f, "fitting_0", middle, {"paint": roof_color})
 			_:
 				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
 				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})

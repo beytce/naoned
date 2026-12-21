@@ -1,15 +1,22 @@
 class_name ShopMenu
 extends CanvasLayer
-## Boutique de l'armurerie : acheter une arme ou des munitions.
+## Boutique de l'armurerie : acheter une arme ou des munitions. Sert aussi au guichet de la
+## consigne du commissariat (mode "impound") : racheter ses armes confisquées.
 ## Navigable à la manette (croix + A), au clavier et au toucher, comme le menu pause.
 
 signal closed
 signal buy(id: String, ammo: bool)
+signal reclaim(id: String)
 
 const C := preload("res://scripts/render/palette.gd")
 const W := preload("res://data/weapons.gd")
 
 var is_open := false
+## "weapons" (armurerie) ou "impound" (consigne).
+var mode := "weapons"
+## La consigne : {weapons: [id], ammo: {id: balles}, time: secondes}.
+var impound := {}
+const RULES := preload("res://data/rules.gd")
 var _title: Label
 var _money: Label
 var _rows: VBoxContainer
@@ -58,7 +65,9 @@ func _ready() -> void:
 	box.add_child(_close)
 
 
-func open(shop_name: String, player: Player) -> void:
+func open(shop_name: String, player: Player, shop_mode := "weapons", held := {}) -> void:
+	mode = shop_mode
+	impound = held
 	is_open = true
 	visible = true
 	_title.text = shop_name
@@ -84,6 +93,11 @@ func refresh(player: Player) -> void:
 	var refocus: Button = null
 	var after_focus := false
 	var next_enabled: Button = null
+	if mode == "impound":
+		_impound_rows(player)
+		var first := _first_enabled()
+		(first if first else _close).call_deferred("grab_focus")
+		return
 	for id: String in W.ORDER:
 		var w: Dictionary = W.WEAPONS[id]
 		if w.price <= 0:
@@ -128,6 +142,31 @@ func refresh(player: Player) -> void:
 		refocus.call_deferred("grab_focus")
 	elif focus_key != "":
 		_close.call_deferred("grab_focus")
+
+
+## Prix du rachat d'une arme à la consigne.
+static func reclaim_price(id: String) -> int:
+	return int(round(float(W.WEAPONS[id].price) * RULES.IMPOUND_SHARE))
+
+
+func _impound_rows(player: Player) -> void:
+	var minutes := ceili(float(impound.get("time", 0.0)) / 60.0)
+	_rows.add_child(_label("Tes armes confisquées. Elles seront détruites dans %d min." % minutes if not impound.is_empty()
+		else "Rien à la consigne à ton nom.", 14, Color(C.INK, 0.7)))
+	for id: String in impound.get("weapons", []):
+		var w: Dictionary = W.WEAPONS[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_rows.add_child(row)
+		var name := _label(w.name, 18, C.INK)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name)
+		var price := reclaim_price(id)
+		var b := _button("Reprendre · %d €" % price, C.ACCENT, Color.WHITE)
+		b.disabled = player.money < price
+		b.pressed.connect(func(): reclaim.emit(id))
+		b.custom_minimum_size.x = 190
+		row.add_child(b)
 
 
 func _first_enabled() -> Button:

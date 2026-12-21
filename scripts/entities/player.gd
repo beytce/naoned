@@ -12,8 +12,10 @@ const RUN := 6.8
 
 const LOOK := {
 	"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a",
-	"hair_style": "short", "scale": 1.0, "backpack": "#ff8f7a",
+	"hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a",
 }
+## Apparence actuelle (le magasin de vêtements la change ; sauvegardée).
+var look: Dictionary = LOOK.duplicate(true)
 
 ## Direction du regard, radians (0 = est).
 var facing := 0.0
@@ -96,8 +98,21 @@ func _init() -> void:
 	shape.shape = cap
 	shape.position.y = 0.8
 	add_child(shape)
-	model = CharacterModel.new(LOOK, true)
+	model = CharacterModel.new(look, true)
 	add_child(model)
+
+
+## Change de tenue : le modèle est refait (même position, même arme).
+func set_look(l: Dictionary) -> void:
+	look = l.duplicate(true)
+	var old := model
+	model = CharacterModel.new(look, true)
+	model.position = old.position
+	model.rotation = old.rotation
+	model.visible = old.visible
+	model.set_weapon(weapon)
+	add_child(model)
+	old.queue_free()
 
 
 var pos2: Vector2:

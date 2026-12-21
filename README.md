@@ -37,12 +37,12 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 
 | Dossier | Rôle |
 |---|---|
-| `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd`, `data/vehicles.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps), modèles de véhicules (taille, vitesse, mélange de la circulation, prix des locations). `data/storefronts.gd` : commerces de rez-de-chaussée des maisons générées (noms, couleurs, store, terrasse). |
+| `data/weapons.gd`, `data/rules.gd`, `data/jobs.gd`, `data/vehicles.gd` | Armes (prix, dégâts, portée), réglages (santé, argent de départ, frais d'hôpital), petits boulots (contacts, paies, temps), modèles de véhicules (taille, vitesse, mélange de la circulation, prix des locations). `data/storefronts.gd` : commerces de rez-de-chaussée des maisons générées (noms, couleurs, store, terrasse). `data/clothes.gd` : vêtements de Maison Bobine (rayons, modèles, couleurs, prix). |
 | `data/zones/`, `data/city.gd` | **La carte, en données** : un quartier = un fichier (rues, maisons, objets, chemins des passants, gang) ; `city.gd` assemble les quartiers en une seule ville. |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). Pour les quartiers en courbes : `street_net.gd` (rues courbes tirées de leurs points de passage), `terrain.gd` (collines, eau, replats, pente des rues plafonnée à 22 %), `city_gen.gd` (maisons, commerces, réverbères, arbres, poubelles, panneaux, feux, places de stationnement et trottoirs générés le long des rues, avec une graine fixe), `traffic_signals.gd` (cycle des feux tricolores et lignes d'arrêt sur les voies). |
 | `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`), vélos et trottinettes en libre-service (`rentals.gd`), voitures garées autour du joueur (`parked.gd`) : la logique de jeu. |
 | `scripts/render/` | Affichage : relief, rues courbes, quais et mer des quartiers en courbes (`city_builder.gd`), décor fusionné avec un seul matériau (`decor.gdshader` : motifs pavés, herbe, toits, ombre au pied des murs, fenêtres allumées), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture, caméra, effet maquette et étalonnage (`tilt_shift.gdshader`). |
-| `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu. |
+| `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), commandes tactiles, menu, boutique et consigne (`shop_menu.gd`), cabine d'essayage (`clothes_menu.gd`). |
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |

@@ -465,8 +465,103 @@ def cafe_table():
 	return b.finish()
 
 
+# ————————————————————— Commissariat et magasin de vêtements (modules de 1 m) —————————————————————
+
+def desk():
+	"""Bureau : plateau en bois, caisson, écran et clavier, dossiers. Devant (visiteur) : Blender -y."""
+	b = Builder("desk_0", 45, smooth_angle=0.75)
+	top = lin("#a8784a")
+	grey = lin("#5d636b")
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 0.72, 0.78, 0.02, 1), "wood", solid(top))
+	b.add(rbox(-0.5, 0.5, -0.46, -0.4, 0.05, 0.72, 0.01, 1), "plain", ao(grey, 0, 0.72, 0.8))
+	for x in (-0.47, 0.47):
+		b.add(rbox(x - 0.03, x + 0.03, -0.45, 0.45, 0.0, 0.72, 0.01, 1), "plain", solid(grey))
+	b.add(rbox(-0.12, 0.12, 0.05, 0.12, 0.78, 0.8, 0.01, 1), "plain", solid(DARK))
+	b.add(rbox(-0.22, 0.22, 0.08, 0.12, 0.86, 1.14, 0.015, 1), "plain", solid(DARK))
+	b.add(rbox(-0.2, 0.2, 0.075, 0.08, 0.88, 1.12, 0.0, 1), "lamp", solid(lin("#9fc4e8")))
+	b.add(tube((0, 0.1, 0.78), (0, 0.1, 0.88), 0.02, 5), "plain", solid(DARK))
+	b.add(rbox(-0.18, 0.18, -0.12, 0.0, 0.78, 0.8, 0.005, 1), "plain", solid(lin("#3a3d44")))
+	rng = random.Random(45)
+	for k in range(3):
+		x = 0.3 + rng.uniform(-0.04, 0.04)
+		z = 0.78 + k * 0.03
+		b.add(rbox(x - 0.11, x + 0.11, -0.2, 0.08, z, z + 0.025, 0.003, 1), "plain",
+			solid(lin(["#f3efe6", "#e8c45a", "#8fb6d8"][k])))
+	return b.finish()
+
+
+def cot():
+	"""Banc de cellule (ou d'attente) : cadre en métal, matelas épais (« paint »)."""
+	b = Builder("cot_0", 46, smooth_angle=0.8)
+	grey = lin("#7c838a")
+	b.add(rbox(-0.5, 0.5, -0.48, 0.48, 0.3, 0.38, 0.02, 1), "metal", solid(grey))
+	for x in (-0.44, 0.44):
+		for y in (-0.42, 0.42):
+			b.add(rbox(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.0, 0.32, 0.01, 1), "metal", solid(grey))
+	b.add(rbox(-0.49, 0.49, -0.46, 0.46, 0.38, 0.5, 0.05, 2), "paint", solid(W))
+	return b.finish()
+
+
+def bars():
+	"""Barreaux de cellule : montants serrés, traverses en bas, au milieu et en haut."""
+	b = Builder("cell_bars_0", 47, smooth_angle=0.8)
+	iron = lin("#4a5058")
+	for k in range(8):
+		x = -0.5 + (k + 0.5) / 8
+		b.add(tube((x, 0, 0.0), (x, 0, 2.6), 0.022, 6), "metal", solid(iron))
+	for z in (0.06, 1.15, 2.55):
+		b.add(rbox(-0.5, 0.5, -0.04, 0.04, z - 0.04, z + 0.04, 0.01, 1), "metal", solid(iron))
+	return b.finish()
+
+
+def clothes_rack():
+	"""Portant de vêtements : barre sur deux pieds, chemises et vestes sur cintres, couleurs variées."""
+	b = Builder("clothes_rack_0", 48, smooth_angle=0.8)
+	chrome = lin("#b9bdc2")
+	for x in (-0.46, 0.46):
+		b.add(tube((x, 0, 0.0), (x, 0, 1.55), 0.018, 6), "metal", solid(chrome))
+		b.add(tube((x, -0.25, 0.01), (x, 0.25, 0.01), 0.02, 6), "metal", solid(chrome))
+	b.add(tube((-0.5, 0, 1.55), (0.5, 0, 1.55), 0.018, 6), "metal", solid(chrome))
+	cols = ["#2f3a52", "#a83f3f", "#ebe8e1", "#5f6e4a", "#d0a94f", "#8fb6d8", "#2e2f35", "#e39aa8", "#c9b89a"]
+	rng = random.Random(48)
+	for k in range(5):
+		x = -0.38 + k * 0.19
+		c = lin(cols[rng.randrange(len(cols))])
+		length = rng.uniform(0.7, 1.0)
+		b.add(tube((x, 0, 1.55), (x, 0, 1.48), 0.008, 4), "metal", solid(chrome))
+		b.add(rbox(x - 0.06, x + 0.06, -0.24, 0.24, 1.48 - length, 1.48, 0.04, 2), "plain",
+			lambda co, n, c=c: scale_col(c, 0.85 if n.z < -0.5 else 1.0))
+	return b.finish()
+
+
+def fitting():
+	"""Cabine d'essayage : cadre en bois, rideau ondulé (« paint ») sur le devant, miroir au fond."""
+	b = Builder("fitting_0", 49, smooth_angle=0.8)
+	for x in (-0.5, 0.46):
+		b.add(rbox(x, x + 0.04, -0.5, 0.5, 0.0, 2.2, 0.01, 1), "wood", solid(WOOD))
+	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 2.16, 2.22, 0.01, 1), "wood", solid(WOOD))
+	b.add(rbox(-0.36, 0.36, 0.44, 0.48, 0.3, 2.0, 0.01, 1), "glass", solid(lin("#cfe3ee")))
+	bm = bmesh.new()
+	rows = []
+	for i in range(13):
+		x = -0.46 + i * 0.92 / 12
+		y = -0.47 + 0.03 * math.sin(i * math.pi / 1.5)
+		rows.append((bm.verts.new((x, y, 0.15)), bm.verts.new((x, y, 2.1))))
+	for i in range(12):
+		bm.faces.new((rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]))
+	dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
+	bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
+	b.add(bm, "paint", lambda co, n: scale_col(W, 0.82 + 0.18 * (co.z / 2.1)))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
+	desk()
+	cot()
+	bars()
+	clothes_rack()
+	fitting()
 	traffic_light()
 	sign("sign_priority_0", 43, priority_face)
 	sign("sign_crossing_0", 44, crossing_face)

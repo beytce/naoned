@@ -106,6 +106,12 @@ static func build(generate := true) -> Dictionary:
 		city.jobs.drops.append_array(j.get("drops", []))
 	city.width = width
 	city.height = height
+	# Le réveil après une arrestation : dans le hall du commissariat, s'il a un intérieur.
+	for it: Dictionary in city.interiors:
+		if it.has("wake") and city.has("police_station"):
+			city.police_station.x = it.wake.x
+			city.police_station.y = it.wake.y
+			city.police_station.facing = it.wake.get("facing", 90)
 	# Rues des boucles de circulation (la génération n'y gare des voitures que si la rue est large).
 	city.traffic_loops = loops.map(func(lp): return lp.nodes)
 	if curved.size != Vector2.ZERO:
@@ -297,6 +303,9 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 		for f: Dictionary in it.get("furniture", []):
 			f.x = snappedf(f.x + shift.x, 0.01)
 			f.y = snappedf(f.y + shift.y, 0.01)
+		if it.has("wake"):
+			it.wake.x = snappedf(float(it.wake.x) + shift.x, 0.01)
+			it.wake.y = snappedf(float(it.wake.y) + shift.y, 0.01)
 		if it.has("keeper"):
 			it.keeper.x = snappedf(it.keeper.x + shift.x, 0.01)
 			it.keeper.y = snappedf(it.keeper.y + shift.y, 0.01)

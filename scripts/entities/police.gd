@@ -148,6 +148,15 @@ func alarm(kind: String, pos: Vector2) -> void:
 	_report(kind, pos, false)
 
 
+## Une étoile de moins (le joueur a changé de tenue hors de vue).
+func drop_star() -> void:
+	var s := stars
+	if s <= 1:
+		clear()
+		return
+	points = float(RULES.WANTED_STEPS[s - 2])
+
+
 ## Fin de la poursuite (semé, arrêté ou K.-O.) : tout le monde rentre.
 func clear() -> void:
 	points = 0.0

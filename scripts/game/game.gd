@@ -24,6 +24,11 @@ var police: Police
 var combat: Combat
 var effects: Effects
 var shop: ShopMenu
+var clothes: ClothesMenu
+## La consigne du commissariat : armes confisquées rachetables {weapons, ammo, time}, {} si vide.
+var impound := {}
+## Tenue changée pendant cette visite au magasin (pour semer la police en sortant).
+var _new_outfit := false
 var camera: CameraRig
 var hud: Hud
 var touch: TouchControls
@@ -125,6 +130,12 @@ func _ready() -> void:
 	add_child(shop)
 	shop.closed.connect(_close_shop)
 	shop.buy.connect(_buy)
+	shop.reclaim.connect(_reclaim)
+	clothes = ClothesMenu.new()
+	add_child(clothes)
+	clothes.preview.connect(func(l: Dictionary): player.set_look(l))
+	clothes.bought.connect(_bought_clothes)
+	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
 
 	var restored := saves.load_game()
@@ -204,6 +215,19 @@ func _debug_command(args: Array) -> void:
 			# « spawn berline 40 24 » : pose un véhicule (essais).
 			_add_vehicle({"id": "d%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#ffb38a",
 				"x": float(parts[2]), "y": float(parts[3]), "heading": 0.0})
+		"wear":
+			# « wear top 2 3 » : enfile un vêtement (essais).
+			player.set_look(preload("res://data/clothes.gd").apply(player.look, parts[1], int(parts[2]), int(parts[3])))
+		"cstep":
+			if parts[2] == "c":
+				clothes._tint(parts[1])
+			else:
+				clothes._step(parts[1], int(parts[2]))
+		"closemenu":
+			if clothes.visible:
+				clothes.closed.emit()
+			elif shop.visible:
+				shop.closed.emit()
 		"restart":
 			_restart()
 			return
@@ -214,7 +238,7 @@ func _debug_command(args: Array) -> void:
 	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
-		"ammo": player.ammo, "shop": shop.visible, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
+		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
 		"unseen": police.unseen_time, "garage_wait": chop.wait, "job": _job_title(), "hour": clock.hour, "night": clock.is_night(),
@@ -365,6 +389,10 @@ func _physics_process(delta: float) -> void:
 		_interior = inside
 		if inside and not clock.is_open(inside.def.get("hours", [])):
 			hud.toast("%s : fermé. Ouvre à %d h." % [inside.def.name, int(inside.def.hours[0])], 2.5)
+		elif inside and inside.def.id == "commissariat" and police.stars > 0 and _busted < 0 and player.alive:
+			# Recherché, on entre au commissariat : c'est se rendre.
+			hud.toast("Tu es recherché : la brigadière t'arrête au guichet.", 3.0)
+			_busted = 0.0
 		elif inside:
 			hud.toast(inside.def.name, 2.0)
 			var keeper := npcs.keeper_of(inside)
@@ -372,6 +400,11 @@ func _physics_process(delta: float) -> void:
 				keeper.say(inside.def.keeper.greeting, 2.5, true)
 	_horn_bubble = maxf(0.0, _horn_bubble - delta)
 
+	if not impound.is_empty():
+		impound.time = float(impound.time) - delta
+		if impound.time <= 0.0:
+			impound = {}
+			hud.toast("La consigne a détruit tes armes confisquées.", 3.0)
 	_save_timer += delta
 	if _save_timer > 4.0:
 		_save_timer = 0.0
@@ -721,9 +754,19 @@ func _arrested(delta: float) -> void:
 		_busted = -1.0
 		var st: Dictionary = ZONE.police_station
 		var had := player.weapons.size() > 1
+		if had:
+			# Les armes partent à la consigne (on peut les racheter un temps), avec les anciennes.
+			var held: Array = impound.get("weapons", []).duplicate()
+			var ammo: Dictionary = impound.get("ammo", {}).duplicate()
+			for w: String in player.weapons:
+				if w != "fists" and not held.has(w):
+					held.append(w)
+				if player.ammo.has(w):
+					ammo[w] = int(ammo.get(w, 0)) + int(player.ammo[w])
+			impound = {"weapons": held, "ammo": ammo, "time": RULES.IMPOUND_TIME}
 		player.confiscate()
 		_wake_at(st)
-		hud.toast("Arrêté. Sortie du %s%s" % [st.name, " : armes confisquées." if had else "."], 4.0)
+		hud.toast("Arrêté. %s%s" % [st.name, " : armes à la consigne (guichet)." if had else "."], 4.0)
 		_save()
 
 
@@ -731,8 +774,59 @@ func _arrested(delta: float) -> void:
 
 func _open_shop(keeper: Npc) -> void:
 	keeper.facing = (player.pos2 - keeper.pos2).angle()
-	shop.open(keeper.get_meta("shop_name"), player)
+	match String(keeper.get_meta("shop")):
+		"impound":
+			if impound.is_empty():
+				keeper.say("Rien à la consigne à ton nom.", 2.5, true)
+				return
+			shop.open("Consigne du commissariat", player, "impound", impound)
+		"clothes":
+			_new_outfit = false
+			clothes.open(keeper.get_meta("shop_name"), player)
+			# Rien par-dessus le menu : on veut voir le personnage essayer.
+			hud.set_help("")
+			hud.set_prompt("")
+		_:
+			shop.open(keeper.get_meta("shop_name"), player)
 	get_tree().paused = true
+
+
+## Racheter une arme confisquée (30 % du prix, munitions rendues).
+func _reclaim(id: String) -> void:
+	var price := ShopMenu.reclaim_price(id)
+	if player.money < price or not impound.get("weapons", []).has(id):
+		return
+	player.money -= price
+	player.give_weapon(id, int(impound.ammo.get(id, 0)))
+	impound.weapons.erase(id)
+	impound.ammo.erase(id)
+	if impound.weapons.is_empty():
+		impound = {}
+		shop.impound = {}
+	sound.play("buy")
+	shop.refresh(player)
+	_save()
+
+
+func _bought_clothes(look: Dictionary, price: int) -> void:
+	player.money -= price
+	player.set_look(look)
+	_new_outfit = true
+	sound.play("buy")
+	_save()
+
+
+## Sortie de la cabine : on remet ce qu'on a payé. Recherché mais hors de vue de la police, une
+## nouvelle tenue fait perdre une étoile (décision du porteur).
+func _close_clothes() -> void:
+	clothes.close()
+	player.set_look(clothes.owned)
+	get_tree().paused = false
+	if _new_outfit and police.stars > 0 and not police.seen:
+		police.drop_star()
+		hud.toast("Nouvelle tenue : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
+	_new_outfit = false
+	_save()
 
 
 func _close_shop() -> void:
@@ -804,6 +898,9 @@ func _context() -> Array:
 	var n := npcs.nearest_talkable(player.pos2)
 	if n:
 		if n.has_meta("shop"):
+			match String(n.get_meta("shop")):
+				"impound": return ["Consigne", "Consigne : reprendre tes armes"]
+				"clothes": return ["Essayer", "Essayer des vêtements"]
 			return ["Acheter", "Acheter chez " + n.person_name]
 		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
 		return ["Parler", "Parler à " + n.person_name if named else "Parler"]
@@ -952,7 +1049,7 @@ func _process(delta: float) -> void:
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
-		v.model.set_driver(v.driver if not v.driver.is_empty() else (Player.LOOK if v == car else {}))
+		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
 		v.model.sync(v, delta)
 		v.model.position.y = lerpf(v.model.position.y, _ground_at(v.pos2), minf(1.0, delta * 12))
 		# Sur une pente, la voiture penche avec la rue (avant/arrière, et un peu de côté).
@@ -984,7 +1081,7 @@ func _process(delta: float) -> void:
 	camera.follow(player.pos2, vel, mode, car.impact if car else 0.0, delta, world.relief_at(player.pos2))
 
 	# Interface
-	var ctx := [] if (menu.is_open or shop.is_open or not player.alive) else _context()
+	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
 	var prompt := ""
 	if not ctx.is_empty() and Controls.last_device != "touch":
 		prompt = ("(A) " if Controls.last_device == "gamepad" else "E · ") + ctx[1]
@@ -1116,13 +1213,14 @@ func snapshot() -> Dictionary:
 		"zone": ZONE.id,
 		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
-			"ammo": player.ammo, "weapon": player.weapon},
+			"ammo": player.ammo, "weapon": player.weapon, "look": player.look},
 		"driving": player.vehicle.id if player.vehicle else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,
 		"jobs_wait": jobs.waits.duplicate(),
 		"hour": clock.hour,
+		"impound": impound.duplicate(true),
 	}
 
 
@@ -1156,6 +1254,8 @@ func _apply_save(s: Dictionary) -> void:
 	player.weapons = s.player.weapons
 	player.ammo = s.player.ammo
 	player.weapon = s.player.weapon
+	player.set_look(s.player.get("look", Player.LOOK))
+	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:
 			_enter(v, false)

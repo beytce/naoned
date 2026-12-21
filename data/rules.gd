@@ -42,6 +42,10 @@ const CRIMES := {
 }
 ## Une voiture garée qu'on force a une chance sur trois d'avoir une alarme (les passants l'entendent).
 const CAR_ALARM_CHANCE := 0.35
+## Consigne du commissariat : les armes confisquées s'y rachètent à 30 % de leur prix (munitions
+## rendues avec), pendant une journée de jeu (18 min) ; ensuite elles sont détruites.
+const IMPOUND_SHARE := 0.3
+const IMPOUND_TIME := 1080.0
 ## Points pour atteindre 1, 2, 3, 4, 5 étoiles.
 const WANTED_STEPS := [20, 50, 110, 200, 320]
 const WANTED_MAX_POINTS := 400

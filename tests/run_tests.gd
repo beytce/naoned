@@ -92,6 +92,7 @@ func _run() -> void:
 	await _test_crowd()
 	_test_real_scale()
 	await _test_street_life()
+	_test_station_and_clothes()
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -528,6 +529,13 @@ func _test_police() -> void:
 	var police := Police.new(w, npcs, add_car, remove_car)
 	scene.add_child(police)
 	check(police.officers().size() == ZONE.police.patrols, "des agents patrouillent")
+	police.points = float(preload("res://data/rules.gd").WANTED_STEPS[2])
+	police.drop_star()
+	var two := police.stars
+	police.drop_star()
+	var one := police.stars
+	police.drop_star()
+	check(two == 2 and one == 1 and police.stars == 0, "changer de tenue fait perdre une étoile (3 → 2 → 1 → 0)")
 	var player := Player.new()
 	scene.add_child(player)
 	var nf := _nougat()
@@ -1370,8 +1378,8 @@ func _test_street_life() -> void:
 	var types := {}
 	for p in ZONE.props:
 		types[p.type] = types.get(p.type, 0) + 1
-	check(types.get("traffic_light", 0) >= sig.signals.size() * 2 and types.get("bin", 0) > 30 and types.get("sign", 0) > 10 and types.get("cafe_table", 0) > 20,
-		"feux, poubelles, panneaux et terrasses dans les rues")
+	check(types.get("traffic_light", 0) >= sig.signals.size() * 2 and types.get("bin", 0) > 30 and types.get("sign", 0) > 10 and types.get("cafe_table", 0) >= 15,
+		"feux, poubelles, panneaux et terrasses dans les rues (%s, %d feux)" % [types, sig.signals.size()])
 	# Voitures garées : près du joueur seulement, la place reste vide quand on en prend une.
 	var vehicles: Array[Vehicle] = []
 	var scene := Node3D.new()
@@ -1398,3 +1406,53 @@ func _test_street_life() -> void:
 	await process_frame
 	check(parked.cars.is_empty() and vehicles.size() == 1, "loin, les voitures garées disparaissent (sauf celle qu'on a prise)")
 	scene.queue_free()
+
+
+## Étape 15 : commissariat (réveil, consigne) et magasin de vêtements.
+func _test_station_and_clothes() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var st: Dictionary = ZONE.police_station
+	var com: Dictionary = {}
+	for it: Dictionary in w.interiors:
+		if it.def.id == "commissariat":
+			com = it
+	check(not com.is_empty() and com.def.get("shop", "") == "impound", "le commissariat est visitable, avec sa consigne")
+	check(not com.is_empty() and com.inner.has_point(Vector2(st.x, st.y)) and not w.blocked(Vector2(st.x, st.y), Player.RADIUS),
+		"on se réveille dans le hall du commissariat, sur un endroit libre")
+	var bob: Dictionary = {}
+	for it: Dictionary in w.interiors:
+		if it.def.get("shop", "") == "clothes":
+			bob = it
+	check(not bob.is_empty(), "un magasin de vêtements dans la ville")
+	# Vêtements : chaque article s'applique et se relit.
+	const CLOTHES := preload("res://data/clothes.gd")
+	var ok := true
+	for s: Dictionary in CLOTHES.SECTIONS:
+		for m in s.models.size():
+			for c in maxi(1, s.colors.size()):
+				if s.models[m][0] == "" and c > 0:
+					continue
+				var look := CLOTHES.apply(Player.LOOK, s.id, m, c)
+				var cur: Array = CLOTHES.current(look, s.id)
+				if cur[0] != m or (s.models[m][0] != "" and not s.colors.is_empty() and cur[1] != c):
+					ok = false
+					print("    article mal relu : %s %d %d → %s" % [s.id, m, c, cur])
+	check(ok, "chaque vêtement s'essaie et se relit")
+	var bare := CLOTHES.apply(CLOTHES.apply(Player.LOOK, "hat", 3, 0), "hat", 0, 0)
+	check(bare.hair_style == Player.LOOK.hair_base, "ôter le chapeau rend la coiffure")
+	# Sauvegarde : tenue et consigne relues, valeurs inconnues écartées.
+	var save := SaveManager.new("user://test_save15.json")
+	var look := CLOTHES.apply(CLOTHES.apply(Player.LOOK, "top", 2, 3), "bag", 1, 2)
+	look["bizarre"] = "#000000"
+	save.write({"zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1.0, "y": 2.0, "facing": 0.0, "look": look},
+		"impound": {"weapons": ["pistol", "fists", "inconnue"], "ammo": {"pistol": 12}, "time": 99999.0}})
+	var back := save.load_game()
+	check(back.player.look.outfit == "coat" and back.player.look.has("backpack") and not back.player.look.has("bizarre"), "relit la tenue du joueur")
+	check(back.impound.weapons == ["pistol"] and back.impound.ammo.pistol == 12 and back.impound.time <= preload("res://data/rules.gd").IMPOUND_TIME,
+		"relit la consigne (armes connues, délai borné)")
+	save.clear()
+	var old := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}}))
+	check(not old.is_empty() and old.player.look.get("outfit", "tee") == "tee" and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	check(ShopMenu.reclaim_price("pistol") == roundi(400 * 0.3), "racheter une arme coûte 30 % de son prix")

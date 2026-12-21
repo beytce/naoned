@@ -155,8 +155,8 @@ const ZONE := {
 
 	# Où l'on se réveille après avoir été mis K.-O. (le dispensaire est sur le Quai du Port).
 	"hospital": {"x": 78.8, "y": 59, "facing": 0, "name": "Dispensaire du Port"},
-	# Arrêté par la police : on ressort ici (armes confisquées), face au port.
-	"police_station": {"x": 126, "y": 33.2, "facing": 90, "name": "Commissariat du Port"},
+	# Arrêté par la police : on se retrouve dans le hall du commissariat (Quais), armes confisquées.
+	"police_station": {"x": 127, "y": 29, "facing": 90, "name": "Commissariat du Port"},
 	# Garage clandestin : on y revend les voitures volées. x, y, w, h : l'aire où se garer
 	# (le bout de l'impasse, hors circulation). Prix pour une voiture intacte, réduit selon les dégâts.
 	# wait : secondes avant que l'atelier reprenne une voiture.

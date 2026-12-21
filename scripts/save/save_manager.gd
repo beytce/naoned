@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 9
+const VERSION := 10
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -80,7 +80,53 @@ static func parse(text: String) -> Dictionary:
 		"jobs_wait": _waits(data.get("jobs_wait"), 600.0),
 		# Version 7 : l'heure qu'il est dans la ville (les anciennes parties reprennent le matin).
 		"hour": fposmod(float(data.hour), 24.0) if _nums(data, ["hour"]) else RULES.START_HOUR,
+		# Version 10 : armes confisquées à la consigne du commissariat (rachetables un temps).
+		"impound": _impound(data.get("impound")),
 	}
+
+
+## La consigne : {weapons: [id], ammo: {id: balles}, time: secondes restantes} ; {} si vide.
+static func _impound(raw) -> Dictionary:
+	if not raw is Dictionary or not _nums(raw, ["time"]) or not raw.get("weapons") is Array:
+		return {}
+	var weapons := []
+	for w in raw.weapons:
+		if w is String and WEAPONS.has(w) and w != "fists" and not weapons.has(w):
+			weapons.append(w)
+	if weapons.is_empty():
+		return {}
+	var ammo := {}
+	if raw.get("ammo") is Dictionary:
+		for k in raw.ammo:
+			if weapons.has(k) and (raw.ammo[k] is float or raw.ammo[k] is int):
+				ammo[k] = maxi(0, int(raw.ammo[k]))
+	return {"weapons": weapons, "ammo": ammo, "time": clampf(float(raw.time), 0.0, RULES.IMPOUND_TIME)}
+
+
+## Apparence du joueur (version 10) : seulement des clés connues, des couleurs valides.
+const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag"]
+const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat"]
+const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit"]
+
+
+static func _look(raw) -> Dictionary:
+	var out: Dictionary = Player.LOOK.duplicate(true)
+	if not raw is Dictionary:
+		return out
+	for k in LOOK_COLORS:
+		if raw.get(k) is String and Color.html_is_valid(raw[k]):
+			out[k] = raw[k]
+		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag"]:
+			out.erase(k)
+	if raw.get("hair_style") in LOOK_STYLES:
+		out.hair_style = raw.hair_style
+	if raw.get("hair_base") in LOOK_STYLES:
+		out.hair_base = raw.hair_base
+	if raw.get("outfit") in LOOK_OUTFITS:
+		out.outfit = raw.outfit
+	if raw.get("glasses") == true:
+		out.glasses = true
+	return out
 
 
 static func _shops(raw) -> Dictionary:
@@ -115,6 +161,7 @@ static func _player(p: Dictionary) -> Dictionary:
 		"money": maxi(0, int(p.money)) if _nums(p, ["money"]) else RULES.START_MONEY,
 		"health": clampf(float(p.health), 1.0, RULES.PLAYER_HEALTH) if _nums(p, ["health"]) else RULES.PLAYER_HEALTH,
 		"weapons": weapons, "ammo": ammo, "weapon": weapon,
+		"look": _look(p.get("look")),
 	}
 
 
