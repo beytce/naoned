@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 6
+const VERSION := 7
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -22,30 +22,30 @@ const NODE_EVERY := 7.0
 const CLEARANCE := 0.6
 
 const STYLES := {
-	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
+	"panier": {"width": [5.0, 8.5], "depth": [8.8, 14.3], "height": [7.0, 13.5],
 		"colors": ["#f0d49a", "#ecb985", "#e39a63", "#f2e2c0", "#e7a77f", "#f5ead2", "#f1cf78", "#d98e5e", "#efd9b8", "#e8c08a"],
 		"roofs": ["gable", "gable", "hip", "gable", "flat"],
 		"roof_colors": ["#b8532f", "#ac4a2b", "#c2603a", "#a04428", "#b65733"]},
-	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 10.5],
+	"port": {"width": [9.0, 15.0], "depth": [10.0, 16.9], "height": [6.0, 10.5],
 		"colors": ["#e8e0d0", "#dccfb5", "#eee2c8", "#d3c9b8", "#ebd0a0", "#dcd6c8"],
 		"roofs": ["flat", "gable", "flat"],
 		"roof_colors": ["#7d838c", "#ac4a2b", "#6c737c", "#8f959c"]},
-	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [12.5, 16.5],
+	"cours": {"width": [9.0, 12.5], "depth": [11.2, 15.6], "height": [12.5, 16.5],
 		"colors": ["#f3e9d4", "#ecdfc4", "#e8d4b0", "#f6efe0", "#eddcbc", "#f1dfc0"],
 		"roofs": ["hip", "flat", "hip"],
 		"roof_colors": ["#5c6774", "#687482", "#525c68"]},
 	# Zone Biscuit : maisons ouvrières en brique et petits immeubles.
-	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 12.0],
+	"biscuit": {"width": [6.0, 10.0], "depth": [10.0, 15.6], "height": [6.0, 12.0],
 		"colors": ["#c8714f", "#bb6244", "#dcd5c8", "#cfc6b6", "#e6d2aa", "#b35e43", "#e2dacc", "#d4825a"],
 		"roofs": ["flat", "gable", "flat", "flat"],
 		"roof_colors": ["#7c7a75", "#8c8983", "#6f6d69", "#ac4a2b", "#95928b", "#64625e"]},
 	# Hauts-Pralines : grandes villas claires dans leurs jardins.
-	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.5, 10.5],
+	"pralines": {"width": [9.0, 13.0], "depth": [10.6, 15.6], "height": [6.5, 10.5],
 		"colors": ["#f6f0e2", "#f1e6cf", "#f5ead5", "#ece0c8", "#f3e5cc", "#f8f4ea", "#efdcbb"],
 		"roofs": ["hip", "hip", "flat", "gable"],
 		"roof_colors": ["#ac4a2b", "#5c6774", "#b8532f", "#687482", "#a04428"]},
 	# Plage : villas basses et larges, toits à quatre pans.
-	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
+	"plage": {"width": [7.0, 11.0], "depth": [8.8, 13.0], "height": [5.0, 9.0],
 		"colors": ["#fbf6ec", "#f6ecd6", "#f5dfb2", "#f1cf98", "#e8efec", "#f3d1b0", "#f9eed2", "#ffffff", "#ecdcb9"],
 		"roofs": ["hip", "flat", "hip", "gable"],
 		"roof_colors": ["#b8532f", "#c2603a", "#ac4a2b", "#c46a45", "#a04428", "#7d838c"]},
@@ -461,8 +461,8 @@ func _infill() -> void:
 			var x := a.position.x + 2.0
 			while x < a.end.x - 2.0:
 				spots.append(Vector2(x, y))
-				x += 3.0
-			y += 3.0
+				x += 2.0
+			y += 2.0
 	# Mélange déterministe.
 	for i in range(spots.size() - 1, 0, -1):
 		var j := rng.randi() % (i + 1)
@@ -491,7 +491,7 @@ func _infill() -> void:
 					var st: Dictionary = net.streets[n.street]
 					_add_house(c, w, d, rot, style, st)
 					# Un peu d'espace autour (réserve), le mur lui-même pour les chemins des passants.
-					_take(obox_poly(c.x, c.y, w, d, rot, 0.4))
+					_take(obox_poly(c.x, c.y, w, d, rot, 0.15))
 					_take(obox_poly(c.x, c.y, w, d, rot, -0.08), true)
 					done = true
 					break

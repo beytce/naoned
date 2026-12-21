@@ -1004,8 +1004,12 @@ func _building(b: Dictionary) -> void:
 	var cx: float = b.x + b.w / 2.0
 	var cz: float = b.y + b.h / 2.0
 	var color := Color(b.color)
-	var roof_color := Color(b.roof_color)
 	var h := absi(hash(b.id))
+	# Tuiles plus ou moins neuves, délavées ou foncées d'une maison à l'autre (vu du dessus, ce sont
+	# les toits qu'on voit le plus).
+	var roof_color := Color(b.roof_color)
+	roof_color = roof_color.lightened(((h / 11) % 5) * 0.035) if (h / 5) % 2 == 0 else roof_color.darkened(((h / 11) % 5) * 0.04)
+	roof_color.s *= 0.9 + ((h / 13) % 4) * 0.06
 	_bid = String(b.id)
 	var st: Array = storeys(b)
 	var top: float = st[1]
@@ -1055,6 +1059,17 @@ func _building(b: Dictionary) -> void:
 			_kit.pattern = P.plain
 			var cs := Vector2((b.w * 0.28) if along_x else 0.0, 0.0 if along_x else b.h * 0.28) * (1.0 if h % 2 == 0 else -1.0)
 			PlantKit.place(_kit, "chimney_0", Vector3(cx + cs.x, base + rise * 0.55, cz + cs.y), 0.0 if along_x else PI / 2)
+			if h % 3 == 0:
+				_antenna(Vector3(cx + cs.x * 0.7, base + rise * 0.92, cz + cs.y * 0.7), h)
+			if h % 4 == 1:
+				# Lucarne de toit (châssis vitré) sur un pan.
+				var side := 1.0 if h % 8 < 4 else -1.0
+				var off := Vector2(0.0, half * 0.45 * side) if along_x else Vector2(half * 0.45 * side, 0.0)
+				var tilt := atan2(rise, half) * side
+				_kit.pattern = P.plain
+				_kit.shape(MeshKit.rounded_box(1.1 if along_x else 0.9, 0.12, 0.9 if along_x else 1.1, 0.03),
+					Vector3(cx - cs.x * 0.6 + off.x, base + rise * 0.5 + 0.08, cz - cs.y * 0.6 + off.y), Color("#4f6478"),
+					Vector3(tilt if along_x else 0.0, 0.0, 0.0 if along_x else -tilt))
 		"spire":
 			var r := minf(b.w, b.h) * 0.62
 			_kit.pattern = P.roof
@@ -1071,6 +1086,8 @@ func _building(b: Dictionary) -> void:
 			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, rise), Vector3(cx, top - drop, cz), roof_color)
 			_kit.pattern = P.plain
 			PlantKit.place(_kit, "chimney_0", Vector3(cx + b.w * 0.2, top - drop + rise * 0.45, cz - b.h * 0.12), 0.0)
+			if h % 3 == 1:
+				_antenna(Vector3(cx - b.w * 0.1, top - drop + rise * 0.9, cz), h)
 		_:
 			# Toit-terrasse : acrotère avec couvertine de pierre, sol gravillonné, quelques équipements.
 			var gravel := Color("#a19d95")
@@ -1087,6 +1104,72 @@ func _building(b: Dictionary) -> void:
 			if h % 3 == 0:
 				for k in 3:
 					PlantKit.place(_kit, "planter_0", Vector3(cx - b.w * 0.3 + k * 0.9, top, cz + b.h * 0.32), k * 1.7, Vector3.ONE * 0.8)
+			_terrace(cx, cz, b.w, b.h, top, h)
+
+
+## Antenne de télévision (mât et râteau) sur un toit.
+func _antenna(at: Vector3, h: int) -> void:
+	var metal := Color("#8c8f94")
+	_kit.pattern = P.plain
+	_kit.box(at.x, at.y, at.z, 0.06, 1.6, 0.06, metal, 0.0)
+	var r := (h % 4) * 0.4
+	for k in 3:
+		var y := at.y + 1.0 + k * 0.22
+		var w := 1.1 - k * 0.25
+		_kit.shape(MeshKit.rounded_box(w, 0.04, 0.04, 0.0), Vector3(at.x, y, at.z), metal, Vector3(0, r, 0))
+
+
+## Toit-terrasse habité (étape 20) : linge qui sèche, pergola avec sa vigne, panneaux solaires,
+## citerne ou parasol, selon la maison (vu du dessus, ce sont des repères vivants).
+func _terrace(cx: float, cz: float, w: float, d: float, top: float, h: int) -> void:
+	_kit.pattern = P.plain
+	var kind := (h / 17) % 5
+	match kind:
+		0:
+			# Fil à linge entre deux poteaux, draps et vêtements de couleur.
+			var y := top + 1.6
+			var x0 := cx - w * 0.3
+			var x1 := cx + w * 0.3
+			var z := cz - d * 0.15
+			for x in [x0, x1]:
+				_kit.box(x, top, z, 0.07, 1.65, 0.07, Color("#7a7d82"), 0.0)
+			_kit.box(cx, y, z, x1 - x0, 0.02, 0.02, Color("#e8e4da"), 0.0)
+			var cloth := [Color("#f4f1ea"), Color("#e7a8a1"), Color("#9fc2d8"), Color("#f2d27a"), Color("#b5d39b")]
+			var n := int((x1 - x0) / 0.75)
+			for k in n:
+				var cw := _rng.randf_range(0.35, 0.6)
+				_kit.box(x0 + 0.4 + k * 0.75, y - 0.55, z, cw, 0.55, 0.03, cloth[(h + k) % cloth.size()], 0.01)
+		1:
+			# Pergola en bois couverte de vigne, table dessous.
+			var px := cx - w * 0.18
+			var pz := cz + d * 0.12
+			var wood := Color("#8b6a4a")
+			for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				_kit.box(px + c.x * 1.3, top, pz + c.y * 1.0, 0.12, 2.2, 0.12, wood, 0.02)
+			for k in 5:
+				_kit.box(px, top + 2.2, pz - 1.0 + k * 0.5, 2.8, 0.08, 0.08, wood, 0.0)
+			_kit.pattern = P.leaves
+			for k in 7:
+				_kit.sphere(px - 1.1 + k * 0.37, top + 2.35, pz + sin(k * 1.7) * 0.6, 0.38, Color("#5f8f3a").lerp(Color("#7aa84a"), (k % 3) / 2.0), 1, 6)
+			_kit.pattern = P.plain
+			_kit.cylinder(px, top, pz, 0.45, 0.45, 0.75, Color("#efe9dc"), 10)
+		2:
+			# Panneaux solaires inclinés vers le sud.
+			for k in 3:
+				var x := cx - w * 0.25 + k * 1.15
+				_kit.shape(MeshKit.rounded_box(1.0, 0.06, 1.5, 0.02), Vector3(x, top + 0.45, cz - d * 0.1), Color("#27365a"), Vector3(-0.45, 0, 0))
+				_kit.box(x, top, cz - d * 0.1 - 0.4, 0.06, 0.4, 0.06, Color("#8c8f94"), 0.0)
+		3:
+			# Citerne blanche et parabole.
+			_kit.cylinder(cx + w * 0.25, top, cz + d * 0.2, 0.55, 0.55, 1.1, Color("#e9e6e0"), 12)
+			_kit.sphere(cx - w * 0.3, top + 0.9, cz - d * 0.25, 0.35, Color("#dcdad5"), 1, 8)
+			_kit.box(cx - w * 0.3, top, cz - d * 0.25, 0.06, 0.8, 0.06, Color("#8c8f94"), 0.0)
+		_:
+			# Parasol et deux transats.
+			PlantKit.place(_kit, "parasol_0", Vector3(cx + w * 0.15, top, cz + d * 0.1), h * 0.3, Vector3.ONE * 0.8)
+			for k in 2:
+				_kit.shape(MeshKit.rounded_box(0.6, 0.12, 1.5, 0.04), Vector3(cx + w * 0.15 - 0.5 + k * 1.0, top + 0.25, cz + d * 0.1 + 1.1),
+					Color("#f2efe8") if k == 0 else Color("#e7a8a1"), Vector3(0.25, 0, 0))
 
 
 ## Génoise : deux rangs de tuiles en encorbellement sous l'avancée du toit, le long des deux murs

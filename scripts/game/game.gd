@@ -1784,7 +1784,7 @@ func _process(delta: float) -> void:
 	hud.set_prompt(prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = car != null
-	_update_help()
+	_update_help(delta)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
 		if n.bubble_text == "":
@@ -1834,17 +1834,34 @@ func _process(delta: float) -> void:
 	_auto_quality(delta)
 
 
-func _update_help() -> void:
-	match Controls.last_device:
-		"touch":
-			hud.set_help("")
-		"gamepad":
-			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
-				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"),
-				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
-		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
+var _help_key := ""
+var _help_left := 0.0
+
+
+## Aide courte (étape 20) : seulement les commandes utiles dans la situation (à pied, en voiture),
+## affichée 14 s quand la situation ou la manette change, puis rangée (rappel dans le menu).
+func _update_help(delta := 0.0) -> void:
+	var mode := "car" if player.vehicle else "foot"
+	var key: String = Controls.last_device + ":" + mode
+	if key != _help_key:
+		_help_key = key
+		_help_left = 14.0
+	_help_left -= delta
+	if Controls.last_device == "touch" or _help_left <= 0.0:
+		hud.set_help("")
+		return
+	if Controls.last_device == "gamepad":
+		var p := func(k: String) -> String: return Controls.pad(k)
+		if mode == "car":
+			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s sortir" % [
+				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("action")])
+		else:
+			hud.set_help("%s action · %s frapper / tirer · %s courir · %s / %s arme · Stick droit : vue · %s menu" % [
+				p.call("action"), p.call("attack"), p.call("run"), p.call("lb"), p.call("rb"), p.call("menu")])
+	elif mode == "car":
+		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · E : sortir")
+	else:
+		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · Tab : arme · J / L : vue · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————

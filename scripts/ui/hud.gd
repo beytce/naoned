@@ -202,9 +202,16 @@ static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:
 	s.content_margin_right = pad + 6
 	s.content_margin_top = pad - 2
 	s.content_margin_bottom = pad - 2
-	s.shadow_color = Color(C.INK, 0.15)
-	s.shadow_offset = Vector2(0, 3)
+	# Style jouet (étape 20) : pastille de plastique moulé, tranche plus sombre en bas,
+	# liseré clair en haut, ombre portée nette.
+	s.shadow_color = Color(C.INK, 0.22)
+	s.shadow_offset = Vector2(0, 4)
 	s.shadow_size = 0
+	s.border_width_bottom = 3
+	s.border_width_top = 1
+	s.border_color = color.darkened(0.18)
+	s.border_blend = false
+	s.anti_aliasing_size = 1.2
 	return s
 
 
