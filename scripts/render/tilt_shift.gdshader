@@ -1,4 +1,4 @@
-// Photo de maquette (étape 32) : net au centre, flou doux vers le haut, le bas et les côtés, puis
+// Photo de maquette (étape 33) : net au centre, flou doux vers le haut, le bas et les côtés, puis
 // étalonnage chaud et profond (ombres prune, lumières miel) et vignettage léger.
 // Le flou suit le point de mise au point (le joueur) : lui et ce qui l'entoure restent nets.
 shader_type canvas_item;

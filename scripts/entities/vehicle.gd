@@ -5,6 +5,7 @@ extends CharacterBody3D
 const LAYER := 4
 
 const VEHICLES := preload("res://data/vehicles.gd")
+const HANDLING := preload("res://data/handling.gd")
 ## Réglages de la citadine (le modèle par défaut) ; chaque véhicule a les siens dans spec.
 const SPEC: Dictionary = VEHICLES.STYLES.citadine
 
@@ -43,7 +44,22 @@ var speed := 0.0
 var steer := 0.0
 var slip := 0.0
 var impact := 0.0
-var occupied := false
+## Le joueur est à bord : la voiture prend sa vraie conduite (CarPhysics, étape 32).
+var occupied := false:
+	set(on):
+		if on == occupied:
+			return
+		occupied = on
+		if on and CarPhysics.fits(self):
+			sim = CarPhysics.new(self)
+		elif sim:
+			# Il descend en pleine glissade : elle finit sa course toute seule.
+			push = sim.vel - forward * speed
+			sim = null
+var sim: CarPhysics = null
+## Bousculée par une autre voiture : vitesse de côté (m/s) et de rotation (rad/s) qui s'éteignent en frottant.
+var push := Vector2.ZERO
+var push_spin := 0.0
 ## Deux-roues couché par terre (lâché hors d'une station, percuté ou touché) ; on le relève en montant dessus.
 var fallen := false
 ## Voiture de police (gyrophare) ; siren : gyrophare allumé.
@@ -150,6 +166,10 @@ var pos2: Vector2:
 
 var forward: Vector2:
 	get: return Vector2(cos(heading), sin(heading))
+
+## Vitesse réelle sur la carte (en glissade, elle n'est pas dans l'axe du capot).
+var motion: Vector2:
+	get: return sim.vel if sim else forward * speed + push
 
 var wrecked: bool:
 	get: return health <= 0.0
@@ -466,6 +486,8 @@ func place(p: Vector2, h: float) -> void:
 	heading = h
 	rotation.y = -h
 	speed = 0.0
+	push = Vector2.ZERO
+	push_spin = 0.0
 
 
 ## controls : {throttle: -1…1, steer: -1…1, handbrake: bool}, ou {} quand personne ne conduit.
@@ -485,7 +507,8 @@ func drive(delta: float, controls: Dictionary) -> void:
 		impact = maxf(0.0, impact - delta * 3.0)
 		return
 	# À l'arrêt, sans personne : rien à calculer (les voitures garées sont nombreuses).
-	if not driven and speed == 0.0 and impact <= 0.0 and bubble_time <= 0.0 and not _doors_busy() and roll_v == 0.0:
+	if not driven and speed == 0.0 and impact <= 0.0 and bubble_time <= 0.0 and not _doors_busy() and roll_v == 0.0 and push == Vector2.ZERO \
+			and not (sim and sim.vel != Vector2.ZERO):
 		accel = 0.0
 		lateral = 0.0
 		return
@@ -507,6 +530,18 @@ func drive(delta: float, controls: Dictionary) -> void:
 	var top: float = spec.max_speed * (0.55 + 0.45 * clampf(health / 40.0, 0.0, 1.0)) * (1.0 - 0.12 * (flats_l + flats_r))
 	if rough > 0.0 and not spec.get("offroad", false):
 		top *= 1.0 - (0.28 if style == "pickup" else 0.5) * rough
+	if sim:
+		controls = controls.duplicate()
+		if driven:
+			controls.merge({"throttle": throttle, "steer": steer_in}, true)
+		sim.step(delta, controls, top)
+		velocity = Vector3(sim.vel.x, 0, sim.vel.y)
+		move_and_slide()
+		position.y = 0
+		_bounce()
+		_swing_doors(delta)
+		_fade(delta)
+		return
 	var before := speed
 	var heading_before := heading
 
@@ -555,6 +590,14 @@ func drive(delta: float, controls: Dictionary) -> void:
 	else:
 		_travel = fwd
 		velocity = Vector3(fwd.x, 0, fwd.y) * speed
+	if push != Vector2.ZERO:
+		# Bousculée : elle ripe sur ses pneus, et tourne un peu sur elle-même.
+		velocity += Vector3(push.x, 0, push.y)
+		heading = wrapf(heading + push_spin * delta, -PI, PI)
+		push = push.move_toward(Vector2.ZERO, 13.0 * delta)
+		push_spin *= exp(-3.5 * delta)
+		if push == Vector2.ZERO:
+			push_spin = 0.0
 	move_and_slide()
 	position.y = 0
 	_bounce()
@@ -562,11 +605,24 @@ func drive(delta: float, controls: Dictionary) -> void:
 		accel = lerpf(accel, (speed - before) / delta, minf(1.0, delta * 10.0))
 		lateral = lerpf(lateral, wrapf(heading - heading_before, -PI, PI) / delta * speed, minf(1.0, delta * 10.0))
 	_swing_doors(delta)
+	_fade(delta)
+
+
+func _fade(delta: float) -> void:
 	impact = maxf(0.0, impact - delta * 3.0)
 	if bubble_time > 0:
 		bubble_time -= delta
 		if bubble_time <= 0:
 			bubble_text = ""
+
+
+## Une autre voiture la pousse de dv (m/s), touchée au point at (carte).
+func shove(dv: Vector2, at: Vector2) -> void:
+	if sim:
+		sim.shove(dv, at)
+	elif not on_rails:
+		push = (push + dv).limit_length(18.0)
+		push_spin = clampf(push_spin + (at - pos2).cross(dv) * 0.5 / pow(float(spec.length) * 0.31, 2.0), -3.0, 3.0)
 
 
 ## Réponse au choc : on retire la vitesse qui rentre dans l'obstacle, avec un petit rebond.
@@ -585,6 +641,11 @@ func _bounce() -> void:
 	if n.length() < 0.01:
 		return
 	n = n.normalized()
+	if push != Vector2.ZERO and push.dot(n) < 0.0:
+		push -= n * push.dot(n)
+	if sim:
+		_bounce_sim(n, at, other)
+		return
 	var v := forward * speed
 	var vn := v.dot(n)
 	if vn < 0:
@@ -611,6 +672,42 @@ func _bounce() -> void:
 				other.push_roll(signf(o_side.y), (strength - 12.0) * 0.7)
 			if occupied:
 				other.blame = 30.0
+			if other.sim and strength > 2.0:
+				# Une voiture de police qui nous tamponne : on encaisse la poussée.
+				var m := HANDLING.mass_of(style)
+				other.shove(-n * strength * 0.8 * m / (m + HANDLING.mass_of(other.style)), at)
+
+
+## Usure de la voiture du joueur dans un choc (part de l'usure ordinaire).
+const WEAR := 0.6
+
+
+## Le même choc avec la vraie conduite : chacun encaisse selon son poids, et pivote si le coup est de travers.
+func _bounce_sim(n: Vector2, at: Vector2, other: Vehicle) -> void:
+	var m := HANDLING.mass_of(style)
+	var om := HANDLING.mass_of(other.style) if other else 0.0
+	if other and other.on_rails:
+		om = 0.0
+	var strength := sim.bump(n, at, other.motion if other else Vector2.ZERO, om)
+	if strength > 2.0:
+		impact = minf(1.0, strength / 12.0)
+	# On dérape pour le plaisir : un mur touché en glissant ne doit pas ruiner la partie.
+	var wear := 2.0 + (strength - 2.0) * WEAR
+	if other and strength > 0.3 and om > 0.0:
+		other.shove(-n * strength * 1.15 * m / (m + om), at)
+	var side_hit := absf(n.dot(left_side()))
+	if strength > 13.0 and side_hit > 0.6:
+		push_roll(signf(n.dot(left_side())), (strength - 11.0) * 0.9)
+	if other == null:
+		damage(wear, at)
+		return
+	# Entre voitures, la plus légère souffre le plus.
+	damage(wear * clampf(2.0 * om / (m + om), 0.4, 1.3) if om > 0.0 else wear, at)
+	other.damage(wear * clampf(2.0 * m / (m + om), 0.4, 1.3) if om > 0.0 else wear, at)
+	other.blame = 30.0
+	var o_side := other.to_local2(other.pos2 - n)
+	if strength > 14.0 and absf(o_side.y) > 0.6 and not other.two_wheels and om < m * 2.0:
+		other.push_roll(signf(o_side.y), (strength - 12.0) * 0.7)
 
 
 ## Côté conducteur (gauche) : vecteur unitaire.
@@ -622,6 +719,10 @@ func reach(p: Vector2) -> float:
 
 func left_side() -> Vector2:
 	return Vector2(forward.y, -forward.x)
+
+
+func right_side() -> Vector2:
+	return Vector2(-forward.y, forward.x)
 
 
 ## Deux cercles (avant, arrière) pour les contacts avec les passants.

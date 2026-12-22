@@ -75,6 +75,7 @@ const GROUPS := [
 	["Sauvegarde", "save"],
 	["Formes", "shapes"],
 	["Voiture (moteur physique)", "vehicle"],
+	["Conduite du joueur", "driving"],
 	["Voies de circulation", "lanes"],
 	["Circulation (conduite des habitants)", "traffic"],
 	["Combat", "combat"],
@@ -360,6 +361,112 @@ func _test_vehicle() -> void:
 	scene.queue_free()
 
 
+## Étape 32 : la vraie conduite (CarPhysics) et le caractère de chaque voiture.
+func _test_driving() -> void:
+	const HANDLING := preload("res://data/handling.gd")
+	var specs: Dictionary = preload("res://data/vehicles.gd").STYLES
+	var town: ZoneWorld = CarPhysics.world
+	CarPhysics.world = null
+	var rain := Vehicle.road_wet
+	Vehicle.road_wet = 0.0
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var car := func(style: String, speed: float) -> Vehicle:
+		var v := Vehicle.new({"id": "t", "style": style, "x": 0, "y": 0, "heading": 0, "color": "#ffffff"})
+		scene.add_child(v)
+		v.occupied = true
+		v.speed = speed
+		return v
+	# Roule n images ; renvoie la plus grande dérive (degrés).
+	var go := func(v: Vehicle, n: int, gas: float, steer: float, hb := false) -> float:
+		var most := 0.0
+		for i in n:
+			v.sim.step(1.0 / 60.0, {"throttle": gas, "steer": steer, "handbrake": hb}, float(v.spec.max_speed))
+			v.position += Vector3(v.sim.vel.x, 0, v.sim.vel.y) / 60.0
+			most = maxf(most, rad_to_deg(absf(v.sim.drift)))
+		return most
+	var missing := specs.keys().filter(func(s: String) -> bool: return not HANDLING.CARS.has(s) and not s in ["velo", "trottinette", "chariot", "tracteur", "vedette", "douane", "chalutier", "remorqueur"])
+	check(missing.is_empty(), "chaque voiture a son caractère (%s)" % [missing])
+	var own: Vehicle = car.call("berline", 0.0)
+	check(own.sim != null, "le joueur au volant a la vraie conduite")
+	own.occupied = false
+	check(own.sim == null, "la circulation garde la conduite simple")
+	# Freinage : plus long sous la pluie, plus long pour le bus.
+	var brake := func(style: String, wet: float) -> float:
+		Vehicle.road_wet = wet
+		var v: Vehicle = car.call(style, 14.0)
+		for i in 600:
+			go.call(v, 1, -1.0, 0.0)
+			if v.speed < 0.2:
+				break
+		Vehicle.road_wet = 0.0
+		return v.pos2.x
+	for style: String in ["citadine", "fleche", "camionnette", "bus"]:
+		var dry: float = brake.call(style, 0.0)
+		var wet: float = brake.call(style, 1.0)
+		check(wet > dry * 1.2, "%s : on freine plus long sous la pluie (%.1f puis %.1f m)" % [style, dry, wet])
+	check(float(brake.call("bus", 0.0)) > float(brake.call("fleche", 0.0)) * 1.3, "le bus freine bien plus long que la Flèche")
+	# Même virage, gaz ouverts : on dérape sous la pluie, bien moins sur le sec.
+	for style: String in ["berline", "cabriolet", "fleche"]:
+		var a: float = go.call(car.call(style, 13.0), 70, 0.35, 0.7)
+		Vehicle.road_wet = 1.0
+		var b: float = go.call(car.call(style, 13.0), 70, 1.0, 0.7)
+		Vehicle.road_wet = 0.0
+		check(b > 15.0 and b > a + 8.0, "%s : elle dérape sous la pluie (%.0f° au sec, %.0f° mouillé)" % [style, a, b])
+	# Frein à main : l'arrière part, puis elle se remet droite dès qu'on relâche tout.
+	for style: String in ["citadine", "berline", "puce", "fleche"]:
+		var v: Vehicle = car.call(style, 15.0)
+		var out: float = go.call(v, 35, 0.2, 1.0, true)
+		check(out > 18.0, "%s : le frein à main la met en glisse (%.0f°)" % [style, out])
+		go.call(v, 110, 0.3, 0.0)
+		check(absf(rad_to_deg(v.sim.drift)) < 6.0, "%s : la glisse se rattrape (%.0f°)" % [style, rad_to_deg(absf(v.sim.drift))])
+	# Lourde ou vive : au même coup de volant, la Puce tourne plus vite que la camionnette et le bus.
+	var react := func(style: String) -> float:
+		var v: Vehicle = car.call(style, 11.0)
+		go.call(v, 14, 0.3, 1.0)
+		return absf(v.heading)
+	var quick: float = react.call("puce")
+	check(quick > float(react.call("camionnette")) * 1.4 and float(react.call("camionnette")) > float(react.call("bus")), "la Puce est vive, la camionnette lourde, le bus plus encore")
+	# L'herbe et le sable glissent plus que le bitume (moins pour le 4×4).
+	check(HANDLING.SURFACES.sand.grip < HANDLING.SURFACES.asphalt.grip and HANDLING.of("maquis").loose > HANDLING.of("fleche").loose, "le Maquis est chez lui hors des routes")
+	# Choc entre voitures : la légère est emportée.
+	var light: Vehicle = car.call("cigale", 12.0)
+	var heavy: Vehicle = car.call("maquis", 12.0)
+	for v: Vehicle in [light, heavy]:
+		go.call(v, 1, 0.0, 0.0)
+	light.sim.bump(Vector2(-1, 0), light.pos2 + Vector2(1.9, 0), Vector2.ZERO, HANDLING.mass_of("maquis"))
+	heavy.sim.bump(Vector2(-1, 0), heavy.pos2 + Vector2(2.2, 0), Vector2.ZERO, HANDLING.mass_of("cigale"))
+	check(heavy.sim.vel.x > light.sim.vel.x + 4.0, "la lourde continue, la légère est arrêtée")
+	# Contre un mur à 50 km/h : cabossée, mais on repart. Le long du mur : la tôle racle.
+	var bent: Vehicle = car.call("berline", 14.0)
+	go.call(bent, 1, 0.0, 0.0)
+	bent._bounce_sim(Vector2(-1, 0), bent.pos2 + Vector2(2.2, 0), null)
+	check(bent.health > 45.0 and bent.health < 85.0, "un mur à 50 km/h la cabosse sans la détruire (%d %%)" % bent.health)
+	var rub: Vehicle = car.call("berline", 14.0)
+	rub.sim.vel = Vector2(13.0, 1.0)
+	rub._bounce_sim(Vector2(0, -1), rub.pos2 + Vector2(0, 0.9), null)
+	check(rub.sim.scrape > 0.5 and rub.sim.vel.x > 11.0 and rub.health > 99.0, "le long d'un mur, elle racle et continue")
+	scene.queue_free()
+	# Un saut : elle quitte le sol, ne répond plus au volant, puis retombe une seule fois.
+	CarPhysics.world = ZoneWorld.new(ZONE)
+	var scene2 := Node3D.new()
+	root.add_child(scene2)
+	var j := Vehicle.new({"id": "j", "style": "berline", "x": 0, "y": 0, "heading": 0, "color": "#ffffff"})
+	scene2.add_child(j)
+	j.occupied = true
+	j.speed = 14.0
+	j.sim.step(1.0 / 60.0, {"throttle": 1.0}, 23.0)
+	j.sim._vz = 5.0
+	var high := 0.0
+	for i in 90:
+		j.sim.step(1.0 / 60.0, {"throttle": 1.0}, 23.0)
+		high = maxf(high, j.sim.air)
+	check(high > 0.5 and j.sim.air == 0.0 and j.sim.land_count == 1, "elle saute (%.1f m) et retombe (%d fois, %.2f m)" % [high, j.sim.land_count, j.sim.air])
+	scene2.queue_free()
+	CarPhysics.world = town
+	Vehicle.road_wet = rain
+
+
 func _test_lanes() -> void:
 	var w := ZoneWorld.new(ZONE)
 	var lanes := TrafficLanes.new(ZONE.traffic, w.crossings)
@@ -568,6 +675,8 @@ func _test_combat() -> void:
 	check(shy.state == Npc.State.FLEE, "un passant peureux s'enfuit")
 	var tough: Npc = npcs.npcs[2]
 	tough.brave = true
+	# En terrain dégagé : là où le hasard l'avait mis, un mur pouvait le séparer du joueur.
+	tough.pos2 = nf + Vector2(1, 10.2)
 	player.pos2 = tough.pos2 + Vector2(2.5, 0)
 	npcs.hurt(tough, 9, player.pos2)
 	check(tough.state == Npc.State.FIGHT, "un passant courageux rend les coups")
@@ -975,7 +1084,7 @@ func _test_jobs() -> void:
 	check(old.jobs_wait.is_empty() and old.garage_wait == 10.0, "une partie de l'étape précédente se relit")
 
 
-## Étape 32 : les rues refaites existent, chaque maison voisine change de teinte, et rien n'est écrit dans la ville.
+## Étape 33 : les rues refaites existent, chaque maison voisine change de teinte, et rien n'est écrit dans la ville.
 func _test_refit() -> void:
 	var net: StreetNet = ZONE.net
 	var data := Refit.D
@@ -985,7 +1094,7 @@ func _test_refit() -> void:
 			check(id == "*" or net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue pavée « %s » existe dans la ville" % id)
 	for id: String in data.STRINGS:
 		check(net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue à guirlandes « %s » existe" % id)
-	# Les zones refaites tiennent dans le Vieux-Carillon et les Quais (étape 32.B), sans déborder ailleurs.
+	# Les zones refaites tiennent dans le Vieux-Carillon et les Quais (étape 33.B), sans déborder ailleurs.
 	for d: Dictionary in ZoneWorld.districts_of(ZONE):
 		var mid := Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0)
 		check(Refit.covers(mid) == (String(d.id) in ["carillon", "quais"]), "%s : %s" % [d.name, "refait" if Refit.covers(mid) else "pas encore refait"])
@@ -3379,8 +3488,8 @@ func _test_house_sink() -> void:
 	b._decor_mat = ShaderMaterial.new()
 	b._cut_mat = ShaderMaterial.new()
 	b._number_houses()
-	# La vue basse (étape 32) et l'ancienne, plus plongeante.
-	# side : au milieu de la rue, puis sur le trottoir sud des rues est-ouest des Quais (toits de tuiles, étape 32.B).
+	# La vue basse (étape 33) et l'ancienne, plus plongeante.
+	# side : au milieu de la rue, puis sur le trottoir sud des rues est-ouest des Quais (toits de tuiles, étape 33.B).
 	var walks := [
 		[CameraRig.PITCH, 34.1, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
 		[CameraRig.HIGH_PITCH, 31.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],

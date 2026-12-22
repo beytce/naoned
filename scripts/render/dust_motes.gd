@@ -1,6 +1,6 @@
 class_name DustMotes
 extends CPUParticles3D
-## Poussière dorée qui flotte dans la lumière rasante (étape 32) : quelques grains, seulement à l'heure
+## Poussière dorée qui flotte dans la lumière rasante (étape 33) : quelques grains, seulement à l'heure
 ## dorée et par temps sec. Affichage seulement.
 
 var _mat := StandardMaterial3D.new()

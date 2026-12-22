@@ -1,6 +1,6 @@
 class_name NightLights
 extends Node3D
-## Lanternes, vitrines et abribus qui éclairent vraiment (étape 32, rendu moderne) : une réserve de
+## Lanternes, vitrines et abribus qui éclairent vraiment (étape 33, rendu moderne) : une réserve de
 ## lumières placée sur les points lumineux les plus proches du joueur, qui s'allument et s'éteignent en
 ## fondu. Les points viennent du décor (WorldBuilder.lamps, par carreau) ; rien n'est décidé ici.
 

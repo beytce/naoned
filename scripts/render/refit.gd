@@ -1,6 +1,6 @@
 class_name Refit
 extends RefCounted
-## Quartiers refaits (étape 32, data/refit.gd) : sol pavé, maisons repatinées, toits en vraies tuiles canal,
+## Quartiers refaits (étape 33, data/refit.gd) : sol pavé, maisons repatinées, toits en vraies tuiles canal,
 ## plantes grimpantes, jarres, stores, enseignes, linge et guirlandes. Affichage seulement.
 
 const D := preload("res://data/refit.gd")

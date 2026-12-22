@@ -1,8 +1,11 @@
 class_name Sound
 extends Node
-## Sons synthétisés en code (aucun fichier audio) : klaxon, coups, tirs, taser, caisse.
+## Sons ponctuels : synthétisés ici (klaxon, coups, tirs, taser, caisse…) ou fabriqués par
+## tools/audio/make_car_sounds.py (conduite : assets/sounds/).
 
 const RATE := 22050
+const DIR := "res://assets/sounds/"
+const VOICES := 14
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -30,7 +33,7 @@ func _ready() -> void:
 	_rotor.volume_db = -80.0
 	_rotor.bus = Settings.bus("Effets")
 	add_child(_rotor)
-	for i in 6:
+	for i in VOICES:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -8.0
 		p.bus = Settings.bus("Effets")
@@ -38,13 +41,17 @@ func _ready() -> void:
 		_pool.append(p)
 
 
-func play(id: String, volume_db := -8.0) -> void:
+## vary : écart de hauteur au hasard, pour que deux coups de suite ne sonnent pas pareil.
+func play(id: String, volume_db := -8.0, vary := 0.0) -> void:
 	if not _streams.has(id):
-		return
+		if not ResourceLoader.exists(DIR + id + ".wav"):
+			return
+		_streams[id] = load(DIR + id + ".wav")
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = _streams[id]
 	p.volume_db = volume_db
+	p.pitch_scale = randf_range(1.0 - vary, 1.0 + vary)
 	p.play()
 
 

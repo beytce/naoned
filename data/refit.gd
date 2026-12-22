@@ -1,5 +1,5 @@
 extends RefCounted
-## Quartiers refaits à l'étape 32 (refonte du rendu « maquette »). Affichage seulement : ni la carte, ni les
+## Quartiers refaits à l'étape 33 (refonte du rendu « maquette »). Affichage seulement : ni la carte, ni les
 ## murs, ni la sauvegarde n'en savent rien. Fait : la Grand-Rue (32.A), puis tout le Vieux-Carillon et les
 ## Quais (32.B). Les suivants s'ajoutent dans AREAS, un par un, après validation du porteur.
 

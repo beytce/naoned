@@ -302,7 +302,7 @@ void ground_alley(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout
 	rough = 0.62 + 0.2 * mid.a;
 }
 
-// Calade chaude des rues refaites (étape 32) : rangs de pavés en travers, légèrement cintrés, deux
+// Calade chaude des rues refaites (étape 33) : rangs de pavés en travers, légèrement cintrés, deux
 // bandes de roulement polies plus claires, caniveaux de pierres longues, terre et mousse au bord.
 void ground_setts(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
 	vec4 mid = tex(g.yx, 0.23, px);
@@ -728,7 +728,7 @@ void fragment() {
 		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 1.4);
 		c *= mix(1.12, 0.66, smoothstep(0.18, 0.62, d)) * (0.86 + 0.24 * l);
 		c *= mix(0.82, 1.06, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
-		// Verts de garrigue : olivier et romarin, jamais fluo (étape 32).
+		// Verts de garrigue : olivier et romarin, jamais fluo (étape 33).
 		float leaf = dot(c, vec3(0.3, 0.55, 0.15));
 		c = mix(vec3(leaf), c, 0.8) * vec3(0.9, 0.84, 0.72);
 		rough = 0.75;

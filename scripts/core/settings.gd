@@ -25,7 +25,7 @@ static var slot := 1
 static var quality := -1
 ## Flou maquette : 0 (aucun) … 1 (normal) … 1,5 (fort).
 static var blur := 1.0
-## Vue : « low » (plus basse, étape 32) ou « high » (l'ancienne, plus plongeante).
+## Vue : « low » (plus basse, étape 33) ou « high » (l'ancienne, plus plongeante).
 static var view := "low"
 ## Compteur d'images par seconde à l'écran.
 static var show_fps := false

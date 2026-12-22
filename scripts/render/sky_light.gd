@@ -1,6 +1,6 @@
 class_name SkyLight
 extends RefCounted
-## La lumière suit l'heure, façon maquette photographiée (étape 32) : soleil chaud et rasant, ombres
+## La lumière suit l'heure, façon maquette photographiée (étape 33) : soleil chaud et rasant, ombres
 ## bleu-violet jamais grises, heure dorée longue le soir, crépuscule prune, nuit bleu nuit où les
 ## lanternes éclairent vraiment (NightLights).
 ## Quatre moments : 0 plein jour, 1 heure dorée, 2 crépuscule, 3 nuit ; entre deux, on mélange.

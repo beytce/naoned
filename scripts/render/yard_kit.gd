@@ -26,7 +26,7 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 	var ry := -(b - a).angle()
 	var h: float = w.h
 	var roll := absi(hash(Vector2(roundf(a.x / 12.0), roundf(a.y / 12.0))))
-	# Quartier refait (étape 32) : murs de la couleur des maisons, chaperon de tuiles.
+	# Quartier refait (étape 33) : murs de la couleur des maisons, chaperon de tuiles.
 	var fit := Refit.area(a)
 	for k in n:
 		var p := a.lerp(b, (k + 0.5) / n)

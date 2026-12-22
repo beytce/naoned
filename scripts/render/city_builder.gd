@@ -221,7 +221,7 @@ func _build_shapes() -> void:
 		_add_shape(poly, l.kind)
 
 
-## Une rue refaite (étape 32) garde l'asphalte au carrefour avec une rue ordinaire : la calade s'arrête net,
+## Une rue refaite (étape 33) garde l'asphalte au carrefour avec une rue ordinaire : la calade s'arrête net,
 ## en travers, là où les coins arrondis commencent.
 func _setts_reach(sh: Dictionary) -> bool:
 	if not sh.has("street"):
@@ -393,7 +393,7 @@ func _dryness(p: Vector2) -> float:
 
 ## Apparence d'une surface : [couleur, motif, 0 (chaussée) ou 1 (à hauteur de trottoir, voir ZoneWorld.curb_at)].
 func _layer_look(sh: Dictionary) -> Array:
-	# Quartiers refaits (étape 32) : calade ou enrobé chaud, trottoir de pierre blonde, cours et quais dorés.
+	# Quartiers refaits (étape 33) : calade ou enrobé chaud, trottoir de pierre blonde, cours et quais dorés.
 	var fit := Refit.ground(sh, net)
 	if not fit.is_empty():
 		match String(sh.layer):

@@ -1,4 +1,4 @@
-// Véhicules : figurine sculptée et peinte, satinée mais jamais vernie (étape 32). Une seule matière pour toute la voiture ; chaque sommet dit ce
+// Véhicules : figurine sculptée et peinte, satinée mais jamais vernie (étape 33). Une seule matière pour toute la voiture ; chaque sommet dit ce
 // qu'il est (UV2.x : peinture, chrome, caoutchouc, phare…), sa couleur (COLOR) et son ombre (UV.y).
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;

@@ -1,4 +1,4 @@
-# Habillage « maquette » de la rue témoin (étape 32) : plantes grimpantes, jarres, agrumes en pot, stores
+# Habillage « maquette » de la rue témoin (étape 33) : plantes grimpantes, jarres, agrumes en pot, stores
 # de fenêtre, enseignes en drapeau. Tout est sculpté par script dans Blender, rien d'importé.
 # Repère : le mur est le plan y = 0, l'avant de l'objet regarde vers -y (comme le kit de façade).
 import math

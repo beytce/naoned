@@ -1,4 +1,4 @@
-# Objets géants posés sur le store des commerces (étape 32.B) et matériel de pêche des quais. Sculptés par
+# Objets géants posés sur le store des commerces (étape 33.B) et matériel de pêche des quais. Sculptés par
 # script, rien d'importé. Même repère que refit.py : l'avant regarde vers -y. Une enseigne tient dans 1 m,
 # posée à z = 0, épaisse de 25 à 40 cm : elle se lit d'en haut comme de face. « paint » : couleur du commerce.
 import math

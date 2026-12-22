@@ -270,9 +270,10 @@ static func rpm_pitch(speed: float, max_speed: float, throttle: float) -> float:
 
 func _own_vehicle(delta: float, v: Vehicle) -> void:
 	if v == null or v.wrecked or v.burnt:
-		for p in [_engine, _skid, _hiss]:
-			if p.playing:
+		for p in [_engine, _skid, _hiss, _gravel, _scrape]:
+			if p and p.playing:
 				p.stop()
+		_gear = 1
 		return
 	var kind := engine_of(v.style)
 	if kind != _engine_kind:
@@ -301,7 +302,11 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 				vol -= 14.0
 		_engine.volume_db = vol
 	var skid := SkidMarks.marking(v) != "" and not v.two_wheels
-	_skid.volume_db = move_toward(_skid.volume_db, -10.0 if skid else -60.0, delta * 160.0)
+	var skid_db := -10.0
+	if v.sim:
+		skid = _car_sound(v, delta) > 0.12
+		skid_db = _skid_db
+	_skid.volume_db = move_toward(_skid.volume_db, skid_db if skid else -60.0, delta * 160.0)
 	if _skid.volume_db > -55.0 and not _skid.playing:
 		_skid.play()
 	elif _skid.volume_db <= -55.0 and _skid.playing:
@@ -313,6 +318,61 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 			_hiss.play()
 	elif _hiss.playing:
 		_hiss.stop()
+
+
+var _skid_db := -12.0
+var _gravel: AudioStreamPlayer
+var _scrape: AudioStreamPlayer
+var _gear := 1
+## Passage de rapport ou retour de flamme à jouer (lu puis vidé par le jeu).
+var car_event := ""
+
+
+## La voiture du joueur (étape 32) : le moteur suit le vrai régime de la boîte et le pied sur la pédale,
+## les pneus crient selon ce qu'ils glissent, le sol meuble crépite. Renvoie la force du crissement (0…1).
+func _car_sound(v: Vehicle, delta: float) -> float:
+	var sim := v.sim
+	var gas := clampf(sim._gas, 0.0, 1.0)
+	if int(sim.h.gears) > 1:
+		var low := 0.72 if v.style == "bus" else 1.0
+		_engine.pitch_scale = (0.72 + 1.3 * sim.rpm + 0.06 * gas) * low
+		if sim.gear != _gear:
+			car_event = "shift_up" if sim.gear > _gear else ""
+			_gear = sim.gear
+	else:
+		_engine.pitch_scale = 0.5 + 1.35 * clampf(sim.vel.length() / float(v.spec.max_speed), 0.0, 1.0) + 0.1 * gas
+	if v.health >= Vehicle.STALL_AT:
+		var push := gas * (0.35 if sim.shift > 0.0 else 1.0)
+		_engine.volume_db = lerpf(_engine.volume_db, lerpf(-17.0, -5.0, clampf(push * 0.65 + sim.rpm * 0.4, 0.0, 1.0)), minf(1.0, delta * 14.0))
+	var most := 0.0
+	for m in sim.marks:
+		most = maxf(most, m)
+	if sim.air > 0.05:
+		most = 0.0
+	var loose := DriveFx.DIRT.has(sim.surface)
+	var roll := smoothstep(1.5, 14.0, sim.vel.length()) * (1.0 if loose else 0.0) + (most * 0.5 if loose else 0.0)
+	if sim.air > 0.05:
+		roll = 0.0
+	if _gravel == null:
+		_gravel = _looping("tire_gravel")
+	_gravel.volume_db = move_toward(_gravel.volume_db, -9.0 + linear_to_db(clampf(roll, 0.02, 1.0)) if roll > 0.02 else -60.0, delta * 120.0)
+	_gravel.pitch_scale = 0.8 + 0.4 * smoothstep(0.0, 25.0, sim.vel.length())
+	if _gravel.volume_db > -50.0 and not _gravel.playing:
+		_gravel.play()
+	elif _gravel.volume_db <= -50.0 and _gravel.playing:
+		_gravel.stop()
+	if _scrape == null:
+		_scrape = _looping("car_scrape")
+	_scrape.volume_db = move_toward(_scrape.volume_db, -9.0 + linear_to_db(sim.scrape) if sim.scrape > 0.05 else -60.0, delta * 260.0)
+	if _scrape.volume_db > -50.0 and not _scrape.playing:
+		_scrape.play()
+	elif _scrape.volume_db <= -50.0 and _scrape.playing:
+		_scrape.stop()
+	# Sous la pluie et hors du bitume, les pneus ne crient presque plus.
+	var cry := most * (0.0 if loose else 1.0 - 0.75 * wet)
+	_skid_db = lerpf(-24.0, -8.0, cry)
+	_skid.pitch_scale = clampf(0.82 + 0.25 * cry + 0.012 * sim.vel.length() - 0.08 * (float(sim.h.mass) - 1.0) / 2.0, 0.6, 1.5)
+	return cry
 
 
 func _near_vehicles(player: Player, vehicles: Array[Vehicle]) -> void:

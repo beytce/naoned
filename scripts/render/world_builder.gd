@@ -26,7 +26,7 @@ var waters: Array[MeshInstance3D] = []
 var interiors: Array[Dictionary] = []
 ## Herbe spontanée de chaque quartier : maillage à part, sans ombre, masqué en qualité basse.
 var grass_meshes: Array[MeshInstance3D] = []
-## Tuiles sculptées et plantes grimpantes des quartiers refaits (étape 32), cachées en qualité basse.
+## Tuiles sculptées et plantes grimpantes des quartiers refaits (étape 33), cachées en qualité basse.
 var dress_meshes: Array[MeshInstance3D] = []
 ## Style du quartier en cours de construction (choix des essences d'arbres).
 var _style := ""
@@ -2248,7 +2248,7 @@ func _interior(it: Dictionary) -> Dictionary:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 		mats.append(m)
 		return m
-	# Quartier refait (étape 32) : murs et enseigne de la palette, objet géant sur le store.
+	# Quartier refait (étape 33) : murs et enseigne de la palette, objet géant sur le store.
 	var fit := Refit.place(d)
 	var wall_color := Color(String(fit.get("wall", d.color)))
 	var roof_color := Color(String(fit.get("color", d.roof_color)))

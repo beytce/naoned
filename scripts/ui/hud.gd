@@ -1,7 +1,7 @@
 class_name Hud
 extends CanvasLayer
 ## Interface à l'écran : messages, aide contextuelle, bulles de dialogue, aide des commandes.
-## Discrète (étape 32) : petites plaques sombres et chaudes, chaque chose ne se montre que quand elle sert
+## Discrète (étape 33) : petites plaques sombres et chaudes, chaque chose ne se montre que quand elle sert
 ## (la santé quand on est blessé ou recherché, l'arme quand on en tient une, l'heure sans cadre).
 
 const C := preload("res://scripts/render/palette.gd")
@@ -266,7 +266,7 @@ func add_minimap(m: Control) -> void:
 	_root.move_child(dial, 1)
 
 
-## Plaque discrète de l'interface de jeu (étape 32).
+## Plaque discrète de l'interface de jeu (étape 33).
 static func plate(alpha := 0.7, radius := 11) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", flat_box(Color(PLATE, alpha), radius))
@@ -284,6 +284,12 @@ static func flat_box(color: Color, radius := 11, pad := 6) -> StyleBoxFlat:
 	s.content_margin_bottom = pad - 1
 	s.anti_aliasing_size = 1.0
 	return s
+
+
+## Compteur de vitesse, en bas à droite (étape 32).
+func add_speedometer(m: Control) -> void:
+	_root.add_child(m)
+	_root.move_child(m, 1)
 
 
 static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:

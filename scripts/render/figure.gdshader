@@ -68,7 +68,7 @@ void fragment() {
 	// Teintes un peu approfondies : la lumière enveloppante éclaircit tout.
 	vec3 c = mix(COLOR.rgb, COLOR.rgb * COLOR.rgb, 0.3);
 	if (kind < 0.5 || kind > 5.5) {
-		// Tissus teints : jamais criards, jamais blanc pur (étape 32).
+		// Tissus teints : jamais criards, jamais blanc pur (étape 33).
 		float grey = dot(c, vec3(0.3, 0.55, 0.15));
 		c = mix(vec3(grey), c, 0.86) * vec3(0.95, 0.9, 0.82);
 	}

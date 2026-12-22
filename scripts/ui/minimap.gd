@@ -132,7 +132,7 @@ var _areas: Array[Dictionary] = []
 ## Bâtiments par case de 64 m.
 var _blocks := {}
 const COUNTRY := Color("#b7bb7c")
-## Teintes de la carte (étape 32) : parchemin, rues claires, mer profonde.
+## Teintes de la carte (étape 33) : parchemin, rues claires, mer profonde.
 const LAND := Color("#c9ad80")
 const STREET := Color("#ecd9b4")
 const LANE := Color("#dcc395")
