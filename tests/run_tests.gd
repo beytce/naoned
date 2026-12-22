@@ -102,6 +102,7 @@ const GROUPS := [
 	["Manettes", "gamepads"],
 	["Saut", "jump"],
 	["Mouvements lissés", "glide"],
+	["Caméra fixe : stick, nage, bandeau, façades", "fixed_view"],
 	["Décor sur un autre cœur", "decor_thread"],
 	["Intérieurs des boutiques", "rooms"],
 	["Voitures abîmées", "car_damage"],
@@ -1101,10 +1102,10 @@ func _test_refit() -> void:
 			check(id == "*" or net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue pavée « %s » existe dans la ville" % id)
 	for id: String in data.STRINGS:
 		check(net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue à guirlandes « %s » existe" % id)
-	# Les zones refaites tiennent dans le Vieux-Carillon et les Quais (étape 33.B), sans déborder ailleurs.
+	# Étape 35 : toute la ville et la campagne sont refaites.
 	for d: Dictionary in ZoneWorld.districts_of(ZONE):
 		var mid := Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0)
-		check(Refit.covers(mid) == (String(d.id) in ["carillon", "quais"]), "%s : %s" % [d.name, "refait" if Refit.covers(mid) else "pas encore refait"])
+		check(Refit.covers(mid), "%s : a son style" % d.name)
 	var kinds := {}
 	for index in net.streets.size():
 		if StreetNet.is_road(net.streets[index]):
@@ -1474,7 +1475,7 @@ func _test_plants() -> void:
 		var c: Color = arrays[Mesh.ARRAY_COLOR][i]
 		if c.g > c.r and c.g > c.b:
 			green += 1
-	check(top > 4.0 and top < 9.0, "plantes : un platane mesure entre 4 et 9 m (%.1f m)" % top)
+	check(top > 3.3 and top < 5.5, "plantes : un platane fait un peu plus de deux fois la taille du héros (%.1f m)" % top)
 	check(green > 100, "plantes : le feuillage a ses couleurs (sommets verts : %d)" % green)
 
 
@@ -1505,7 +1506,7 @@ func _test_clean_ground() -> void:
 				var b := Vector2(v[t + 1].x, v[t + 1].z)
 				var c := Vector2(v[t + 2].x, v[t + 2].z)
 				area += absf((b - a).cross(c - a)) / 2.0
-				if int(uv[t].x) == MeshKit.PATTERN.asphalt:
+				if int(uv[t].x) in [MeshKit.PATTERN.asphalt, MeshKit.PATTERN.macadam, MeshKit.PATTERN.setts]:
 					roads += 1
 			tested += 1
 			if absf(area - 1.0) > 0.02:
@@ -2032,6 +2033,65 @@ func _test_gamepads() -> void:
 		OS.delay_msec(12)
 	check(not Controls.running(), "stick lâché : la course s'arrête")
 	Controls.setup()
+
+
+func _test_fixed_view() -> void:
+	# Le stick montre où aller : un véhicule tout simple suit la direction, demi-tour compris.
+	var drive := PointDrive.new()
+	for want: float in [0.0, 0.7, -1.5, 3.0]:
+		var heading := 0.0
+		var speed := 0.0
+		for i in 60 * 6:
+			var out := drive.steer(1.0 / 60, Vector2.from_angle(want), 0.0, heading, speed)
+			heading += float(out.get("pivot", 0.0)) * 2.7 / 60.0 * clampf(1.0 - speed / 6.0, 0.0, 1.0) + out.steer * clampf(speed / 6.0, 0.0, 1.0) * 1.6 / 60.0
+			speed = move_toward(speed, maxf(0.0, out.throttle) * 14.0, 8.0 / 60.0)
+		check(absf(angle_difference(heading, want)) < 0.12 and speed > 5.0, "stick vers %d° : il y va (%d°, %.0f km/h)" % [roundi(rad_to_deg(want)), roundi(rad_to_deg(heading)), speed * 3.6])
+	check(drive.steer(0.1, Vector2.ZERO, 0.4, 0.0, 5.0) == {"throttle": 0.4, "steer": 0.0}, "stick lâché : tout droit, à la gâchette")
+	# Nager, plonger, sortir.
+	var w := ZoneWorld.new(ZONE)
+	var sea := Vector2.INF
+	for y in range(200, 330, 4):
+		if sea == Vector2.INF and w.sea_depth(Vector2(-100, y)) > 1.6:
+			sea = Vector2(-100, y + 8)
+	check(sea != Vector2.INF, "il y a de l'eau profonde devant la plage")
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var p := Player.new()
+	scene.add_child(p)
+	p.pos2 = sea
+	var swim := func(frames: int, dir: Vector2) -> void:
+		for i in frames:
+			await physics_frame
+			p.sea = w.sea_depth(p.pos2)
+			p.walk(1.0 / 60, dir, false, false)
+	await swim.call(30, Vector2.DOWN)
+	check(p.swimming and not p.diving, "dans l'eau profonde, il nage")
+	var from := p.pos2
+	await swim.call(60, Vector2.LEFT)
+	check(from.distance_to(p.pos2) > 1.8 and from.distance_to(p.pos2) < 4.0, "il avance en nageant (%.1f m en 1 s)" % from.distance_to(p.pos2))
+	p.toggle_dive()
+	await swim.call(60, Vector2.ZERO)
+	check(p.diving and p.breath < Player.BREATH - 0.8, "sous l'eau, le souffle baisse (%.1f s)" % p.breath)
+	p.breath = 0.01
+	await swim.call(10, Vector2.ZERO)
+	check(not p.diving and p.swimming, "à bout de souffle, il remonte")
+	p.leave_water()
+	check(not p.swimming, "sorti de l'eau, il marche")
+	scene.queue_free()
+	# Le bandeau des armes : poings compris, on choisit sans quitter la partie.
+	var strip := WeaponStrip.new()
+	root.add_child(strip)
+	strip.open(["fists", "bat", "knife"], {}, "fists", [])
+	strip.shift(1)
+	var got := strip.pick()
+	check(got in ["bat", "knife"], "bandeau : la case suivante est une autre arme (%s)" % got)
+	strip.queue_free()
+	# Tout ce qui se visite montre sa porte à la caméra.
+	for it: Dictionary in ZONE.interiors:
+		check(String(it.door.side) == "s", "« %s » : porte au sud, face à la caméra" % it.name)
+	# Au sud de sa rue, une maison est de plain-pied : elle ne cache pas la rue.
+	var low: Array = ZONE.buildings.filter(func(b): return b.get("low", false))
+	check(low.size() > 150 and low.all(func(b): return WorldBuilder.storeys(b)[0] == 0 and WorldBuilder.storeys(b)[1] < 3.6), "%d maisons basses devant les rues" % low.size())
 
 
 func _test_jump() -> void:

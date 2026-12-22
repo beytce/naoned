@@ -3504,6 +3504,7 @@ func _focus_lens() -> void:
 	_lens = move_toward(_lens, 0.45 if police.stars > 0 else 1.0, get_process_delta_time())
 	mat.set_shader_parameter("blur", Settings.blur * _lens if _quality > 0 else 0.0)
 	mat.set_shader_parameter("night", smoothstep(2.0, 3.0, _sky.moment))
+	mat.set_shader_parameter("soft", 0.0 if modern else 1.0)
 	mat.set_shader_parameter("room", _decor.rooms.indoors)
 
 

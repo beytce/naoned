@@ -14,6 +14,9 @@ uniform float night = 0.0;
 // Dans une boutique (1) : la zone nette couvre toute la salle.
 uniform float room = 0.0;
 
+// Rendu du navigateur (1) : ses couleurs sont déjà plus dures, on les pousse moins.
+uniform float soft = 0.0;
+
 // Bandeau des armes ouvert (1) : tout l'écran se floute.
 uniform float veil = 0.0;
 
@@ -53,13 +56,13 @@ void fragment() {
 	}
 	col = clamp(col, 0.0, 1.0);
 	// Étalonnage : contraste, un rien de bleu dans les ombres.
-	col = mix(col, col * col * (3.0 - 2.0 * col), mix(0.5, 0.2, night));
+	col = mix(col, col * col * (3.0 - 2.0 * col), mix(mix(0.5, 0.2, night), 0.12, soft));
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	vec3 low = mix(vec3(0.0, 0.004, 0.014), vec3(0.0, 0.004, 0.024), night);
 	col += low * pow(1.0 - l, 2.0) + vec3(0.012, 0.008, -0.004) * l * (1.0 - night * 0.6);
 	// Couleurs franches : les teintes ternes gagnent un peu, celles qui crient sont calmées.
 	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-	col = mix(vec3(l), col, 1.24 - 0.22 * sat * sat);
+	col = mix(vec3(l), col, mix(mix(1.24, 0.92, night), 0.9, soft) - 0.22 * sat * sat);
 	float vig = smoothstep(1.05, 0.32, length((uv - 0.5) * vec2(1.0, 0.9)));
 	col *= mix(vec3(0.8, 0.8, 0.84), vec3(1.0), vig);
 	COLOR = vec4(col, 1.0);

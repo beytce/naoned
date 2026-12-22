@@ -77,6 +77,9 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 				continue
 			var hv := terrain.height(p)
 			if hv < Terrain.WET + 0.3:
+				# Au fond de l'eau : des algues, par bouquets, là où l'on voit encore le fond.
+				if hv < Terrain.WATER - 0.8 and hv > Terrain.WATER - 3.4 and clump > 0.5 and roll < 38:
+					out.append([Vector3(p.x, hv, p.y), "weed"])
 				continue
 			var sh := layer_at(p)
 			var top := hv + world.curb_at(p)

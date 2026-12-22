@@ -315,7 +315,7 @@ static func face_viewer(ry: float, rot := 0.0) -> float:
 ## Une boutique où l'on entre, si elle est dans un quartier refait : murs, enseigne, volets, tuiles ({} sinon).
 static func place(d: Dictionary) -> Dictionary:
 	var a := area(Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0))
-	if a.is_empty():
+	if a.is_empty() or d.has("hangar"):
 		return {}
 	var h := absi(hash(String(d.id)))
 	var out := {"wall": a.walls[h % a.walls.size()], "color": "#6a3a30", "emblem": "", "shutter": a.shutters[h % a.shutters.size()], "roof": a.roofs[h % a.roofs.size()]}

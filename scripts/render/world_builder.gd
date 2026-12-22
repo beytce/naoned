@@ -790,6 +790,8 @@ func _grass(r: Rect2) -> void:
 				# Droit sur la grille : les carrés se touchent et forment des nappes.
 				PlantKit.place(_kit, "%s_%d" % ["tallgrass" if spot[1] == "green" else "drygrass", roll % 3], at, 0.0,
 					Vector3(1.0, 0.92 + float(roll % 17) / 100.0, 1.0), 0.94 + float((roll / 7) % 13) / 100.0)
+			"weed":
+				_plant("seaweed", at.x, at.y, at.z, 1.5)
 			_:
 				match roll % 7:
 					0, 1, 2: _plant("daisies", at.x, at.y, at.z, 1.7)
