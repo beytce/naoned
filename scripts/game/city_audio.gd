@@ -198,6 +198,10 @@ static func engine_of(style: String) -> String:
 	match style:
 		"camionnette", "pickup":
 			return "engine_diesel"
+		"vedette", "douane":
+			return "engine_boat"
+		"chalutier", "remorqueur":
+			return "engine_diesel"
 		"cabriolet", "police":
 			return "engine_sport"
 		"velo":

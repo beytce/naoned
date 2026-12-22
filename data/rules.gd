@@ -40,6 +40,10 @@ const CRIMES := {
 	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
 	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.
 	"robbery_big": {"points": 110, "range": 18.0, "name": "Braquage d'une bijouterie"},
+	# Étape 22 : contrebande (la douane l'a vu), selon la marchandise : une, deux ou trois étoiles.
+	"contraband_1": {"points": 30, "range": 14.0, "name": "Contrebande"},
+	"contraband_2": {"points": 60, "range": 14.0, "name": "Contrefaçon"},
+	"contraband_3": {"points": 115, "range": 16.0, "name": "Trafic d'armes"},
 	# Étape 17 : les casses.
 	"burglary": {"points": 30, "range": 12.0, "name": "Effraction"},
 	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},

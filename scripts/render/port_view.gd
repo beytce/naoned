@@ -15,7 +15,20 @@ var _gantries: Array[Dictionary] = []
 var _jib := {}
 var _pallets := {}
 var _meshes := {}
+## Passerelles, repère sous le crochet quand le joueur conduit, camion à charger, objets qui tombent.
+var _gangways: Array[Node3D] = []
+var _aim: MeshInstance3D
+var _truck: Node3D
+var _truck_id := -1
+var _truck_box: MeshInstance3D
+var _falling: Array = []
+var _splashes: Array = []
+## f(position, couleur) : le jeu fait éclater ce qui vient de toucher le sol.
+var on_break: Callable
+var on_splash: Callable
 var _t := 0.0
+## Portes coulissantes des hangars : deux battants par hangar.
+var _doors: Array = []
 static var _cable_mat: StandardMaterial3D
 
 
@@ -27,6 +40,8 @@ func _init(p: PortLife, mat: Material) -> void:
 		return
 	for i in port.data.ships.size():
 		_ships.append(_ship(port.data.ships[i], port.data.deck_cargo if i == 0 else []))
+		_gangways.append(_gangway(port.data.ships[i]))
+	_aim = _aim_mark()
 	for w: Array in port.data.get("floor_text", []):
 		var l := Label3D.new()
 		l.text = w[0]
@@ -40,6 +55,8 @@ func _init(p: PortLife, mat: Material) -> void:
 		add_child(l)
 	for c in port.gantries:
 		_gantries.append(_gantry(c))
+	for h in port.hangars:
+		_doors.append(_sliding_doors(h))
 	var d: Dictionary = port.jib.def
 	var root := Node3D.new()
 	root.position = Vector3(d.x, CURB, d.y)
@@ -49,6 +66,39 @@ func _init(p: PortLife, mat: Material) -> void:
 	var top := _piece(root, "jib_top_0", paint)
 	var hook := _piece(self, "jib_hook_0", {})
 	_jib = {"top": top, "hook": hook, "cable": _cable(self, 0.05)}
+
+
+## Deux grands battants de tôle qui coulissent le long de la façade (porte au sud).
+func _sliding_doors(h: Dictionary) -> Array:
+	var d: Dictionary = h.it.def
+	var half: float = float(d.door.width) / 2.0
+	var out := []
+	for s: float in [-1.0, 1.0]:
+		var kit := MeshKit.new()
+		var color := Color(d.door_color)
+		kit.box(0, 0.05, 0, half + 0.1, 4.95, 0.1, color)
+		for k in 7:
+			kit.box(-half / 2.0 + half * k / 6.0, 0.05, 0, 0.14, 4.95, 0.16, color.darkened(0.12))
+		for y: float in [0.05, 2.4, 4.8]:
+			kit.box(0, y, 0, half + 0.12, 0.2, 0.18, color.darkened(0.25))
+		kit.box(-s * (half / 2.0 - 0.3), 1.1, 0.08, 0.1, 0.7, 0.14, Color("#d8d4c8"))
+		var mi := MeshInstance3D.new()
+		mi.mesh = kit.build()
+		mi.material_override = material
+		add_child(mi)
+		out.append(mi)
+	return out
+
+
+func _sync_doors() -> void:
+	for i in _doors.size():
+		var h := port.hangars[i]
+		var d: Dictionary = h.it.def
+		var half: float = float(d.door.width) / 2.0
+		var x: float = d.x + d.w * float(d.door.at)
+		for k in 2:
+			var s := -1.0 if k == 0 else 1.0
+			(_doors[i][k] as Node3D).position = Vector3(x + s * (half / 2.0 + (half + 0.1) * smoothstep(0.0, 1.0, float(h.slide))), CURB, d.y + d.h + 0.16)
 
 
 ## Un modèle (ou plusieurs, posés par f) fondu en une maille, avec la matière du décor.
@@ -121,6 +171,117 @@ func _ship(s: Dictionary, cargo: Array) -> Node3D:
 	return root
 
 
+func _gangway(d: Dictionary) -> Node3D:
+	var g := _piece(self, "gangway_0", {})
+	var rise := float(d.plank) - CURB
+	var x0: float = float(d.x) + float(d.gangway[1])
+	var x1: float = float(d.x) + float(d.gangway[0])
+	var run := absf(x1 - x0)
+	g.scale.x = Vector2(run, rise).length() / 8.0
+	g.position = Vector3((x0 + x1) / 2.0, CURB + rise / 2.0 + 0.1, (228.0 + float(d.y) - float(d.half)) / 2.0)
+	g.rotation.z = atan2(rise, run) * signf(x1 - x0)
+	return g
+
+
+## Rectangle de lumière posé sous le crochet : vert quand on peut prendre ou poser.
+func _aim_mark() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1, 0.03, 1)
+	mi.mesh = box
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1, 1, 1, 0.4)
+	m.no_depth_test = true
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+func _sync_aim() -> void:
+	_aim.visible = not port.cab.is_empty()
+	if not _aim.visible:
+		return
+	var c: Dictionary = port.cab.crane
+	var good := false
+	if port.cab.jib:
+		var at := port.jib_hook()
+		var what := port.jib_choice()
+		good = what in ["grab", "place", "stow"]
+		_aim.scale = Vector3(1.7, 1, 1.5)
+		_aim.position = Vector3(at.x, maxf(CURB, CURB + port._jib_floor()) + 0.06, at.y)
+	else:
+		var z := port.hook_z(c)
+		var spot := port.under_hook(c, z)
+		good = port.gantry_choice(c) in ["grab", "place"]
+		_aim.scale = Vector3(6.1, 1, 2.5)
+		_aim.position = Vector3(c.pos.x, float(spot.top) + 0.06, float(c.pos.y) + (float(spot.z) if good else z))
+	(_aim.material_override as StandardMaterial3D).albedo_color = Color(0.35, 0.95, 0.4, 0.5) if good else Color(1, 0.95, 0.7, 0.3)
+
+
+func _sync_truck() -> void:
+	var t := port.truck
+	if t.is_empty():
+		if _truck:
+			_truck.queue_free()
+			_truck = null
+			_truck_id = -1
+		return
+	if _truck_id != int(t.id):
+		if _truck:
+			_truck.queue_free()
+		_truck_id = t.id
+		_truck = Node3D.new()
+		add_child(_truck)
+		_piece(_truck, "truck_flat_0", {"paint": Color(t.color), "paint2": Color(t.color2)})
+		_truck_box = _box(_truck)
+		_truck_box.position = Vector3(-2.0, PortLife.TRUCK_BED, 0)
+	_truck.position = Vector3(t.pos.x, CURB, t.pos.y)
+	_truck.rotation.y = -float(t.heading)
+	_container(_truck_box, t.load)
+
+
+## Un conteneur (ou une palette) lâché de haut : il tombe, puis éclate au sol ou disparaît dans l'eau.
+func drop(e: Dictionary) -> void:
+	var mi := MeshInstance3D.new()
+	mi.material_override = material
+	mi.mesh = _mesh("pallet_boxes", {}) if e.get("pallet", false) else _mesh("container_20", {"paint": Color(e.color)})
+	mi.position = Vector3(e.pos.x, float(e.from) + (CURB if e.get("pallet", false) else 0.0), e.pos.y)
+	add_child(mi)
+	_falling.append({"mi": mi, "v": 0.0, "e": e, "sink": 0.0})
+
+
+func _sync_falling(delta: float) -> void:
+	for f in _falling.duplicate():
+		var mi: MeshInstance3D = f.mi
+		if f.sink > 0.0:
+			# Il s'enfonce en se couchant.
+			f.sink += delta
+			mi.position.y -= delta * 0.9
+			mi.rotation.x += delta * 0.16
+			if f.sink > 5.0:
+				mi.queue_free()
+				_falling.erase(f)
+			continue
+		f.v += 9.8 * delta
+		mi.position.y -= f.v * delta
+		var sea: bool = f.e.kind == "splash"
+		if mi.position.y > (Terrain.WATER if sea else float(f.e.to)):
+			continue
+		if sea:
+			f.sink = 0.01
+			if on_splash.is_valid():
+				on_splash.call(f.e.pos)
+			continue
+		mi.queue_free()
+		_falling.erase(f)
+		if on_break.is_valid():
+			on_break.call(f.e)
+
+
 func _gantry(c: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(c.pos.x, 0.0, c.pos.y)
@@ -161,30 +322,56 @@ func update(delta: float, focus: Vector2) -> void:
 	_t += delta
 	for i in _ships.size():
 		# Les navires respirent avec la houle.
-		_ships[i].position.y = Terrain.WATER + sin(_t * 0.7 + i * 1.7) * 0.05
+		var s := port.harbor.ships[i]
+		_ships[i].visible = s.state != "away"
+		_ships[i].position = Vector3(s.pos.x, Terrain.WATER + sin(_t * 0.7 + i * 1.7) * 0.05, s.pos.y)
+		_ships[i].rotation.y = -float(s.heading)
+		_gangways[i].visible = s.state == "docked"
 		_ships[i].rotation.x = sin(_t * 0.5 + i) * 0.004
 	for i in _gantries.size():
 		_sync_gantry(_gantries[i], port.gantries[i])
 	_sync_jib()
 	_sync_pallets()
+	_sync_doors()
+	_sync_truck()
+	_sync_aim()
+	_sync_falling(delta)
 
 
 func _sync_gantry(g: Dictionary, c: Dictionary) -> void:
+	# La charge se balance sous le chariot quand le joueur conduit.
+	var z := port.hook_z(c)
 	g.trolley.position.z = c.z
-	g.spreader.position = Vector3(0, c.h, c.z)
+	g.spreader.position = Vector3(0, c.h, z)
+	g.spreader.rotation.x = -float(c.sway) * 0.05
 	_container(g.held, c.held)
-	g.held.position = Vector3(0, float(c.h) - PortLife.CONTAINER_H, c.z)
+	g.held.position = Vector3(0, float(c.h) - PortLife.CONTAINER_H, z)
+	g.held.rotation.x = g.spreader.rotation.x
 	for i in 4:
-		_stretch(g.cables[i], -0.75 + 1.5 * (i % 2), float(c.z) + (-0.55 if i < 2 else 0.55), float(c.h) + 0.7, CURB + 13.7)
+		var top := Vector3(-0.75 + 1.5 * (i % 2), CURB + 13.7, float(c.z) + (-0.55 if i < 2 else 0.55))
+		var low := Vector3(top.x, float(c.h) + 0.7, z + (-0.55 if i < 2 else 0.55))
+		_stretch(g.cables[i], top.x, (top.z + low.z) / 2.0, low.y, top.y)
+		(g.cables[i] as Node3D).rotation.x = atan2(top.z - low.z, top.y - low.y)
+	# Les conteneurs du bord suivent le navire quand il s'en va.
+	var ship: Dictionary = port.harbor.ships[0]
+	var home := Vector2(ship.def.x, ship.def.y)
 	for s: String in g.stacks:
 		var list: Array = c.stacks[s]
-		if g.shown[s] == list:
+		var on_ship := s.begins_with("s")
+		if g.shown[s] == list and not on_ship:
 			continue
 		g.shown[s] = list.duplicate()
 		for k in 2:
 			var mi: MeshInstance3D = g.stacks[s][k]
 			_container(mi, list[k] if k < list.size() else "")
 			mi.position = Vector3(0, port.stack_top(c, s, k), port.row_z(c, s))
+			if on_ship and ship.state != "docked":
+				var at := port.harbor.to_world(0, Vector2(c.pos.x, c.pos.y + port.row_z(c, s)) - home) - (c.pos as Vector2)
+				mi.position = Vector3(at.x, mi.position.y, at.y)
+				mi.rotation.y = -float(ship.heading)
+				mi.visible = mi.visible and ship.state != "away"
+			elif on_ship:
+				mi.rotation.y = 0.0
 
 
 func _sync_jib() -> void:

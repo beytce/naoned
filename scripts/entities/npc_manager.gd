@@ -458,7 +458,7 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 		return
 	if n.state == Npc.State.FIXED:
 		var fixed_lines: Array = ChopShop.LINES.talk if n.has_meta("garage") else (LINES.market if n.has_meta("market") else LINES.keeper)
-		n.say(n.pick_line(fixed_lines), 3.0, true)
+		n.say(n.pick_line(n.get_meta("talk_lines", fixed_lines)), 3.0, true)
 		return
 	n.state = Npc.State.TALK
 	n.timer = 3.0
@@ -641,8 +641,8 @@ func remove(n: Npc) -> void:
 
 
 ## Un agent de police. extra : arrivé en renfort (il repart une fois la poursuite finie).
-func add_officer(p: Vector2, seed_value: int, extra_unit: bool) -> Npc:
-	var n := Npc.new(seed_value, p, "", "Agent", POLICE_LOOK)
+func add_officer(p: Vector2, seed_value: int, extra_unit: bool, look := POLICE_LOOK, who := "Agent") -> Npc:
+	var n := Npc.new(seed_value, p, "", who, look)
 	n.police = true
 	n.brave = true
 	n.extra = extra_unit

@@ -73,10 +73,152 @@ const SEATS := {
 }
 
 
+## Petits bateaux (étape 22) : modèle, place du pilote, caisses à bord.
+const BOATS := {
+	"vedette": {"model": "speedboat_0", "seat": Vector3(-0.6, 0.34, 0.45), "hold": [Vector3(-1.9, 0.36, -0.55), Vector3(-1.9, 0.36, 0.0), Vector3(-1.9, 0.36, 0.55), Vector3(-1.9, 0.78, -0.3), Vector3(-1.9, 0.78, 0.3), Vector3(-1.3, 0.36, 0.0)]},
+	"douane": {"model": "customs_boat_0", "seat": Vector3(0.2, 1.0, 0.3), "hold": [Vector3(-2.2, 1.0, -0.6), Vector3(-2.2, 1.0, 0.0), Vector3(-2.2, 1.0, 0.6), Vector3(-4.4, 1.0, -0.4), Vector3(-4.4, 1.0, 0.4), Vector3(-2.2, 1.45, 0.0)]},
+	"chalutier": {"model": "trawler_0", "seat": Vector3(2.6, 1.9, 0), "hold": []},
+	"remorqueur": {"model": "tug_0", "seat": Vector3(2.2, 3.2, 0), "hold": []},
+}
+## Matière du décor, donnée par le jeu avant de créer les bateaux.
+static var boat_material: Material
+var _boat := {}
+var _hull: MeshInstance3D
+var _wake: CPUParticles3D
+var _spray: CPUParticles3D
+var _cargo_shown := -1
+var _cargo_nodes: Array[Node3D] = []
+
+
+static func _kit_mesh(model: String, paint: Dictionary) -> Mesh:
+	var kit := MeshKit.new()
+	PlantKit.place_xf(kit, model, Transform3D(), 1.0, paint)
+	return kit.build()
+
+
+## Couleurs du bateau (données du port).
+func set_boat(def: Dictionary) -> void:
+	_hull.mesh = _kit_mesh(_boat.model, {"paint": Color(def.color), "paint2": Color(def.get("color2", "#e6e0d0"))})
+
+
+func _build_boat(style: String) -> void:
+	_boat = BOATS[style]
+	_hull = MeshInstance3D.new()
+	_hull.material_override = boat_material
+	body.add_child(_hull)
+	var spec := preload("res://data/vehicles.gd").spec(style)
+	_wake = _foam(130, 3.4, 0.75 if spec.length > 12.0 else 0.5)
+	_wake.position = Vector3(-spec.length / 2.0, 0.03, 0)
+	_wake.emission_box_extents = Vector3(0.3, 0.0, spec.width * 0.4)
+	_wake.gravity = Vector3.ZERO
+	add_child(_wake)
+	_spray = _foam(40, 0.7, 0.16)
+	_spray.position = Vector3(spec.length * 0.28, 0.1, 0)
+	_spray.emission_box_extents = Vector3(0.5, 0.0, spec.width * 0.45)
+	_spray.direction = Vector3(-0.3, 1, 0)
+	_spray.spread = 50.0
+	_spray.initial_velocity_min = 1.0
+	_spray.initial_velocity_max = 2.4
+	_spray.gravity = Vector3(0, -7.0, 0)
+	add_child(_spray)
+
+
+## Écume : petits ronds blancs à plat qui s'étalent et s'effacent.
+static func _foam(amount: int, life: float, size: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = size
+	mesh.bottom_radius = size
+	mesh.height = 0.02
+	mesh.radial_segments = 8
+	mesh.rings = 0
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = m
+	p.mesh = mesh
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.direction = Vector3(-1, 0, 0)
+	p.spread = 18.0
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.9
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.6
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.5))
+	grow.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = grow
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.95, 0.98, 1.0, 0.7))
+	ramp.set_color(1, Color(0.8, 0.93, 0.97, 0.0))
+	p.color_ramp = ramp
+	p.local_coords = false
+	p.emitting = false
+	return p
+
+
+## Le bateau sur l'eau : il se cabre en accélérant, se penche dans les virages, roule avec la houle.
+func _sync_boat(v: Vehicle, delta: float) -> void:
+	var b := v as Boat
+	var t := Time.get_ticks_msec() / 1000.0 + float(v.get_instance_id() % 97)
+	var small: bool = v.spec.length < 12.0
+	var fast := clampf(absf(v.speed) / float(v.spec.max_speed), 0.0, 1.0)
+	var pitch: float = (0.1 if small else 0.03) * fast * signf(v.speed) + clampf(v.accel * 0.012, -0.05, 0.07) + sin(t * 1.3) * (0.012 + 0.02 * fast)
+	var roll: float = clampf(v.lateral * (0.016 if small else 0.006), -0.24, 0.24) + sin(t * 0.9) * 0.022
+	var y := sin(t * 1.1) * 0.05 + (0.12 * fast if small else 0.0)
+	if b.sinking >= 0.0:
+		var k := clampf(b.sinking / Boat.SINK_TIME, 0.0, 1.0)
+		y -= k * k * (4.0 + v.spec.length * 0.25)
+		pitch += k * 0.5
+		roll += k * 0.35
+	visible = not b.sunk
+	body.position.y = lerpf(body.position.y, y, minf(1.0, delta * 6.0))
+	body.rotation.z = lerpf(body.rotation.z, pitch, minf(1.0, delta * 4.0))
+	body.rotation.x = lerpf(body.rotation.x, roll, minf(1.0, delta * 4.0))
+	_wake.emitting = absf(v.speed) > 1.0 and b.sinking < 1.0
+	_spray.emitting = v.speed > (5.0 if small else 4.0) and b.sinking < 0.0
+	_smoke.emitting = v.health < Vehicle.SMOKE_AT and b.sinking < 0.0
+	sync_cargo(v.cargo)
+
+
+## Caisses visibles à bord (bateaux) ou dans la benne (pick-up).
+func sync_cargo(cargo: Array) -> void:
+	if cargo.size() == _cargo_shown:
+		return
+	_cargo_shown = cargo.size()
+	for n in _cargo_nodes:
+		n.queue_free()
+	_cargo_nodes.clear()
+	var spots: Array = _boat.get("hold", []) if not _boat.is_empty() else PICKUP_BED
+	if _style in ["chalutier", "remorqueur"]:
+		var x := -2.6 if _style == "chalutier" else -7.2
+		for k in 12:
+			spots = spots + [Vector3(x - 0.7 * (k / 6), (0.98 if _style == "chalutier" else 1.28) + 0.42 * ((k / 3) % 2), -0.7 + 0.7 * (k % 3))]
+	for k in mini(cargo.size(), spots.size()):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _kit_mesh("crate_" + String(cargo[k].good), {})
+		mi.material_override = boat_material
+		mi.position = spots[k]
+		mi.scale = Vector3.ONE / scale
+		body.add_child(mi)
+		_cargo_nodes.append(mi)
+
+
+const PICKUP_BED := [Vector3(-1.45, 0.62, -0.32), Vector3(-1.45, 0.62, 0.32), Vector3(-0.85, 0.62, -0.32), Vector3(-0.85, 0.62, 0.32), Vector3(-1.45, 0.95, 0.0), Vector3(-0.85, 0.95, 0.0)]
+
+
 func _init(color: Color, style := "citadine") -> void:
 	_color = color
 	_style = style
 	add_child(body)
+	if BOATS.has(style):
+		_build_boat(style)
+		_smoke = _make_smoke()
+		add_child(_smoke)
+		return
 	match style:
 		"velo":
 			_build_bike(color)
@@ -364,6 +506,12 @@ func set_driver(look: Dictionary) -> void:
 	if look.is_empty():
 		return
 	_driver = CharacterModel.new(look)
+	if not _boat.is_empty():
+		# À la barre : assis dans la vedette, debout dans une timonerie.
+		_driver.position = _boat.seat
+		_driver.sit = 1.0 if _style == "vedette" else 0.0
+		body.add_child(_driver)
+		return
 	var seat: Array = SEATS.get(_style, SEATS.citadine)
 	_driver.scale *= seat[1]
 	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;
@@ -407,6 +555,13 @@ static func _shared_mat(color: Color, seen := false) -> StandardMaterial3D:
 
 
 func sync(v: Vehicle, delta: float) -> void:
+	if not _boat.is_empty():
+		if _driver:
+			_driver.animate(0.0, delta)
+		_sync_boat(v, delta)
+		return
+	if _style == "pickup":
+		sync_cargo(v.cargo)
 	if _forks:
 		_forks.position.y = v.forks * PortLife.FORK_UP
 		if _driver:

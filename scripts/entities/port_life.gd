@@ -20,8 +20,16 @@ const LOCK_TIME := 0.9
 ## Rangées à bord (écart en y depuis le milieu du navire) et à quai (écart depuis le milieu des rails).
 const SHIP_ROWS := [-3.9, -1.3, 1.3, 3.9]
 const QUAY_ROWS := [-2.7, 0.1]
-## Un va-et-vient complet : quatre conteneurs descendus, puis remontés à leur place.
-const MOVES := [["s0", "q0"], ["s2", "q0"], ["s1", "q1"], ["s3", "q1"], ["q1", "s3"], ["q1", "s1"], ["q0", "s2"], ["q0", "s0"]]
+## Étages possibles à chaque rangée du navire et du quai.
+const ROOM := {"s0": 2, "s1": 1, "s2": 2, "s3": 1, "q0": 2, "q1": 2}
+## Le camion à charger (boulot du joueur) : sa voie, entre les rangées du quai et le rail côté mer.
+const TRUCK_Z := 3.0
+const TRUCK_BED := 1.22
+## Cabine du joueur : vitesses, chute au-delà de laquelle un conteneur casse.
+const CAB_TROLLEY := 4.6
+const CAB_HOIST := 3.4
+const CAB_REACH := 1.25
+const BREAK_FALL := 2.4
 
 # ——— Grue à flèche ———
 const JIB_SPEED := 0.75
@@ -58,6 +66,19 @@ var pallets: Array[Dictionary] = []
 ## Chariots du port : {v, base, id, shuttle (données) ou {}, …}.
 var forklifts: Array[Dictionary] = []
 var crew: Array[Dictionary] = []
+## Hangars où l'on entre (étape 22) : {id, it, key, gap (Rect2), slide (0 fermé … 1 ouvert), open, forced}.
+var hangars: Array[Dictionary] = []
+const DOOR_SLIDE := 1.6
+## Les navires (étape 22) et le camion du boulot « conteneurs » ({} : aucun).
+var harbor: Harbor
+var truck := {}
+var truck_wanted := false
+## Grue conduite par le joueur : {} ou {"crane": portique ou grue à flèche, "jib": bool}.
+var cab := {}
+## Ce que le joueur a fait avec la grue, lu puis vidé par le jeu : [{kind: "truck"|"placed"|"broken"|"splash"|"crush", …}].
+var events: Array = []
+var _trucks := 0
+var _eye := Vector2.ZERO
 var rng := RandomNumberGenerator.new()
 ## Bruits à jouer ce tour-ci : [{sound, pos, volume}], vidés par le jeu.
 var noises: Array = []
@@ -82,28 +103,34 @@ func _init(w: ZoneWorld, n: NpcManager, adder: Callable, remover: Callable) -> v
 	for d: Dictionary in world.zone.get("districts", []):
 		if d.id == "port":
 			rect = Rect2(d.x, d.y, d.w, d.h)
+	harbor = Harbor.new(data)
 	var cargo: Dictionary = data.ships[0]
 	for g: Dictionary in data.gantries:
 		var base: int = g.seed
-		var colors := ["#b8463a", "#3a6a94", "#4a7f64", "#d3a13c", "#8d949a", "#cf7238", "#33455f", "#e6e0d0"]
-		var stacks := {"q0": [], "q1": []}
-		for k in SHIP_ROWS.size():
-			stacks["s%d" % k] = [colors[(base + k * 3) % 8], colors[(base + k * 3 + 1) % 8]] if k % 2 == 0 else [colors[(base + k * 3) % 8]]
+		var stacks := _ship_load(base)
 		var c := {"def": g, "pos": Vector2(g.x, g.y), "stacks": stacks, "move": 0, "phase": "go", "t": 0.0, "wait": rng.randf() * 4.0,
+			"mode": "unload", "from": "", "to": "", "manual": false, "vz": 0.0, "vh": 0.0, "sway": 0.0, "sway_v": 0.0, "seed": base,
 			"z": -2.0, "h": TRAVEL_H, "held": "", "ship_z": float(cargo.y) - float(g.y), "deck": float(cargo.deck), "bodies": {}, "moving": false}
 		for q in ["q0", "q1"]:
 			c.bodies[q] = _box_body(Vector2(g.x, float(g.y) + QUAY_ROWS[int(q.right(1))]), Vector2(6.06, 2.44), 0.0)
 		# Un chargement déjà entamé : le quai n'est pas vide en arrivant.
 		var start := 2 + base % 3
 		for i in start:
-			var m: Array = MOVES[i]
-			stacks[m[1]].append(stacks[m[0]].pop_back())
-		c.move = start
+			_choose(c, true)
+			if c.from != "":
+				stacks[c.to].append(stacks[c.from].pop_back())
+		c.from = ""
+		c.to = ""
 		gantries.append(c)
 		_sync_stacks(c)
 	var j: Dictionary = data.jib
 	jib = {"def": j, "pos": Vector2(j.x, j.y), "angle": deg_to_rad(float(j.ship_angle) - 40.0), "h": JIB_TRAVEL, "phase": "idle", "goal": 0.0,
-		"pallet": {}, "slot": "", "t": 0.0, "mode": "load", "moving": false}
+		"pallet": {}, "slot": "", "t": 0.0, "mode": "load", "moving": false,
+		"manual": false, "vh": 0.0, "va": 0.0}
+	for it: Dictionary in world.interiors:
+		if it.def.has("hangar"):
+			hangars.append({"id": it.def.id, "it": it, "key": String(it.def.id) + ":hangar_door", "gap": ZoneWorld.door_rect(it), "slide": 1.0,
+				"open": true, "forced": false})
 	for k in data.npc_stock.size():
 		_add_pallet(Vector2(data.npc_stock[k][0], data.npc_stock[k][1]), 0.0, "npc")
 	refill_job_stock()
@@ -119,6 +146,15 @@ func _init(w: ZoneWorld, n: NpcManager, adder: Callable, remover: Callable) -> v
 		var def: Dictionary = data.dockers[i]
 		crew.append({"def": def, "n": null, "i": i, "stage": "work", "path": PackedVector2Array(), "k": 0, "t": rng.randf() * 3.0,
 			"side": 0, "load": false, "stuck": 0.0, "gone": 0.0, "goal": Vector2.INF, "lost": 0.0})
+
+
+## Les six conteneurs qu'un portique peut prendre à bord (couleurs selon la graine).
+static func _ship_load(base: int) -> Dictionary:
+	var colors := ["#b8463a", "#3a6a94", "#4a7f64", "#d3a13c", "#8d949a", "#cf7238", "#33455f", "#e6e0d0"]
+	var stacks := {"q0": [], "q1": []}
+	for k in SHIP_ROWS.size():
+		stacks["s%d" % k] = [colors[(base + k * 3) % 8], colors[(base + k * 3 + 1) % 8]] if k % 2 == 0 else [colors[(base + k * 3) % 8]]
+	return stacks
 
 
 ## Un obstacle posé ou enlevé en cours de partie (pile sur le quai, palette).
@@ -162,6 +198,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], h: float) ->
 	if data.is_empty():
 		return
 	hour = h
+	_harbor(delta)
 	var was := working
 	working = open() and not on_break()
 	var p := player.pos2
@@ -173,9 +210,13 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], h: float) ->
 		# La sirène du port : début et fin du travail.
 		noises.append({"sound": "port_horn", "pos": jib.pos, "volume": -4.0})
 	var people := _people(player)
+	_hangar_doors(delta, player, people)
 	for c in gantries:
-		_gantry(c, delta, people)
-	_jib(delta, people)
+		if not c.manual:
+			_gantry(c, delta, people)
+	if not jib.manual:
+		_jib(delta, people)
+	_truck(delta, people, vehicles)
 	for f in forklifts:
 		_forklift(f, delta, player, people, vehicles)
 	_build_grid()
@@ -188,6 +229,8 @@ func _far_away(p: Vector2) -> void:
 	for d in crew:
 		if d.n != null:
 			_dismiss(d)
+	for h in hangars:
+		h.forced = false
 	for f in forklifts:
 		var v: Vehicle = f.v
 		if v.occupied or v.pos2.distance_to(p) < 130.0 or f.base.distance_to(p) < 130.0:
@@ -198,11 +241,35 @@ func _far_away(p: Vector2) -> void:
 		refill_job_stock()
 
 
+## Portes des hangars : ouvertes aux heures du port, ou forcées ; jamais refermées sur quelqu'un.
+func _hangar_doors(delta: float, player: Player, people: Array[Vector2]) -> void:
+	for h in hangars:
+		var inside: bool = (h.it.inner as Rect2).grow(0.5).has_point(player.pos2)
+		var want: bool = open() or h.forced or inside
+		if not want and h.open:
+			var gap: Rect2 = (h.gap as Rect2).grow(1.6)
+			for p in people:
+				want = want or gap.has_point(p)
+			for f in forklifts:
+				want = want or gap.grow(1.0).has_point((f.v as Vehicle).pos2)
+		if want != h.open:
+			h.open = want
+			noises.append({"sound": "port_forks", "pos": (h.gap as Rect2).get_center(), "volume": -8.0})
+		h.slide = move_toward(h.slide, 1.0 if h.open else 0.0, delta / DOOR_SLIDE)
+		var free: bool = h.open and h.slide > 0.35
+		if world.door_open(h.key) != free:
+			world.set_door(h.key, free)
+
+
 ## Tous ceux qui ne doivent pas passer sous une charge ou sous des roues.
 func _people(player: Player) -> Array[Vector2]:
-	var out: Array[Vector2] = [player.pos2]
+	_eye = player.pos2
+	var out: Array[Vector2] = []
+	# Dans une cabine ou sur un pont, il ne gêne personne au sol.
+	if not player.carried:
+		out.append(player.pos2)
 	for n in npcs.npcs:
-		if n.visible and n.alive and rect.grow(5.0).has_point(n.pos2):
+		if n.visible and n.alive and is_nan(n.deck_y) and rect.grow(5.0).has_point(n.pos2):
 			out.append(n.pos2)
 	return out
 
@@ -223,16 +290,100 @@ func stack_top(c: Dictionary, stack: String, count: int) -> float:
 	return (float(c.deck) if stack.begins_with("s") else CURB) + count * CONTAINER_H
 
 
+## Les navires avancent selon l'heure ; un navire attend tant qu'une grue travaille au-dessus de lui.
+func _harbor(delta: float) -> void:
+	var over := [false, false]
+	for c in gantries:
+		over[0] = over[0] or (float(c.z) > 9.0 and float(c.h) < float(c.deck) + 7.6)
+	over[1] = jib.phase in ["down_ship", "down_hold", "up_quay"] or (jib.manual and _over_hold() and float(jib.h) < 4.0)
+	for s in harbor.ships:
+		s.hold = over[s.i] or s.get("job", false)
+	harbor.update(delta, hour)
+	for e in harbor.events:
+		var s: Dictionary = harbor.ships[e.i]
+		if e.kind in ["leaving", "arriving"]:
+			noises.append({"sound": "port_horn", "pos": s.pos, "volume": 0.0})
+		if e.kind == "docked":
+			# Un nouveau chargement est arrivé.
+			if e.i == 0:
+				for c in gantries:
+					var fresh := _ship_load(int(c.seed) + rng.randi() % 8)
+					for k in fresh:
+						if k.begins_with("s"):
+							c.stacks[k] = fresh[k]
+					c.mode = "unload"
+
+
+## Le prochain conteneur à bouger : du navire vers le quai, puis l'inverse. Rien si le navire n'est pas là.
+func _choose(c: Dictionary, ship: bool) -> void:
+	c.from = ""
+	c.to = ""
+	if not ship:
+		return
+	for turn in 2:
+		var src: Array = ["s0", "s2", "s1", "s3"] if c.mode == "unload" else ["q1", "q0"]
+		var dst: Array = ["q0", "q1"] if c.mode == "unload" else ["s3", "s1", "s2", "s0"]
+		for a: String in src:
+			if c.stacks[a].is_empty():
+				continue
+			for b: String in dst:
+				if c.stacks[b].size() < int(ROOM[b]):
+					c.from = a
+					c.to = b
+					return
+		c.mode = "load" if c.mode == "unload" else "unload"
+
+
+## Boulot « conteneurs » : de quoi charger tous les camions (le portique g1 lui est réservé).
+func stock_containers() -> void:
+	var c: Dictionary = gantries[0]
+	var n: int = 1 if c.held != "" else 0
+	for k in c.stacks:
+		n += c.stacks[k].size()
+	if n < 6 and not c.manual:
+		c.stacks = _ship_load(int(c.seed) + rng.randi() % 8)
+		c.from = ""
+		c.to = ""
+		_sync_stacks(c)
+
+
+## Un endroit où poser ce que le portique tient ("" : aucun pour l'instant).
+func _place_for(c: Dictionary) -> String:
+	for b: String in (["q0", "q1", "s0", "s1", "s2", "s3"] if c.mode == "unload" else ["s3", "s1", "s2", "s0", "q0", "q1"]):
+		if c.stacks[b].size() < int(ROOM[b]) and (b.begins_with("q") or harbor.ready(0)):
+			return b
+	return ""
+
+
 func _gantry(c: Dictionary, delta: float, people: Array[Vector2]) -> void:
 	c.moving = false
 	if c.wait > 0.0:
 		c.wait -= delta
 		return
+	c.vz = 0.0
+	c.vh = 0.0
+	c.sway = lerpf(c.sway, 0.0, minf(1.0, delta * 3.0))
+	c.sway_v = 0.0
 	# À la pause, le grutier finit le mouvement en cours et s'arrête, crochet haut.
-	if not working and c.phase == "go" and c.held == "":
+	if c.phase == "go":
+		if c.held == "":
+			if not working:
+				c.h = _toward(c.h, TRAVEL_H, HOIST_SPEED * delta)
+				return
+			if c.from == "" or c.stacks[c.from].is_empty() or not harbor.ready(0):
+				_choose(c, harbor.ready(0) and not c.get("reserved", false))
+				if c.from == "":
+					c.wait = 1.0
+					return
+		elif c.to == "" or c.stacks[c.to].size() >= int(ROOM[c.to]) or (c.to.begins_with("s") and not harbor.ready(0)):
+			c.to = _place_for(c)
+			if c.to == "":
+				c.h = _toward(c.h, TRAVEL_H, HOIST_SPEED * delta)
+				return
+	var stack: String = c.from if c.held == "" else c.to
+	if stack == "":
+		c.phase = "go"
 		return
-	var m: Array = MOVES[c.move]
-	var stack: String = m[0] if c.held == "" else m[1]
 	var z := row_z(c, stack)
 	match String(c.phase):
 		"go":
@@ -257,11 +408,13 @@ func _gantry(c: Dictionary, delta: float, people: Array[Vector2]) -> void:
 			c.t -= delta
 			if c.t <= 0.0:
 				if c.held == "":
-					c.held = c.stacks[stack].pop_back()
+					if not c.stacks[stack].is_empty():
+						c.held = c.stacks[stack].pop_back()
 				else:
 					c.stacks[stack].append(c.held)
 					c.held = ""
-					c.move = (int(c.move) + 1) % MOVES.size()
+					c.from = ""
+					c.move = int(c.move) + 1
 					if c.move % 4 == 0:
 						c.wait = 5.0
 				_sync_stacks(c)
@@ -315,6 +468,8 @@ func _npc_count(prefix: String) -> int:
 ## Le travail suivant de la grue : d'abord les palettes du joueur, puis celles des dockers ; quand tout
 ## est à bord, elle redescend des marchandises que les chariots rentrent au hangar.
 func _jib_job() -> void:
+	if not harbor.ready(1):
+		return
 	for s in slot_names("j"):
 		var p := in_slot(s)
 		if not p.is_empty() and p.on == "ground":
@@ -384,6 +539,13 @@ func _jib(delta: float, people: Array[Vector2]) -> void:
 			if _swing(delta):
 				jib.phase = "down_ship"
 		"down_ship":
+			if not harbor.docked(1):
+				# Le caboteur est parti : la palette redescend sur le quai.
+				jib.slot = _free_npc_slot()
+				if jib.slot != "":
+					jib.goal = slot_angle(jib.slot)
+					jib.phase = "swing_quay"
+				return
 			jib.h = _toward(jib.h, HOLD_DEPTH, JIB_HOIST * delta)
 			if jib.h <= HOLD_DEPTH:
 				_drop_pallet(jib.pallet)
@@ -399,6 +561,9 @@ func _jib(delta: float, people: Array[Vector2]) -> void:
 			if jib.h > 4.6 and _swing(delta):
 				jib.phase = "down_hold"
 		"down_hold":
+			if not harbor.ready(1):
+				jib.phase = "back"
+				return
 			jib.h = _toward(jib.h, HOLD_DEPTH, JIB_HOIST * delta)
 			if jib.h <= HOLD_DEPTH:
 				var p := _add_pallet(hook, 0.0, "npc")
@@ -433,8 +598,335 @@ func _jib(delta: float, people: Array[Vector2]) -> void:
 		jib.pallet.ry = -(float(jib.angle) - PI / 2.0) if jib.pallet.on == "hook" else 0.0
 
 
+func _free_npc_slot() -> String:
+	for s in slot_names("n"):
+		if in_slot(s).is_empty():
+			return s
+	return ""
+
+
 func jib_hook() -> Vector2:
 	return jib.pos + Vector2.from_angle(jib.angle) * float(jib.def.reach)
+
+
+# ————————————————————————— Cabine : le joueur conduit la grue (étape 22) —————————————————————————
+
+## La grue dont on peut prendre les commandes depuis p : {} ou {crane, jib, foot}.
+func cab_at(p: Vector2) -> Dictionary:
+	for c in gantries:
+		for sx: float in [-7.5, 7.5]:
+			for sy: float in [-6.0, 6.0]:
+				var foot: Vector2 = c.pos + Vector2(sx, sy)
+				if absf(p.x - foot.x) < 2.9 and absf(p.y - foot.y) < 1.6:
+					return {"crane": c, "jib": false}
+	if not jib.is_empty() and absf(p.x - jib.pos.x) < 4.9 and absf(p.y - jib.pos.y) < 4.6:
+		return {"crane": jib, "jib": true}
+	return {}
+
+
+func enter_cab(found: Dictionary) -> void:
+	cab = found
+	var c: Dictionary = found.crane
+	c.manual = true
+	c.vh = 0.0
+	if found.jib:
+		c.va = 0.0
+	else:
+		c.vz = 0.0
+
+
+## Il redescend : le grutier reprend là où il en était.
+func leave_cab() -> void:
+	if cab.is_empty():
+		return
+	var c: Dictionary = cab.crane
+	c.manual = false
+	if cab.jib:
+		if c.pallet.is_empty():
+			c.phase = "back"
+		elif harbor.ready(1):
+			c.goal = slot_angle("ship")
+			c.phase = "up"
+		else:
+			c.slot = _free_npc_slot()
+			c.goal = slot_angle(c.slot) if c.slot != "" else c.angle
+			c.phase = "up_quay" if c.slot != "" else "back"
+	else:
+		c.phase = "go"
+		c.from = ""
+		c.to = ""
+		c.wait = 0.0
+	cab = {}
+
+
+## Où est le crochet (carte) et sa hauteur : la caméra le suit.
+func cab_hook() -> Vector2:
+	var c: Dictionary = cab.crane
+	return jib_hook() if cab.jib else Vector2(c.pos.x, c.pos.y + hook_z(c))
+
+
+func hook_z(c: Dictionary) -> float:
+	return float(c.z) + float(c.sway)
+
+
+func _over_hold() -> bool:
+	return harbor.docked(1) and absf(wrapf(float(jib.angle) - slot_angle("ship"), -PI, PI)) < 0.3
+
+
+## Ce qu'il y a sous le crochet du portique en z : {id, z, top (dessus de la pile)} ; id "" : sol, pont ou eau.
+func under_hook(c: Dictionary, z: float) -> Dictionary:
+	for k: String in ROOM:
+		if k.begins_with("s") and not harbor.docked(0):
+			continue
+		var rz := row_z(c, k)
+		if absf(z - rz) < 1.3:
+			return {"id": k, "z": rz, "top": stack_top(c, k, c.stacks[k].size()), "room": c.stacks[k].size() < int(ROOM[k]), "full": not c.stacks[k].is_empty()}
+	if c.def.id == data.truck.crane and truck.get("state", "") == "wait" and absf(z - TRUCK_Z) < 1.3:
+		return {"id": "truck", "z": TRUCK_Z, "top": CURB + TRUCK_BED + (CONTAINER_H if truck.load != "" else 0.0), "room": truck.load == "", "full": truck.load != ""}
+	if z < 9.7:
+		return {"id": "", "z": z, "top": CURB, "room": false, "full": false}
+	if harbor.docked(0) and absf(z - float(c.ship_z)) < 6.7:
+		return {"id": "", "z": z, "top": float(c.deck), "room": false, "full": false}
+	return {"id": "sea", "z": z, "top": Terrain.WATER, "room": false, "full": false}
+
+
+## Conduite du portique : move (chariot, -1 vers la terre … 1 vers le large), hoist (-1 descend … 1 monte).
+## La charge se balance quand on accélère ou qu'on freine.
+func drive_gantry(c: Dictionary, delta: float, move: float, hoist: float) -> void:
+	var before: float = c.vz
+	c.vz = move_toward(float(c.vz), clampf(move, -1.0, 1.0) * CAB_TROLLEY, 3.6 * delta)
+	c.vh = move_toward(float(c.vh), clampf(hoist, -1.0, 1.0) * CAB_HOIST, 9.0 * delta)
+	var z0 := hook_z(c)
+	var old: float = c.z
+	c.z = clampf(float(c.z) + float(c.vz) * delta, -6.6, float(c.ship_z) + 6.4)
+	if c.z == old:
+		c.vz = 0.0
+	# Pendule : le câble plus long se balance plus lentement ; il s'amortit en quelques secondes.
+	var rope := maxf(3.0, 15.0 - float(c.h))
+	var push := (float(c.vz) - before) / maxf(delta, 0.0001)
+	c.sway_v += (-9.8 / rope * float(c.sway) - push * 0.55 - float(c.sway_v) * 0.9) * delta
+	c.sway = clampf(float(c.sway) + float(c.sway_v) * delta, -2.4, 2.4)
+	var hang := CONTAINER_H if c.held != "" else 0.0
+	var spot := under_hook(c, hook_z(c))
+	# Une pile sur le côté : la charge cogne et n'avance plus.
+	if float(c.h) - hang < float(spot.top) - 0.06:
+		var was := under_hook(c, z0)
+		if float(c.h) - hang >= float(was.top) - 0.06:
+			if absf(c.vz) > 1.0:
+				noises.append({"sound": "port_clank", "pos": Vector2(c.pos.x, c.pos.y + z0), "volume": -6.0})
+			c.z = old
+			c.sway = z0 - old
+			c.vz = -float(c.vz) * 0.25
+			c.sway_v = -float(c.sway_v) * 0.4
+			spot = was
+	var low := float(spot.top) + hang
+	c.h = clampf(float(c.h) + float(c.vh) * delta, minf(low, TRAVEL_H + 0.6), TRAVEL_H + 0.6)
+	c.moving = absf(c.vz) > 0.2 or absf(c.vh) > 0.2
+	c.phase = "go"
+
+
+## Bouton d'action dans la cabine du portique : ce qu'il ferait ("grab", "place", "drop" ou "").
+func gantry_choice(c: Dictionary) -> String:
+	var spot := under_hook(c, hook_z(c))
+	if c.held == "":
+		return "grab" if spot.full and float(c.h) - float(spot.top) < 0.75 and absf(hook_z(c) - float(spot.z)) < CAB_REACH else ""
+	var gap := float(c.h) - CONTAINER_H - float(spot.top)
+	if spot.room and gap < 1.0 and absf(hook_z(c) - float(spot.z)) < CAB_REACH:
+		return "place"
+	return "drop"
+
+
+func gantry_action(c: Dictionary, people: Array[Vector2]) -> void:
+	var what := gantry_choice(c)
+	var z := hook_z(c)
+	var spot := under_hook(c, z)
+	var at := Vector2(c.pos.x, c.pos.y + z)
+	match what:
+		"grab":
+			if spot.id == "truck":
+				c.held = truck.load
+				truck.load = ""
+			else:
+				c.held = c.stacks[spot.id].pop_back()
+			c.h = spot.top
+			c.vh = 0.0
+			noises.append({"sound": "port_clank", "pos": at, "volume": -7.0})
+		"place":
+			_put_down(c, spot)
+			noises.append({"sound": "port_clank", "pos": at, "volume": -7.0})
+		"drop":
+			# Lâché dans le vide : il tombe. De bas sur une pile, il tient ; sinon il casse, ou coule.
+			var fall := float(c.h) - CONTAINER_H - float(spot.top)
+			if spot.room and fall < BREAK_FALL and absf(z - float(spot.z)) < CAB_REACH:
+				_put_down(c, spot)
+				noises.append({"sound": "port_clank", "pos": at, "volume": -1.0})
+				return
+			var color: String = c.held
+			c.held = ""
+			events.append({"kind": "splash" if spot.id == "sea" else "broken", "pos": at, "color": color, "from": float(c.h) - CONTAINER_H, "to": spot.top})
+			if spot.id != "sea" and z < 9.0:
+				for p in people:
+					if absf(p.x - at.x) < 3.3 and absf(p.y - at.y) < 1.6:
+						events.append({"kind": "crush", "pos": p})
+	_sync_stacks(c)
+
+
+func _put_down(c: Dictionary, spot: Dictionary) -> void:
+	if spot.id == "truck":
+		truck.load = c.held
+		truck.wait = 1.2
+		events.append({"kind": "truck", "pos": truck.pos})
+	else:
+		c.stacks[spot.id].append(c.held)
+		events.append({"kind": "placed", "on": spot.id})
+	c.h = float(spot.top) + CONTAINER_H
+	c.held = ""
+	c.vh = maxf(0.0, c.vh)
+
+
+## Conduite de la grue à flèche : aim (direction voulue sur la carte), hoist.
+func drive_jib(delta: float, aim: Vector2, hoist: float) -> void:
+	var want := 0.0
+	if aim.length() > 0.25:
+		var left := wrapf(aim.angle() - float(jib.angle), -PI, PI)
+		want = clampf(left * 2.0, -1.0, 1.0) * 0.8 * minf(1.0, aim.length())
+	jib.va = move_toward(float(jib.va), want, 1.1 * delta)
+	jib.vh = move_toward(float(jib.vh), clampf(hoist, -1.0, 1.0) * JIB_HOIST, 12.0 * delta)
+	jib.angle = wrapf(float(jib.angle) + float(jib.va) * delta, -PI, PI)
+	jib.h = clampf(float(jib.h) + float(jib.vh) * delta, _jib_floor(), JIB_TRAVEL + 1.4)
+	jib.moving = absf(jib.va) > 0.05 or absf(jib.vh) > 0.1
+	jib.phase = "manual"
+	if not jib.pallet.is_empty():
+		jib.pallet.pos = jib_hook()
+		jib.pallet.y = jib.h
+		jib.pallet.ry = -(float(jib.angle) - PI / 2.0)
+
+
+func _jib_floor() -> float:
+	if _over_hold():
+		return HOLD_DEPTH
+	return -0.6 if world.terrain.is_wet(jib_hook()) else 0.0
+
+
+func _pallet_under_hook() -> Dictionary:
+	var at := jib_hook()
+	for p in pallets:
+		if p.on == "ground" and p.pos.distance_to(at) < 1.35:
+			return p
+	return {}
+
+
+func jib_choice() -> String:
+	if jib.pallet.is_empty():
+		return "grab" if float(jib.h) < 0.9 and not _pallet_under_hook().is_empty() else ""
+	if _over_hold():
+		return "stow" if float(jib.h) < 2.6 else "drop"
+	if float(jib.h) < 0.9 and not world.blocked(jib_hook(), 0.5) and _pallet_under_hook().is_empty():
+		return "place"
+	return "drop"
+
+
+func jib_action(people: Array[Vector2]) -> void:
+	var at := jib_hook()
+	var p: Dictionary = jib.pallet
+	match jib_choice():
+		"grab":
+			p = _pallet_under_hook()
+			p.on = "hook"
+			p.slot = ""
+			_enable(p.body, false)
+			jib.pallet = p
+			noises.append({"sound": "port_clank", "pos": at, "volume": -12.0})
+		"stow":
+			jib.pallet = {}
+			_drop_pallet(p)
+			events.append({"kind": "stowed", "pos": at, "role": p.role})
+			noises.append({"sound": "port_clank", "pos": at, "volume": -12.0})
+		"place":
+			jib.pallet = {}
+			p.merge({"on": "ground", "slot": "", "pos": at, "y": 0.0}, true)
+			for s in slot_names("j") + slot_names("n"):
+				if in_slot(s).is_empty() and slot_pos(s).distance_to(at) < SNAP:
+					p.slot = s
+					p.pos = slot_pos(s)
+					break
+			_settle(p)
+			noises.append({"sound": "port_clank", "pos": at, "volume": -12.0})
+		"drop":
+			jib.pallet = {}
+			_drop_pallet(p)
+			var sea := world.terrain.is_wet(at) and not _over_hold()
+			events.append({"kind": "splash" if sea else "broken", "pos": at, "pallet": true, "from": float(jib.h), "to": 0.0})
+			if not sea:
+				for q in people:
+					if q.distance_to(at) < 1.3:
+						events.append({"kind": "crush", "pos": q})
+
+
+# ————————————————————————— Camion à charger —————————————————————————
+
+static func _smooth(pts: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p: Array in pts:
+		out.append(Vector2(p[0], p[1]))
+	for round in 3:
+		var next := PackedVector2Array([out[0]])
+		for i in out.size() - 1:
+			next.append(out[i].lerp(out[i + 1], 0.25))
+			next.append(out[i].lerp(out[i + 1], 0.75))
+		next.append(out[-1])
+		out = next
+	return out
+
+
+## Le camion entre, attend un conteneur, repart ; un autre le remplace tant que le boulot dure.
+func _truck(delta: float, people: Array[Vector2], vehicles: Array[Vehicle]) -> void:
+	if truck.is_empty():
+		if not truck_wanted:
+			return
+		_trucks += 1
+		var way := _smooth(data.truck["in"])
+		var colors: Array = data.truck.colors[_trucks % data.truck.colors.size()]
+		truck = {"state": "in", "path": way, "length": ShopLife._length(way), "s": 0.0, "v": 0.0, "pos": way[0], "heading": PI / 2.0, "load": "",
+			"color": colors[0], "color2": colors[1], "wait": 0.0, "id": _trucks, "horn": 0.0}
+		truck.body = _box_body(way[0], Vector2(13.0, 2.5), -PI / 2.0, 3.0)
+	match String(truck.state):
+		"wait":
+			truck.v = 0.0
+			if truck.load != "" or not truck_wanted:
+				truck.wait -= delta
+				if truck.wait <= 0.0:
+					var way := _smooth(data.truck.out)
+					truck.merge({"state": "out", "path": way, "length": ShopLife._length(way), "s": 0.0}, true)
+			return
+		"end":
+			# Au bout du quai : il disparaît quand personne ne regarde, ou dès qu'on a besoin du suivant.
+			if _eye.distance_to(truck.pos) > 45.0:
+				(truck.body as Node).queue_free()
+				truck = {}
+			return
+	var ahead: Vector2 = truck.pos + Vector2.from_angle(truck.heading) * 9.0
+	var stop := _under(ahead, Vector2(3.0, 2.4), people)
+	for v in vehicles:
+		stop = stop or v.pos2.distance_to(ahead) < 3.6
+	truck.horn = maxf(0.0, float(truck.horn) - delta)
+	if stop and truck.horn <= 0.0:
+		truck.horn = 4.0
+		noises.append({"sound": "port_beep", "pos": truck.pos, "volume": -8.0})
+	var left := float(truck.length) - float(truck.s)
+	var want := 0.0 if stop else minf(8.0, sqrt(2.0 * 2.0 * maxf(0.0, left)) + 0.3)
+	truck.v = move_toward(float(truck.v), want, (7.0 if want < float(truck.v) else 2.6) * delta)
+	truck.s = minf(float(truck.length), float(truck.s) + float(truck.v) * delta)
+	truck.pos = ShopLife.point_at(truck.path, truck.s)
+	var a := ShopLife.point_at(truck.path, maxf(0.0, float(truck.s) - 4.0))
+	var b := ShopLife.point_at(truck.path, minf(float(truck.length), float(truck.s) + 4.0))
+	truck.heading = (b - a).angle()
+	var body: StaticBody3D = truck.body
+	body.position = Vector3(truck.pos.x, 0, truck.pos.y)
+	body.rotation.y = -float(truck.heading)
+	if left < 0.02:
+		truck.state = "wait" if truck.state == "in" else "end"
+		truck.wait = 0.0
 
 
 # ————————————————————————— Palettes —————————————————————————

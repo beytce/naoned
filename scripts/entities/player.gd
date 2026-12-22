@@ -184,7 +184,19 @@ func speed() -> float:
 	return vel2.length()
 
 
+## Étape 22. Porté par autre chose (pont d'un navire, cabine de grue) : PortGame le déplace, la marche
+## ordinaire ne fait rien. deck_y : hauteur du sol sous lui (NAN : celle de la ville). carrying : la caisse
+## de contrebande dans ses bras ("" : rien), il ne court plus.
+var carried := false
+var deck_y := NAN
+var carrying := ""
+
+
 func walk(delta: float, move: Vector2, run: bool) -> void:
+	if carried:
+		velocity = Vector3.ZERO
+		return
+	run = run and carrying == ""
 	if vehicle:
 		position = vehicle.position
 		facing = vehicle.heading

@@ -49,6 +49,8 @@ var masked := false
 var identified := false
 ## La voiture dans laquelle la police l'a vu fuir.
 var known_car: Vehicle = null
+## Étape 22 : la vedette des douanes voit le joueur d'ici (tenu à jour par Smuggling).
+var eyes: Array[Vector2] = []
 var _mask_noticed := -99.0
 var _cooldown := {}
 ## Horloge de jeu (s'arrête quand le jeu est en pause).
@@ -109,6 +111,9 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 	# Un policier voit la scène : c'est su tout de suite.
 	for o in officers():
 		if o.state == Npc.State.KNOCKED:
+			continue
+		# Un douanier en ronde ne voit que devant lui (étape 22) : on peut agir dans son dos.
+		if o.has_meta("customs") and o.state == Npc.State.WORK and o.pos2.distance_to(pos) > 3.0 and absf(angle_difference(o.facing, (pos - o.pos2).angle())) > 1.0:
 			continue
 		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT * sight) and world.clear_path(o.pos2, pos, 0.05):
 			_report(kind, pos, true)
@@ -313,11 +318,12 @@ func _look(player: Player) -> void:
 	seen = false
 	if not player.alive:
 		return
+	seen = not eyes.is_empty()
 	for o in officers():
 		if o.state == Npc.State.KNOCKED:
 			o.set_meta("sees", false)
 			continue
-		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and world.clear_path(o.pos2, target, 0.05)
+		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and world.clear_sight(o.pos2, target)
 		if sees and stars > 0 and not o.get_meta("sees", false):
 			o.say(o.pick_line(LINES.spot), 1.6)
 		o.set_meta("sees", sees)
@@ -327,7 +333,7 @@ func _look(player: Player) -> void:
 				o.state = Npc.State.CHASE
 	for u in units:
 		var v: Vehicle = u.v
-		if is_instance_valid(v) and u.state == "drive" and v.pos2.distance_to(target) < CAR_SIGHT and world.clear_path(v.pos2, target, 0.05):
+		if is_instance_valid(v) and u.state == "drive" and v.pos2.distance_to(target) < CAR_SIGHT and world.clear_sight(v.pos2, target):
 			seen = true
 
 

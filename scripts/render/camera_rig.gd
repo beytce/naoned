@@ -61,23 +61,23 @@ func snap(p: Vector2) -> void:
 	_lead = Vector2.ZERO
 
 
-## mode : "foot", "car" ou "inside". vel : vitesse au sol (pour regarder un peu devant).
+## mode : "foot", "car", "inside", "hall" (hangar du port) ou "crane" (cabine de grue). vel : vitesse au sol (pour regarder un peu devant).
 func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: float, height := 0.0) -> void:
 	_height = lerpf(_height, height, 1.0 - exp(-4.0 * delta))
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
 	# Téléphone en portrait : champ plus large et caméra plus haute pour voir assez de rue.
 	fov = 46.0 if portrait else 34.0
-	var lead := 0.55 if mode == "car" else (0.0 if mode == "inside" else 0.35)
+	var lead: float = {"car": 0.55, "boat": 0.7, "inside": 0.0, "hall": 0.15, "crane": 0.4}.get(mode, 0.35)
 	_lead = _lead.lerp(vel * lead, 1.0 - exp(-3.0 * delta))
 	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
-	var wanted := (50.0 + vel.length() * 0.6) if mode == "car" else (27.0 if mode == "inside" else 40.0)
+	var wanted: float = {"car": 50.0 + vel.length() * 0.6, "inside": 27.0, "hall": 40.0, "crane": 62.0, "boat": 58.0 + vel.length() * 0.7}.get(mode, 40.0)
 	if portrait:
 		wanted *= 1.55
 	wanted *= zoom
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
 	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
-	_pitch = lerpf(_pitch, deg_to_rad(74.0) if mode == "inside" else PITCH, 1.0 - exp(-3.0 * delta))
+	_pitch = lerpf(_pitch, deg_to_rad({"inside": 74.0, "hall": 66.0}.get(mode, 54.0)), 1.0 - exp(-3.0 * delta))
 	var s := shake * 0.35
 	var o := Vector2(randf() - 0.5, randf() - 0.5) * s
 	var f := focus + o

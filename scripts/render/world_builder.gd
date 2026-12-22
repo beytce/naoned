@@ -151,7 +151,7 @@ func build() -> Node3D:
 	for key: Vector2i in _tiles:
 		_build_far(_tiles[key])
 	if _world.terrain.active():
-		root.add_child(_sea(_world.terrain.bounds.grow(-6.0)))
+		_open_sea()
 	_signal_lights()
 	return root
 
@@ -160,6 +160,7 @@ func build() -> Node3D:
 # Les feux éteints font partie du décor ; le feu allumé de chaque tête est une petite boule
 # lumineuse (une seule MultiMesh pour toute la ville), déplacée quand la couleur change.
 
+const SEA_SHADER := preload("res://scripts/render/sea.gdshader")
 const LIGHT_HEIGHTS := [2.3, 2.6, 2.9]
 const LIGHT_COLORS := [Color(0.25, 1.6, 0.6), Color(2.0, 1.25, 0.15), Color(2.2, 0.25, 0.2)]
 var _heads: Array = []
@@ -306,7 +307,7 @@ func update_cutaway(p: Vector2, y: float, cam: Vector3, mode: String, delta: flo
 	_cut_check -= 1
 	if _cut_check <= 0:
 		_cut_check = 6
-		_hidden = mode != "inside" and _covered(p, y + 0.9, cam)
+		_hidden = mode not in ["inside", "hall"] and _covered(p, y + 0.9, cam)
 	_cut = move_toward(_cut, 1.0 if _hidden else 0.0, delta * 4.0)
 	_cut_mat.set_shader_parameter("cut_focus", Vector3(p.x, y + 0.9, p.y))
 	_cut_mat.set_shader_parameter("cut_cam", cam)
@@ -609,6 +610,33 @@ func _build_far(t: Dictionary) -> void:
 
 
 ## La mer des quartiers en relief : un seul plan au niveau de l'eau ; la terre le recouvre.
+## Le large (étape 22) : une seule nappe d'eau pour les quartiers et la mer autour, là où les bateaux
+## vont ; sous elle, un fond de la couleur de celui des quartiers.
+const SEA := Rect2(-560, -300, 1900, 1080)
+const SEA_BED := [Rect2(-560, 336, 1900, 444), Rect2(870, -300, 470, 636), Rect2(-560, -300, 320, 636)]
+
+
+func _open_sea() -> void:
+	var bed := StandardMaterial3D.new()
+	bed.albedo_color = Color("#8f8a78")
+	bed.roughness = 1.0
+	for r: Rect2 in SEA_BED:
+		var floor_mesh := PlaneMesh.new()
+		floor_mesh.size = r.size
+		var mi := MeshInstance3D.new()
+		mi.mesh = floor_mesh
+		mi.material_override = bed
+		mi.position = Vector3(r.get_center().x, -3.2, r.get_center().y)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	var sea := _sea(SEA)
+	var m := ShaderMaterial.new()
+	m.shader = SEA_SHADER
+	m.set_shader_parameter("deep", C.WATER.srgb_to_linear())
+	sea.material_override = m
+	root.add_child(sea)
+
+
 func _sea(r: Rect2) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = r.size
@@ -1650,8 +1678,135 @@ func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
 	PlantKit.place(fk, "chimney_0", Vector3(cx - d.w * 0.22, top - drop + rise * 0.4, cz + d.h * 0.1), 0.0)
 
 
+## Un hangar du port (étape 22) : sol de béton, bardage nervuré, charpente ; la façade et le toit
+## s'effacent quand on est dedans. Les portes coulissantes sont dans PortView.
+func _hangar(it: Dictionary) -> Dictionary:
+	var d: Dictionary = it.def
+	var fade := Node3D.new()
+	fade.name = "Facade_" + d.id
+	_into.add_child(fade)
+	var mats: Array[StandardMaterial3D] = []
+	var see := func() -> StandardMaterial3D:
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.8
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		return m
+	var cx: float = d.x + d.w / 2.0
+	var cz: float = d.y + d.h / 2.0
+	var top: float = d.height
+	var color := Color(d.color)
+	var trim := color.darkened(0.28)
+	var y0: float = _world.relief_at(it.door_outside)
+	# Sol : dalle claire, joints, allées peintes.
+	_kit.box(cx, 0.0, cz, d.w, CURB + 0.006, d.h, Color("#b7b3aa"))
+	for k in range(1, int(d.w / 4.0)):
+		_kit.box(d.x + k * 4.0, CURB + 0.004, cz, 0.03, 0.006, d.h - 0.6, Color("#97938a"))
+	for k in range(1, int(d.h / 4.0)):
+		_kit.box(cx, CURB + 0.004, d.y + k * 4.0, d.w - 0.6, 0.006, 0.03, Color("#97938a"))
+	var door_x: float = d.x + d.w * float(d.door.at)
+	for s: float in [-1.0, 1.0]:
+		_kit.box(door_x + s * (float(d.door.width) / 2.0 + 0.1), CURB + 0.006, cz + 1.0, 0.12, 0.008, d.h - 3.4, Color("#e0b23a"))
+	# Murs nervurés, soubassement de béton, bandeau vitré en haut.
+	var side_walls := []
+	var front := MeshKit.new()
+	var dw: float = float(d.door.width) / 2.0
+	for wall in it.walls:
+		var r: Rect2 = wall.rect
+		var c := r.get_center()
+		var kit := front if wall.side == d.door.side else MeshKit.new()
+		var horizontal := r.size.x > r.size.y
+		var length: float = maxf(r.size.x, r.size.y)
+		kit.box(c.x, 0.0, c.y, r.size.x, 1.1, r.size.y, Color("#aaa498"), 0.0)
+		kit.box(c.x, 1.1, c.y, r.size.x, top - 2.6, r.size.y, color, 0.0)
+		kit.box(c.x, top - 1.5, c.y, r.size.x - (0.0 if horizontal else 0.1), 1.0, r.size.y - (0.1 if horizontal else 0.0), Color("#7f98a6"), 0.0)
+		kit.box(c.x, top - 0.5, c.y, r.size.x, 0.5, r.size.y, color, 0.0)
+		var n := maxi(1, roundi(length / 0.55))
+		for k in n + 1:
+			var o := -length / 2.0 + length * k / n
+			kit.box(c.x + (o if horizontal else 0.0), 1.1, c.y + (0.0 if horizontal else o), 0.16 if horizontal else r.size.x + 0.1, top - 2.6, r.size.y + 0.1 if horizontal else 0.16, color.darkened(0.1), 0.0)
+		n = maxi(1, roundi(length / 5.0))
+		for k in n + 1:
+			var o := -length / 2.0 + length * k / n
+			kit.box(c.x + (o if horizontal else 0.0), 0.0, c.y + (0.0 if horizontal else o), 0.34 if horizontal else r.size.x + 0.26, top, r.size.y + 0.26 if horizontal else 0.34, trim, 0.0)
+		if kit == front:
+			continue
+		var wm := MeshInstance3D.new()
+		wm.mesh = kit.build()
+		var wmat: StandardMaterial3D = see.call()
+		wm.material_override = wmat
+		wm.position.y = y0
+		_into.add_child(wm)
+		var out_n: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(wall.side)]
+		side_walls.append({"mat": wmat, "out": out_n, "opacity": 1.0})
+	# Au-dessus de la porte : linteau, rail des portes coulissantes, auvent, lettre peinte, lampe.
+	var fz: float = d.y + d.h
+	var door_h := 5.0
+	front.box(door_x, CURB + door_h, fz - ZoneWorld.WALL / 2.0, dw * 2.0, top - door_h - CURB, ZoneWorld.WALL, color, 0.0)
+	front.box(door_x, CURB + door_h, fz + 0.14, dw * 4.0 + 0.6, 0.24, 0.34, trim, 0.0)
+	front.box(cx, top - 0.1, cz, d.w + 0.3, 0.26, d.h + 0.3, trim, 0.0)
+	var roof := Color(d.roof_color)
+	if String(d.hangar) == "shed":
+		var n := maxi(2, roundi(d.w / 5.0))
+		front.shape(MeshKit.saw_arrays(d.w, d.h, 1.9, n), Vector3(cx, top + 0.1, cz), roof)
+		for k in n:
+			front.box(d.x + d.w * (k + 1) / n + 0.02, top + 0.3, cz, 0.06, 1.5, d.h - 0.6, Color("#8fa9b8"), 0.0)
+			for m in 9:
+				front.box(d.x + d.w * (k + 1) / n + 0.05, top + 0.3, d.y + 0.3 + (d.h - 0.6) * m / 8.0, 0.08, 1.5, 0.08, C.RAILING, 0.0)
+	else:
+		front.shape(MeshKit.gable_arrays(d.w + 0.6, d.h + 0.8, d.h * 0.16), Vector3(cx, top + 0.1, cz), roof)
+		for k in 4:
+			var x: float = d.x + d.w * (k + 0.5) / 4.0
+			PlantKit.place(front, "vent_0", Vector3(x, top + d.h * 0.155, cz), 0.0)
+			for s: float in [-1.0, 1.0]:
+				front.shape(MeshKit.rounded_box(1.6, 0.06, 3.4, 0.0, 1), Vector3(x + 1.6, top + 0.16 + d.h * 0.08, cz + s * d.h * 0.26), Color("#a9c0ca"), Vector3(s * atan2(d.h * 0.16, d.h / 2.0 + 0.4), 0, 0))
+	var fm := MeshInstance3D.new()
+	fm.mesh = front.build()
+	var vm: StandardMaterial3D = see.call()
+	mats.append(vm)
+	fm.material_override = vm
+	fade.add_child(fm)
+	var label := Label3D.new()
+	label.text = String(d.name).to_upper()
+	label.font_size = 160
+	label.pixel_size = 0.0075
+	label.outline_size = 0
+	label.modulate = C.WHITE
+	label.shaded = true
+	label.position = Vector3(door_x, top - 0.98, fz + 0.24)
+	fade.add_child(label)
+	fade.set_meta("label", label)
+	# Ce qu'il y a dedans.
+	for f in d.furniture:
+		var c := Vector2(f.x + f.w / 2.0, f.y + f.h / 2.0)
+		match String(f.kind):
+			"pallet_rack":
+				var along_x: bool = f.w > f.h
+				var long: float = maxf(f.w, f.h)
+				var n := maxi(1, roundi(long / 3.0))
+				for k in n:
+					var o := -long / 2.0 + (k + 0.5) * long / n
+					var at := Vector3(c.x + (o if along_x else 0.0), CURB, c.y + (0.0 if along_x else o))
+					PlantKit.place(_kit, "rack_%d" % ((k + int(f.x)) % 3), at, 0.0 if along_x else PI / 2.0, Vector3(long / n / 3.0, 1, 1), 1.0)
+			"workbench":
+				PlantKit.place(_kit, "workbench_0", Vector3(c.x, CURB, c.y), 0.0)
+			"prop":
+				PlantKit.place(_kit, f.model, Vector3(c.x, CURB, c.y), deg_to_rad(float(f.get("rot", 0.0))))
+			"wall":
+				_kit.box(c.x, CURB, c.y, f.w, 1.0, f.h, Color("#d9d3c4"), 0.0)
+				_kit.box(c.x, CURB + 1.0, c.y, maxf(0.05, f.w - 0.06), 1.1, maxf(0.05, f.h - 0.06), Color("#a9c0ca"), 0.0)
+				_kit.box(c.x, CURB + 2.1, c.y, f.w + 0.04, 0.1, f.h + 0.04, Color("#e8e2d2"), 0.0)
+			"desk":
+				_furnish(f, "desk_0", Vector2(cx, cz))
+			"lockers":
+				_furnish(f, "lockers_0", Vector2(cx, cz))
+	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}
+
+
 func _interior(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
+	if d.has("hangar"):
+		return _hangar(it)
 	var fade := Node3D.new()
 	fade.name = "Facade_" + d.id
 	_into.add_child(fade)

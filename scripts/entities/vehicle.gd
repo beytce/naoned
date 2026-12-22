@@ -100,6 +100,8 @@ static var road_wet := 0.0
 ## Sens réel du déplacement (il rattrape le capot plus lentement sur route mouillée).
 var _travel := Vector2.ZERO
 var spec: Dictionary = SPEC
+## Caisses de contrebande à bord (Smuggling) : [{good, job}].
+var cargo: Array = []
 ## Navette du port (PortLife) : elle suit un trajet tracé d'avance, la conduite ordinaire ne la bouge pas.
 var on_rails := false
 ## Fourches du chariot élévateur : 0 au sol … 1 levées.

@@ -25,14 +25,23 @@ const CONTACTS := {
 	},
 	"marius": {
 		"name": "Marius",
-		"kinds": ["pallets"],
+		"kinds": ["pallets", "containers"],
 		## Le contremaître du port : du travail honnête, aux heures du port (data/zones/port.gd).
 		"hours": [6, 21],
 		"breaks": [[9.5, 10.25], [12.0, 13.5], [16.25, 17.0]],
 		"closed": "Le port est fermé. On embauche à six heures.",
 		"pause": "C'est la pause. Reviens quand la sirène aura sonné.",
-		"busy": "Les palettes ne vont pas se charger toutes seules. Carrés verts, sous la grue !",
+		"busy": "Alors, ça avance ? Les bateaux n'attendent pas !",
 		"rest": "Tu as bien travaillé. Souffle un peu et repasse me voir.",
+	},
+	"achille": {
+		"name": "Achille",
+		"kinds": ["smuggle_van", "smuggle_boat"],
+		## La contrebande des Chapeaux-Melon, seulement la nuit.
+		"hours": [21, 4],
+		"closed": "",
+		"busy": "Tu fais quoi encore ici ? La marchandise n'attend pas.",
+		"rest": "Trop de monde ce soir. Repasse dans un moment.",
 	},
 	"gege": {
 		"name": "Gégé",
@@ -88,5 +97,16 @@ const PALLETS := {
 	## Au-delà de cette distance du contremaître, on a quitté le travail.
 	"leave": 150.0,
 	"thanks": ["Beau travail, petit. Tu reviens quand tu veux.", "Tout est à bord. Voilà ta prime.", "Tu conduis mieux que mon beau-frère."],
+	"no_ship": "Pas de bateau à quai pour l'instant. Reviens quand il y en aura un.",
 	"fired": "Trois palettes en miettes ! Rends-moi ce chariot et va-t'en.",
+}
+
+## Conteneurs (étape 22) : monter dans la cabine du portique et descendre les conteneurs du cargo sur le camion.
+const CONTAINERS := {
+	"offer": "Tu sais tenir une grue ? Grimpe dans le portique de gauche. Cinq conteneurs du cargo à poser sur le camion. %d € pièce, %d € de prime.",
+	"count": 5, "pay": 35, "bonus": 70, "time": 420.0,
+	## Un conteneur lâché de trop haut, ou à l'eau.
+	"broken_cost": 40, "broken_max": 2, "leave": 170.0,
+	"thanks": ["Du velours. Tu as raté ta vocation, petit.", "Cinq sur cinq. Voilà ta prime.", "Même mon meilleur grutier ne fait pas mieux."],
+	"fired": "Deux conteneurs perdus ! Descends de ma grue, et vite.",
 }

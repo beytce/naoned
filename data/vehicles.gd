@@ -21,6 +21,15 @@ const STYLES := {
 	# Le chariot élévateur du port (étape 21) : lent, braque très court ; bouton d'action = fourches.
 	"chariot": {"label": "le chariot élévateur", "max_speed": 5.6, "max_reverse": 4.2, "accel": 5.0, "brake": 13.0,
 		"reverse_accel": 5.0, "turn_rate": 2.5, "length": 2.6, "width": 1.1},
+	# Petits bateaux (étape 22, scripts/entities/boat.gd). keel : à quelle vitesse la coque suit l'étrave.
+	"vedette": {"label": "la vedette", "max_speed": 19.0, "max_reverse": 4.0, "accel": 6.5, "brake": 7.0,
+		"reverse_accel": 3.0, "turn_rate": 1.25, "length": 7.5, "width": 2.5, "boat": true, "keel": 1.5},
+	"douane": {"label": "la vedette des douanes", "max_speed": 18.0, "max_reverse": 4.0, "accel": 6.0, "brake": 7.0,
+		"reverse_accel": 3.0, "turn_rate": 1.15, "length": 10.0, "width": 3.2, "boat": true, "keel": 1.6},
+	"chalutier": {"label": "le chalutier", "max_speed": 9.0, "max_reverse": 2.5, "accel": 2.4, "brake": 3.0,
+		"reverse_accel": 1.6, "turn_rate": 0.62, "length": 15.0, "width": 4.8, "boat": true, "keel": 1.1},
+	"remorqueur": {"label": "le remorqueur", "max_speed": 9.5, "max_reverse": 4.0, "accel": 3.2, "brake": 4.5,
+		"reverse_accel": 2.6, "turn_rate": 0.85, "length": 17.0, "width": 6.2, "boat": true, "keel": 1.4},
 	"velo": {"label": "le vélo", "max_speed": 8.5, "max_reverse": 1.5, "accel": 5.0, "brake": 14.0,
 		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.8, "width": 0.6, "two_wheels": true},
 	"trottinette": {"label": "la trottinette", "max_speed": 8.5, "max_reverse": 1.5, "accel": 6.0, "brake": 14.0,

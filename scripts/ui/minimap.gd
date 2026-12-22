@@ -38,6 +38,10 @@ static func places_of(z: Dictionary) -> Array:
 		if it.get("home", false):
 			letter = "M"
 			color = Color("#9fd38a")
+		# Étape 22 : les hangars du port.
+		if it.has("hangar"):
+			letter = "H"
+			color = Color("#b9c2c6")
 		match String(it.get("heist", {}).get("kind", "")):
 			"bank":
 				letter = "B"
@@ -142,7 +146,7 @@ func _rect(x: float, y: float, w: float, h: float) -> Rect2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), C.WATER_DEEP)
+	draw_rect(Rect2(Vector2.ZERO, size), C.WATER)
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
 		draw_rect(_rect(d.x, d.y, d.w, d.h), C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
@@ -177,6 +181,8 @@ func _draw() -> void:
 
 	for p in state.get("places", []):
 		_badge(_pt(p.pos), p.letter, p.color, 7.5)
+	for p: Vector2 in state.get("boats", []):
+		_badge(_pt(p), "⚓", Color("#cfe6ef"), 6.5)
 	for p: Vector2 in state.get("contacts", []):
 		_badge(_pt(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
 	var blink := int(_t * 4.0) % 2 == 0

@@ -73,10 +73,33 @@ const ZONE := {
 
 	# ———————————————————————— En mètres réels ————————————————————————
 	"metric": {
-		"buildings": [
-			# Les deux hangars du terre-plein (portes au sud, vers le quai) et la criée du quai de pêche.
-			{"id": "hangar_a", "x": 568, "y": 160, "w": 26, "h": 20, "height": 8.5, "color": "#a9b4b8", "roof": "gable", "roof_color": "#7d838c", "use": "hangar", "door": "s"},
-			{"id": "hangar_b", "x": 606, "y": 160, "w": 30, "h": 20, "height": 8.5, "color": "#9a6a54", "roof": "shed", "roof_color": "#8a8f92", "use": "hangar", "door": "s"},
+		"buildings": [],
+
+		# Les deux hangars du terre-plein (portes au sud, vers le quai) : on y entre, à pied ou en chariot.
+		# Fermés la nuit (pied-de-biche). prop : un objet du port posé tel quel, rot en degrés.
+		"interiors": [
+			{"id": "hangar_a", "name": "Hangar A", "hangar": "gable", "x": 568, "y": 160, "w": 26, "h": 20, "height": 7.5,
+				"color": "#a9b4b8", "roof_color": "#7d838c", "door_color": "#4f7a8a", "door": {"side": "s", "at": 0.5, "width": 6.4}, "hours": [6, 21],
+				"furniture": [
+					{"kind": "pallet_rack", "x": 568.7, "y": 161, "w": 1.1, "h": 15}, {"kind": "pallet_rack", "x": 573.6, "y": 162.5, "w": 1.1, "h": 12},
+					{"kind": "pallet_rack", "x": 592.2, "y": 161, "w": 1.1, "h": 9},
+					{"kind": "workbench", "x": 586, "y": 160.7, "w": 2.4, "h": 0.8}, {"kind": "workbench", "x": 588.8, "y": 160.7, "w": 2.4, "h": 0.8},
+					{"kind": "prop", "model": "cable_drum_0", "x": 577.6, "y": 161, "w": 1.8, "h": 1.0}, {"kind": "prop", "model": "steel_coils_0", "x": 580.6, "y": 160.8, "w": 4.2, "h": 1.5},
+					{"kind": "prop", "model": "big_bags_0", "x": 587.6, "y": 166.2, "w": 2.1, "h": 1.0},
+					# Le bureau vitré du magasinier.
+					{"kind": "wall", "x": 587.2, "y": 173.2, "w": 6.5, "h": 0.14}, {"kind": "wall", "x": 587.2, "y": 173.2, "w": 0.14, "h": 2.2}, {"kind": "wall", "x": 587.2, "y": 177.0, "w": 0.14, "h": 2.7},
+					{"kind": "desk", "x": 590.4, "y": 174.0, "w": 2.6, "h": 0.8}, {"kind": "lockers", "x": 592.9, "y": 176.2, "w": 0.6, "h": 2.4},
+				]},
+			{"id": "hangar_b", "name": "Hangar B", "hangar": "shed", "x": 606, "y": 160, "w": 30, "h": 20, "height": 7.5,
+				"color": "#a87a64", "roof_color": "#8a8f92", "door_color": "#a8523c", "door": {"side": "s", "at": 0.5, "width": 7.0}, "hours": [6, 21],
+				"furniture": [
+					{"kind": "pallet_rack", "x": 606.7, "y": 161, "w": 1.1, "h": 15}, {"kind": "pallet_rack", "x": 611.4, "y": 163, "w": 1.1, "h": 12},
+					{"kind": "pallet_rack", "x": 634.2, "y": 161, "w": 1.1, "h": 15}, {"kind": "pallet_rack", "x": 629.4, "y": 163, "w": 1.1, "h": 12},
+					{"kind": "prop", "model": "pallet_barrels", "x": 615.4, "y": 161.0, "w": 1.2, "h": 1.0}, {"kind": "prop", "model": "pallet_sacks", "x": 617.4, "y": 161.0, "w": 1.2, "h": 1.0},
+					{"kind": "prop", "model": "pallet_boxes", "x": 619.4, "y": 161.0, "w": 1.2, "h": 1.0}, {"kind": "prop", "model": "pallet_fruit", "x": 621.4, "y": 161.0, "w": 1.2, "h": 1.0},
+					{"kind": "prop", "model": "pallet_boxes", "x": 623.4, "y": 161.0, "w": 1.2, "h": 1.0}, {"kind": "prop", "model": "big_bags_0", "x": 625.6, "y": 161.0, "w": 2.1, "h": 1.0},
+					{"kind": "prop", "model": "pallet_empty", "x": 613.6, "y": 177.8, "w": 1.2, "h": 1.0}, {"kind": "prop", "model": "pallet_empty", "x": 627.4, "y": 177.8, "w": 1.2, "h": 1.0},
+				]},
 		],
 
 		# Piles de conteneurs : colonnes de 6,06 m le long de x, rangées de 2,44 m ; heights : une ligne par
@@ -144,7 +167,7 @@ const ZONE := {
 			{"type": "bench", "x": 565.6, "y": 186, "rot": 270, "court": true},
 			{"type": "tub", "x": 563, "y": 181.4}, {"type": "bin", "x": 565.4, "y": 183.4},
 			# Marchandises en attente autour des hangars.
-			{"type": "logs", "x": 744, "y": 214}, {"type": "logs", "x": 753, "y": 214}, {"type": "logs", "x": 744, "y": 219},
+			{"type": "logs", "x": 744, "y": 214}, {"type": "logs", "x": 753, "y": 214}, {"type": "logs", "x": 734, "y": 214},
 			{"type": "steel_coils", "x": 764, "y": 214, "rot": 90}, {"type": "steel_coils", "x": 768, "y": 214, "rot": 90},
 			{"type": "steel_coils", "x": 772, "y": 214, "rot": 90},
 			{"type": "cable_drum", "x": 780, "y": 212, "rot": 20}, {"type": "cable_drum", "x": 782.4, "y": 214.6, "rot": 65},
@@ -178,21 +201,29 @@ const ZONE := {
 			{"type": "big_bollard", "x": 790.6, "y": 42}, {"type": "big_bollard", "x": 790.6, "y": 60}, {"type": "big_bollard", "x": 790.6, "y": 82},
 			{"type": "big_bollard", "x": 790.6, "y": 100}, {"type": "big_bollard", "x": 790.6, "y": 122}, {"type": "big_bollard", "x": 790.6, "y": 138},
 			{"type": "rope_coil", "x": 789.2, "y": 62}, {"type": "rope_coil", "x": 789.2, "y": 102},
-			{"type": "trawler", "x": 795.4, "y": 51, "rot": 90, "color": "#3a6a94", "color2": "#e0d9c8"},
-			{"type": "trawler", "x": 795.4, "y": 91, "rot": 270, "color": "#b8463a", "color2": "#e0d9c8"},
-			{"type": "trawler", "x": 795.4, "y": 130, "rot": 90, "color": "#4a7f64", "color2": "#d3a13c"},
 			# Pointe des remorqueurs.
-			{"type": "tug", "x": 562, "y": 248, "rot": 90, "color": "#b8463a", "color2": "#d3a13c"},
-			{"type": "tug", "x": 562, "y": 274, "rot": 270, "color": "#33455f", "color2": "#cf7238"},
 			{"type": "big_bollard", "x": 556.6, "y": 240}, {"type": "big_bollard", "x": 556.6, "y": 257}, {"type": "big_bollard", "x": 556.6, "y": 283},
 			{"type": "rope_coil", "x": 555, "y": 258.6}, {"type": "cable_drum", "x": 551, "y": 292, "rot": 30}, {"type": "fishing_nets", "x": 540, "y": 303},
 			{"type": "bench", "x": 548, "y": 306.6, "rot": 180},
 			{"type": "lighthouse", "x": 554, "y": 308, "size": 6.5},
-			{"type": "buoy", "x": 640, "y": 262, "color": "#b8463a"}, {"type": "buoy", "x": 760, "y": 256, "color": "#4a7f64"},
+			{"type": "buoy", "x": 600, "y": 331, "color": "#b8463a"}, {"type": "buoy", "x": 780, "y": 331, "color": "#4a7f64"},
 		],
 
 		"vehicles": [
 			{"id": "pick_port", "name": "le pick-up du port", "x": 640.5, "y": 186, "heading": 90, "color": "#cf7238", "style": "pickup"},
+		],
+
+		# Bateaux que l'on peut piloter (étape 22), amarrés dans toute la baie.
+		"boats": [
+			{"id": "bt_peche1", "style": "chalutier", "x": 795.6, "y": 51, "heading": 90, "color": "#3a6a94", "color2": "#e0d9c8"},
+			{"id": "bt_peche2", "style": "chalutier", "x": 795.6, "y": 91, "heading": 270, "color": "#b8463a", "color2": "#e0d9c8"},
+			{"id": "bt_peche3", "style": "chalutier", "x": 795.6, "y": 130, "heading": 90, "color": "#4a7f64", "color2": "#d3a13c"},
+			{"id": "bt_rem1", "style": "remorqueur", "x": 562.2, "y": 248, "heading": 90, "color": "#b8463a", "color2": "#d3a13c"},
+			{"id": "bt_rem2", "style": "remorqueur", "x": 562.2, "y": 274, "heading": 270, "color": "#33455f", "color2": "#cf7238"},
+			{"id": "bt_port", "style": "vedette", "x": 560.4, "y": 292, "heading": 90, "color": "#2f6f86", "color2": "#e9dfc8"},
+			{"id": "bt_douane", "style": "douane", "x": 794.6, "y": 165, "heading": 90, "color": "#33455f", "color2": "#e8e4d8", "customs": true},
+			{"id": "bt_quais", "style": "vedette", "x": 336, "y": 140.9, "heading": 0, "color": "#a8523c", "color2": "#e9dfc8"},
+			{"id": "bt_plage", "style": "vedette", "x": -111.1, "y": 256, "heading": 90, "color": "#e8e4d8", "color2": "#c4566a"},
 		],
 
 		"rentals": [
@@ -204,6 +235,10 @@ const ZONE := {
 			{"id": "marius", "x": 600.6, "y": 183, "facing": 90, "name": "Marius",
 				"look": {"skin": "#d39b74", "shirt": "#3a5a78", "pants": "#3a3f4a", "hair": "#8d8b88", "hair_style": "helmet", "scale": 1.08,
 					"helmet": "#f3efe4", "vest": "#e8662f", "clipboard": true, "build": 1.12}},
+			# L'homme des Chapeaux-Melon sur le port, la nuit : contrebande.
+			{"id": "achille", "x": 549.6, "y": 296.4, "facing": 0, "name": "Achille",
+				"look": {"skin": "#e6bb98", "shirt": "#2e2f35", "pants": "#2e2f35", "hair": "#241e1c", "hair_style": "beret", "outfit": "suit",
+					"tie": "#8a2f3a", "coat": "#2e2f35", "scale": 1.06, "shoes": "#1f2024", "build": 1.15}},
 		],
 		"drops": [
 			{"name": "au pied des silos du port", "x": 754, "y": 173},
@@ -217,9 +252,20 @@ const ZONE := {
 			"breaks": [[9.5, 10.25], [12.0, 13.5], [16.25, 17.0]],
 			"ships": [
 				{"model": "cargo_ship_0", "name": "BELLE-MIRABELLE", "x": 684, "y": 236.2, "rot": 0, "color": "#33455f", "color2": "#cf7238",
-					"sign": [16.5, 6.78, 2.2], "deck": 3.75},
+					"sign": [16.5, 6.78, 2.2], "deck": 3.75,
+					# À quai de 16 h 30 à 12 h 15 le lendemain ; le reste du temps, en mer. lane : y du chenal.
+					"stay": [16.5, 12.25], "lane": 286, "length": 84, "half": 6.7, "plank": 2.66,
+					# Là où l'on marche (repère du navire : x vers l'étrave) ; passerelle : x en haut, x au quai.
+					"walk": [[-26.6, -6.1, 6.3, 12.2], [-26.6, -6.1, 57.8, 0.8], [-26.6, 5.3, 57.8, 0.8], [30.8, -4.4, 3.8, 8.8], [30.8, -5.4, 1.2, 10.8]],
+					"gangway": [-25.6, -20.4],
+					"crew": [[-23.5, 3.0, 90, "check"], [32.4, -2.4, -90, ""]]},
 				{"model": "coaster_0", "name": "PETITE-PRALINE", "x": 596, "y": 234.2, "rot": 0, "color": "#4a7f64", "color2": "#b8463a",
-					"sign": [6.5, 4.88, 1.7], "deck": 2.7},
+					"sign": [6.5, 4.88, 1.7], "deck": 2.7,
+					# À quai de 6 h 30 à 16 h 20.
+					"stay": [6.5, 16.33], "lane": 286, "length": 48, "half": 4.8, "plank": 2.12,
+					"walk": [[-12.2, -4.3, 2.0, 8.6], [-12.2, -4.4, 28.6, 0.5], [-12.2, 3.9, 28.6, 0.5], [14.2, -3.6, 1.9, 7.2], [14.2, -3.0, 3.6, 2.0], [14.2, 1.0, 3.6, 2.0]],
+					"gangway": [-11.4, -6.4],
+					"crew": [[15.4, 2.2, 180, ""]]},
 			],
 			# Conteneurs posés sur le pont, à la place que les portiques ne touchent pas : [x, z, étages].
 			"deck_cargo": [
@@ -236,6 +282,9 @@ const ZONE := {
 			"jib": {"id": "jib", "x": 598, "y": 219, "color": "#3a6a7a", "color2": "#e8e2d2", "reach": 15.0,
 				# Angles (degrés, 90 = vers la mer) : les places du quai puis la cale.
 				"ship_angle": 90, "npc_slots": [-125, -135, -145], "job_slots": [-55, -45, -35]},
+			# Camion du boulot « conteneurs » : il entre par le portail, s'arrête sous le portique g1, repart par l'est.
+			"truck": {"crane": "g1", "in": [[645.6, 140], [645.6, 206], [651, 217], [660, 221], [673.5, 221]], "out": [[673.5, 221], [778, 221]],
+				"colors": [["#3a6a94", "#8fa9b8"], ["#b8463a", "#e6e0d0"], ["#4a7f64", "#d8d2c0"]]},
 			# Palettes : devant le hangar A pour le petit boulot, devant le hangar B pour les dockers.
 			"job_stock": [[571, 186], [573.4, 186], [575.8, 186], [578.2, 186], [580.6, 186], [583, 186], [585.4, 186], [587.8, 186]],
 			"npc_stock": [[616, 186], [622, 186], [628, 186]],
@@ -255,7 +304,7 @@ const ZONE := {
 			# marchandise à plusieurs endroits), mend (assis sur une caisse, il ravaude les filets).
 			"dockers": [
 				{"task": "guide", "at": [682.6, 216.5], "facing": 180, "crane": "g1"},
-				{"task": "guide", "at": [688.6, 220.5], "facing": 0, "crane": "g2"},
+				{"task": "guide", "at": [689.4, 215.2], "facing": 0, "crane": "g2"},
 				{"task": "guide", "at": [598, 211.5], "facing": 90, "crane": "jib"},
 				{"task": "carry", "a": [610, 182.6], "b": [612, 203], "load": "crate"},
 				{"task": "carry", "a": [579, 182.4], "b": [592.4, 201], "load": "sack"},
@@ -268,7 +317,26 @@ const ZONE := {
 				{"task": "carry", "a": [786, 90], "b": [784, 101.6], "load": "crate"},
 				{"task": "carry", "a": [745, 188], "b": [750, 199.6], "load": "sack"},
 				{"task": "check", "spots": [[554, 250, 0], [554, 270, 0]]},
+				{"task": "check", "spots": [[581, 166, 180], [581, 172, 180], [585.4, 170, 0]]},
+				{"task": "check", "spots": [[619, 164, -90], [623, 172, 0], [617, 174, 180]]},
 			],
+			# Contrebande (scripts/entities/smuggling.gd) : boxes : devant les portes d'un conteneur (x, y, côté en
+			# degrés) ; rondes des douaniers ; missions en camionnette ou en vedette.
+			"smuggle": {
+				"boxes": [[659.4, 171.5, 180], [659.4, 176.74, 180], [659.4, 193.12, 180], [693.6, 174.12, 0], [693.6, 190.5, 0], [702, 171.5, 180],
+					[702, 190.5, 180], [729.6, 174.12, 0], [729.6, 193.12, 0]],
+				"patrols": [
+					[[661, 184], [696, 184], [697.6, 200], [661, 200.6]],
+					[[699.4, 166], [699.4, 199], [731, 199], [731, 183], [731, 166]],
+					[[614, 203], [646, 203], [646, 188], [614, 191]],
+					[[584, 206], [555, 212], [552, 246], [552, 285], [553, 244]],
+				],
+				"sea_patrol": [[690, 262], [820, 250], [832, 120], [832, 300], [600, 350], [420, 370], [318, 350], [318, 240], [318, 350], [60, 360], [-90, 340], [60, 380], [420, 390]],
+				"van": {"vehicle": {"x": 763, "y": 181.6, "heading": 180}, "pile": [[767.6, 178], [768.5, 178.2], [767.8, 179], [768.7, 179.1]],
+					"drops": ["devant la biscuiterie", "devant le Grand Hôtel", "devant l'entrepôt des Chapeaux-Melon"]},
+				"boat": {"pile": [[553.6, 288], [554.5, 288.3], [553.7, 289], [554.6, 289.2]],
+					"drops": [["au bout de la jetée de la plage", -106, 268], ["au fond du Vieux-Port", 372, 152], ["au pied du fort", 232, 344]]},
+			},
 			# Où ils se posent pendant la pause : bancs et caisses.
 			"rest": [[561.6, 183.4, 0], [561.6, 184.8, 0], [561.6, 187.4, 0], [561.6, 188.8, 0], [564.4, 185.2, 180], [564.4, 186.8, 180]],
 			"looks": {"helmets": ["#e9b83a", "#e9b83a", "#f3efe4", "#3a6a94", "#d9573a"], "vests": ["#e8662f", "#d8d93f", "#e8662f"]},

@@ -85,6 +85,15 @@ func zap(a: Vector2, b: Vector2) -> void:
 	m.scale = Vector3.ONE * 0.35
 
 
+## Gerbe d'eau (un conteneur tombe à la mer).
+func splash(p: Vector2) -> void:
+	for i in 14:
+		var ball := SphereMesh.new()
+		ball.radius = randf_range(0.25, 0.7)
+		ball.height = ball.radius * 2.0
+		_add(ball, Color(0.88, 0.95, 0.98, 0.75), Vector3(p.x + randf_range(-3, 3), randf_range(-0.4, 1.6), p.y + randf_range(-1.6, 1.6)), randf_range(0.5, 1.0), 1.4)
+
+
 ## Explosion d'une voiture : éclair, boules de feu qui gonflent, fumée sombre qui monte.
 ## ground : hauteur du sol à cet endroit.
 func explosion(p: Vector2, ground := 0.0) -> void:

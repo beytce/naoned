@@ -1062,12 +1062,315 @@ def docker_gear():
 	return b.finish()
 
 
+# ———————————————————————— Étape 22 : hangars, camion plateau, vedettes, passerelle, contrebande ————————————————————————
+
+def _wheel(b, x, y, r=0.5, w=0.34):
+	bm = cyl(r, r, w, -w / 2, 14)
+	bm.transform(Matrix.Translation((x, y, r)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+	b.add(bm, "plain", solid(RUBBER))
+	bm = cyl(r * 0.5, r * 0.5, w + 0.03, -w / 2 - 0.015, 10)
+	bm.transform(Matrix.Translation((x, y, r)) @ Matrix.Rotation(math.pi / 2, 4, "X"))
+	b.add(bm, "metal", solid(ZINC))
+
+
+def truck_flat():
+	"""Tracteur et remorque plate à conteneur (plateau à 1,2 m, milieu du conteneur en x = -2). 13 m."""
+	b = Builder("truck_flat_0", 290, smooth_angle=0.6)
+	b.add(bx(-1.2, 6.0, -0.45, 0.45, 0.6, 0.85), "plain", solid(DARK))
+	b.add(soft(4.0, 6.3, -1.2, 1.2, 0.75, 3.05, 0.2), "paint", ao(W, 0.7, 3.0, 0.8))
+	b.add(soft(4.1, 5.7, -1.1, 1.1, 3.0, 3.5, 0.18), "paint", solid(W))
+	b.add(bx(6.24, 6.34, -1.02, 1.02, 1.9, 2.8), "glass", solid(GLASS))
+	for s in (-1, 1):
+		b.add(bx(5.1, 6.0, s * 1.2 - 0.03, s * 1.2 + 0.03, 1.9, 2.7), "glass", solid(GLASS))
+		b.add(soft(6.2, 6.36, s * 0.85 - 0.16, s * 0.85 + 0.16, 0.95, 1.2, 0.04), "lamp", solid(lin("#fffbe0")))
+		b.add(soft(3.7, 3.95, s * 0.95 - 0.1, s * 0.95 + 0.1, 0.9, 3.6, 0.05), "metal", solid(ZINC))
+	b.add(soft(6.2, 6.42, -1.2, 1.2, 0.45, 0.85, 0.06), "plain", solid(DARK))
+	for k in range(3):
+		b.add(bx(6.28, 6.36, -0.6, 0.6, 1.25 + k * 0.17, 1.33 + k * 0.17), "plain", solid(DARK))
+	# Châssis : deux longerons, traverses, quatre verrous à conteneur.
+	for s in (-1, 1):
+		b.add(bx(-6.4, 3.5, s * 0.55 - 0.1, s * 0.55 + 0.1, 0.85, 1.12), "plain", solid(lin("#c9502f")))
+	for k in range(6):
+		x = -6.2 + k * 1.75
+		b.add(bx(x - 0.1, x + 0.1, -1.2, 1.2, 1.02, 1.16), "plain", solid(lin("#a8432a")))
+	for x in (-4.95, 0.95):
+		for s in (-1, 1):
+			b.add(bx(x - 0.12, x + 0.12, s * 1.08 - 0.12, s * 1.08 + 0.12, 1.1, 1.22), "plain", solid(YELLOW))
+	b.add(bx(-6.5, -6.4, -1.2, 1.2, 0.6, 0.8), "plain", solid(WHITE))
+	for s in (-1, 1):
+		b.add(bx(-6.52, -6.46, s * 0.95 - 0.14, s * 0.95 + 0.14, 0.62, 0.78), "lamp", solid(lin("#ff5a48")))
+	for x in (5.2, 2.4, -3.6, -4.8, -5.9):
+		for s in (-1, 1):
+			_wheel(b, x, s * 1.02)
+	return b.finish()
+
+
+def rack(name, seed):
+	"""Rayonnage à palettes : 3 m de long (x), 1,1 m de profondeur, trois niveaux garnis."""
+	b = Builder(name, seed, smooth_angle=0.6)
+	rng = random.Random(seed)
+	blue, orange = lin("#2f5f8a"), lin("#e07b30")
+	for x in (-1.46, 1.46):
+		for y in (-0.5, 0.5):
+			b.add(bx(x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0, 4.7), "metal", solid(blue))
+		for k in range(5):
+			z0, z1 = 0.25 + k * 0.85, 1.1 + k * 0.85
+			b.add(tube((x, -0.5 if k % 2 else 0.5, z0), (x, 0.5 if k % 2 else -0.5, z1), 0.025, 4), "metal", solid(blue))
+	for z in (1.65, 3.2):
+		for y in (-0.5, 0.5):
+			b.add(bx(-1.46, 1.46, y - 0.035, y + 0.035, z, z + 0.13), "metal", solid(orange))
+		b.add(bx(-1.42, 1.42, -0.46, 0.46, z + 0.1, z + 0.14), "wood", solid(scale_col(WOOD, 0.8)))
+	cards = ["#c99a63", "#bf8d55", "#d3a874"]
+	for z in (0.0, 1.79, 3.34):
+		for x in (-0.74, 0.74):
+			kind = rng.choice(["boxes", "boxes", "drums", "sacks", "crate", "none"] if z > 0 else ["boxes", "crate", "sacks", "drums"])
+			if kind == "none":
+				continue
+			for y in (-0.4, 0.0, 0.4):
+				b.add(bx(x - 0.6, x + 0.6, y - 0.07, y + 0.07, z, z + 0.12), "wood", solid(WOOD))
+			b.add(bx(x - 0.6, x + 0.6, -0.48, 0.48, z + 0.12, z + 0.15), "wood", solid(scale_col(WOOD, 0.95)))
+			h = z + 0.15
+			if kind == "boxes":
+				for lv in range(rng.choice([2, 2, 3])):
+					for i in range(2):
+						for j in range(2):
+							c = scale_col(lin(rng.choice(cards)), rng.uniform(0.9, 1.06))
+							bz = h + lv * 0.36
+							b.add(bx(x - 0.57 + i * 0.58, x - 0.02 + i * 0.58, -0.46 + j * 0.47, -0.01 + j * 0.47, bz, bz + 0.34), "plain", ao(c, bz, bz + 0.34, 0.84))
+			elif kind == "drums":
+				c = lin(rng.choice(["#3a6a94", "#b8463a", "#4a7f64"]))
+				for i in (-0.3, 0.3):
+					for y in (-0.23, 0.23):
+						b.add(cyl(0.22, 0.22, 0.8, h, 12, x + i, y), "plain", ao(c, h, h + 0.8, 0.8))
+			elif kind == "sacks":
+				for lv in range(3):
+					for i in (-0.3, 0.3):
+						b.add(soft(x + i - 0.28, x + i + 0.28, -0.44, 0.44, h + lv * 0.22, h + lv * 0.22 + 0.21, 0.07), "plain", ao(lin("#e4d8bd"), h, h + 0.7, 0.75))
+			else:
+				b.add(soft(x - 0.55, x + 0.55, -0.44, 0.44, h, h + 0.9, 0.02), "wood", ao(WOOD, h, h + 0.9, 0.75))
+				for k in range(4):
+					b.add(bx(x - 0.57, x + 0.57, -0.46, 0.46, h + 0.03 + k * 0.24, h + 0.1 + k * 0.24), "wood", solid(scale_col(WOOD, 0.82)))
+	return b.finish()
+
+
+def workbench():
+	"""Établi d'atelier : tiroirs, étau, panneau d'outils. 2,4 m, dos en +y."""
+	b = Builder("workbench_0", 293, smooth_angle=0.6)
+	b.add(soft(-1.2, 1.2, -0.38, 0.38, 0.84, 0.94, 0.02), "wood", solid(WOOD))
+	for x in (-1.1, 1.1):
+		b.add(bx(x - 0.05, x + 0.05, -0.32, 0.32, 0, 0.84), "metal", solid(IRON))
+	b.add(soft(-1.0, -0.2, -0.34, 0.34, 0.12, 0.84, 0.02), "plain", ao(lin("#b8463a"), 0.1, 0.8, 0.8))
+	for k in range(4):
+		b.add(bx(-0.92, -0.28, -0.36, -0.33, 0.2 + k * 0.16, 0.32 + k * 0.16), "metal", solid(ZINC))
+	b.add(bx(0.4, 0.62, -0.36, -0.06, 0.94, 1.1), "metal", solid(lin("#3a6a94")))
+	b.add(tube((0.51, -0.55, 1.05), (0.51, -0.1, 1.05), 0.03, 6), "metal", solid(ZINC))
+	b.add(bx(-1.2, 1.2, 0.36, 0.42, 0.94, 1.95), "wood", solid(scale_col(WOOD, 0.9)))
+	for k, (c, h) in enumerate((("#d9573a", 0.5), ("#3a3f45", 0.34), ("#d9573a", 0.42), ("#8d949a", 0.5), ("#e0b23a", 0.3), ("#3a3f45", 0.46), ("#8d949a", 0.36))):
+		x = -0.95 + k * 0.31
+		b.add(bx(x - 0.025, x + 0.025, 0.32, 0.36, 1.75 - h, 1.75), "plain", solid(lin(c)))
+		b.add(bx(x - 0.07, x + 0.07, 0.31, 0.36, 1.68, 1.8), "metal", solid(ZINC))
+	return b.finish()
+
+
+def _boat_hull(b, L, BW, top, bottom, mat="paint"):
+	"""Petite coque en V, franc-bord bas, liston clair ; renvoie la demi-largeur en fonction de t (-1…1)."""
+	N = 22
+
+	def half(t):
+		if t > 0.0:
+			return BW / 2 * max(0.03, 1 - t ** 2.6)
+		return BW / 2 * (0.9 + 0.1 * (1 + t))
+	rows = []
+	for i in range(N + 1):
+		t = -1 + 2 * i / N
+		w = half(t)
+		z = top + 0.34 * max(0.0, t) ** 2
+		rake = 0.09 * L * max(0.0, t - 0.55) / 0.45
+		rows.append([(t * L / 2 - rake * 0.9, w * 0.35, bottom), (t * L / 2 - rake * 0.35, w * 0.82, 0.12), (t * L / 2, w, z)])
+	for q, (m, c) in enumerate((("plain", lin("#ece7da")), (mat, W))):
+		for s in (-1, 1):
+			bm = bmesh.new()
+			vs = [[bm.verts.new((r[q][0], s * r[q][1], r[q][2])), bm.verts.new((r[q + 1][0], s * r[q + 1][1], r[q + 1][2]))] for r in rows]
+			for i in range(N):
+				f = [vs[i][0], vs[i + 1][0], vs[i + 1][1], vs[i][1]]
+				bm.faces.new(f if s < 0 else f[::-1])
+			b.add(bm, m, solid(c))
+	bm = bmesh.new()
+	r = rows[0]
+	bm.faces.new([bm.verts.new(p) for p in [(r[k][0], -r[k][1], r[k][2]) for k in range(3)] + [(r[k][0], r[k][1], r[k][2]) for k in (2, 1, 0)]][::-1])
+	b.add(bm, mat, solid(scale_col(W, 0.9)))
+	for i in range(N):
+		for s in (-1, 1):
+			p, q = rows[i][2], rows[i + 1][2]
+			b.add(tube((p[0], s * p[1], p[2]), (q[0], s * q[1], q[2]), 0.06, 5), "plain", solid(WHITE))
+	return rows
+
+
+def _deck_plate(b, rows, i0, i1, z, col, k=0.94, mat="plain"):
+	bm = bmesh.new()
+	l, r = [], []
+	for i in range(i0, i1 + 1):
+		x, w, zt = rows[i][2]
+		zz = zt - 0.03 if z is None else z
+		l.append(bm.verts.new((x, -w * k, zz)))
+		r.append(bm.verts.new((x, w * k, zz)))
+	for i in range(i1 - i0):
+		bm.faces.new((l[i], l[i + 1], r[i + 1], r[i]))
+	b.add(bm, mat, solid(col))
+
+
+def speedboat():
+	"""Vedette de 7,5 m : cockpit ouvert, pare-brise, banquette, deux hors-bord. Flottaison à z = 0."""
+	b = Builder("speedboat_0", 294, smooth_angle=0.6)
+	rows = _boat_hull(b, 7.4, 2.5, 0.95, -0.35)
+	teak = lin("#c08a52")
+	_deck_plate(b, rows, 0, 14, 0.34, teak, 0.86, "wood")
+	_deck_plate(b, rows, 14, 22, None, WHITE, 0.98)
+	# Flancs intérieurs du cockpit et cloison avant.
+	for s in (-1, 1):
+		bm = bmesh.new()
+		vs = [(bm.verts.new((rows[i][2][0], s * rows[i][2][1] * 0.86, 0.34)), bm.verts.new((rows[i][2][0], s * rows[i][2][1] * 0.97, rows[i][2][2]))) for i in range(15)]
+		for i in range(14):
+			f = (vs[i][0], vs[i + 1][0], vs[i + 1][1], vs[i][1])
+			bm.faces.new(f if s > 0 else f[::-1])
+		b.add(bm, "plain", solid(scale_col(WHITE, 0.86)))
+	x = rows[14][2][0]
+	b.add(bx(x - 0.05, x + 0.05, -1.12, 1.12, 0.34, 1.02), "plain", solid(WHITE))
+	# Poste de pilotage, pare-brise incliné.
+	b.add(soft(0.15, 0.7, -0.95, 0.95, 0.34, 1.12, 0.06), "plain", ao(WHITE, 0.3, 1.1, 0.8))
+	for s in (-1, 1):
+		b.add(prism([(s * 0.02, 1.08), (s * 1.0, 1.08), (s * 0.9, 1.6), (s * 0.02, 1.62)], 0.42, 0.46), "glass", solid(GLASS))
+		b.add(bx(-0.35, 0.44, s * 1.0 - 0.02, s * 1.0 + 0.02, 1.05, 1.42), "glass", solid(GLASS))
+	b.add(tube((0.44, -0.95, 1.62), (0.44, 0.95, 1.62), 0.03, 5), "metal", solid(ZINC))
+	bm = cyl(0.2, 0.2, 0.04, 0, 14)
+	bm.transform(Matrix.Translation((0.05, 0.45, 1.0)) @ Matrix.Rotation(math.radians(-60), 4, "Y"))
+	b.add(bm, "plain", solid(DARK))
+	for y in (-0.45, 0.45):
+		b.add(soft(-0.85, -0.35, y - 0.3, y + 0.3, 0.34, 0.8, 0.08), "paint2", solid(W))
+		b.add(soft(-0.95, -0.8, y - 0.3, y + 0.3, 0.7, 1.25, 0.06), "paint2", solid(W))
+	b.add(soft(-3.0, -2.4, -0.95, 0.95, 0.34, 0.8, 0.08), "paint2", solid(W))
+	b.add(soft(-3.2, -2.98, -0.95, 0.95, 0.7, 1.12, 0.06), "paint2", solid(W))
+	# Hors-bord, taquets, balcon avant, feux.
+	for y in (-0.42, 0.42):
+		b.add(soft(-4.2, -3.72, y - 0.2, y + 0.2, 0.75, 1.35, 0.1), "plain", solid(DARK))
+		b.add(bx(-4.05, -3.85, y - 0.07, y + 0.07, -0.4, 0.8), "plain", solid(lin("#4a4e54")))
+	for s in (-1, 1):
+		b.add(tube((1.2, s * 1.02, 1.0), (3.2, s * 0.42, 1.62), 0.025, 4), "metal", solid(ZINC))
+	b.add(tube((3.2, -0.42, 1.62), (3.2, 0.42, 1.62), 0.025, 4), "metal", solid(ZINC))
+	b.add(soft(2.9, 3.1, -0.08, 0.08, 1.28, 1.42, 0.03), "lamp", solid(lin("#fff3cf")))
+	return b.finish()
+
+
+def customs_boat():
+	"""Vedette des douanes de 10 m : cabine vitrée, bande tricolore oblique, gyrophare, projecteur."""
+	b = Builder("customs_boat_0", 295, smooth_angle=0.6)
+	rows = _boat_hull(b, 10.0, 3.2, 1.25, -0.45)
+	_deck_plate(b, rows, 0, 22, 1.0, lin("#8f979b"), 0.93)
+	for k, c in enumerate(("#d9a13a", "#e8e4d8", "#b8463a")):
+		for s in (-1, 1):
+			b.add(prism([(s * 1.5, 0.35), (s * 1.6, 0.35), (s * 1.62, 1.2), (s * 1.52, 1.2)], 1.0 + k * 0.32, 1.28 + k * 0.32), "plain", solid(lin(c)))
+	b.add(soft(-1.6, 1.8, -1.15, 1.15, 1.0, 2.2, 0.1), "plain", ao(WHITE, 1.0, 2.2, 0.82))
+	b.add(soft(-1.4, 1.5, -1.08, 1.08, 2.15, 2.95, 0.08), "glass", solid(GLASS))
+	b.add(soft(-1.7, 1.75, -1.25, 1.25, 2.92, 3.08, 0.05), "plain", solid(WHITE))
+	for x in (-1.38, 0.1, 1.46):
+		for s in (-1, 1):
+			b.add(bx(x - 0.05, x + 0.05, s * 1.08 - 0.04, s * 1.08 + 0.04, 2.15, 2.95), "plain", solid(WHITE))
+	b.add(soft(-0.25, 0.05, -0.6, 0.6, 3.08, 3.28, 0.05), "lamp", solid(lin("#5f8fff")))
+	b.add(tube((-1.2, 0, 3.05), (-1.2, 0, 4.6), 0.05, 5), "plain", solid(WHITE))
+	b.add(soft(1.0, 1.3, -0.16, 0.16, 3.08, 3.38, 0.05), "lamp", solid(lin("#fff3cf")))
+	b.add(soft(-4.0, -2.6, -0.8, 0.8, 1.0, 1.5, 0.08), "plain", solid(lin("#33455f")))
+	for s in (-1, 1):
+		b.add(tube((1.8, s * 1.42, 1.3), (4.2, s * 0.6, 2.1), 0.03, 4), "metal", solid(ZINC))
+		b.add(tube((-4.9, s * 1.4, 2.0), (-1.7, s * 1.45, 2.0), 0.03, 4), "metal", solid(ZINC))
+		for x in (-4.9, -3.3, -1.8):
+			b.add(tube((x, s * 1.42, 1.2), (x, s * 1.42, 2.0), 0.03, 4), "metal", solid(ZINC))
+	b.add(tube((4.2, -0.6, 2.1), (4.2, 0.6, 2.1), 0.03, 4), "metal", solid(ZINC))
+	return b.finish()
+
+
+def gangway():
+	"""Passerelle de coupée : 8 m le long de x, marches antidérapantes, garde-corps en corde. Le jeu l'incline."""
+	b = Builder("gangway_0", 296, smooth_angle=0.6)
+	for s in (-1, 1):
+		b.add(bx(-4, 4, s * 0.48 - 0.04, s * 0.48 + 0.04, -0.16, 0.06), "metal", solid(ZINC))
+		for k in range(6):
+			x = -3.9 + k * 1.56
+			b.add(tube((x, s * 0.48, 0), (x, s * 0.48, 1.0), 0.03, 4), "metal", solid(WHITE))
+		for h in (0.55, 1.0):
+			b.add(tube((-3.9, s * 0.48, h), (3.9, s * 0.48, h), 0.025, 4), "plain", solid(ROPE))
+	b.add(bx(-4, 4, -0.46, 0.46, -0.04, 0.0), "wood", solid(WOOD))
+	for k in range(20):
+		x = -3.8 + k * 0.4
+		b.add(bx(x - 0.03, x + 0.03, -0.44, 0.44, 0.0, 0.035), "wood", solid(WOOD_DARK))
+	return b.finish()
+
+
+def open_doors():
+	"""Portes ouvertes d'un conteneur forcé, au bout +x : fond noir et deux battants."""
+	b = Builder("container_doors_0", 297, smooth_angle=0.6)
+	b.add(bx(3.035, 3.05, -1.1, 1.1, 0.14, 2.42), "plain", solid(lin("#14161a")))
+	for s in (-1, 1):
+		b.add(bx(3.05, 4.15, s * 1.2 - 0.04, s * 1.2 + 0.04, 0.12, 2.45), "paint", ao(W, 0.1, 2.4, 0.8))
+		for x in (3.45, 3.8):
+			b.add(tube((x, s * 1.14, 0.15), (x, s * 1.14, 2.4), 0.03, 4), "metal", solid(ZINC))
+	return b.finish()
+
+
+def contraband():
+	"""Les quatre marchandises : une caisse de 60 × 45 cm posée au sol, reconnaissable d'en haut."""
+	for name, seed in (("crate_cigarettes", 300), ("crate_alcohol", 301), ("crate_fakes", 302), ("crate_guns", 303)):
+		b = Builder(name, seed, smooth_angle=0.6)
+		if name == "crate_cigarettes":
+			c = lin("#c99a63")
+			b.add(bx(-0.3, 0.3, -0.22, 0.22, 0, 0.36), "plain", ao(c, 0, 0.36, 0.8))
+			for i in range(3):
+				for j in range(2):
+					x, y = -0.19 + i * 0.19, -0.1 + j * 0.2
+					b.add(bx(x - 0.08, x + 0.08, y - 0.08, y + 0.08, 0.36, 0.44), "plain", solid(WHITE))
+					b.add(bx(x - 0.081, x + 0.081, y - 0.081, y + 0.081, 0.41, 0.445), "plain", solid(lin("#c4342c")))
+		elif name == "crate_alcohol":
+			for y in (-0.21, 0.21):
+				for q in (0.02, 0.13, 0.24):
+					b.add(bx(-0.3, 0.3, y - 0.012, y + 0.012, q, q + 0.09), "wood", solid(WOOD))
+			for x in (-0.29, 0.29):
+				for q in (0.02, 0.13, 0.24):
+					b.add(bx(x - 0.012, x + 0.012, -0.21, 0.21, q, q + 0.09), "wood", solid(scale_col(WOOD, 0.88)))
+			b.add(bx(-0.28, 0.28, -0.2, 0.2, 0.0, 0.05), "wood", solid(WOOD_DARK))
+			for i in range(4):
+				for j in range(3):
+					x, y = -0.2 + i * 0.133, -0.13 + j * 0.13
+					b.add(cyl(0.045, 0.045, 0.26, 0.05, 8, x, y), "plain", solid(lin("#3f6b3a" if (i + j) % 2 else "#7a4a22")))
+					b.add(cyl(0.02, 0.016, 0.13, 0.31, 6, x, y), "plain", solid(lin("#e0b23a" if (i + j) % 2 else "#e8e4d8")))
+		elif name == "crate_fakes":
+			b.add(bx(-0.3, 0.3, -0.22, 0.22, 0, 0.3), "plain", ao(lin("#5a6f9a"), 0, 0.3, 0.8))
+			for i, c in enumerate(("#c46a8a", "#e0b23a", "#3f8a86")):
+				x = -0.18 + i * 0.18
+				b.add(soft(x - 0.08, x + 0.08, -0.17, 0.17, 0.28, 0.44, 0.03), "plain", solid(lin(c)))
+				b.add(tube((x, -0.07, 0.44), (x, 0.07, 0.5), 0.012, 4), "metal", solid(lin("#e8c86a")))
+				b.add(tube((x, 0.07, 0.44), (x, 0.07, 0.5), 0.012, 4), "metal", solid(lin("#e8c86a")))
+		else:
+			b.add(soft(-0.42, 0.42, -0.22, 0.22, 0, 0.32, 0.02), "wood", ao(lin("#5f6b42"), 0, 0.32, 0.75))
+			for x in (-0.3, 0.3):
+				b.add(bx(x - 0.04, x + 0.04, -0.235, 0.235, 0.0, 0.335), "wood", solid(lin("#4a5434")))
+			b.add(bx(-0.18, 0.18, -0.1, 0.1, 0.32, 0.326), "plain", solid(lin("#e0b23a")))
+			for s in (-1, 1):
+				b.add(tube((0.44, -0.08, 0.2), (0.44, 0.08, 0.2), 0.02, 4), "plain", solid(ROPE))
+				b.add(tube((-0.44, -0.08, 0.2), (-0.44, 0.08, 0.2), 0.02, 4), "plain", solid(ROPE))
+		b.finish()
+
+
+def racks():
+	rack("rack_0", 291)
+	rack("rack_1", 292)
+	rack("rack_2", 299)
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	for fn in (gantry, trolley, spreader, jib_base, jib_top, hook, container, pallet_empty, pallet_boxes, pallet_sacks,
 			pallet_barrels, pallet_fruit, cargo_ship, coaster, trawler, tug, forklift, truck, silo, big_tank, light_mast,
 			booth, barrier, fence, office, big_bollard, rope_coil, nets, fish_crates, cable_drum, logs, coils, bigbags,
-			gate_arch, quay_tyre, buoy, docker_gear):
+			gate_arch, quay_tyre, buoy, docker_gear, truck_flat, racks, workbench, speedboat, customs_boat, gangway, open_doors, contraband):
 		fn()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_apply=True,
 		export_normals=True, export_vertex_color="ACTIVE", export_materials="EXPORT", export_cameras=False, export_lights=False)

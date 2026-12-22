@@ -30,6 +30,9 @@ var _street_view: StreetPropsView
 ## Le port de commerce : grues, palettes, chariots, dockers (étape 21).
 var port: PortLife
 var _port_view: PortView
+## Le port côté joueur (étape 22) : grues, navires, bateaux, contrebande.
+var harbor_side: PortGame
+var _smuggling_view: SmugglingView
 var birds: Birds
 var _birds_view: BirdsView
 var _skids: SkidMarks
@@ -149,6 +152,14 @@ func _ready() -> void:
 	jobs.port = port
 	_port_view = PortView.new(port, _decor.decor_material())
 	add_child(_port_view)
+	VehicleModel.boat_material = _decor.decor_material()
+	harbor_side = PortGame.new(self)
+	_smuggling_view = SmugglingView.new(harbor_side.smuggling, world, _decor.decor_material())
+	add_child(_smuggling_view)
+	_port_view.on_break = _container_crash
+	_port_view.on_splash = func(at: Vector2) -> void:
+		city_audio.play_at("splash", at, 0.0, player.pos2, 120.0)
+		effects.splash(at)
 	birds = Birds.new(world)
 	_birds_view = BirdsView.new(birds, world, _decor.decor_material())
 	add_child(_birds_view)
@@ -200,6 +211,7 @@ func _ready() -> void:
 	shop.sell_loot.connect(_sell_loot)
 	shop.buy_tool.connect(_buy_tool)
 	shop.stash.connect(_stash)
+	shop.sell_crates.connect(_sell_crates)
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
@@ -216,6 +228,8 @@ func _ready() -> void:
 	if not restored.is_empty() and restored.zone in [ZONE.id, "carillon"]:
 		_apply_save(restored)
 	_sync_home()
+	port.harbor.jump(clock.hour)
+	harbor_side.loaded()
 	# Le décor détaillé autour du joueur, tout de suite ; le reste se construit en jouant.
 	_decor.build_around(player.pos2)
 	npcs.gather(player.pos2)
@@ -413,7 +427,7 @@ func _debug_command(args: Array) -> void:
 	for v in vehicles:
 		cars.append({"id": v.id, "kind": v.kind, "x": v.pos2.x, "y": v.pos2.y, "speed": v.speed,
 			"health": v.health, "driver": not v.driver.is_empty()})
-	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and player.vehicle.kind != "port" else "",
+	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and not player.vehicle.kind in ["port", "boat", "mission"] else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
 		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "menu": menu.is_open, "pad": Controls.pad_family, "joy": Input.get_joy_name(0) if Input.get_connected_joypads().size() > 0 else "", "device": Controls.last_device, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
@@ -502,7 +516,7 @@ func _physics_process(delta: float) -> void:
 		_knocked_out(delta)
 	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0:
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "":
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
@@ -529,6 +543,7 @@ func _physics_process(delta: float) -> void:
 		city_audio.play_at(s.sound, s.pos, s.volume, player.pos2)
 	city_audio.port_busy = 1.0 if port.working else 0.0
 	jobs.rider = player.vehicle
+	harbor_side.physics(delta)
 	var move := Controls.move()
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
@@ -540,11 +555,12 @@ func _physics_process(delta: float) -> void:
 		v.drive(delta, controls)
 	_vehicle_damage()
 	_thrown_off()
-	_run_over_player()
+	if not harbor_side.busy():
+		_run_over_player()
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
 	player.walk(delta, camera.to_map(move), Controls.running())
-	if player.vehicle == null:
+	if player.vehicle == null and not harbor_side.busy():
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
 		# Un passant frappe le joueur.
@@ -567,7 +583,7 @@ func _physics_process(delta: float) -> void:
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
 	var car := player.vehicle
-	if car and car.wrecked and _wreck_told != car:
+	if car and car.wrecked and _wreck_told != car and not (car is Boat):
 		_wreck_told = car
 		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
 	if car:
@@ -596,10 +612,15 @@ func _physics_process(delta: float) -> void:
 			_district = here
 		_trim_extras()
 
-	var inside = null if player.vehicle else world.interior_at(player.pos2)
+	var inside = world.interior_at(player.pos2)
+	# En voiture, on n'est « dedans » que dans les hangars du port.
+	if inside != null and player.vehicle and not inside.def.has("hangar"):
+		inside = null
 	if inside != _interior:
 		_interior = inside
-		if inside and not clock.is_open(inside.def.get("hours", [])):
+		if inside and inside.def.has("hangar"):
+			hud.toast(inside.def.name, 1.5)
+		elif inside and not clock.is_open(inside.def.get("hours", [])):
 			hud.toast("%s : fermé. Ouvre à %d h." % [inside.def.name, int(inside.def.hours[0])], 2.5)
 		elif inside and inside.def.id == "commissariat" and police.stars > 0 and _busted < 0 and player.alive:
 			# Recherché, on entre au commissariat : c'est se rendre.
@@ -818,15 +839,21 @@ func _knocked_out(delta: float) -> void:
 		_save()
 
 
+var _busted_with_goods := false
+
+
 ## Réveil quelque part (dispensaire, commissariat) : la poursuite est finie.
 func _wake_at(spot: Dictionary) -> void:
 	if player.vehicle:
 		_exit_vehicle()
+	harbor_side.reset(_busted_with_goods)
+	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
 	player.vel2 = Vector2.ZERO
 	player.stun_time = 0.0
 	police.clear()
+	harbor_side.last_land = player.pos2
 	camera.snap(player.pos2)
 	# Écran noir : on en profite pour construire le décor autour du réveil.
 	_decor.build_around(player.pos2)
@@ -954,6 +981,7 @@ func _open_fence(n: Npc) -> void:
 		n.say("T'as les flics aux fesses ! Dégage, je te connais pas.", 3.0, true)
 		return
 	n.say("Fais voir ce que t'as…", 2.0, true)
+	shop.crates = harbor_side.offer()
 	shop.open(n.person_name + " · receleur", player, "fence")
 	get_tree().paused = true
 
@@ -966,6 +994,19 @@ func _sell_loot() -> void:
 	player.drop_loot()
 	sound.play("buy")
 	hud.toast("Butin écoulé : +%d €." % pay, 2.5)
+	shop.refresh(player)
+	_save()
+
+
+## Caisses de contrebande : dans les bras, dans un véhicule ou un bateau tout proche.
+func _sell_crates() -> void:
+	var pay := harbor_side.sell()
+	if pay <= 0:
+		return
+	player.money += pay
+	sound.play("buy")
+	hud.toast("Marchandise écoulée : +%d €." % pay, 2.5)
+	shop.crates = harbor_side.offer()
 	shop.refresh(player)
 	_save()
 
@@ -1055,6 +1096,22 @@ func _break_pallet(v: Vehicle) -> void:
 		_job_event(e)
 
 
+## Un conteneur (ou une palette) lâché de trop haut éclate au sol.
+func _container_crash(e: Dictionary) -> void:
+	var at: Vector2 = e.pos
+	for node in _port_view.wreckage(at):
+		props.add_debris(node, Vector3(randf_range(-4, 4), randf_range(2, 5), randf_range(-4, 4)), Vector3.ONE)
+	effects.puff(at)
+	sound.play("crash", 0.0 if not e.get("pallet", false) else -8.0)
+	_shake = maxf(_shake, 0.5)
+	npcs.alarm(at, 25.0, NpcManager.LINES.witness)
+
+
+func _job_event_if(e: Dictionary) -> void:
+	if not e.is_empty():
+		_job_event(e)
+
+
 ## Au volant d'un chariot élévateur : ce que ferait le bouton d'action ([] : rien, on descend).
 func _fork_context() -> Array:
 	var v := player.vehicle
@@ -1092,6 +1149,10 @@ func _job_title() -> String:
 	match jobs.active.kind:
 		"pallets":
 			return "palettes %d/%d" % [jobs.active.done, jobs.active.total]
+		"containers":
+			return "conteneurs %d/%d" % [jobs.active.done, jobs.active.total]
+		"smuggle":
+			return "marchandise à livrer %s" % jobs.active.place
 		"delivery":
 			return "paquet à livrer %s" % jobs.active.place
 		"debt":
@@ -1114,6 +1175,20 @@ func _job_event(e: Dictionary) -> void:
 			else:
 				hud.toast("Palette %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
 			_save()
+		"container":
+			player.money += int(e.pay) + int(e.bonus)
+			sound.play("buy", -8.0)
+			if e.bonus > 0:
+				hud.toast("Dernier conteneur : +%d € et %d € de prime" % [e.pay, e.bonus], 3.5)
+				var chief := npcs.contact(e.contact)
+				if chief:
+					chief.say(chief.pick_line(Jobs.DATA.CONTAINERS.thanks), 4.0, true)
+			else:
+				hud.toast("Conteneur %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
+			_save()
+		"container_broken":
+			player.money = maxi(0, player.money - int(e.cost))
+			hud.toast("Conteneur perdu : −%d €. Encore un et Marius te renvoie." % e.cost, 3.0)
 		"broken":
 			player.money = maxi(0, player.money - int(e.cost))
 			hud.toast("Palette cassée : −%d €. Encore %d et Marius te renvoie." % [e.cost, e.left], 3.0)
@@ -1213,6 +1288,7 @@ func _update_minimap() -> void:
 		"contacts": contacts,
 		"target": jobs.target(),
 		"places": _places,
+		"boats": harbor_side.boats.filter(func(b): return b != car and b.driver.is_empty() and b.sinking < 0.0).map(func(b): return b.pos2),
 		"yaw": camera.yaw,
 	})
 
@@ -1229,7 +1305,7 @@ func _police_event(e: Dictionary) -> void:
 		"lost":
 			hud.toast("Tu as semé la police.", 2.5)
 		"car_known":
-			hud.toast("La police a repéré ta voiture. Changes-en hors de sa vue.", 3.0)
+			hud.toast("La police a repéré ton bateau." if e.v is Boat else "La police a repéré ta voiture. Changes-en hors de sa vue.", 3.0)
 		"masked":
 			hud.toast("Un agent te trouve louche avec ce masque !", 2.5)
 		"zap":
@@ -1248,6 +1324,8 @@ func _police_event(e: Dictionary) -> void:
 		"busted":
 			if _busted < 0 and player.alive:
 				_busted = 0.0
+				_busted_with_goods = true
+				harbor_side.note_car(player.vehicle)
 				if player.vehicle:
 					_exit_vehicle()
 
@@ -1531,7 +1609,7 @@ func _nearest_free_vehicle() -> Vehicle:
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
 	for v in vehicles:
-		if v.occupied or v.wrecked or not v.driver.is_empty():
+		if v.occupied or v.wrecked or not v.driver.is_empty() or v is Boat:
 			continue
 		var d := v.pos2.distance_to(player.pos2)
 		if d < bd:
@@ -1545,7 +1623,7 @@ func _nearest_jackable() -> Vehicle:
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
 	for v in vehicles:
-		if v.driver.is_empty() or v.police or absf(v.speed) > JACK_SPEED:
+		if v.driver.is_empty() or v.police or v is Boat or absf(v.speed) > JACK_SPEED:
 			continue
 		var d := v.pos2.distance_to(player.pos2)
 		if d < bd:
@@ -1558,6 +1636,11 @@ func _nearest_jackable() -> Vehicle:
 func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
+	var ours := harbor_side.context()
+	if not ours.is_empty():
+		return ours
+	if harbor_side.busy():
+		return []
 	if player.vehicle:
 		var fork := _fork_context()
 		if not fork.is_empty():
@@ -1600,6 +1683,8 @@ func _context() -> Array:
 func _do_action() -> void:
 	if _can_sell():
 		_sell_car()
+		return
+	if harbor_side.action():
 		return
 	if player.vehicle:
 		if not _fork_context().is_empty():
@@ -1673,6 +1758,7 @@ func _enter(v: Vehicle, save_now := true) -> void:
 		police.vehicle_taken(v)
 		police.crime("steal_police", v.pos2)
 	v.kind = "extra" if v.kind == "police" else v.kind
+	harbor_side.smuggling.board(player, v)
 	v.open_door(0, true)
 	player.vehicle = v
 	v.occupied = true
@@ -1685,6 +1771,9 @@ func _enter(v: Vehicle, save_now := true) -> void:
 
 ## Où descendre d'une voiture : côté conducteur si possible.
 func _door_spot(v: Vehicle) -> Vector2:
+	if v is Boat:
+		var shore := harbor_side.shore_spot(v)
+		return shore if shore != Vector2.INF else harbor_side.last_land
 	var left := v.left_side()
 	var side: float = v.spec.width / 2.0 + 0.85
 	var ends: float = v.spec.length / 2.0 + 1.1
@@ -1746,6 +1835,7 @@ func _process(delta: float) -> void:
 	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
 	_birds_view.update()
 	_heist_view.update(player.pos2, delta)
+	_smuggling_view.update(player)
 	_port_view.update(delta, player.pos2)
 	var walkers: Array[Vector2] = []
 	for n in npcs.npcs:
@@ -1755,8 +1845,11 @@ func _process(delta: float) -> void:
 	if _shop_doors.sound != "":
 		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
-	player.model.visible = car == null
-	player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
+	player.model.visible = car == null and port.cab.is_empty()
+	if not is_nan(player.deck_y):
+		player.model.position.y = player.deck_y + 0.05
+	else:
+		player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
 	player.model.set_weapon(player.weapon)
 	if not menu.is_open and not shop.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
@@ -1773,6 +1866,9 @@ func _process(delta: float) -> void:
 	for v in vehicles:
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
 		v.model.sync(v, delta)
+		if v is Boat:
+			v.model.position.y = Terrain.WATER
+			continue
 		# Une voiture immobile garde le sol et la pente déjà calculés.
 		if v.pos2.distance_squared_to(v.get_meta("ground_pos", Vector2.INF)) > 0.0009:
 			v.set_meta("ground_pos", v.pos2)
@@ -1834,14 +1930,29 @@ func _process(delta: float) -> void:
 
 	var vel := car.forward * car.speed if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
+	if _interior != null and _interior.def.has("hangar"):
+		mode = "hall"
+	var eye := player.pos2
+	var eye_h := world.relief_at(player.pos2)
+	if car is Boat:
+		mode = "boat"
+		vel = (car as Boat).drift
+		eye_h = Terrain.WATER
+	elif not port.cab.is_empty():
+		mode = "crane"
+		eye = port.cab_hook()
+		vel = Vector2.ZERO
+		eye_h = 1.5
+	elif not is_nan(player.deck_y):
+		eye_h = player.deck_y
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	if not (menu.is_open or shop.is_open or clothes.is_open):
 		# Vers la droite : on regarde plus à droite (la vue pivote dans le sens des aiguilles d'une montre).
 		camera.turn(-Controls.cam_turn(), delta)
 		if Controls.just("cam_reset"):
 			camera.recenter()
-	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
-	_decor.update_cutaway(player.pos2, world.relief_at(player.pos2), camera.position, mode, delta)
+	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
+	_decor.update_cutaway(eye, eye_h, camera.position, mode, delta)
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
@@ -1873,6 +1984,8 @@ func _process(delta: float) -> void:
 	elif not heists.progress().is_empty():
 		var pr := heists.progress()
 		hud.set_status("%s %d %%" % [pr[0], int(pr[1] * 100.0)])
+	elif not harbor_side.smuggling.work.is_empty():
+		hud.set_status(harbor_side.status()[0])
 	elif _heist_status() != "":
 		hud.set_status(_heist_status(), true)
 	elif not robbery.active.is_empty():
@@ -1881,6 +1994,9 @@ func _process(delta: float) -> void:
 		hud.set_status("Paralysé par le taser !" if player.stunned_by == "taser" else "À terre…", true)
 	elif not jobs.active.is_empty() and not (car and car.health < Vehicle.SMOKE_AT):
 		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
+	elif not harbor_side.status().is_empty():
+		var hs := harbor_side.status()
+		hud.set_status(hs[0], hs[1])
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
 	elif player.loot_total() > 0:
@@ -1902,6 +2018,10 @@ func _process(delta: float) -> void:
 
 
 func _update_help() -> void:
+	var special := harbor_side.help(Controls.last_device == "gamepad") if harbor_side and Controls.last_device != "touch" else ""
+	if special != "":
+		hud.set_help(special)
+		return
 	match Controls.last_device:
 		"touch":
 			hud.set_help("")
@@ -1978,7 +2098,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind in ["traffic", "police", "rental", "parked", "port"]:
+		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
@@ -1987,7 +2107,7 @@ func snapshot() -> Dictionary:
 		list.append(entry)
 	return {
 		"zone": ZONE.id,
-		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
+		"player": {"x": harbor_side.save_spot().x, "y": harbor_side.save_spot().y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,

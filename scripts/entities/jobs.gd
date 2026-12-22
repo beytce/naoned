@@ -22,6 +22,11 @@ var hour := 12.0
 ## Le port (PortLife) et le véhicule du joueur, tenus à jour par le jeu : ils servent au boulot des palettes.
 var port: PortLife
 var rider: Vehicle
+## La contrebande (Smuggling) et de quoi faire venir la camionnette d'une mission, réglés par le jeu.
+var smuggling: Smuggling
+var add_van: Callable
+## Essais : sorte de boulot voulue, si le contact la propose.
+var wish := ""
 
 
 func _init(z: Dictionary) -> void:
@@ -66,7 +71,10 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 	if not available(id):
 		return {"line": c.rest, "job": {}}
 	var kinds: Array = c.kinds
-	var kind: String = kinds[rng.randi() % kinds.size()]
+	kinds = kinds.filter(possible)
+	if kinds.is_empty():
+		return {"line": DATA.PALLETS.no_ship if id == "marius" else c.rest, "job": {}}
+	var kind: String = wish if kinds.has(wish) else kinds[rng.randi() % kinds.size()]
 	var job := {}
 	match kind:
 		"delivery":
@@ -77,13 +85,61 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 			job = _order()
 		"pallets":
 			job = _pallets(from)
+		"containers":
+			job = _containers(from)
+		"smuggle_van", "smuggle_boat":
+			job = smuggling.start_job(kind.trim_prefix("smuggle_"), add_van)
 	if job.is_empty():
 		return {"line": c.rest, "job": {}}
 	job.contact = id
-	if kind != "pallets":
+	if not kind in ["pallets", "containers", "smuggle_van", "smuggle_boat"]:
 		job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
 	active = job
 	return {"line": job.offer, "job": job}
+
+
+## Ce boulot est-il faisable maintenant ? (au port, il faut que le bon navire soit à quai)
+func possible(kind: String) -> bool:
+	match kind:
+		"pallets":
+			return port != null and not port.data.is_empty() and port.harbor.hours_left(1, hour) > 1.0
+		"containers":
+			return port != null and not port.data.is_empty() and port.harbor.hours_left(0, hour) > 1.0
+		"smuggle_van", "smuggle_boat":
+			return smuggling != null and smuggling.can_start(kind.trim_prefix("smuggle_"))
+	return true
+
+
+## Fin d'une mission de contrebande : "done", ou la raison de l'échec.
+func finish_smuggle(result: String) -> Dictionary:
+	return _pay() if result == "done" else _fail(result)
+
+
+func _containers(from: Vector2) -> Dictionary:
+	port.stock_containers()
+	return {"kind": "containers", "place": "", "time_left": float(DATA.CONTAINERS.time), "pay": int(DATA.CONTAINERS.pay), "done": 0, "broken": 0,
+		"total": int(DATA.CONTAINERS.count), "from": from, "offer": DATA.CONTAINERS.offer % [DATA.CONTAINERS.pay, DATA.CONTAINERS.bonus]}
+
+
+## Un conteneur est sur le camion : payé tout de suite, prime avec le dernier.
+func container_done() -> Dictionary:
+	if active.get("kind", "") != "containers":
+		return {}
+	active.done += 1
+	var e := {"kind": "container", "pay": int(active.pay), "done": active.done, "total": active.total, "contact": active.contact, "bonus": 0}
+	if active.done >= active.total:
+		e.bonus = int(DATA.CONTAINERS.bonus)
+		_finish()
+	return e
+
+
+func container_broken() -> Dictionary:
+	if active.get("kind", "") != "containers":
+		return {}
+	active.broken += 1
+	if active.broken >= int(DATA.CONTAINERS.broken_max):
+		return _fail(DATA.CONTAINERS.fired)
+	return {"kind": "container_broken", "cost": int(DATA.CONTAINERS.broken_cost)}
 
 
 func _delivery(from: Vector2) -> Dictionary:
@@ -182,6 +238,12 @@ func target() -> Vector2:
 			return n.pos2 if is_instance_valid(n) else Vector2.INF
 		"pallets":
 			return _pallet_target()
+		"smuggle":
+			return active.get("goal", Vector2.INF)
+		"containers":
+			# La grue, puis (dans la cabine) le camion.
+			var c: Dictionary = port.gantries[0]
+			return c.pos + Vector2(-7.5, 6.0) if port.cab.is_empty() else Vector2.INF
 		"order":
 			var g: Dictionary = zone.get("chop_shop", {})
 			return Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0) if not g.is_empty() else Vector2.INF
@@ -216,6 +278,11 @@ func update(delta: float, player_pos: Vector2) -> Array:
 				return [_fail("Tu as quitté le port : Marius donne ta place à un autre.")]
 			if active.time_left <= 0:
 				return [_fail("Fin du service : %d palettes sur %d. Pas de prime." % [active.done, active.total])]
+		"containers":
+			if player_pos.distance_to(active.from) > float(DATA.CONTAINERS.leave):
+				return [_fail("Tu as quitté le port : Marius a trouvé un autre grutier.")]
+			if active.time_left <= 0:
+				return [_fail("Fin du service : %d conteneurs sur %d. Pas de prime." % [active.done, active.total])]
 		"debt":
 			var n = active.debtor
 			if not is_instance_valid(n) or not n.alive:

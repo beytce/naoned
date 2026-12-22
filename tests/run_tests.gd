@@ -90,6 +90,8 @@ const GROUPS := [
 	["Ville dense", "dense_city"],
 	["Vie de la rue", "town_life"],
 	["Le port", "port"],
+	["Navires, grues et bateaux", "harbor"],
+	["Contrebande", "smuggling"],
 ]
 
 
@@ -158,6 +160,8 @@ func _test_zone() -> void:
 			w.set_door(String(it.def.id) + ":home_door", true)
 		check(w.clear_path(door, inside, Player.RADIUS), "on entre à pied : %s" % it.def.name)
 		check(w.interior_at(inside) == it, "à l'intérieur : %s" % it.def.name)
+		if it.def.has("hangar"):
+			continue  # pas de marchand, et une porte de quai assez large pour un chariot
 		var deeper := edge + into * 1.2
 		check(not w.clear_path(door, deeper, 0.95), "la voiture ne passe pas la porte : %s" % it.def.name)
 		if is_home:
@@ -2146,7 +2150,8 @@ func _test_shop_life() -> void:
 	# Portes vitrées : elles s'ouvrent quand on approche.
 	var heist_ids: Array = w.interiors.filter(func(i): return i.def.has("heist")).map(func(i): return i.def.id)
 	var doors := ShopDoors.new(w, heist_ids)
-	check(doors.doors.size() == w.interiors.size() - heist_ids.size(), "une porte par boutique (%d)" % doors.doors.size())
+	var hangars: int = w.interiors.filter(func(i): return i.def.has("hangar")).size()
+	check(doors.doors.size() == w.interiors.size() - heist_ids.size() - hangars, "une porte par boutique (%d)" % doors.doors.size())
 	var d: Dictionary = doors.doors.filter(func(x): return x.it.def.id == "nougat")[0]
 	check(not (d.it.inner as Rect2).has_point(d.gap) and d.gap.distance_to(d.it.door_outside) < 1.5, "la porte est dans le mur de façade")
 	check(ShopDoors.wanted(d.gap, [d.gap + Vector2(1.2, 0)]) == 1.0 and ShopDoors.wanted(d.gap, [d.gap + Vector2(4, 0)]) == 0.0, "elle s'ouvre quand quelqu'un approche")
@@ -2424,7 +2429,8 @@ func _test_port() -> void:
 	# Quelqu'un sous la charge : la grue attend.
 	var g1: Dictionary = port.gantries[0]
 	var spot := Vector2(g1.pos.x, g1.pos.y + PortLife.QUAY_ROWS[0])
-	g1.merge({"move": 0, "held": "#b8463a", "phase": "down", "h": 9.0, "z": PortLife.QUAY_ROWS[0], "wait": 0.0}, true)
+	g1.stacks.q0 = []
+	g1.merge({"from": "s0", "to": "q0", "held": "#b8463a", "phase": "down", "h": 9.0, "z": PortLife.QUAY_ROWS[0], "wait": 0.0}, true)
 	var people: Array[Vector2] = [spot]
 	port._gantry(g1, 0.5, people)
 	check(g1.h == 9.0, "la charge ne descend pas sur quelqu'un")
@@ -2450,6 +2456,8 @@ func _test_port() -> void:
 	# Le petit boulot : prendre une palette, la poser sous la grue, la grue la charge.
 	var jobs := Jobs.new(map)
 	jobs.port = port
+	jobs.wish = "pallets"
+	port.harbor.jump(10.5)
 	jobs.hour = 12.5
 	check(not jobs.available("marius"), "Marius n'embauche pas pendant la pause")
 	check(jobs.talk("marius", Vector2(600, 183), Callable()).line == Jobs.DATA.CONTACTS.marius.pause, "il le dit")
@@ -2510,6 +2518,238 @@ func _test_port() -> void:
 	for x in vehicles:
 		x.queue_free()
 	port.queue_free()
+	npcs.queue_free()
+	player.queue_free()
+	await process_frame
+
+
+## Étape 22 : navires à l'heure, pont praticable, cabine de grue, boulot des conteneurs, petits bateaux.
+func _test_harbor() -> void:
+	var map: Dictionary = ZONE.duplicate()
+	map.npc_count = 0
+	map.gangs = []
+	var w := ZoneWorld.new(map)
+	var h := Harbor.new(map.port, 10.0)
+	check(h.docked(0) and h.docked(1), "à 10 h, les deux navires sont à quai")
+	h.jump(14.0)
+	check(not h.docked(0) and h.docked(1), "l'après-midi, le porte-conteneurs est en mer")
+	h.jump(22.0)
+	check(h.docked(0) and not h.docked(1), "la nuit, c'est le caboteur qui est parti")
+	check(h.hours_left(0, 10.0) > 2.0 and h.hours_left(0, 10.0) < 2.5, "il reste un peu plus de deux heures à quai")
+	# Une journée entière, minute par minute : ils partent et reviennent, sans saut.
+	h.jump(10.0)
+	var seen := {}
+	var jumps := 0
+	var before: Vector2 = h.ships[0].pos
+	for i in 45 * 24 * 4:
+		h.update(0.25, fposmod(10.0 + i * 0.25 / Harbor.HOUR, 24.0))
+		seen[h.ships[0].state] = true
+		if h.ships[0].state != "away" and before.x < Harbor.FAR_X - 120.0 and before.distance_to(h.ships[0].pos) > 6.0:
+			jumps += 1
+		before = h.ships[0].pos
+	check(seen.has("leaving") and seen.has("arriving") and seen.has("docked"), "il part et revient dans la journée (%s)" % [seen.keys()])
+	check(jumps == 0, "sans faire de saut (%d)" % jumps)
+	h.jump(10.0)
+	for i in 2:
+		check(not w.blocked(h.gangway_foot(i) - Vector2(0, 0.8), 0.35), "la passerelle du navire %d part du quai" % i)
+		var top := h.gangway_top(i)
+		check(Harbor._in_deck(h.ships[i].def, top), "elle arrive sur le pont")
+		var at := top
+		for k in 1200:
+			at = h.deck_step(i, at, Vector2(0.06, 0.0))
+		check(at.x > top.x + 22.0, "on longe le navire %d jusqu'à l'avant (%.1f → %.1f)" % [i, top.x, at.x])
+		for k in 400:
+			at = h.deck_step(i, at, Vector2(0.0, 0.1))
+		check(Harbor._in_deck(h.ships[i].def, at), "sans passer par-dessus bord")
+
+	# Les petits bateaux : à flot, avec un bord où monter et descendre.
+	var fleet: Array = map.boats
+	check(fleet.size() >= 8, "une petite flotte (%d)" % fleet.size())
+	for def: Dictionary in fleet:
+		var b := Boat.new(def)
+		b.world = w
+		b.harbor = h
+		root.add_child(b)
+		check(b._afloat(b.pos2), "%s est à flot" % def.id)
+		var shore := false
+		for a in 24:
+			var q: Vector2 = b.pos2 + Vector2.from_angle(TAU * a / 24.0) * (b.spec.width / 2.0 + 2.6)
+			shore = shore or (not w.terrain.is_wet(q) and not w.blocked(q, 0.35))
+		check(shore, "on y monte depuis le bord : %s" % def.id)
+		if def.id == "bt_port":
+			b.occupied = true
+			b.place(Vector2(640, 310), 0.0)
+			for i in 60:
+				b.drive(1.0 / 30.0, {"throttle": 1.0, "steer": 0.0, "handbrake": false})
+			check(b.speed > 5.0, "il avance (%.1f m/s)" % b.speed)
+			b.damage(1000.0)
+			check(b.sinking >= 0.0, "coque percée : il coule")
+		b.queue_free()
+
+	# La cabine : le joueur prend la place du grutier, accroche et pose sur le camion.
+	var player := Player.new()
+	root.add_child(player)
+	player.pos2 = Vector2(640, 215)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var vehicles: Array[Vehicle] = []
+	var adder := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		vehicles.append(v)
+		root.add_child(v)
+		return v
+	var port := PortLife.new(w, npcs, adder, func(v: Vehicle) -> void:
+		vehicles.erase(v)
+		v.queue_free())
+	root.add_child(port)
+	port.hour = 10.5
+	port.harbor.jump(10.5)
+	port.update(0.1, player, vehicles, 10.5)
+	var jobs := Jobs.new(map)
+	jobs.port = port
+	jobs.hour = 10.5
+	jobs.wish = "containers"
+	jobs.talk("marius", Vector2(600, 183), Callable())
+	check(jobs.active.get("kind", "") == "containers", "Marius propose la grue")
+	var c: Dictionary = port.gantries[0]
+	var door := Vector2.INF
+	for q in [Vector2(-7.5, 7.2), Vector2(-7.5, -7.2), Vector2(9.7, -6.0)]:
+		if not w.blocked(c.pos + q, 0.4) and not port.cab_at(c.pos + q).is_empty():
+			door = c.pos + q
+	check(door != Vector2.INF, "on monte dans la cabine depuis le quai")
+	port.enter_cab(port.cab_at(door))
+	check(c.manual and not port.cab.is_empty(), "aux commandes")
+	c.held = "#3a6a94"
+	c.z = PortLife.QUAY_ROWS[0]
+	c.sway = 0.0
+	var nobody: Array[Vector2] = []
+	for i in 30 * 12:
+		port.drive_gantry(c, 1.0 / 30.0, 1.0 if i < 60 else 0.0, 0.0)
+	check(c.z > PortLife.QUAY_ROWS[0] + 3.0, "le chariot de la grue avance")
+	check(absf(c.sway) < 0.4, "et la charge finit de se balancer")
+	port.truck_wanted = true
+	for i in 30 * 40:
+		port.update(1.0 / 30.0, player, vehicles, 10.5)
+	check(port.truck.state == "wait", "le camion attend sous la grue")
+	port.events.clear()
+	c.z = 3.0
+	c.sway = 0.0
+	c.held = "#3a6a94"
+	c.h = port.under_hook(c, port.hook_z(c)).top + PortLife.CONTAINER_H + 0.3
+	check(port.gantry_choice(c) == "place", "au-dessus du camion, on peut poser (%s)" % port.gantry_choice(c))
+	port.gantry_action(c, nobody)
+	check(port.truck.load != "" and port.events.any(func(x): return x.kind == "truck"), "le conteneur est sur le camion")
+	var e := jobs.container_done()
+	check(e.pay == Jobs.DATA.CONTAINERS.pay and e.done == 1, "il est payé tout de suite")
+	c.held = "#b8463a"
+	c.h = 11.0
+	c.z = 8.6
+	port.events.clear()
+	port.gantry_action(c, nobody)
+	check(port.events.any(func(x): return x.kind in ["broken", "splash"]) and c.held == "", "lâché de haut, il est perdu")
+	for i in 4:
+		e = jobs.container_done()
+	check(e.bonus == Jobs.DATA.CONTAINERS.bonus and jobs.active.is_empty(), "prime au dernier conteneur")
+	port.leave_cab()
+	check(not c.manual and port.cab.is_empty(), "le grutier reprend sa place")
+	for x in vehicles:
+		x.queue_free()
+	port.queue_free()
+	npcs.queue_free()
+	player.queue_free()
+	await process_frame
+
+
+## Étape 22 : caisses, douaniers, missions de nuit, revente.
+func _test_smuggling() -> void:
+	const CB := preload("res://data/contraband.gd")
+	var map: Dictionary = ZONE.duplicate()
+	map.npc_count = 0
+	map.gangs = []
+	var w := ZoneWorld.new(map)
+	var player := Player.new()
+	root.add_child(player)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var police := Police.new(w, npcs, func(_d): return null, func(_v): pass)
+	var sm := Smuggling.new(w, npcs, police)
+	sm.rng.seed = 3
+	var none: Array[Vehicle] = []
+	check(CB.GOODS.keys() == ["cigarettes", "alcohol", "fakes", "guns"], "quatre marchandises")
+	check(CB.GOODS.guns.value > CB.GOODS.cigarettes.value, "les armes valent plus que les cigarettes")
+
+	# De nuit, trois conteneurs marqués ; il faut un pied-de-biche.
+	player.pos2 = Vector2(612, 203)
+	sm.update(0.1, player, none, 23.0, true)
+	var shut := sm.boxes.filter(func(b): return b.state == "shut")
+	check(shut.size() == 3, "trois conteneurs marqués à la craie (%d)" % shut.size())
+	check(sm.guards.size() == 4 and sm.guards.all(func(g): return g.n != null), "quatre douaniers de garde")
+	for b in sm.boxes:
+		check(not w.blocked(b.pos + b.dir * 0.8, 0.3), "conteneur accessible en %s" % b.pos)
+	for g in sm.guards:
+		g.n.pos2 = Vector2(560, 100)
+	var box: Dictionary = shut[0]
+	player.pos2 = box.pos + box.dir * 0.8
+	check(sm.act(player, none)[0].kind == "toast" and sm.work.is_empty(), "sans pied-de-biche, il reste fermé")
+	player.tools = ["crowbar"]
+	sm.act(player, none)
+	check(not sm.work.is_empty(), "avec, on le force")
+	for i in 60:
+		sm._work(0.1, player, [])
+	check(box.state == "open" and sm.crates.filter(func(c): return not c.has("ship")).size() == 3, "trois caisses dedans")
+	var c: Dictionary = sm.crates.filter(func(x): return not x.has("ship"))[0]
+	player.pos2 = c.pos
+	sm.act(player, none)
+	check(player.carrying != "", "caisse en main")
+
+	# Chargée, déchargée, revendue.
+	var van := Vehicle.new({"id": "van", "kind": "extra", "style": "camionnette", "color": "#ffffff", "x": 640, "y": 206, "heading": 0.0})
+	root.add_child(van)
+	var cars: Array[Vehicle] = [van]
+	player.pos2 = van.pos2 + Vector2(-van.spec.length / 2.0 - 0.8, 0)
+	check(sm.choice(player, cars).what == "load", "la camionnette se charge")
+	sm.act(player, cars)
+	check(van.cargo.size() == 1 and player.carrying == "", "caisse à bord")
+	var stock := sm.crates.size()
+	sm.act(player, cars)
+	check(player.carrying != "" and van.cargo.is_empty(), "elle se reprend")
+	sm.act(player, cars)
+	var good: String = van.cargo[0].good
+	var deal := sm.offer(player, cars, van.pos2)
+	check(deal.count == 1 and deal.pay == int(CB.GOODS[good].value), "La Fouine fait un prix")
+	check(sm.sell(player, cars, van.pos2) == deal.pay and van.cargo.is_empty(), "vendu")
+	check(sm.offer(player, cars, van.pos2).count == 0 and sm.crates.size() == stock, "une seule fois")
+	van.cargo = [{"good": "guns", "job": true}]
+	check(sm.offer(player, cars, van.pos2).count == 0, "les caisses des Chapeaux-Melon ne se revendent pas")
+	van.cargo = [{"good": "guns", "job": false}, {"good": "guns", "job": false}]
+	check(sm.confiscate(player, van) == 2 and van.cargo.is_empty(), "arrêté : tout est saisi")
+
+	# La mission : charger, livrer, payé ; une caisse perdue, c'est raté.
+	for by in ["van", "boat"]:
+		sm.crates.clear()
+		var j := sm.start_job(by, Callable())
+		check(j.pay >= 200 and sm.crates.filter(func(x): return x.job).size() == int(j.total), "livraison en %s : %d caisses, %d €" % [by, j.total, j.pay])
+		for x in sm.crates:
+			check(not w.blocked(x.pos, 0.3) and not w.terrain.is_wet(x.pos), "caisse posée au sec en %s" % x.pos)
+		check(w.terrain.is_wet(j.target) if by == "boat" else not w.terrain.is_wet(j.target), "livraison au bon endroit : %s" % j.place)
+		sm.job = j
+		check(sm.check_job(player, cars) == "", "la mission est en cours")
+		if by == "van":
+			van.cargo.clear()
+			for x in sm.crates:
+				van.cargo.append({"good": x.good, "job": true})
+			sm.crates.clear()
+			player.vehicle = van
+			check(sm.job_target(player, cars) == j.target, "le repère montre la livraison")
+			van.place(j.target, 0.0)
+			check(sm.check_job(player, cars) == "done", "livré")
+			player.vehicle = null
+		else:
+			sm.crates.pop_back()
+			check(sm.check_job(player, cars) != "", "une caisse perdue : raté")
+		sm.end_job(cars, player)
+		sm.job = {}
+	van.queue_free()
 	npcs.queue_free()
 	player.queue_free()
 	await process_frame

@@ -38,7 +38,7 @@ func _init(w: ZoneWorld) -> void:
 
 ## La voiture laisse-t-elle des traces ? Renvoie les roues qui marquent : "rear" ou "all", ou "".
 static func marking(v: Vehicle) -> String:
-	if v.two_wheels or v.overturned or v.burnt or absf(v.speed) < 3.0:
+	if v is Boat or v.two_wheels or v.overturned or v.burnt or absf(v.speed) < 3.0:
 		return ""
 	if v.accel < -14.0 and absf(v.speed) > 5.0:
 		return "all"

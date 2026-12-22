@@ -63,6 +63,9 @@ func _init(zone_def: Dictionary) -> void:
 				for o in list:
 					if Rect2(o.x, o.y, o.w, o.h).has_point(probe):
 						open = true
+				# Vers le large, pas de mur : les bateaux passent (les rivages arrêtent les piétons).
+				if side != "n" and _wet_edge(r, side, t, piece):
+					open = true
 				if not open:
 					match side:
 						"n": _add_rect(Rect2(r.position.x + t - 2, r.position.y - 2, piece + 4, 2), "bounds")
@@ -118,6 +121,13 @@ func _init(zone_def: Dictionary) -> void:
 			colliders.append(dc)
 			var box: Dictionary = def.garage.box
 			_add_rect(Rect2(box.x, box.y, box.w, box.h), "wall")
+		if def.has("hangar"):
+			# Hangar du port (étape 22) : grande porte coulissante, fermée la nuit.
+			var key: String = def.id + ":hangar_door"
+			var gr := door_rect(it)
+			var dc := {"kind": "rect", "x": gr.position.x, "y": gr.position.y, "w": gr.size.x, "h": gr.size.y, "tag": "hangar_door", "door": key, "off": true}
+			doors[key] = dc
+			colliders.append(dc)
 		if def.has("keeper"):
 			colliders.append({"kind": "circle", "x": def.keeper.x, "y": def.keeper.y, "r": 0.35, "tag": "keeper"})
 
@@ -154,6 +164,20 @@ func _init(zone_def: Dictionary) -> void:
 
 ## Le long de l'eau des quartiers en relief : un mur invisible là où le sol passe sous l'eau
 ## (au pied du quai, un peu plus loin sur les rochers et la plage).
+## Tout le morceau de bord de la ville (côté side, de t à t + piece) est-il en mer ?
+func _wet_edge(r: Rect2, side: String, t: float, piece: float) -> bool:
+	for k: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		var o := t + piece * k
+		var p := Vector2(r.position.x + clampf(o, 1.0, r.size.x - 1.0), r.end.y - 1.0)
+		if side == "e":
+			p = Vector2(r.end.x - 1.0, r.position.y + clampf(o, 1.0, r.size.y - 1.0))
+		elif side == "w":
+			p = Vector2(r.position.x + 1.0, r.position.y + clampf(o, 1.0, r.size.y - 1.0))
+		if not terrain.is_wet(p):
+			return false
+	return true
+
+
 func _water_walls() -> void:
 	const REACH := {"quay": 0.4, "rock": 0.9, "beach": 2.2}
 	for w in terrain.waters:
@@ -579,8 +603,9 @@ func interior_at(p: Vector2) -> Variant:
 ## Sol sous les pieds (sons de pas, étape 18) : "tile" (intérieur), "wood", "sand", "grass",
 ## "asphalt" (chaussée) ou "stone" (trottoirs, places, escaliers : la pierre par défaut).
 func surface_at(p: Vector2) -> String:
-	if interior_at(p) != null:
-		return "tile"
+	var room = interior_at(p)
+	if room != null:
+		return "stone" if room.def.has("hangar") else "tile"
 	if _landuse.is_empty():
 		for l: Dictionary in zone.get("landuse", []):
 			var pts := PackedVector2Array()
@@ -748,6 +773,25 @@ func clear_path(a: Vector2, b: Vector2, r := 0.3) -> bool:
 		if blocked(a.lerp(b, float(i) / steps), r):
 			return false
 	return true
+
+
+## Vrai si on voit de a à b : comme clear_path, mais l'eau n'arrête pas le regard.
+func clear_sight(a: Vector2, b: Vector2) -> bool:
+	var steps := maxi(1, ceili(a.distance_to(b) / 0.5))
+	for i in steps + 1:
+		var p := a.lerp(b, float(i) / steps)
+		for c in colliders_near(p, 0.05):
+			if not c.get("tag", "") in ["water", "bounds"] and push_out(p, 0.05, c) != Vector2.ZERO:
+				return false
+	return true
+
+
+## La mer, y compris au large de la ville (où les bateaux naviguent, étape 22).
+func is_sea(p: Vector2) -> bool:
+	for d: Dictionary in districts_of(zone):
+		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
+			return terrain.is_wet(p)
+	return p.y > 300.0 or p.x > 850.0 or (p.x < -238.0 and p.y > 236.0)
 
 
 ## Point de chemin le plus proche, de préférence atteignable en ligne droite.

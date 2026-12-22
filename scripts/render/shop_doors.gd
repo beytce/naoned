@@ -37,7 +37,7 @@ func _init(w: ZoneWorld, skip: Array) -> void:
 	_wood_mat.roughness = 0.6
 	for it in world.interiors:
 		var def: Dictionary = it.def
-		if skip.has(def.id) or not def.has("door"):
+		if skip.has(def.id) or not def.has("door") or def.has("hangar"):
 			continue
 		var out := ShopLife.outward(def)
 		var home: bool = def.get("home", false)

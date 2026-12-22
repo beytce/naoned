@@ -410,8 +410,9 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 static func _add_metric(city: Dictionary, m: Dictionary) -> void:
 	if m.is_empty():
 		return
-	for key in ["buildings", "props", "vehicles", "rentals"]:
+	for key in ["buildings", "interiors", "props", "vehicles", "rentals"]:
 		city[key].append_array(m.get(key, []))
+	city.boats = m.get("boats", [])
 	city.jobs.contacts.append_array(m.get("contacts", []))
 	city.jobs.drops.append_array(m.get("drops", []))
 	if m.has("port"):

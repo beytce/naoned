@@ -75,6 +75,15 @@ def save(name, x, peak=0.85):
 
 # ————————————————————————— Moteurs —————————————————————————
 
+def splash(sec):
+	"""Une grosse masse tombe à l'eau : gerbe grave, puis retombées et bulles."""
+	t = t_axis(sec)
+	body = lowpass_fast(noise(sec), 700) * np.exp(-t * 4.0) * np.minimum(1.0, t / 0.02)
+	rain = (noise(sec) - lowpass_fast(noise(sec), 2500)) * 0.25 * np.exp(-((t - 0.45) / 0.3) ** 2)
+	thump = 0.9 * np.sin(2 * np.pi * (70 - 25 * t) * t) * np.exp(-t * 9.0)
+	return body * 3.0 + rain + thump
+
+
 def engine(f0, sec, rough, cyl_harm):
 	"""Moteur au ralenti à f0 Hz (explosions) : impulsions filtrées + harmoniques ; le jeu change la hauteur."""
 	t = t_axis(sec)
@@ -424,6 +433,8 @@ def main():
 	save("port_horn", port_horn(2.6), 0.8)
 	save("port_forks", port_forks(), 0.6)
 	save("port_beep", port_beep(), 0.45)
+	save("engine_boat", engine(52.0, 1.6, 0.5, [0.7, 0.9, 0.35, 0.5, 0.2, 0.25]), 0.8)
+	save("splash", splash(1.6), 0.8)
 
 
 if __name__ == "__main__":

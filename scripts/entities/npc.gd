@@ -169,6 +169,8 @@ func step_move(delta: float) -> Vector2:
 var _ground_pos := Vector2.INF
 var _ground_y := 0.0
 var _sidewalk := false
+## Marin à bord : hauteur du pont (NAN : à terre).
+var deck_y := NAN
 var _link := ["", "", -1]
 
 
@@ -181,6 +183,8 @@ func _look_down(world: ZoneWorld) -> void:
 
 ## Hauteur du sol sous ses pieds.
 func ground(world: ZoneWorld) -> float:
+	if not is_nan(deck_y):
+		return deck_y
 	_look_down(world)
 	return _ground_y
 

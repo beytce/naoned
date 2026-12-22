@@ -10,6 +10,9 @@ signal reclaim(id: String)
 ## Receleur (étape 17) : écouler le butin, acheter un outil.
 signal sell_loot
 signal buy_tool(id: String)
+## Contrebande (étape 22) : écouler les caisses ; offre du receleur {count, pay, parts}.
+signal sell_crates
+var crates := {}
 ## Coffre-fort du studio (étape 19) : id = une arme ou "loot" ; store = ranger (sinon reprendre).
 signal stash(id: String, store: bool)
 
@@ -254,6 +257,7 @@ func _fence_rows(player: Player) -> void:
 	sell.set_meta("key", "sell")
 	sell.pressed.connect(func(): sell_loot.emit())
 	row.add_child(sell)
+	_crate_row()
 	_rows.add_child(_label("Outils", 18, C.INK))
 	var about := {"crowbar": "Force les portes fermées (entrée la nuit, porte du personnel).",
 		"drill": "Perce la porte d'un coffre de banque. Bruyante, elle se coince parfois.",
@@ -280,6 +284,28 @@ func _fence_rows(player: Player) -> void:
 			b.set_meta("key", id)
 		b.custom_minimum_size.x = 190
 		r.add_child(b)
+
+
+## Contrebande : les caisses que l'on porte, ou garées tout près.
+func _crate_row() -> void:
+	var goods: Dictionary = preload("res://data/contraband.gd").GOODS
+	var parts := []
+	for g: String in crates.get("parts", {}):
+		parts.append("%d × %s" % [crates.parts[g], goods[g].name])
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_rows.add_child(row)
+	var what := _label("Contrebande : " + (", ".join(parts) if not parts.is_empty() else "rien (gare ton véhicule chargé ici, ou un bateau au quai le plus proche)"), 16 if not parts.is_empty() else 13, C.INK)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.custom_minimum_size.x = 200
+	row.add_child(what)
+	var b := _button("Écouler · %d €" % int(crates.get("pay", 0)), C.ACCENT, Color.WHITE)
+	b.disabled = int(crates.get("count", 0)) == 0
+	b.custom_minimum_size.x = 190
+	b.set_meta("key", "crates")
+	b.pressed.connect(func(): sell_crates.emit())
+	row.add_child(b)
 
 
 func _find_key(key: String) -> Button:
