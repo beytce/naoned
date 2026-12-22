@@ -15,6 +15,13 @@ uniform float rain = 0.0;
 uniform float wind = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 
+#ifdef CUTAWAY
+// Trouée vers le joueur : les bâtiments entre la caméra et lui s'effacent en pointillé.
+uniform vec3 cut_focus = vec3(0.0);
+uniform vec3 cut_cam = vec3(0.0, 50.0, 0.0);
+uniform float cut_radius = 0.0;
+#endif
+
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float pat;
@@ -75,6 +82,24 @@ float scales(vec2 t) {
 }
 
 void fragment() {
+#ifdef CUTAWAY
+	if (!IN_SHADOW_PASS && cut_radius > 0.05 && wpos.y > cut_focus.y + 1.3) {
+		vec3 ax = cut_focus - cut_cam;
+		float len = length(ax);
+		ax /= len;
+		vec3 v = wpos - cut_cam;
+		float t = dot(v, ax);
+		if (t < len - 0.8) {
+			float d = length(v - ax * t) / (cut_radius * t / len);
+			if (d < 1.0) {
+				// Trame régulière 4 × 4 : fondu sans transparence réelle.
+				ivec2 q = ivec2(FRAGCOORD.xy) % 4;
+				float bayer[16] = float[](0.03, 0.53, 0.16, 0.66, 0.78, 0.28, 0.91, 0.41, 0.22, 0.72, 0.09, 0.59, 0.97, 0.47, 0.84, 0.34);
+				if (smoothstep(0.6, 1.0, d) < bayer[q.y * 4 + q.x]) { discard; }
+			}
+		}
+	}
+#endif
 	vec3 c = COLOR.rgb;
 	float rough = 0.85;
 	int p = int(pat + 0.5);
@@ -105,11 +130,22 @@ void fragment() {
 		c *= 0.96 + 0.1 * hash(floor(g * 9.0));
 		rough = 0.7;
 	} else if (p == 5) {
-		// Tuiles : rangées en écailles.
-		float row = wpos.y * 3.4;
+		// Tuiles canal : rangs dans la pente, demi-tuiles bombées côte à côte, teintes mêlées.
+		vec2 along = wnrm.y > 0.98 ? vec2(1.0, 0.0) : normalize(vec2(-wnrm.z, wnrm.x));
+		float u = dot(g, along) / 0.34;
+		float row = wpos.y / max(0.18, sqrt(1.0 - wnrm.y * wnrm.y)) / 0.55;
 		float f = fract(row);
-		float h = hash(vec2(floor(row), floor((wpos.x + wpos.z) * 2.4 + floor(row) * 0.5)));
-		c *= (0.84 + 0.16 * smoothstep(0.0, 0.3, f)) * (0.94 + 0.1 * h);
+		float round_t = sin(fract(u) * 3.14159);
+		float h = hash(vec2(floor(row), floor(u)));
+		if (c.b > c.r) {
+			// Ardoises : petites écailles plates en quinconce.
+			float e = abs(fract(u * 1.3 + 0.5 * mod(floor(row * 2.0), 2.0)) - 0.5) * 2.0;
+			round_t = 0.8 - 0.35 * smoothstep(0.86, 0.98, e);
+			f = fract(row * 2.0);
+			h = hash(vec2(floor(row * 2.0), floor(u * 1.3 + 0.5 * mod(floor(row * 2.0), 2.0))));
+		}
+		c *= (0.72 + 0.34 * round_t) * (0.86 + 0.14 * smoothstep(0.0, 0.25, f)) * (0.86 + 0.26 * h);
+		c = mix(c, c * vec3(1.1, 1.22, 1.3), step(0.8, hash(vec2(floor(u), floor(row) + 9.0))) * 0.5);
 	} else if (p == 6) {
 		// Crépi des façades.
 		c *= 0.95 + 0.08 * noise(vec2(wpos.x + wpos.z, wpos.y) * 3.0) + 0.03 * (hash(floor(vec2(wpos.x + wpos.z, wpos.y) * 30.0)) - 0.5);
@@ -136,6 +172,39 @@ void fragment() {
 		c *= mix(1.12, 0.66, smoothstep(0.18, 0.62, d)) * (0.86 + 0.24 * l);
 		c *= mix(0.82, 1.06, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
 		rough = 0.5;
+	} else if (p == 11) {
+		// Gravier stabilisé : grain fin, quelques cailloux clairs.
+		float g1 = hash(floor(g * 14.0));
+		c *= 0.9 + 0.14 * n + 0.08 * (g1 - 0.5);
+		c = mix(c, c * 1.18, step(0.93, g1));
+	} else if (p == 12) {
+		// Terre de jardin : mottes sombres.
+		c *= 0.78 + 0.4 * noise(g * 5.0) + 0.08 * (hash(floor(g * 12.0)) - 0.5);
+	} else if (p == 13) {
+		// Tomettes : carreaux de terre cuite de 30 cm.
+		vec2 t = g / 0.32;
+		vec2 f = fract(t);
+		float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+		c *= (0.88 + 0.2 * hash(floor(t))) * mix(0.78, 1.0, smoothstep(0.03, 0.09, edge));
+	} else if (p == 14) {
+		// Béton : grandes dalles, joints fins, taches d'usage.
+		vec2 f = fract(g / 3.0);
+		float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+		c *= (0.88 + 0.14 * n) * mix(0.82, 1.0, smoothstep(0.004, 0.016, edge));
+		c *= 1.0 - 0.1 * smoothstep(0.6, 0.8, noise(g * 0.35));
+	} else if (p == 15) {
+		// Tôle ondulée : nervures verticales (murs) ou dans la pente (toits).
+		float a = abs(wnrm.x) > abs(wnrm.z) ? wpos.z : wpos.x;
+		c *= 0.86 + 0.16 * smoothstep(-0.6, 0.6, sin(a * 18.0));
+		c *= 0.96 + 0.06 * noise(vec2(wpos.x + wpos.z, wpos.y) * 0.8);
+	} else if (p == 16) {
+		// Brique : assises de 12 cm, joints clairs.
+		vec2 t = vec2(wpos.x + wpos.z, wpos.y) / vec2(0.5, 0.17);
+		t.x += 0.5 * mod(floor(t.y), 2.0);
+		vec2 f = fract(t);
+		float edge = min(min(f.x, 1.0 - f.x) * 2.6, min(f.y, 1.0 - f.y));
+		c *= 0.84 + 0.24 * hash(floor(t));
+		c = mix(mix(c, vec3(0.62, 0.55, 0.47), 0.45), c, smoothstep(0.06, 0.16, edge));
 	}
 	// Ombre douce au pied des murs (occlusion façon maquette).
 	if (wnrm.y < 0.5) {
@@ -155,7 +224,7 @@ void fragment() {
 	// (elles reflètent le ciel), la pluie y dessine des ronds ; les murs se marbrent un peu.
 	float puddle = 0.0;
 	if (wetness > 0.001) {
-		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10);
+		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || p >= 11);
 		if (ground || p == 5) {
 			c *= mix(1.0, 0.62, wetness);
 			rough = mix(rough, 0.16, wetness);

@@ -28,8 +28,14 @@ func _init() -> void:
 			if terrain.is_wet(p):
 				col = Color("#7cc4e8").darkened(clampf(-hh * 0.12, 0.0, 0.4))
 			else:
-				# Courbes de niveau tous les mètres.
-				col = Color("#e9dcc4").lerp(Color("#b8d49a"), clampf(hh / 8.0, 0.0, 1.0))
+				# Sol nu : ville (selon le style) ou garrigue ; courbes de niveau tous les mètres.
+				var u: Dictionary = map.get("urban", {})
+				col = Color("#b8d49a")
+				if not u.is_empty():
+					var ui := floori((p.x - u.ox) / u.step)
+					var uj := floori((p.y - u.oy) / u.step)
+					if ui >= 0 and uj >= 0 and ui < u.cols and uj < u.rows and u.kind[uj * u.cols + ui] > 0:
+						col = [Color("#b8d49a"), Color("#e9dcc4"), Color("#e6dcc8"), Color("#cfcfcb"), Color("#d2ccc4"), Color("#e8dcb8")][u.kind[uj * u.cols + ui]]
 				if fposmod(hh, 1.0) < 0.06:
 					col = col.darkened(0.15)
 				var n := net.nearest(p, Callable())
@@ -37,6 +43,11 @@ func _init() -> void:
 					var st: Dictionary = net.streets[n.street]
 					col = Color("#8d8a9e") if st.kind == "road" else (Color("#d9b48a") if st.kind == "stairs" else Color("#c9b9a6"))
 			img.set_pixel(i, j, col)
+	for l in map.get("lots", []):
+		var pts := PackedVector2Array()
+		for q in l.poly:
+			pts.append(Vector2(q[0], q[1]))
+		_fill_poly(img, pts, view, ppm, {"lawn": Color("#8cc46a"), "tiles": Color("#d99a78"), "veg": Color("#8a6a48"), "gravel": Color("#d8cdb4")}.get(l.kind, Color("#b4b2ac")))
 	# Maisons
 	for b in map.buildings:
 		var poly := CityGen.building_poly(b)
@@ -44,11 +55,13 @@ func _init() -> void:
 		_fill_poly(img, poly, view, ppm, col)
 	for it in map.interiors:
 		_fill_poly(img, CityGen.rect_poly(it.x, it.y, it.w, it.h), view, ppm, Color(it.roof_color))
+	for wl in map.get("walls", []):
+		_line(img, (Vector2(wl.ax, wl.ay) - view.position) * ppm, (Vector2(wl.bx, wl.by) - view.position) * ppm, Color("#2f7d32") if wl.kind == "hedge" else Color("#5a4a3a"))
 	# Objets
 	for p in map.props:
 		var c := (Vector2(p.x, p.y) - view.position) * ppm
-		var col := Color("#2e7d32") if p.type in ["tree", "palm"] else (Color("#ffd54f") if p.type == "lamp" else Color("#6a1b9a"))
-		_dot(img, c, 1.5 if p.type == "lamp" else 2.5, col)
+		var col := Color("#2e7d32") if p.type in ["tree", "palm"] else (Color("#ffd54f") if p.type == "lamp" else Color("#1e88e5") if p.type == "pool" else Color("#6a1b9a"))
+		_dot(img, c, 0.8 if p.has("court") and p.type != "pool" else 1.5, col)
 	# Chemins des passants
 	for id in world.nodes:
 		var a: Vector2 = world.nodes[id].pos

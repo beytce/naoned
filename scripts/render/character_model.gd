@@ -40,6 +40,7 @@ var phone_out := true
 ## phone?, build?, shoes?}. xray : visible à travers les murs.
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
+	_batching = true
 	add_child(pivot)
 	pivot.add_child(body)
 	var outfit: String = look.get("outfit", "tee")
@@ -110,6 +111,10 @@ func _init(look: Dictionary, xray := false) -> void:
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+	_batching = false
+	for parent: Node3D in _batch:
+		_flush(parent, _batch[parent])
+	_batch.clear()
 
 
 var _mask: Node3D
@@ -149,12 +154,73 @@ func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZER
 			mats.append(part.material)
 		_model_meshes[name] = [list, mats]
 	var entry: Array = _model_meshes[name]
+	var list := []
 	for k in (entry[0] as Array).size():
-		var m := MeshInstance3D.new()
-		m.mesh = entry[0][k]
-		m.material_override = _mat(colors.get(entry[1][k], "#888888"))
-		m.position = pos
-		parent.add_child(m)
+		var c: Variant = colors.get(entry[1][k], "#888888")
+		list.append([name, k, c if c is Color else Color(c), pos])
+	if _batching:
+		if not _batch.has(parent):
+			_batch[parent] = []
+		_batch[parent].append_array(list)
+	else:
+		_flush(parent, list)
+
+
+## Pendant la construction : les pièces d'un même membre attendent d'être fondues en une seule maille
+## (couleur par sommet) — une dizaine d'appels de dessin de moins par personnage.
+var _batching := false
+var _batch := {}
+static var _merged := {}
+static var _paint_mats := {}
+
+
+func _flush(parent: Node3D, list: Array) -> void:
+	var key := str(list)
+	if not _merged.has(key):
+		if _merged.size() > 600:
+			_merged.clear()
+		var verts := PackedVector3Array()
+		var normals := PackedVector3Array()
+		var colors := PackedColorArray()
+		var indices := PackedInt32Array()
+		for e: Array in list:
+			var arrays: Array = (_model_meshes[e[0]][0][e[1]] as Mesh).surface_get_arrays(0)
+			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var base := verts.size()
+			verts.append_array(Transform3D(Basis(), e[3]) * v if e[3] != Vector3.ZERO else v)
+			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
+			var fill := PackedColorArray()
+			fill.resize(v.size())
+			fill.fill((e[2] as Color).srgb_to_linear())
+			colors.append_array(fill)
+			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			for i in idx.size():
+				idx[i] += base
+			indices.append_array(idx)
+		var out := []
+		out.resize(Mesh.ARRAY_MAX)
+		out[Mesh.ARRAY_VERTEX] = verts
+		out[Mesh.ARRAY_NORMAL] = normals
+		out[Mesh.ARRAY_COLOR] = colors
+		out[Mesh.ARRAY_INDEX] = indices
+		_merged[key] = MeshKit.mesh_from(out)
+	var m := MeshInstance3D.new()
+	m.mesh = _merged[key]
+	m.material_override = _paint_mat()
+	parent.add_child(m)
+
+
+## Matériau commun des personnages : la couleur vient des sommets.
+func _paint_mat() -> StandardMaterial3D:
+	if not _paint_mats.has(_xray):
+		var m := MeshKit.mat(Color.WHITE).duplicate() as StandardMaterial3D
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = false
+		if _xray:
+			m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+			m.stencil_color = Color(0.48, 0.36, 1.0, 0.45)
+		_paint_mats[_xray] = m
+	return _paint_mats[_xray]
 
 
 func _part(parent: Node3D, mesh: Mesh, color: Variant, pos: Vector3) -> MeshInstance3D:

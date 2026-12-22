@@ -71,6 +71,7 @@ var _current: Dictionary = {}
 var _city: CityBuilder
 var _decor_mat: ShaderMaterial
 var _pool_mat: ShaderMaterial
+var _cut_mat: ShaderMaterial
 ## Où vont les nœuds créés pendant la construction (carreau en cours, ou la racine).
 var _into: Node3D
 ## L'herbe en touffes est-elle affichée (qualité) ?
@@ -85,6 +86,12 @@ func build() -> Node3D:
 	_decor_mat = ShaderMaterial.new()
 	_decor_mat.shader = DECOR_SHADER
 	glow_materials.append(_decor_mat)
+	# Même décor, avec la trouée vers le joueur (seulement pour les carreaux entre lui et la caméra).
+	var cut := Shader.new()
+	cut.code = "#define CUTAWAY\n" + DECOR_SHADER.code
+	_cut_mat = ShaderMaterial.new()
+	_cut_mat.shader = cut
+	glow_materials.append(_cut_mat)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = POOL_SHADER
 	glow_materials.append(_pool_mat)
@@ -110,6 +117,8 @@ func build() -> Node3D:
 		put.call("buildings", bd, Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
 	for p in z.props:
 		put.call("props", p, Vector2(p.x, p.y))
+	for w in z.get("walls", []):
+		put.call("walls", w, Vector2(w.ax + w.bx, w.ay + w.by) / 2.0)
 	for st in z.get("rentals", []):
 		put.call("rentals", st, Vector2(st.x, st.y))
 	# Les boutiques (on y entre) et le garage : construits tout de suite, gardés toujours.
@@ -135,7 +144,7 @@ func build() -> Node3D:
 		var fixed := MeshInstance3D.new()
 		fixed.name = "Boutiques"
 		fixed.mesh = _kit.build()
-		fixed.material_override = _decor_mat
+		fixed.material_override = _cut_mat
 		root.add_child(fixed)
 	# Maquette simplifiée de chaque carreau (vue de loin, en attendant le détail).
 	for key: Vector2i in _tiles:
@@ -225,7 +234,7 @@ func update_signals(signals: TrafficSignals) -> void:
 func _tile(key: Vector2i) -> Dictionary:
 	if not _tiles.has(key):
 		_tiles[key] = {"key": key, "rect": Rect2(Vector2(key) * TILE, Vector2(TILE, TILE)), "pieces": [], "roads": [],
-			"crossings": [], "ground": [], "buildings": [], "props": [], "rentals": [], "far": null, "node": null,
+			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null,
 			"steps": [], "step": 0, "kit": null, "grass_kit": null, "pools": []}
 	return _tiles[key]
 
@@ -243,6 +252,9 @@ static func _rect_distance(r: Rect2, p: Vector2) -> float:
 
 ## Construit tout de suite le détail autour de p (au chargement).
 func build_around(p: Vector2) -> void:
+	# On finit d'abord le carreau commencé.
+	while not _current.is_empty():
+		_step()
 	for key: Vector2i in _tiles:
 		var t: Dictionary = _tiles[key]
 		if t.node == null and _rect_distance(t.rect, p) <= START_AT:
@@ -276,6 +288,60 @@ func update(p: Vector2, budget_usec: int) -> void:
 		if Time.get_ticks_usec() - t0 >= budget_usec:
 			return
 		_step()
+
+
+# ———————————————————————— Le joueur derrière une maison ————————————————————————
+
+## Rayon de la trouée autour du joueur (m), à pied et en voiture.
+const CUT_RADIUS := {"foot": 4.2, "car": 6.5}
+var _cut := 0.0
+var _cut_check := 0
+var _hidden := false
+
+
+## La maison qui cache le joueur à la caméra s'efface autour de lui. p : joueur, y : hauteur du sol,
+## back : direction (au sol) du joueur vers la caméra, tan_pitch : pente du regard.
+func update_cutaway(p: Vector2, y: float, cam: Vector3, mode: String, delta: float) -> void:
+	_cut_check -= 1
+	if _cut_check <= 0:
+		_cut_check = 6
+		_hidden = mode != "inside" and _covered(p, y + 0.9, cam)
+	_cut = move_toward(_cut, 1.0 if _hidden else 0.0, delta * 4.0)
+	_cut_mat.set_shader_parameter("cut_focus", Vector3(p.x, y + 0.9, p.y))
+	_cut_mat.set_shader_parameter("cut_cam", cam)
+	_cut_mat.set_shader_parameter("cut_radius", float(CUT_RADIUS.get(mode, 4.2)) * smoothstep(0.0, 1.0, _cut))
+	var reach := p + (Vector2(cam.x, cam.z) - p).limit_length(22.0)
+	var zone := Rect2(p, Vector2.ZERO).expand(reach).grow(8.0)
+	for key: Vector2i in _tiles:
+		var t: Dictionary = _tiles[key]
+		if t.node == null or is_same(t, _current):
+			continue
+		var mesh := (t.node as Node3D).get_node_or_null("Decor") as MeshInstance3D
+		if mesh:
+			var want := _cut_mat if _cut > 0.0 and zone.intersects(t.rect) else _decor_mat
+			if mesh.material_override != want:
+				mesh.material_override = want
+
+
+## Une maison coupe-t-elle la ligne du joueur (hauteur y) à la caméra ?
+func _covered(p: Vector2, y: float, cam: Vector3) -> bool:
+	var to := Vector2(cam.x, cam.z) - p
+	var flat := to.length()
+	if flat < 0.1:
+		return false
+	var rise := (cam.y - y) / flat
+	var d := 0.8
+	while d < 18.0 and d < flat:
+		var q := p + to / flat * d
+		var h := y + rise * d
+		for b: Dictionary in _tile(Vector2i(floori(q.x / TILE), floori(q.y / TILE))).buildings:
+			var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+			var l := (q - c).rotated(-deg_to_rad(float(b.get("rot", 0.0))))
+			if absf(l.x) < b.w / 2.0 + 0.3 and absf(l.y) < b.h / 2.0 + 0.3 \
+					and h < _world.relief_at(c) + float(storeys(b)[1]) + (0.6 if b.roof == "flat" else 2.2):
+				return true
+		d += 1.2
+	return false
 
 
 ## Nombre de carreaux dont le détail est construit (pour les tests et le débogage).
@@ -370,6 +436,11 @@ func _plan(t: Dictionary) -> Array:
 		jobs.append(["building", func() -> void:
 			_style = _style_at(Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
 			_place_building(bd)])
+	for k in range(0, t.walls.size(), 12):
+		var row: Array = t.walls.slice(k, k + 12)
+		jobs.append(["walls", func() -> void:
+			for w: Dictionary in row:
+				YardKit.fence(_kit, _world, w, _style_at(Vector2(w.ax, w.ay)))])
 	for k in range(0, t.props.size(), 8):
 		var batch: Array = t.props.slice(k, k + 8)
 		jobs.append(["props", func() -> void:
@@ -393,7 +464,10 @@ func _grass(r: Rect2) -> void:
 		var at: Vector3 = spot[0]
 		var roll := absi(hash(Vector2(at.x, at.z))) % 100
 		if spot[1] == "dry":
-			_plant("tuft_dry", at.x, at.y, at.z, 1.3)
+			if roll < 12:
+				_plant("bush", at.x, at.y, at.z, 0.75)
+			else:
+				_plant("tuft_dry", at.x, at.y, at.z, 1.3)
 		elif roll < 5 and not _world.blocked(Vector2(at.x, at.z), 1.0):
 			_plant("bush", at.x, at.y, at.z, 0.8)
 		elif roll < 16:
@@ -470,7 +544,7 @@ func _build_far(t: Dictionary) -> void:
 				var sh := _city.layer_at(q)
 				var look: Array
 				if sh.is_empty():
-					look = _city._ground_look_v(hv, sl.length())
+					look = _city._ground_look(q, hv, sl.length())
 				else:
 					var l := _city._layer_look(sh)
 					look = [hv + float(l[2]), l[0], l[1]]
@@ -504,7 +578,18 @@ func _build_far(t: Dictionary) -> void:
 		_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, 0, c.y))
 		_kit.ground = lo
 		_kit.box(0, lo - 0.3, 0, b.w, top + 0.3 + (_world.relief_at(c) - lo), b.h, wall.darkened(0.05))
-		_kit.box(0, lo + top + (_world.relief_at(c) - lo), 0, b.w + 0.3, 0.5, b.h + 0.3, Color(b.roof_color))
+		var ry0 := lo + top + (_world.relief_at(c) - lo)
+		if b.roof == "gable" or b.roof == "hip":
+			var rise := minf(2.6, b.h * 0.27)
+			var arr: Array = MeshKit.gable_arrays(b.w + 0.5, b.h + 0.5, rise) if b.roof == "gable" else MeshKit.hip_arrays(b.w + 0.5, b.h + 0.5, rise)
+			_kit.pattern = P.roof
+			_kit.shape(arr, Vector3(0, ry0 - 0.1, 0), Color(b.roof_color))
+			_kit.pattern = P.plain
+		elif b.roof == "mansard":
+			_kit.shape(MeshKit.frustum_arrays(b.w + 0.2, b.h + 0.2, 2.5, 0.95), Vector3(0, ry0, 0), Color(b.roof_color))
+			_kit.box(0, ry0 + 2.3, 0, b.w - 1.7, 0.3, b.h - 1.7, Color("#98a2a8"))
+		else:
+			_kit.box(0, ry0, 0, b.w, 0.5, b.h, Color(b.roof_color))
 	_unlift()
 	if _kit.is_empty():
 		return
@@ -1019,8 +1104,12 @@ func _building(b: Dictionary) -> void:
 		"flowers": 16 if style in ["panier", "plage", "pralines"] else 5,
 		"shop": b.get("shop", {}),
 	}
+	if b.has("use"):
+		YardKit.work_building(_kit, b, top, _blind)
+		return
 	# Murs : arêtes nettes, soubassement de pierre, bandeau au-dessus du rez-de-chaussée.
-	_kit.pattern = P.plaster
+	var brick: bool = style == "biscuit" and color.s > 0.45
+	_kit.pattern = P.brick if brick else P.plaster
 	# Arêtes adoucies, comme une maison de maquette moulée.
 	_kit.box(cx, 0.1, cz, b.w, top - 0.1, b.h, color, 0.14)
 	_kit.pattern = P.stone
@@ -1029,6 +1118,14 @@ func _building(b: Dictionary) -> void:
 	var band := shade(color, 1.07).lerp(C.STONE, 0.3)
 	if st[0] > 0:
 		_kit.box(cx, CURB + GROUND_FLOOR - 0.12, cz, b.w + 0.1, 0.14, b.h + 0.1, band)
+	# Beaux immeubles : chaînes d'angle en pierre et bandeau à chaque étage.
+	if b.roof == "mansard" or (style == "pralines" and h % 2 == 0) or (style == "panier" and h % 6 == 0):
+		if b.roof == "mansard":
+			for f in range(1, int(st[0])):
+				_kit.box(cx, CURB + GROUND_FLOOR + f * FLOOR - 0.08, cz, b.w + 0.08, 0.1, b.h + 0.08, band)
+		for sx: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				_kit.box(cx + sx * (b.w / 2.0 - 0.2), CURB + 0.55, cz + sz * (b.h / 2.0 - 0.2), 0.5, top - 1.1, 0.5, band)
 	for side in ["n", "s", "e", "w"]:
 		_facade(b, side, b.get("door", "") == side, look)
 	var over := 0.35
@@ -1052,6 +1149,9 @@ func _building(b: Dictionary) -> void:
 			_kit.pattern = P.plain
 			var cs := Vector2((b.w * 0.28) if along_x else 0.0, 0.0 if along_x else b.h * 0.28) * (1.0 if h % 2 == 0 else -1.0)
 			PlantKit.place(_kit, "chimney_0", Vector3(cx + cs.x, base + rise * 0.55, cz + cs.y), 0.0 if along_x else PI / 2)
+			YardKit.pitched_extras(_kit, b, base, rise, half, over, along_x)
+		"mansard":
+			YardKit.mansard(_kit, b, top, _blind)
 		"spire":
 			var r := minf(b.w, b.h) * 0.62
 			_kit.pattern = P.roof
@@ -1078,12 +1178,8 @@ func _building(b: Dictionary) -> void:
 			_kit.pattern = P.plain
 			_kit.box(cx, top + 0.5, cz, b.w + 0.08, 0.06, b.h + 0.08, C.STONE)
 			_kit.box(cx, top + 0.5, cz, b.w - 0.32, 0.07, b.h - 0.32, gravel)
-			PlantKit.place(_kit, "ac_0", Vector3(cx + b.w * 0.22, top, cz - b.h * 0.18), PI / 2)
-			if h % 2 == 0:
-				_kit.box(cx - b.w * 0.2, top, cz + b.h * 0.15, 1.4, 1.2, 1.4, shade(color, 0.92))
-			if h % 3 == 0:
-				for k in 3:
-					PlantKit.place(_kit, "planter_0", Vector3(cx - b.w * 0.3 + k * 0.9, top, cz + b.h * 0.32), k * 1.7, Vector3.ONE * 0.8)
+			if b.w > 5.0 and b.h > 5.0:
+				YardKit.terrace_extras(_kit, b, top + 0.07, style in ["panier", "plage", "pralines"])
 
 
 ## Génoise : deux rangs de tuiles en encorbellement sous l'avancée du toit, le long des deux murs
@@ -1102,7 +1198,7 @@ func _genoise(cx: float, cz: float, w: float, d: float, top: float, along_x: boo
 
 
 ## Arbre modelé dans Blender : essence choisie selon le quartier (ou imposée), taille et teinte variées.
-func _tree(x: float, z: float, species := "") -> void:
+func _tree(x: float, z: float, species := "", size := 1.0) -> void:
 	var h := absi(hash(Vector2(snappedf(x, 0.01), snappedf(z, 0.01))))
 	if species == "":
 		var table: Array = TREES_BY_STYLE.get(_style, [["tree_plane", 1]])
@@ -1118,7 +1214,7 @@ func _tree(x: float, z: float, species := "") -> void:
 	var names := PlantKit.variants(species)
 	if names.is_empty():
 		return
-	var s := 0.88 + float((h / 7) % 100) / 100.0 * 0.3
+	var s := (0.88 + float((h / 7) % 100) / 100.0 * 0.3) * size
 	var tint := 0.9 + float((h / 13) % 100) / 100.0 * 0.2
 	PlantKit.place(_kit, names[(h / 3) % names.size()], Vector3(x, CURB, z), float(h % 628) / 100.0, Vector3.ONE * s, tint)
 
@@ -1154,6 +1250,11 @@ func _station(st: Dictionary) -> void:
 	_kit.glow = 0.0
 
 
+## Ce que vend un étal de marché : 0 fruits et légumes, 1 fleurs, 2 fromages.
+static func stall_kind(p: Dictionary) -> int:
+	return absi(hash(Vector2(snappedf(p.x, 0.1), snappedf(p.y, 0.1)))) % 3
+
+
 func _prop(p: Dictionary) -> void:
 	var ry := -deg_to_rad(p.get("rot", 0.0))
 	var px: float = p.x
@@ -1162,10 +1263,12 @@ func _prop(p: Dictionary) -> void:
 	var local := func(lx: float, lz: float) -> Vector3:
 		return Vector3(px + lx * cos(ry) + lz * sin(ry), 0, pz - lx * sin(ry) + lz * cos(ry))
 	var rot := Vector3(0, ry, 0)
+	if YardKit.prop(_kit, _world, p, ry, _style):
+		return
 	var accent := Color(p.get("color", C.CORAL))
 	match p.type:
 		"tree":
-			_tree(px, pz, String(p.get("species", "")))
+			_tree(px, pz, String(p.get("species", "")), float(p.get("size", 1.0)))
 		"lamp":
 			# Réverbère en fonte modelé (street_kit) ; sa lanterne s'allume la nuit.
 			# Comme le mobilier qu'on renverse, il est affiché à part (StreetPropsView) : il peut plier.
@@ -1202,26 +1305,9 @@ func _prop(p: Dictionary) -> void:
 				var d := 0.35 + _rng.randf() * (r - 0.5)
 				_plant("flowers", px + cos(a) * d, CURB + 0.42, pz + sin(a) * d, 1.3)
 		"stall":
-			for c in [[-1.1, -0.7], [1.1, -0.7], [-1.1, 0.7], [1.1, 0.7]]:
-				var l: Vector3 = local.call(c[0], c[1])
-				_kit.cylinder(l.x, CURB, l.z, 0.05, 0.05, 2.2, C.WOOD_DARK, 6)
-			_kit.shape(MeshKit.rounded_box(2.4, 0.7, 1.4, 0.08), local.call(0.0, 0.0) + Vector3(0, CURB + 0.6, 0), C.WOOD, rot)
-			for i in 6:
-				_kit.shape(MeshKit.rounded_box(0.4, 0.12, 1.8, 0.05, 1), local.call(-1.0 + i * 0.4, 0.0) + Vector3(0, CURB + 2.25, 0), C.WHITE if i % 2 else accent, rot)
-			var fruits := [Color("#ff8a7a"), Color("#ffd25e"), Color("#9ad97e"), Color("#ffa95e")]
-			for i in 8:
-				var l: Vector3 = local.call(-0.9 + (i % 4) * 0.6, -0.3 if i < 4 else 0.3)
-				_kit.sphere(l.x, CURB + 1.08, l.z, 0.17, fruits[_rng.randi() % 4], 1, 8)
+			PlantKit.place(_kit, "stall_%d" % stall_kind(p), Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
 		"bus_stop":
-			_kit.shape(MeshKit.rounded_box(3, 2.1, 0.12, 0.05, 1), local.call(0.0, -0.35) + Vector3(0, CURB + 1.15, 0), C.GLASS, rot)
-			_kit.shape(MeshKit.rounded_box(3.3, 0.14, 1.3, 0.06), local.call(0.0, 0.1) + Vector3(0, CURB + 2.3, 0), C.METAL, rot)
-			for lx in [-1.5, 1.5]:
-				var l: Vector3 = local.call(lx, -0.35)
-				_kit.cylinder(l.x, CURB, l.z, 0.06, 0.06, 2.3, C.METAL, 6)
-			_kit.shape(MeshKit.rounded_box(2.2, 0.1, 0.4, 0.04), local.call(0.0, -0.12) + Vector3(0, CURB + 0.5, 0), C.WOOD, rot)
-			var s: Vector3 = local.call(1.9, 0.2)
-			_kit.cylinder(s.x, CURB, s.z, 0.05, 0.05, 2.6, C.METAL, 6)
-			_kit.shape(MeshKit.cylinder_arrays(0.4, 0.4, 0.08, 16), s + Vector3(0, CURB + 2.7, 0), Color("#ffd25e"), Vector3(PI / 2, ry, 0))
+			PlantKit.place(_kit, "shelter_0", Vector3(px, CURB, pz), ry)
 		"barrier":
 			var size: float = p.get("size", 4.0)
 			var n := maxi(2, roundi(size / 0.8))
@@ -1543,10 +1629,13 @@ func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
 	var half := minf(d.w, d.h) / 2.0
 	var rise := minf(2.6, half * 0.5)
 	var drop := rise * over / (half + over)
-	var tile := Color("#b8532f")
+	var tile := Color("#c97d52")
 	fk.box(cx, top - 0.3, cz, d.w + 0.12, 0.13, d.h + 0.12, tile.lerp(Color("#d8b090"), 0.3))
 	fk.box(cx, top - 0.17, cz, d.w + 0.26, 0.13, d.h + 0.26, tile.lerp(Color("#d8b090"), 0.4))
+	var keep_pattern := fk.pattern
+	fk.pattern = P.roof
 	fk.shape(MeshKit.hip_arrays(d.w + over * 2, d.h + over * 2, rise), Vector3(cx, top - drop, cz), tile)
+	fk.pattern = keep_pattern
 	PlantKit.place(fk, "chimney_0", Vector3(cx - d.w * 0.22, top - drop + rise * 0.4, cz + d.h * 0.1), 0.0)
 
 
@@ -1712,7 +1801,7 @@ func _home_garage(d: Dictionary, wall_color: Color) -> void:
 	var cz: float = b.y + b.h / 2.0
 	_kit.box(cx, 0.0, cz, b.w, 3.0, b.h, wall_color, 0.08)
 	_kit.box(cx, 3.0, cz, b.w + 0.2, 0.14, b.h + 0.2, wall_color.lightened(0.12), 0.03)
-	_kit.shape(MeshKit.hip_arrays(b.w + 0.5, b.h + 0.5, 0.9), Vector3(cx, 3.12, cz), Color("#b8532f"))
+	_kit.shape(MeshKit.hip_arrays(b.w + 0.5, b.h + 0.5, 0.9), Vector3(cx, 3.12, cz), Color("#c97d52"))
 	var face: Vector2 = Vector2(cx, cz) + out * (b.w if absf(out.x) > 0.5 else b.h) / 2.0
 	PlantKit.place(_kit, "garage_door_0", Vector3(face.x, CURB, face.y), PI / 2.0 - out.angle(), Vector3.ONE, 1.0, {"paint": Color("#e8e4da")})
 	# Place privée : sol de béton clair bordé de lignes blanches.

@@ -77,6 +77,12 @@ func _init(zone_def: Dictionary) -> void:
 		else:
 			_add_rect(Rect2(b.x, b.y, b.w, b.h), "building")
 	_water_walls()
+	# Clôtures des cours et des jardins.
+	for w: Dictionary in zone.get("walls", []):
+		var a := Vector2(w.ax, w.ay)
+		var b := Vector2(w.bx, w.by)
+		colliders.append({"kind": "obox", "x": (a.x + b.x) / 2.0, "y": (a.y + b.y) / 2.0, "hw": a.distance_to(b) / 2.0,
+			"hh": 0.3 if w.kind == "hedge" else 0.15, "rot": (b - a).angle(), "tag": "yard_wall"})
 	for g in zone.ground:
 		if g.kind == "water":
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
@@ -344,6 +350,11 @@ static func _rect_around(c: Vector2, w: float, h: float, rot: float, tag: String
 	return {"kind": "rect", "x": c.x - W / 2, "y": c.y - H / 2, "w": W, "h": H, "tag": tag}
 
 
+## Rectangle tourné d'un angle quelconque (objets des cours).
+static func _obox(c: Vector2, w: float, h: float, rot: float, tag: String) -> Dictionary:
+	return {"kind": "obox", "x": c.x, "y": c.y, "hw": w / 2.0, "hh": h / 2.0, "rot": deg_to_rad(rot), "tag": tag}
+
+
 ## Obstacles d'un objet du décor.
 static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 	var rot: float = p.get("rot", 0)
@@ -351,7 +362,36 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	match p.type:
 		"tree":
-			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.45, "tag": "tree"})
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.45 if float(p.get("size", 1.0)) > 0.85 else 0.3, "tag": "tree"})
+		"pool":
+			out.append(_obox(c, float(p.w) + 0.4, float(p.h) + 0.4, rot, "pool"))
+		"shed":
+			out.append(_obox(c, 2.0, 1.5, rot, "hut"))
+		"pallets", "drums":
+			out.append(_obox(c, 1.4, 1.1, rot, "crate_pile"))
+		"garden_table":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.6, "tag": "garden"})
+		"vespa":
+			out.append(_obox(c, 1.4, 0.5, rot, "garden"))
+		"pot":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.22, "tag": "garden"})
+		"laundry", "veg_row":
+			if p.type == "laundry":
+				out.append(_obox(c, float(p.get("size", 3.0)), 0.4, rot, "garden"))
+		"swing":
+			out.append(_obox(c, 2.6, 1.0, rot, "garden"))
+		"rock":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.85 * float(p.get("size", 1.0)), "tag": "rock"})
+		"newsstand":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 1.5, "tag": "kiosk"})
+		"morris":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.75, "tag": "kiosk"})
+		"tub":
+			out.append(_obox(c, 1.15, 1.15, rot, "planter"))
+		"recycling":
+			out.append(_obox(c, 4.2, 1.3, rot, "dumpster"))
+		"bike_rack":
+			out.append(_obox(c, 1.9, 0.8, rot, "pole"))
 		"lamp":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.16, "tag": "lamp"})
 		"traffic_light":
@@ -373,7 +413,7 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 		"bench":
 			out.append(_rect_around(c, 1.8, 0.6, rot, "bench"))
 		"stall":
-			out.append(_rect_around(c, 2.4, 1.6, rot, "stall"))
+			out.append(_obox(c, 2.6, 1.5, rot, "stall"))
 		"barrier":
 			out.append(_rect_around(c, p.get("size", 4.0), 0.4, rot, "barrier"))
 		"bush":
@@ -418,7 +458,7 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_rect_around(c, 1.9, 1.8, rot, "picnic"))
 		"bus_stop":
 			# Le dos de l'abri, à l'opposé de la direction où il regarde.
-			out.append(_rect_around(c + rotate_local(Vector2(0, -0.35), rot), 3.0, 0.3, rot, "bus_stop"))
+			out.append(_obox(c + rotate_local(Vector2(0, -0.4), rot), 3.1, 0.3, rot, "bus_stop"))
 	return out
 
 
@@ -541,11 +581,23 @@ func surface_at(p: Vector2) -> String:
 				"sand": return "sand"
 				"grass": return "grass"
 	if is_curved(p):
-		return "asphalt" if net.on_street(p) else "stone"
+		if net.on_street(p):
+			return "asphalt"
+		return "stone" if in_town(p) else "grass"
 	return "stone" if is_sidewalk(p) else "asphalt"
 
 
 var _landuse: Array = []
+
+
+## Sol de ville (rues, trottoirs, cours) ou nature au-delà (BlockFill, zone.urban).
+func in_town(p: Vector2) -> bool:
+	var u: Dictionary = zone.get("urban", {})
+	if u.is_empty():
+		return true
+	var i := floori((p.x - float(u.ox)) / float(u.step))
+	var j := floori((p.y - float(u.oy)) / float(u.step))
+	return i >= 0 and j >= 0 and i < int(u.cols) and j < int(u.rows) and int(u.kind[j * int(u.cols) + i]) > 0
 
 
 ## Hauteur du sol où l'on pose les pieds (trottoir compris).
@@ -602,6 +654,45 @@ static func push_out(p: Vector2, r: float, c: Dictionary) -> Vector2:
 	if m == top:
 		return Vector2(0, -(top + r))
 	return Vector2(0, bottom + r)
+
+
+## La ville a pu changer depuis la sauvegarde : si p est dans une maison ou enfermé dans une cour, le
+## point de trottoir le plus proche ; sinon p.
+func free_spot(p: Vector2) -> Vector2:
+	if interior_at(p) != null:
+		return p
+	if not blocked(p, 0.25):
+		if not in_town(p):
+			return p
+		var r := ceili(30.0 / CELL)
+		var c := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+		for x in range(c.x - r, c.x + r + 1):
+			for y in range(c.y - r, c.y + r + 1):
+				for id: String in _node_cells.get(Vector2i(x, y), []):
+					if clear_path(p, nodes[id].pos, 0.25):
+						return p
+	var n := nearest_node(p)
+	return n.pos if not n.is_empty() else p
+
+
+## Même chose pour une voiture : (x, y, cap). Coincée dans un mur, elle est posée au bord de la rue la
+## plus proche.
+func free_road_spot(p: Vector2, heading: float) -> Vector3:
+	if net == null or not blocked(p, 0.8):
+		return Vector3(p.x, p.y, heading)
+	var best := Vector3(p.x, p.y, heading)
+	var bd := INF
+	for st: Dictionary in net.streets:
+		if not StreetNet.is_road(st):
+			continue
+		var pts: PackedVector2Array = st.points
+		for k in range(1, pts.size() - 1):
+			var dir := (pts[k + 1] - pts[k - 1]).normalized()
+			var q := pts[k] - StreetNet.left_of(dir) * float(st.half) * 0.5
+			if q.distance_to(p) < bd and not blocked(q, 1.0):
+				bd = q.distance_to(p)
+				best = Vector3(q.x, q.y, dir.angle())
+	return best
 
 
 func blocked(p: Vector2, r: float) -> bool:
@@ -664,14 +755,23 @@ var prop_shapes := {}
 
 
 func build_physics(parent: Node3D) -> void:
-	var body := StaticBody3D.new()
-	body.name = "Obstacles"
-	body.collision_layer = 1
-	body.collision_mask = 0
-	parent.add_child(body)
+	# Un corps par carreau de 64 m, ajouté à la scène une fois rempli : avec des milliers de formes dans
+	# un seul corps, chaque ajout (ou chaque porte qui s'ouvre) refaisait tout le corps.
+	var root := Node3D.new()
+	root.name = "Obstacles"
+	var bodies := {}
 	for c in colliders:
 		if c.get("tag", "") in LOOSE_TAGS:
 			continue
+		var mid := collider_box(c).get_center()
+		var key := Vector2i(floori(mid.x / 64.0), floori(mid.y / 64.0))
+		if not bodies.has(key):
+			var made := StaticBody3D.new()
+			made.collision_layer = 1
+			made.collision_mask = 0
+			bodies[key] = made
+			root.add_child(made)
+		var body: StaticBody3D = bodies[key]
 		var shape := CollisionShape3D.new()
 		if c.has("door"):
 			if not door_shapes.has(c.door):
@@ -700,3 +800,4 @@ func build_physics(parent: Node3D) -> void:
 			shape.shape = cyl
 			shape.position = Vector3(c.x, COLLIDER_HEIGHT / 2, c.y)
 		body.add_child(shape)
+	parent.add_child(root)

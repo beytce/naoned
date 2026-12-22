@@ -286,10 +286,11 @@ static func set_night(on: bool) -> void:
 		return
 	_night_on = on
 	for pair in [["#fffbe0", 2.2], ["#ff8a8a", 1.4]]:
-		var m := _mat(Color(pair[0]))
-		m.emission_enabled = on
-		m.emission = Color(pair[0])
-		m.emission_energy_multiplier = pair[1]
+		for police: bool in [false, true]:
+			var m := _shared_mat(Color(pair[0]), police)
+			m.emission_enabled = on
+			m.emission = Color(pair[0])
+			m.emission_energy_multiplier = pair[1]
 
 
 static func _glass_mat() -> StandardMaterial3D:
@@ -371,12 +372,19 @@ func _part(parent: Node3D, arrays: Array, color: Color, pos: Vector3) -> MeshIns
 	return m
 
 
-static func _mat(color: Color) -> StandardMaterial3D:
-	var key := color.to_html()
+## Silhouette visible à travers les murs : seulement les voitures de police (dans une ville dense,
+## voir toutes les voitures derrière les immeubles brouillait l'image).
+func _mat(color: Color) -> StandardMaterial3D:
+	return _shared_mat(color, _style == "police")
+
+
+static func _shared_mat(color: Color, seen := false) -> StandardMaterial3D:
+	var key := color.to_html() + ("*" if seen else "")
 	if not _mats.has(key):
 		var m := MeshKit.mat(color).duplicate() as StandardMaterial3D
-		m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
-		m.stencil_color = Color(0.48, 0.36, 1.0, 0.4)
+		if seen:
+			m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
+			m.stencil_color = Color(0.48, 0.36, 1.0, 0.4)
 		_mats[key] = m
 	return _mats[key]
 

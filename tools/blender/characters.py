@@ -447,6 +447,11 @@ def main():
 	phone()
 	umbrella()
 	weapons()
+	# Une foule dense : on allège les pièces les plus fines (l'export applique les modificateurs).
+	for o in bpy.data.objects:
+		ratio = 0.5 if o.name.startswith("hair") else {"head_0": 0.6, "glasses_0": 0.35, "leg_0": 0.6, "arm_0": 0.6}.get(o.name, 0.7 if o.name.startswith("torso") else 1.0)
+		if ratio < 1.0:
+			o.modifiers.new("leger", "DECIMATE").ratio = ratio
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

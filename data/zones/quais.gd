@@ -53,6 +53,12 @@ const ZONE := {
 		{"id": "docks1", "a": "d_ne", "b": "d_e", "width": 6.5, "name": "Rue des Docks"},
 		{"id": "docks2", "a": "d_e", "b": "d_se", "width": 6.5, "name": "Rue des Docks"},
 		{"id": "tonneliers", "a": "q_e", "b": "d_e", "width": 6.5, "name": "Rue des Tonneliers"},
+		# Rues et ruelles qui coupent les grands pâtés de maisons.
+		{"id": "filets", "a": "bd2@0.4", "b": "quai_n1@0.2", "via": [[88.6, 26]], "width": 6.0, "name": "Rue des Filets", "crossings": [0.5]},
+		{"id": "saumur", "a": "loge@0.5", "b": "filets@0.46", "via": [[78, 27.4]], "width": 3.2, "kind": "alley", "name": "Rue de la Saumure"},
+		{"id": "ecaille", "a": "filets@0.46", "b": "bd3@0.38", "via": [[100, 22.4]], "width": 3.2, "kind": "alley", "name": "Rue de l'Écaille"},
+		{"id": "chais", "a": "entrepot@0.45", "b": "q_ne", "via": [[135.6, 24]], "width": 6.0, "name": "Rue des Chais", "crossings": [0.5]},
+		{"id": "barriques", "a": "bd3@0.38", "b": "chais@0.42", "via": [[124, 24.4]], "width": 3.2, "kind": "alley", "name": "Traverse des Barriques"},
 	],
 
 	"landuse": [
@@ -246,5 +252,5 @@ const ZONE := {
 		"mole_a mole_b", "mole_b mole_c", "mole_a ~",
 	],
 
-	"npc_count": 14,
+	"npc_count": 24,
 }

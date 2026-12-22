@@ -31,10 +31,11 @@ void fragment() {
 	col = clamp(col, 0.0, 1.0);
 	col = mix(col, col * col * (3.0 - 2.0 * col), 0.22 * strength);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	col += (vec3(-0.01, 0.0, 0.02) * (1.0 - l) + vec3(0.03, 0.014, -0.02) * l) * strength;
+	col += (vec3(-0.01, 0.0, 0.02) * (1.0 - l) + vec3(0.016, 0.008, -0.01) * l) * strength;
 	// Saturation plus forte sur les couleurs ternes (vibrance) que sur les couleurs déjà vives.
 	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-	col = mix(vec3(l), col, 1.0 + (0.32 - 0.25 * sat) * strength);
+	// … et les teintes déjà très vives (tuiles, pelouses, façades ocre au soleil) sont calmées.
+	col = mix(vec3(l), col, 1.0 + (0.1 - 0.34 * sat * sat) * strength);
 	float vig = smoothstep(1.15, 0.35, length(uv - 0.5));
 	col *= mix(0.9, 1.0, vig);
 	COLOR = vec4(col, 1.0);

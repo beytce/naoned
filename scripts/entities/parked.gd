@@ -10,9 +10,9 @@ const VEHICLES := preload("res://data/vehicles.gd")
 const NEAR := 85.0
 const FAR := 120.0
 ## Au plus (les plus proches d'abord).
-const MAX_CARS := 34
+const MAX_CARS := 40
 ## Part des places occupées.
-const FILL := 0.55
+const FILL := 0.68
 ## Teintes courantes (blanc, gris, noir, bleus, rouge, beige, vert).
 const COLORS := ["#f2f2ee", "#f2f2ee", "#b8bcc0", "#8a8f94", "#2a2c30", "#2a2c30", "#2f3f5f", "#9a2a2a",
 	"#d8cdb4", "#4f6f8f", "#3f5f4a", "#6a6f78"]

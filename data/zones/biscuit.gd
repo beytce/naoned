@@ -54,11 +54,16 @@ const ZONE := {
 		{"id": "terrier2", "a": "n_c", "b": "n_e", "via": [[55, -67.5]], "width": 6.0, "name": "Rue du Terrier", "crossings": [0.3]},
 		# Le passage des Lapins, entre la biscuiterie et le terrain de sport
 		{"id": "passage", "a": "m", "b": "n_c", "via": [[45, -53]], "width": 3.2, "kind": "alley", "name": "Passage des Lapins"},
+		# Rues et ruelles qui coupent les grands pâtés de maisons.
+		{"id": "levain", "a": "sucre@0.67", "b": "m", "via": [[46.4, -25]], "width": 6.0, "name": "Rue du Levain", "crossings": [0.5]},
+		{"id": "farine", "a": "barres1@0.5", "b": "levain@0.5", "via": [[24, -24.6], [36, -26.4]], "width": 6.0, "name": "Rue de la Farine", "crossings": [0.5]},
+		{"id": "tamis", "a": "levain@0.5", "b": "b_fournee2@0.45", "via": [[55, -26]], "width": 3.2, "kind": "alley", "name": "Passage du Tamis"},
+		{"id": "fours", "a": "gaufrettes1@0.4", "b": "terrier1@0.43", "via": [[21.6, -53]], "width": 6.0, "name": "Rue des Fours"},
 	],
 
 	"landuse": [
 		# La cour de chargement de la biscuiterie.
-		{"kind": "yard", "poly": [[23, -47.6], [41.5, -47.6], [41.5, -44], [23, -44]]},
+		{"kind": "yard", "poly": [[26, -47.6], [41.5, -47.6], [41.5, -44], [26, -44]]},
 		# Le terrain de basket.
 		{"kind": "court", "color": "#7d8fd6", "poly": [[48.5, -58], [62, -58], [62, -49], [48.5, -49]]},
 		# Le coin des rampes de skate.
@@ -119,8 +124,8 @@ const ZONE := {
 		{"type": "chimney", "x": 27, "y": -58, "size": 18},
 		{"type": "chimney", "x": 37, "y": -58, "size": 15},
 		# La cour de chargement
-		{"type": "crates", "x": 24.6, "y": -46.4, "color": "#9c7a5a"},
-		{"type": "crates", "x": 27.4, "y": -46.6, "color": "#c79a6b"},
+		{"type": "crates", "x": 29.4, "y": -46.8, "color": "#9c7a5a"},
+		{"type": "crates", "x": 27.0, "y": -46.6, "color": "#c79a6b"},
 		{"type": "dumpster", "x": 40.2, "y": -46.2, "color": "#4f8a7a"},
 		{"type": "billboard", "on": "b_fournee2", "at": 0.6, "offset": -7.5, "size": 6, "color": "#d6a84a"},
 		# Les barres : fresque sur le pignon, poubelles
@@ -161,5 +166,5 @@ const ZONE := {
 	},
 	"walk_links": ["bx_k ~", "bnm_mid ~"],
 
-	"npc_count": 12,
+	"npc_count": 20,
 }

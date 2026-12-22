@@ -41,41 +41,6 @@ func _init(w: ZoneWorld) -> void:
 
 # ———————————————————————— Le sol ————————————————————————
 
-## Ce qui recouvre le sol en p (hauteur du terrain nu hv) : [hauteur affichée, couleur, motif].
-func _surface(p: Vector2, hv: float) -> Array:
-	if hv < Terrain.WET:
-		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
-	var road := net.nearest(p, Callable(StreetNet, "is_road"))
-	var rd := INF
-	var half := 0.0
-	if not road.is_empty():
-		rd = road.d
-		half = net.streets[road.street].half
-	# Sous la chaussée : le sol passe dessous (la chaussée est dessinée à part).
-	if rd < half - 0.05 or _in_corner(p, 0.05):
-		return [hv - 0.25, C.ASPHALT, P.asphalt]
-	var y := hv + CURB
-	for l in _landuse:
-		if Geometry2D.is_point_in_polygon(p, l.poly):
-			match l.kind:
-				"plaza": return [y, C.PLAZA, P.cobble]
-				"sand": return [y, C.SAND, P.plain]
-				"yard": return [y, YARD, P.paving]
-				"grass": return [y, C.GRASS, P.grass]
-				"boardwalk": return [y, C.WOOD, P.wood]
-				"court": return [y, Color(l.color) if l.color != "" else C.COURT, P.plain]
-				_: return [y, QUAY_FLOOR, P.stone]
-	if rd < half + StreetNet.SIDEWALK + 0.8:
-		return [y, C.SIDEWALK, P.paving]
-	var lane := net.nearest(p)
-	if not lane.is_empty() and lane.d < float(net.streets[lane.street].half) + 0.7:
-		return [y, ALLEY, P.cobble]
-	if terrain.slope(p).length() > 0.55:
-		return [y, LIMESTONE, P.stone]
-	# Jardins : plus secs en montant (garrigue).
-	return [y, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
-
-
 ## Où faire pousser l'herbe dans r : [position 3D, sorte] avec sorte = "garden" (jardins, pelouses)
 ## ou "dry" (talus de pierre, herbe sèche). Jamais sur une rue, un mur ou dans une boutique.
 func grass_spots(r: Rect2, step := 1.05) -> Array:
@@ -91,15 +56,20 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 			var hv := terrain.height(p)
 			if hv < Terrain.WET + 0.3:
 				continue
-			var s := _surface(p, hv)
+			var sh := layer_at(p)
+			var top := hv + CURB
 			var kind := ""
-			if s[2] == P.grass:
+			if sh.is_empty():
+				# Sol nu : rien en ville (pierre, gravier…), garrigue sèche au-delà.
+				if ground_kind(p) == 0:
+					kind = "dry" if terrain.slope(p).length() > 0.55 or rng.randf() < 0.65 else "garden"
+					if rng.randf() < 0.3:
+						kind = ""
+			elif sh.layer == "grass" or sh.layer == "lawn":
 				kind = "garden"
-			elif s[1] == LIMESTONE and rng.randf() < 0.35:
-				kind = "dry"
 			if kind == "" or world.blocked(p, 0.35) or world.interior_at(p) != null:
 				continue
-			out.append([Vector3(p.x, s[0], p.y), kind])
+			out.append([Vector3(p.x, top, p.y), kind])
 		y += step
 	return out
 
@@ -111,7 +81,8 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 # Résultat : aucun chevauchement, des bords nets qui suivent les courbes, une seule hauteur par point.
 
 ## Ordre de priorité des surfaces (la première servie gagne).
-const LAYERS := ["road", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk"]
+const LAYERS := ["road", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
+	"tiles", "gravel", "veg", "concrete", "lawn"]
 ## Largeur de la bordure de granit le long des chaussées.
 const CURBSTONE := 0.28
 const CURB_STONE_COLOR := Color("#d2c5ad")
@@ -189,6 +160,12 @@ func _build_shapes() -> void:
 	for l in _landuse:
 		var layer: String = l.kind if l.kind in LAYERS else "quay"
 		_add_shape(l.poly, layer, Color(l.color) if l.color != "" else Color.TRANSPARENT)
+	# Parcelles du cœur des pâtés (BlockFill) : terrasses, pelouses, potagers, cours.
+	for l: Dictionary in world.zone.get("lots", []):
+		var poly := PackedVector2Array()
+		for p in l.poly:
+			poly.append(Vector2(p[0], p[1]))
+		_add_shape(poly, l.kind)
 
 
 ## Formes de chaque case de 4 m, déjà rangées par priorité (calculé une fois par case).
@@ -237,23 +214,38 @@ func layer_at(p: Vector2) -> Dictionary:
 	return {}
 
 
-## Sol nu (hors rues et zones) : [hauteur, couleur, motif]. Jardins plus secs en montant, rochers
-## dans les pentes fortes, sable mouillé puis fond marin sous l'eau.
-func _ground_look(p: Vector2, hv: float) -> Array:
-	if hv < Terrain.WET:
-		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
-	if terrain.slope(p).length() > 0.55:
-		return [hv + CURB, LIMESTONE, P.stone]
-	return [hv + CURB, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+## Sol nu de la ville selon le style des rues autour (BlockFill.GROUND) : [couleur, motif].
+const BARE := [
+	[Color("#a9b060"), P.grass],
+	[Color("#dcc8a4"), P.paving],
+	[Color("#e2d3b4"), P.gravel],
+	[Color("#c2bcb0"), P.slab],
+	[Color("#c4b9a8"), P.slab],
+	[Color("#e4d3ad"), P.gravel],
+]
 
 
-## Comme _ground_look, à partir de la hauteur et de la pente déjà connues.
-func _ground_look_v(hv: float, slope: float) -> Array:
+## Sorte de sol nu en p : 0 = nature, sinon ville (BlockFill.GROUND).
+func ground_kind(p: Vector2) -> int:
+	var u: Dictionary = world.zone.get("urban", {})
+	if u.is_empty():
+		return 0
+	var i := floori((p.x - float(u.ox)) / float(u.step))
+	var j := floori((p.y - float(u.oy)) / float(u.step))
+	return 0 if i < 0 or j < 0 or i >= int(u.cols) or j >= int(u.rows) else int(u.kind[j * int(u.cols) + i])
+
+
+## Sol nu (hors rues et zones) en p : [hauteur, couleur, motif]. En ville, pierre, gravier ou béton ;
+## au-delà, garrigue plus sèche en montant ; rochers dans les pentes fortes ; sable puis fond marin sous l'eau.
+func _ground_look(p: Vector2, hv: float, slope := -1.0) -> Array:
 	if hv < Terrain.WET:
 		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
-	if slope > 0.55:
+	var kind := ground_kind(p)
+	if kind > 0:
+		return [hv + CURB, BARE[kind][0], BARE[kind][1]]
+	if (terrain.slope(p).length() if slope < 0.0 else slope) > 0.55:
 		return [hv + CURB, LIMESTONE, P.stone]
-	return [hv + CURB, C.GRASS.lerp(Color("#b8b45a"), clampf(hv / 6.0, 0.0, 1.0) * 0.7), P.grass]
+	return [hv + CURB, C.GRASS.lerp(Color("#bcb26a"), clampf(0.35 + hv / 30.0, 0.0, 0.8)), P.grass]
 
 
 ## Apparence d'une surface : [couleur, motif, hauteur au-dessus du terrain].
@@ -269,6 +261,11 @@ func _layer_look(sh: Dictionary) -> Array:
 		"yard": return [YARD, P.paving, CURB]
 		"grass": return [C.GRASS, P.grass, CURB]
 		"boardwalk": return [C.WOOD, P.wood, CURB]
+		"tiles": return [Color("#d99b74"), P.terracotta, CURB]
+		"gravel": return [Color("#e6d8b8"), P.gravel, CURB]
+		"veg": return [Color("#8a6444"), P.soil, CURB]
+		"concrete": return [Color("#bdb7ab"), P.slab, CURB]
+		"lawn": return [Color("#6fa348"), P.grass, CURB]
 		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.plain, CURB]
 	return [QUAY_FLOOR, P.stone, CURB]
 
@@ -364,7 +361,7 @@ func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
 			var hv: float = vx[0]
 			nrm.append(vx[1])
 			if look.is_empty():
-				var g := _ground_look_v(hv, vx[2])
+				var g := _ground_look(q, hv, vx[2])
 				pos.append(Vector3(q.x, g[0], q.y))
 				col.append(g[1])
 				pat.append(g[2])
@@ -567,7 +564,7 @@ func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
 		var hv: float = vx[0]
 		nrm[k] = vx[1]
 		if look.is_empty():
-			var g := _ground_look_v(hv, vx[2])
+			var g := _ground_look(poly[k], hv, vx[2])
 			ys[k] = g[0]
 			cols[k] = g[1]
 			if k == 0:
@@ -777,15 +774,6 @@ func _build_corners() -> void:
 func _side_of(arm: Dictionary, n: Vector2) -> int:
 	var d: Vector2 = arm.d if arm.end == "a" else -(arm.d as Vector2)
 	return 1 if n.dot(StreetNet.left_of(d)) > 0.0 else -1
-
-
-func _in_corner(p: Vector2, grow: float) -> bool:
-	for k in _corners:
-		if not (k.box as Rect2).grow(grow).has_point(p):
-			continue
-		if Geometry2D.is_point_in_polygon(p, k.fan):
-			return true
-	return false
 
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, color: Color, pat: int) -> void:

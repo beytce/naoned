@@ -39,6 +39,11 @@ const LINES := {
 		"Encore des travaux, rue du Nord.", "Les Lapins traînent de plus en plus par ici.", "Il paraît que le maire…",
 		"On se fait un café ?", "Mon neveu a vu un Chapeau-Melon armé.",
 	],
+	"market": [
+		"Goûte-moi ça, ça vient du jardin !", "Trois pour le prix de deux, mais dépêche-toi.",
+		"Le maire veut nous mettre dans une galerie marchande. Jamais.", "Tu achètes ou tu tâtes ?",
+		"Ce matin il n'y avait plus rien à dix heures.",
+	],
 	"keeper": [
 		"Pas un sou en poche ? Reviens quand tu en auras.",
 		"Regarde tant que tu veux, mais ne touche à rien.",
@@ -164,13 +169,45 @@ func _init(w: ZoneWorld) -> void:
 		who.collision_mask = 0
 		npcs.append(who)
 		add_child(who)
+	_market_vendors()
 	shop_life = ShopLife.new(world, self)
+
+
+## Les marchands du marché : un derrière chaque étal, le matin et l'après-midi.
+func _market_vendors() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for p: Dictionary in world.zone.get("props", []):
+		if p.type != "stall":
+			continue
+		var ry := -deg_to_rad(float(p.get("rot", 0.0)))
+		var front := Vector2(sin(ry), cos(ry))
+		var look := Npc.random_look(rng)
+		look.outfit = "tee"
+		look.hair_style = ["cap", "sunhat", "beret", "bun", "short"][rng.randi() % 5]
+		look.erase("backpack")
+		look.erase("bag")
+		var who := Npc.new(1900 + npcs.size(), Vector2(p.x, p.y) - front * 0.95, "", "Marchand du marché", look)
+		who.state = Npc.State.FIXED
+		who.set_meta("market", true)
+		who.set_meta("hours", MARKET_HOURS)
+		who.facing = front.angle()
+		who.collision_layer = 0
+		who.collision_mask = 0
+		npcs.append(who)
+		add_child(who)
+
+
+const MARKET_HOURS := [7, 19]
 
 
 ## Deux places par banc, chacune reliée aux points de passage proches d'où l'on y va en ligne droite.
 func _build_seats() -> void:
 	for p: Dictionary in world.zone.get("props", []):
-		if p.type != "bench":
+		if p.type == "cafe_table":
+			_terrace_seats(p)
+			continue
+		if p.type != "bench" or p.get("court", false):
 			continue
 		var ry := -deg_to_rad(p.get("rot", 0.0))
 		var front := Vector2(sin(ry), cos(ry))
@@ -197,6 +234,74 @@ func _build_seats() -> void:
 				"nodes": near, "taken": null})
 
 
+## Les deux chaises d'une table de terrasse (mêmes places que StreetProps) ; on s'y installe par le
+## bout de la table.
+func _terrace_seats(p: Dictionary) -> void:
+	var ry := -deg_to_rad(float(p.get("rot", 0.0)))
+	var c := Vector2(p.x, p.y)
+	for sx: float in [-1.0, 1.0]:
+		var out := Vector2(sx, 0).rotated(-ry)
+		for cand: Vector2 in [c + out * 1.15, c + out * 0.62 + out.orthogonal() * 1.0, c + out * 0.62 - out.orthogonal() * 1.0]:
+			if world.blocked(cand, Npc.RADIUS):
+				continue
+			var near := []
+			for id: String in _nodes_around(cand, 9.0):
+				if _clear_line(world.nodes[id].pos, cand):
+					near.append(id)
+			if near.is_empty():
+				continue
+			seats.append({"pos": c + out * 0.6, "facing": (-out).angle(), "approach": cand, "nodes": near, "taken": null, "terrace": true})
+			break
+
+
+## Une chaise ou un parasol renversé : celui qui y était assis s'en va, la place ne sert plus.
+func seat_lost(at: Vector2) -> void:
+	for st: Dictionary in seats:
+		if st.get("terrace", false) and (st.pos as Vector2).distance_to(at) < 0.5:
+			st.broken = true
+			if st.taken != null and is_instance_valid(st.taken) and (st.taken as Npc).seat >= 0:
+				_flee(st.taken, at, LINES.flee)
+
+
+func seat_restored(at: Vector2) -> void:
+	for st: Dictionary in seats:
+		if st.has("broken") and (st.pos as Vector2).distance_to(at) < 0.5:
+			st.erase("broken")
+
+
+func _nodes_around(p: Vector2, r: float) -> Array:
+	var out := []
+	var cr := ceili(r / ZoneWorld.CELL)
+	var cx := floori(p.x / ZoneWorld.CELL)
+	var cy := floori(p.y / ZoneWorld.CELL)
+	for x in range(cx - cr, cx + cr + 1):
+		for y in range(cy - cr, cy + cr + 1):
+			for id: String in world._node_cells.get(Vector2i(x, y), []):
+				if (world.nodes[id].pos as Vector2).distance_to(p) < r:
+					out.append(id)
+	return out
+
+
+## Part des passants qui arrivent dans le voisinage déjà installés (terrasse, banc).
+const SEATED_SHARE := 0.34
+
+
+## Assoit un passant qui vient d'arriver à une place libre entre min_d et max_d du joueur.
+func _seat_somewhere(n: Npc, player_pos: Vector2, min_d: float, max_d: float) -> bool:
+	if rain > 0.25 or crowd < 0.4 or n.rng.randf() > SEATED_SHARE:
+		return false
+	var start := n.rng.randi() % maxi(1, seats.size())
+	for k in seats.size():
+		var i := (start + k) % seats.size()
+		var st: Dictionary = seats[i]
+		var d: float = (st.pos as Vector2).distance_to(player_pos)
+		if st.taken == null and not st.has("broken") and d >= min_d and d <= max_d:
+			_leave_seat(n)
+			_sit(n, i, 25.0 + n.rng.randf() * 60.0)
+			return true
+	return false
+
+
 func _clear_line(a: Vector2, b: Vector2) -> bool:
 	var steps := int(ceil(a.distance_to(b) / 0.3))
 	for k in steps + 1:
@@ -210,7 +315,7 @@ func _free_seat_near(p: Vector2, dist: float, from_node := "") -> int:
 	var best := -1
 	for i in seats.size():
 		var st: Dictionary = seats[i]
-		if st.taken != null or (from_node != "" and not st.nodes.has(from_node)):
+		if st.taken != null or st.has("broken") or (from_node != "" and not st.nodes.has(from_node)):
 			continue
 		var d: float = st.approach.distance_to(p)
 		if d < dist:
@@ -347,7 +452,8 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 		n.say(n.pick_line(LINES.talk), 2.6, true)
 		return
 	if n.state == Npc.State.FIXED:
-		n.say(n.pick_line(ChopShop.LINES.talk if n.has_meta("garage") else LINES.keeper), 3.0, true)
+		var fixed_lines: Array = ChopShop.LINES.talk if n.has_meta("garage") else (LINES.market if n.has_meta("market") else LINES.keeper)
+		n.say(n.pick_line(fixed_lines), 3.0, true)
 		return
 	n.state = Npc.State.TALK
 	n.timer = 3.0
@@ -356,8 +462,17 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.say(n.pick_line(lines), 3.2, true)
 
 
+## Un passant tranquille à plus de CALM_AWAY m du joueur ne vit qu'un tour sur trois (il fait alors trois
+## pas d'un coup) : la foule est plus dense sans peser davantage sur la machine.
+const CALM := [Npc.State.WALK, Npc.State.IDLE, Npc.State.SIT, Npc.State.CHAT]
+const CALM_AWAY := 38.0
+var _tick := 0
+
+
 ## Renvoie les coups portés au joueur ce tour-ci : [{npc}].
-func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> Array:
+func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> Array:
+	var delta := frame_delta
+	_tick += 1
 	var car: Vehicle = player.vehicle
 	var events := []
 	shop_life.crowd = crowd
@@ -368,6 +483,18 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		if n.state == Npc.State.DEAD:
 			_update_body(n, delta)
 			continue
+		delta = frame_delta
+		n.catch_up = 1.0
+		if n.state in CALM and not n.police and (_tick + n.id_number()) % 3 != 0 \
+				and n.pos2.distance_squared_to(player.pos2) > CALM_AWAY * CALM_AWAY:
+			n.lag += frame_delta
+			n.skipped += 1
+			continue
+		if n.skipped > 0:
+			delta += n.lag
+			n.catch_up = 1.0 + n.skipped
+			n.lag = 0.0
+			n.skipped = 0
 		if n.bubble_time > 0:
 			n.bubble_time -= delta
 			if n.bubble_time <= 0:
@@ -377,6 +504,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) 
 		if n.bump_cooldown == 0:
 			n.bump_count = 0
 		if n.state == Npc.State.FIXED:
+			if not n.visible or n.pos2.distance_squared_to(player.pos2) > 8100.0:
+				continue
 			n.model.rotation.y = -n.facing
 			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
@@ -571,6 +700,7 @@ func gather(player_pos: Vector2) -> void:
 		var node := _node_near(player_pos, 6.0, NEAR_MAX)
 		if not node.is_empty():
 			_move_to(n, node)
+			_seat_somewhere(n, player_pos, 4.0, NEAR_MAX)
 
 
 func cull(player_pos: Vector2) -> void:
@@ -586,6 +716,7 @@ func cull(player_pos: Vector2) -> void:
 		if node.is_empty():
 			break
 		_move_to(n, node)
+		_seat_somewhere(n, player_pos, SPAWN_AWAY, NEAR_MAX)
 		moved += 1
 	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():

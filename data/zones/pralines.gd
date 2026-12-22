@@ -55,6 +55,14 @@ const ZONE := {
 		{"id": "cedres_e", "a": "r_n", "b": "h_ne", "via": [[-29, -62]], "width": 6.0, "name": "Allée des Cèdres"},
 		# Vers la Zone Biscuit : l'avenue redescend sur le haut de la Montée des Barres.
 		{"id": "pr_avenue", "a": "h_ne", "b": "n_w", "via": [[-4, -66]], "width": 6.0, "name": "Avenue des Pralines"},
+		# Les hauteurs entre les Pralines, le Vieux-Carillon et la Zone Biscuit : rues de villas.
+		{"id": "lauriers", "a": "corso_e@0.6", "b": "w1", "via": [[-3, -29]], "width": 6.0, "style": "villa", "name": "Rue des Lauriers"},
+		{"id": "lavandieres", "a": "lauriers@0.5", "b": "petitpuits@0.35", "via": [[-1.6, -16], [-3.4, -2], [2.6, 12]], "width": 6.0, "style": "villa", "name": "Montée des Lavandières"},
+		{"id": "restanques", "a": "belvedere@0.72", "b": "lavandieres@0.5", "via": [[-24, 1.5], [-13, -4.5]], "width": 6.0, "style": "villa", "name": "Chemin des Restanques"},
+		{"id": "glycines", "a": "corso_e@0.88", "b": "h_ne", "via": [[-15.4, -52]], "width": 6.0, "style": "villa", "name": "Rue des Glycines"},
+		{"id": "mimosas", "a": "glycines@0.45", "b": "w1", "via": [[-8, -45], [1.5, -39.5]], "width": 6.0, "style": "villa", "name": "Rue des Mimosas"},
+		{"id": "jasmin", "a": "allee@0.5", "b": "corso_e@0.55", "via": [[-31, -26.4], [-21, -26.6]], "width": 6.0, "name": "Rue du Jasmin"},
+		{"id": "parc", "a": "h_sw", "b": "belvedere2@0.6", "via": [[-61.6, -9], [-60, 3]], "width": 6.0, "style": "villa", "name": "Chemin du Parc"},
 	],
 
 	"landuse": [
@@ -152,7 +160,7 @@ const ZONE := {
 
 	"rentals": [
 		{"id": "h_velo", "kind": "velo", "on": "corso_w", "at": 0.6, "offset": 6.6, "count": 4},
-		{"id": "h_trott", "kind": "trottinette", "on": "allee", "at": 0.5, "offset": -6.0, "count": 3},
+		{"id": "h_trott", "kind": "trottinette", "on": "allee", "at": 0.28, "offset": -6.0, "count": 3},
 	],
 
 	# L'esplanade et le parc (les trottoirs sont générés).
@@ -165,5 +173,5 @@ const ZONE := {
 		"pk_a pk_b", "pk_a pk_c", "pk_a ~",
 	],
 
-	"npc_count": 12,
+	"npc_count": 20,
 }

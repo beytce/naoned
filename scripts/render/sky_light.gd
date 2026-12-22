@@ -6,10 +6,10 @@ extends RefCounted
 
 ## Teintes : jour, heure dorée / crépuscule, nuit.
 const SKY := [Color("#a8d3ee"), Color("#f0b080"), Color("#1d2440")]
-const AMBIENT := [Color("#bfd0e6"), Color("#e6c2a6"), Color("#7c86a8")]
-const AMBIENT_ENERGY := [0.5, 0.48, 0.52]
-const SUN := [Color("#fff0d2"), Color("#ffac66"), Color("#b4c0e0")]
-const SUN_ENERGY := [1.0, 0.8, 0.16]
+const AMBIENT := [Color("#bfd0e6"), Color("#d8c2b8"), Color("#7c86a8")]
+const AMBIENT_ENERGY := [0.58, 0.56, 0.52]
+const SUN := [Color("#fff0d2"), Color("#ffc491"), Color("#b4c0e0")]
+const SUN_ENERGY := [0.92, 0.78, 0.16]
 const FOG := [Color("#cfe3ee"), Color("#ecc4a0"), Color("#263048")]
 
 var env: Environment
@@ -44,13 +44,14 @@ func apply(dark: float, hour := 13.0) -> void:
 	sun.light_color = _blend(SUN, warmth)
 	sun.light_energy = _blend(SUN_ENERGY, dark)
 	# Course du soleil : bas à l'est le matin, haut à midi, bas à l'ouest le soir.
-	# Les ombres restent tournées vers le nord, loin de la caméra.
+	# Le soleil est au sud, comme en vrai : façades au sud (face à la caméra) en pleine lumière,
+	# ombres vers le nord.
 	var t := clampf((hour - 6.0) / 15.0, 0.0, 1.0)
 	var elevation := lerpf(16.0, 62.0, sin(t * PI))
-	var azimuth := lerpf(150.0, 250.0, t)
+	var azimuth := lerpf(62.0, -62.0, t)
 	if dark >= 0.99:
 		elevation = 55.0
-		azimuth = 200.0
+		azimuth = 25.0
 	sun.rotation = Vector3(deg_to_rad(-elevation), deg_to_rad(azimuth), 0)
 	env.glow_intensity = lerpf(0.35, 0.9, dark)
 	# Les lumières s'allument pendant le crépuscule.

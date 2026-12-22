@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 6
+const VERSION := 7
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -21,34 +21,40 @@ const NODE_EVERY := 7.0
 ## Écart minimal entre un chemin de passants et un coin de mur.
 const CLEARANCE := 0.6
 
+## Murs des bâtiments de travail au cœur des pâtés (hangars, ateliers).
+const USE_COLORS := {
+	"hangar": ["#a9b4b8", "#8fa3a6", "#c2b8a4", "#9a6a54", "#b9bdbb"],
+	"workshop": ["#b06a50", "#c4c0b8", "#a65d46", "#d3c9b8", "#9aa3a0"],
+}
+
 const STYLES := {
 	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [7.0, 13.5],
 		"colors": ["#f0d49a", "#ecb985", "#e39a63", "#f2e2c0", "#e7a77f", "#f5ead2", "#f1cf78", "#d98e5e", "#efd9b8", "#e8c08a"],
 		"roofs": ["gable", "gable", "hip", "gable", "flat"],
-		"roof_colors": ["#b8532f", "#ac4a2b", "#c2603a", "#a04428", "#b65733"]},
+		"roof_colors": ["#cf8458", "#c4774c", "#d69468", "#b96a42", "#c98a63"]},
 	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 10.5],
 		"colors": ["#e8e0d0", "#dccfb5", "#eee2c8", "#d3c9b8", "#ebd0a0", "#dcd6c8"],
 		"roofs": ["flat", "gable", "flat"],
-		"roof_colors": ["#7d838c", "#ac4a2b", "#6c737c", "#8f959c"]},
+		"roof_colors": ["#7d838c", "#c4774c", "#6c737c", "#8f959c"]},
 	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [12.5, 16.5],
 		"colors": ["#f3e9d4", "#ecdfc4", "#e8d4b0", "#f6efe0", "#eddcbc", "#f1dfc0"],
-		"roofs": ["hip", "flat", "hip"],
+		"roofs": ["mansard", "mansard", "flat", "mansard"],
 		"roof_colors": ["#5c6774", "#687482", "#525c68"]},
 	# Zone Biscuit : maisons ouvrières en brique et petits immeubles.
 	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 12.0],
 		"colors": ["#c8714f", "#bb6244", "#dcd5c8", "#cfc6b6", "#e6d2aa", "#b35e43", "#e2dacc", "#d4825a"],
 		"roofs": ["flat", "gable", "flat", "flat"],
-		"roof_colors": ["#7c7a75", "#8c8983", "#6f6d69", "#ac4a2b", "#95928b", "#64625e"]},
+		"roof_colors": ["#7c7a75", "#8c8983", "#6f6d69", "#c4774c", "#95928b", "#64625e"]},
 	# Hauts-Pralines : grandes villas claires dans leurs jardins.
 	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.5, 10.5],
 		"colors": ["#f6f0e2", "#f1e6cf", "#f5ead5", "#ece0c8", "#f3e5cc", "#f8f4ea", "#efdcbb"],
 		"roofs": ["hip", "hip", "flat", "gable"],
-		"roof_colors": ["#ac4a2b", "#5c6774", "#b8532f", "#687482", "#a04428"]},
+		"roof_colors": ["#c4774c", "#5c6774", "#cf8458", "#687482", "#b96a42"]},
 	# Plage : villas basses et larges, toits à quatre pans.
 	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
 		"colors": ["#fbf6ec", "#f6ecd6", "#f5dfb2", "#f1cf98", "#e8efec", "#f3d1b0", "#f9eed2", "#ffffff", "#ecdcb9"],
 		"roofs": ["hip", "flat", "hip", "gable"],
-		"roof_colors": ["#b8532f", "#c2603a", "#ac4a2b", "#c46a45", "#a04428", "#7d838c"]},
+		"roof_colors": ["#cf8458", "#c4774c", "#d69468", "#b96a42", "#c98a63", "#c07a58"]},
 }
 
 
@@ -159,14 +165,16 @@ func run() -> void:
 			_areas.append(Rect2(d.x, d.y, d.w, d.h))
 	_reserve_hand_made()
 	_houses()
-	_infill()
+	BlockFill.new(self).run()
 	_walkways()
 	_drop_lonely_nodes()
 	_walk_segments()
 	_terraces()
 	_street_props()
 	_street_furniture()
+	_sidewalk_extras()
 	_parking()
+	_clear_the_way()
 
 
 # ———————————————————————— Ce qui est déjà là ————————————————————————
@@ -275,6 +283,13 @@ func _reserve_hand_made() -> void:
 		_take(poly)
 	for r: Array in zone.get("reserve", []):
 		_take(rect_poly(r[0], r[1], r[2], r[3]))
+	for p: Dictionary in zone.get("props", []):
+		var r := 1.2
+		if p.type in ["fountain", "kiosk"]:
+			r = float(p.get("size", 1.5)) + 1.0
+		elif p.type in ["container", "billboard", "mural", "fence", "barrier", "hedge"]:
+			r = float(p.get("size", 6.0)) / 2.0 + 0.5
+		_take(circle_poly(Vector2(p.x, p.y), r))
 	# Personnes et points d'intérêt : jamais emmurés.
 	var spots: Array[Vector2] = []
 	for key in ["spawn", "hospital", "police_station"]:
@@ -330,13 +345,6 @@ func _corridor(a: Vector2, b: Vector2) -> void:
 		return
 	var side := StreetNet.left_of((b - a).normalized()) * 1.2
 	_take(PackedVector2Array([a + side, b + side, b - side, a - side]))
-	for p: Dictionary in zone.get("props", []):
-		var r := 1.2
-		if p.type in ["fountain", "kiosk"]:
-			r = float(p.get("size", 1.5)) + 1.0
-		elif p.type in ["container", "billboard", "mural", "fence", "barrier", "hedge"]:
-			r = float(p.get("size", 6.0)) / 2.0 + 0.5
-		_take(circle_poly(Vector2(p.x, p.y), r))
 
 
 func _in_areas(poly: PackedVector2Array) -> bool:
@@ -399,7 +407,8 @@ func _trim(index: int, node: String) -> float:
 func _houses() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if not st.build or st.kind == "stairs":
+		# Les rues de villas ont leurs parcelles (BlockFill).
+		if not st.build or st.kind == "stairs" or st.style == "villa":
 			continue
 		var back := setback(st)
 		for side in [1.0, -1.0]:
@@ -412,6 +421,9 @@ func _houses() -> void:
 					w = end - s
 					if w < style.width[0] * 0.8:
 						break
+				elif end - s - w < float(style.width[0]) * 0.8:
+					# Le bout de rue qui resterait est trop court pour une maison : celle-ci va jusqu'au coin.
+					w = end - s if end - s < float(style.width[1]) * 1.3 else (end - s) / 2.0
 				var placed := false
 				for attempt in 4:
 					var ww: float = w * [1.0, 0.75, 0.55, 0.4][attempt]
@@ -449,54 +461,6 @@ func _houses() -> void:
 						break
 				if not placed:
 					s += 1.0
-
-
-## Cœur des pâtés : maisons de cour, tournées comme la rue la plus proche, partout où il reste
-## de la place (on balaie une grille dans un ordre tiré au sort).
-func _infill() -> void:
-	var spots: Array[Vector2] = []
-	for a in _areas:
-		var y := a.position.y + 2.0
-		while y < a.end.y - 2.0:
-			var x := a.position.x + 2.0
-			while x < a.end.x - 2.0:
-				spots.append(Vector2(x, y))
-				x += 3.0
-			y += 3.0
-	# Mélange déterministe.
-	for i in range(spots.size() - 1, 0, -1):
-		var j := rng.randi() % (i + 1)
-		var t := spots[i]
-		spots[i] = spots[j]
-		spots[j] = t
-	for p in spots:
-		if terrain.is_wet(p) or _margin(p) < 0.5 or _point_taken(p):
-			continue
-		var n := net.nearest(p)
-		if n.is_empty():
-			continue
-		var dir: Vector2 = n.dir
-		var rot := rad_to_deg(atan2(dir.y, dir.x))
-		var style := _style_for(net.streets[n.street], p)
-		var done := false
-		for size in [[9.0, 8.0], [7.5, 7.0], [6.0, 5.5], [4.5, 4.5], [3.8, 3.8]]:
-			var w: float = size[0] * rng.randf_range(0.85, 1.15)
-			var d: float = size[1] * rng.randf_range(0.85, 1.15)
-			# Un peu décalée si elle ne tient pas pile sur le point de la grille.
-			for shift: Vector2 in [Vector2.ZERO, Vector2(1.5, 0), Vector2(-1.5, 0), Vector2(0, 1.5), Vector2(0, -1.5),
-					Vector2(1.5, 1.5), Vector2(-1.5, 1.5), Vector2(1.5, -1.5), Vector2(-1.5, -1.5)]:
-				var c := p + shift.rotated(deg_to_rad(rot))
-				var poly := obox_poly(c.x, c.y, w, d, rot)
-				if _fits(poly):
-					var st: Dictionary = net.streets[n.street]
-					_add_house(c, w, d, rot, style, st)
-					# Un peu d'espace autour (réserve), le mur lui-même pour les chemins des passants.
-					_take(obox_poly(c.x, c.y, w, d, rot, 0.4))
-					_take(obox_poly(c.x, c.y, w, d, rot, -0.08), true)
-					done = true
-					break
-			if done:
-				break
 
 
 func _fits(poly: PackedVector2Array) -> bool:
@@ -643,6 +607,8 @@ func _drop_lonely_nodes() -> void:
 
 ## Les chemins des passants (pour ne pas y planter d'arbre ni de réverbère).
 var _segments: Array[PackedVector2Array] = []
+## Case de 8 m → indices de _segments.
+var _segment_grid := {}
 
 
 func _walk_segments() -> void:
@@ -653,13 +619,112 @@ func _walk_segments() -> void:
 			continue
 		var a: Array = nodes[parts[0]]
 		var b: Array = nodes[parts[1]]
-		_segments.append(PackedVector2Array([Vector2(a[0], a[1]), Vector2(b[0], b[1])]))
+		var pa := Vector2(a[0], a[1])
+		var pb := Vector2(b[0], b[1])
+		var box := Rect2(pa, Vector2.ZERO).expand(pb).grow(2.0)
+		for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+			for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+				var key := Vector2i(x, y)
+				if not _segment_grid.has(key):
+					_segment_grid[key] = []
+				_segment_grid[key].append(_segments.size())
+		_segments.append(PackedVector2Array([pa, pb]))
+
+
+## Dernier passage : rien de généré (plante, clôture, scooter…) ne barre un chemin de passant, la porte
+## d'un commerce ni une station de location ; pas de linge ni de table de jardin sur les quais.
+func _clear_the_way() -> void:
+	var ways: Array[PackedVector2Array] = _segments.duplicate()
+	for it: Dictionary in zone.get("interiors", []):
+		var door: Dictionary = it.door
+		var out: Vector2 = {"n": Vector2(0, -1), "s": Vector2(0, 1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(door.side)]
+		var c := Vector2(it.x + it.w * float(door.at), it.y + it.h * float(door.at))
+		if out.x == 0.0:
+			c.y = it.y if out.y < 0.0 else it.y + it.h
+		else:
+			c.x = it.x if out.x < 0.0 else it.x + it.w
+		ways.append(PackedVector2Array([c - out, c + out * 2.5]))
+	for st: Dictionary in zone.get("rentals", []):
+		for sl: Dictionary in Rentals.slots(st):
+			var h := Vector2.from_angle(deg_to_rad(float(sl.heading))) * 0.6
+			ways.append(PackedVector2Array([Vector2(sl.x, sl.y) - h, Vector2(sl.x, sl.y) + h]))
+	var grid := {}
+	for i in ways.size():
+		var box := Rect2(ways[i][0], Vector2.ZERO).expand(ways[i][1]).grow(1.0)
+		for x in range(floori(box.position.x / 8.0), floori(box.end.x / 8.0) + 1):
+			for y in range(floori(box.position.y / 8.0), floori(box.end.y / 8.0) + 1):
+				var key := Vector2i(x, y)
+				if not grid.has(key):
+					grid[key] = []
+				grid[key].append(i)
+	zone.props = zone.props.filter(func(p: Dictionary) -> bool:
+		if not p.get("generated", false):
+			return true
+		if p.type in ["laundry", "garden_table", "vespa", "dumpster"] and p.get("court", false) and _by_the_quay(Vector2(p.x, p.y)):
+			return false
+		for c: Dictionary in ZoneWorld.prop_colliders(p):
+			var box := ZoneWorld.collider_box(c)
+			var poly := circle_poly(Vector2(c.x, c.y), float(c.r) + 0.36) if c.kind == "circle" else (
+				obox_poly(c.x, c.y, float(c.hw) * 2.0, float(c.hh) * 2.0, rad_to_deg(c.rot), 0.36) if c.kind == "obox"
+				else rect_poly(box.position.x, box.position.y, box.size.x, box.size.y, 0.36))
+			if _on_the_way(poly, ways, grid):
+				return false
+		return true)
+	var walls := []
+	for w: Dictionary in zone.get("walls", []):
+		var a := Vector2(w.ax, w.ay)
+		var b := Vector2(w.bx, w.by)
+		var length := a.distance_to(b)
+		var dir := (b - a) / maxf(length, 0.01)
+		# On coupe la clôture par morceaux de 0,5 m et on garde ceux qui ne gênent pas.
+		var n := maxi(1, ceili(length / 0.5))
+		var start := -1
+		var half := (0.3 if w.kind == "hedge" else 0.15) + 0.36
+		for k in n + 1:
+			var ok := false
+			if k < n:
+				var m := a + dir * length * (k + 0.5) / n
+				ok = not _on_the_way(obox_poly(m.x, m.y, length / n + 0.5, half * 2.0, rad_to_deg(dir.angle())), ways, grid)
+			if ok and start < 0:
+				start = k
+			elif not ok and start >= 0:
+				if start == 0 and k == n:
+					walls.append(w)
+				elif k - start >= 2:
+					var piece := w.duplicate()
+					var pa := a + dir * length * start / n
+					var pb := a + dir * length * k / n
+					piece.ax = snappedf(pa.x, 0.01)
+					piece.ay = snappedf(pa.y, 0.01)
+					piece.bx = snappedf(pb.x, 0.01)
+					piece.by = snappedf(pb.y, 0.01)
+					walls.append(piece)
+				start = -1
+	zone.walls = walls
+
+
+static func _on_the_way(poly: PackedVector2Array, ways: Array[PackedVector2Array], grid: Dictionary) -> bool:
+	for i: int in grid.get(Vector2i(floori(poly[0].x / 8.0), floori(poly[0].y / 8.0)), []):
+		if not Geometry2D.intersect_polyline_with_polygon(ways[i], poly).is_empty():
+			return true
+	return false
+
+
+func _by_the_quay(p: Vector2) -> bool:
+	var n := net.nearest(p, Callable())
+	if n.is_empty() or _style_name(net.streets[n.street], p) != "port":
+		return false
+	for k in 8:
+		if terrain.is_wet(p + Vector2.from_angle(k * TAU / 8.0) * 9.0):
+			return true
+	return false
 
 
 func _prop_ok(p: Vector2, r: float) -> bool:
 	if terrain.is_wet(p):
 		return false
-	for sg in _segments:
+	for si: int in _segment_grid.get(Vector2i(floori(p.x / 8.0), floori(p.y / 8.0)), []):
+		var sg := _segments[si]
 		if Geometry2D.get_closest_point_to_segment(p, sg[0], sg[1]).distance_to(p) < r + 0.45:
 			return false
 	var inside := false
@@ -776,6 +841,61 @@ func _street_furniture() -> void:
 				_take(circle_poly(p, 0.3))
 			side = -side
 			s += BIN_EVERY
+
+
+## Le long des trottoirs : bacs d'olivier, arceaux à vélos, bornes de tri, scooters garés, et des
+## abribus sur les rues de la circulation.
+func _sidewalk_extras() -> void:
+	var busy := _busy_streets()
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		if not StreetNet.is_road(st):
+			continue
+		var s0 := _trim(index, st.a) + 5.0
+		var s1: float = float(st.length) - _trim(index, st.b) - 5.0
+		var stops := 0
+		var side := 1.0 if index % 2 == 0 else -1.0
+		var s := s0 + rng.randf() * 6.0
+		while s < s1:
+			var clear := true
+			for f in st.crossings:
+				clear = clear and absf(s - float(f) * float(st.length)) > 4.5
+			var dir := net.dir_at(index, s)
+			var out := StreetNet.left_of(dir) * side
+			var bend := absf(net.dir_at(index, maxf(0.0, s - 3.0)).angle_to(net.dir_at(index, minf(st.length, s + 3.0))))
+			if clear and bend < 0.15:
+				var style := _style_name(st, net.point_at(index, s))
+				var roll := rng.randf()
+				var kind := "tub"
+				var reach := Vector2(1.2, 1.15)
+				if busy.has(index) and stops == 0 and s1 - s0 > 40.0 and s > s0 + 10.0:
+					kind = "bus_stop"
+					reach = Vector2(3.6, 1.3)
+				elif roll < 0.3:
+					kind = "vespa"
+					reach = Vector2(1.5, 0.8)
+				elif roll < 0.42:
+					kind = "bike_rack"
+					reach = Vector2(1.9, 0.9)
+				elif roll < 0.5:
+					kind = "recycling"
+					reach = Vector2(4.3, 1.3)
+				elif style in ["biscuit", "port"] and roll < 0.75:
+					kind = ""
+				var p := net.point_at(index, s) + out * (float(st.half) + 0.12 + reach.y / 2.0)
+				var room := _prop_ok(p, reach.y / 2.0)
+				for t: float in [-0.5, 0.5]:
+					room = room and _prop_ok(p + dir * reach.x * t, reach.y / 2.0)
+				if kind != "" and room:
+					var extra := {}
+					if kind == "vespa":
+						extra.color = ["#b8574f", "#6f9a8a", "#e2d39a", "#4f6f96", "#efe6d4", "#2f3a4a"][rng.randi() % 6]
+					var d := _add_prop(kind, p, out if kind == "vespa" else -out, extra)
+					_take(obox_poly(p.x, p.y, reach.x + 0.6, reach.y, d.rot))
+					if kind == "bus_stop":
+						stops += 1
+			side = -side
+			s += rng.randf_range(7.0, 13.0)
 
 
 func _add_prop(type: String, p: Vector2, toward: Vector2, extra: Dictionary) -> Dictionary:

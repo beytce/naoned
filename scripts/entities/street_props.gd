@@ -28,6 +28,8 @@ var physics: PhysicsProps
 var make_node: Callable
 ## Appelé quand un objet plié change (pour les feux tricolores) : func(item).
 var on_bend: Callable
+## Appelé quand un meuble de terrasse est renversé puis remis en place : func(item, debout).
+var on_knock: Callable
 ## {kind, model, paint, pos: Vector2, ry, r, mass, prop (index dans zone.props), state: "up"|"moving"|"bent",
 ##  tilt: Basis (plié), shape: CollisionShape3D}
 var items: Array[Dictionary] = []
@@ -196,6 +198,8 @@ func knock(it: Dictionary, vel: Vector3) -> void:
 	it.state = "moving"
 	_drop_shape(it)
 	version += 1
+	if on_knock.is_valid():
+		on_knock.call(it, false)
 	var node: Node3D = make_node.call(it)
 	var g := world.ground_at(it.pos)
 	node.transform = Transform3D(Basis(Vector3.UP, it.ry).scaled_local(it.scale), Vector3(it.pos.x, g + (0.7 if it.stack else 0.0), it.pos.y))
@@ -204,6 +208,8 @@ func knock(it: Dictionary, vel: Vector3) -> void:
 	var reset := func() -> void:
 		it.state = "up"
 		version += 1
+		if on_knock.is_valid():
+			on_knock.call(it, true)
 		_shapes_near = Vector2(INF, INF)
 	physics.add_body(node, vel, it.mass, "street", reset)
 

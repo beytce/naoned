@@ -49,17 +49,22 @@ static var _map := {}
 
 static func build(generate := true) -> Dictionary:
 	# Largeurs d'origine de toutes les rues (un objet peut être posé le long d'une rue d'un autre quartier).
+	var zones := []
+	for script in DISTRICTS:
+		zones.append(script.ZONE.duplicate(true))
+	# Rues qui partent du milieu d'une autre (« bd2@0.4 ») : on coupe la rue visée à cet endroit.
+	StreetCuts.apply(zones)
 	var old_streets := {}
 	var old_map := {"street_nodes": {}, "streets": []}
-	for script in DISTRICTS:
-		for st: Dictionary in script.ZONE.get("streets", []):
-			old_streets[st.id] = st
-			old_map.streets.append(st)
-		old_map.street_nodes.merge(script.ZONE.get("street_nodes", {}))
+	for zone: Dictionary in zones:
+		for st: Dictionary in zone.get("streets", []):
+			old_streets[st.id] = st.duplicate(true)
+			old_map.streets.append(old_streets[st.id])
+		old_map.street_nodes.merge(zone.get("street_nodes", {}).duplicate(true))
 	# Les rues d'avant (au tiers) : pour garder chaque boutique au bord de sa rue.
 	_old_net = StreetNet.new(old_map)
 	# Le premier quartier donne le reste (départ, hôpital, commissariat, garage…), déjà en mètres réels.
-	var city: Dictionary = to_real(DISTRICTS[0].ZONE.duplicate(true), old_streets)
+	var city: Dictionary = to_real(zones[0].duplicate(true), old_streets)
 	city.id = "port-mirabelle"
 	city.name = "Port-Mirabelle"
 	city.districts = []
@@ -79,8 +84,7 @@ static func build(generate := true) -> Dictionary:
 	var curved := Rect2()
 	var width := 0.0
 	var height := 0.0
-	for script in DISTRICTS:
-		var src: Dictionary = script.ZONE.duplicate(true)
+	for src: Dictionary in zones:
 		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id))
 		var z: Dictionary = to_real(src, old_streets)
 		for key in LISTS:

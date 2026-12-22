@@ -27,6 +27,8 @@ var effects: Effects
 var props: PhysicsProps
 var street: StreetProps
 var _street_view: StreetPropsView
+var birds: Birds
+var _birds_view: BirdsView
 var _skids: SkidMarks
 ## Essais : accélérateur tenu (commande « gas 1 »).
 var _debug_gas := 0.0
@@ -133,6 +135,15 @@ func _ready() -> void:
 	street = StreetProps.new(world, props)
 	add_child(street)
 	street.use_engine_shapes(world.prop_shapes)
+	street.on_knock = func(it: Dictionary, up: bool) -> void:
+		if it.kind == "chair":
+			if up:
+				npcs.seat_restored(it.pos)
+			else:
+				npcs.seat_lost(it.pos)
+	birds = Birds.new(world)
+	_birds_view = BirdsView.new(birds, world, _decor.decor_material())
+	add_child(_birds_view)
 	_street_view = StreetPropsView.new(street, world, _decor.decor_material())
 	add_child(_street_view)
 	_heist_view = HeistView.new(heists, _decor.decor_material())
@@ -650,6 +661,7 @@ func _attack() -> void:
 				effects.tracer(t[0], t[1])
 				effects.puff(t[1])
 				street.shot(t[0], t[1])
+			birds.scare(player.pos2, 60.0)
 			npcs.alarm(player.pos2, 30.0, NpcManager.LINES.gunfire)
 			police.crime("gunfire", player.pos2)
 		"stun":
@@ -766,6 +778,7 @@ func _explode(v: Vehicle) -> void:
 			o.blast(at, 1.0 - dv / (radius * 1.3))
 			if by_player:
 				o.blame = 30.0
+	birds.scare(at, 80.0)
 	npcs.alarm(at, 45.0, NpcManager.LINES.gunfire)
 	if by_player:
 		police.crime("explosion", at)
@@ -1094,7 +1107,7 @@ func _daytime() -> void:
 		if who and not who.has_meta("garage"):
 			npcs.set_present(who, jobs.on_duty(c) or jobs.active.get("contact", "") == c)
 	for n in npcs.npcs:
-		if n.has_meta("fence"):
+		if n.has_meta("hours"):
 			npcs.set_present(n, clock.is_open(n.get_meta("hours", [])))
 	VehicleModel.set_night(clock.darkness() > 0.4)
 	var night := 1 if clock.is_night() else 0
@@ -1644,6 +1657,8 @@ func _process(delta: float) -> void:
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
+	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
+	_birds_view.update()
 	_heist_view.update(player.pos2, delta)
 	var walkers: Array[Vector2] = []
 	for n in npcs.npcs:
@@ -1734,6 +1749,7 @@ func _process(delta: float) -> void:
 		if Controls.just("cam_reset"):
 			camera.recenter()
 	camera.follow(player.pos2, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, world.relief_at(player.pos2))
+	_decor.update_cutaway(player.pos2, world.relief_at(player.pos2), camera.position, mode, delta)
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
@@ -1913,7 +1929,8 @@ func _apply_save(s: Dictionary) -> void:
 			if found.police:
 				found.set_meta("stolen", true)
 		if found:
-			found.place(Vector2(sv.x, sv.y), sv.heading)
+			var spot := world.free_road_spot(Vector2(sv.x, sv.y), sv.heading)
+			found.place(Vector2(spot.x, spot.y), spot.z)
 			found.health = sv.health
 			if found.wrecked and not found.two_wheels:
 				found.burnt = true
@@ -1922,7 +1939,7 @@ func _apply_save(s: Dictionary) -> void:
 	jobs.waits = s.get("jobs_wait", {}).duplicate()
 	clock.hour = float(s.get("hour", RULES.START_HOUR))
 	if not s.get("map_moved", false):
-		player.pos2 = Vector2(s.player.x, s.player.y)
+		player.pos2 = world.free_spot(Vector2(s.player.x, s.player.y))
 		player.facing = s.player.facing
 	player.money = s.player.money
 	player.health = s.player.health

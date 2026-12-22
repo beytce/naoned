@@ -50,63 +50,70 @@ func _initialize() -> void:
 	_run()
 
 
+## Les groupes de tests : [titre, fonction _test_…]. Tout est lancé par défaut ; « -- 2/4 » ne lance que
+## le deuxième quart (quatre lancements en parallèle vont bien plus vite), « -- police jobs » ces groupes.
+const GROUPS := [
+	["Carte du Carillon", "zone"],
+	["Sauvegarde", "save"],
+	["Formes", "shapes"],
+	["Voiture (moteur physique)", "vehicle"],
+	["Voies de circulation", "lanes"],
+	["Circulation (conduite des habitants)", "traffic"],
+	["Combat", "combat"],
+	["Police", "police"],
+	["Braquage", "robbery"],
+	["Garage clandestin", "chop_shop"],
+	["Petits boulots", "jobs"],
+	["Mini-carte", "minimap"],
+	["Jour et nuit", "daynight"],
+	["Les Quais", "quais"],
+	["Véhicules et libre-service", "rides"],
+	["La grande ville", "city"],
+	["Hauts-Pralines", "pralines"],
+	["Plantes", "plants"],
+	["Sol des rues", "clean_ground"],
+	["Façades", "facades"],
+	["Figurines", "figurines"],
+	["Passants", "crowd"],
+	["Taille réelle", "real_scale"],
+	["Rues vivantes", "street_life"],
+	["Commissariat et vêtements", "station_and_clothes"],
+	["Manettes", "gamepads"],
+	["Voitures abîmées", "car_damage"],
+	["Mobilier de rue", "street_props"],
+	["Corps et tonneaux", "bodies_and_rolls"],
+	["Casses : banques, bijouteries, receleur, masque", "heists"],
+	["Sons de la ville", "sounds"],
+	["Météo", "weather"],
+	["Boutiques vivantes", "shop_life"],
+	["Le studio", "home"],
+	["Ville dense", "dense_city"],
+	["Vie de la rue", "town_life"],
+]
+
+
+func _wanted() -> Array:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty():
+		return GROUPS
+	if "/" in args[0]:
+		var part := int(args[0].get_slice("/", 0)) - 1
+		var parts := int(args[0].get_slice("/", 1))
+		var out := []
+		for i in GROUPS.size():
+			if i % parts == part:
+				out.append(GROUPS[i])
+		return out
+	return GROUPS.filter(func(g): return g[1] in args)
+
+
 func _run() -> void:
-	print("Carte du Carillon")
-	_test_zone()
-	print("Sauvegarde")
-	_test_save()
-	print("Formes")
-	_test_shapes()
-	print("Voiture (moteur physique)")
-	await _test_vehicle()
-	print("Voies de circulation")
-	_test_lanes()
-	print("Circulation (conduite des habitants)")
-	await _test_traffic()
-	print("Combat")
-	await _test_combat()
-	print("Police")
-	await _test_police()
-	print("Braquage")
-	_test_robbery()
-	print("Garage clandestin")
-	_test_chop_shop()
-	print("Petits boulots")
-	_test_jobs()
-	print("Mini-carte")
-	_test_minimap()
-	print("Jour et nuit")
-	_test_daynight()
-	print("Les Quais")
-	_test_quais()
-	print("Véhicules et libre-service")
-	_test_rides()
-	print("La grande ville")
-	await _test_city()
-	await _test_pralines()
-	_test_plants()
-	_test_clean_ground()
-	_test_facades()
-	_test_figurines()
-	print("Passants")
-	await _test_crowd()
-	_test_real_scale()
-	await _test_street_life()
-	_test_station_and_clothes()
-	_test_gamepads()
-	await _test_car_damage()
-	await _test_street_props()
-	await _test_bodies_and_rolls()
-	print("Casses : banques, bijouteries, receleur, masque")
-	await _test_heists()
-	print("Sons de la ville")
-	_test_sounds()
-	print("Météo")
-	await _test_weather()
-	print("Boutiques vivantes")
-	_test_shop_life()
-	print("Le studio")
-	await _test_home()
+	# L'arbre doit tourner avant le premier groupe (corps physiques), quel que soit ce groupe.
+	await process_frame
+	for g: Array in _wanted():
+		print(g[0])
+		@warning_ignore("redundant_await")
+		await call("_test_" + g[1])
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -2245,3 +2252,92 @@ func _test_home() -> void:
 	menu.queue_free()
 	player.free()
 
+
+## Étape 20 : plus de maisons posées dans l'herbe, cœurs de pâtés remplis, rien en travers des chemins.
+func _test_dense_city() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var city := CityBuilder.new(w)
+	check(ZONE.buildings.size() > 1000, "une ville dense (%d bâtiments)" % ZONE.buildings.size())
+	check(ZONE.lots.size() > 300 and ZONE.walls.size() > 300, "cours et jardins clos (%d sols, %d clôtures)" % [ZONE.lots.size(), ZONE.walls.size()])
+	# Au pied des façades sur rue, le sol est construit (trottoir, pavé, gravier), pas une prairie.
+	var on_grass := 0
+	var tested := 0
+	for b: Dictionary in ZONE.buildings:
+		if not b.has("rot") or b.get("villa", false):
+			continue
+		tested += 1
+		var c := Vector2(b.cx, b.cy)
+		if city.ground_kind(c) == 0:
+			on_grass += 1
+	check(float(on_grass) / maxf(1.0, tested) < 0.02, "les maisons ne sont pas posées dans l'herbe (%d sur %d)" % [on_grass, tested])
+	# Les pâtés sont pleins : le long des rues du centre, peu de terrain vide derrière la façade.
+	var kinds := {}
+	for p: Dictionary in ZONE.props:
+		if p.get("court", false):
+			kinds[p.type] = int(kinds.get(p.type, 0)) + 1
+	for one in ["laundry", "garden_table", "pot", "pool", "shed", "veg_row", "overhead"]:
+		check(int(kinds.get(one, 0)) > 5, "des objets de cour : %s (%d)" % [one, int(kinds.get(one, 0))])
+	for one in ["newsstand", "morris", "tub", "bus_stop", "vespa", "bike_rack", "recycling"]:
+		check(ZONE.props.any(func(p): return p.type == one), "mobilier de rue : %s" % one)
+	for one in ["laundry_0", "pool_water_0", "shed_0", "stall_0", "stall_1", "stall_2", "shelter_0", "pigeon_0", "gull_wing_0", "dormer_0"]:
+		check(PlantKit.has(one), "ville : le modèle %s existe" % one)
+	# Les portes des commerces restent dégagées (la porte elle-même est vérifiée par « zone »).
+	var streets := {}
+	for st: Dictionary in w.net.streets:
+		streets[st.id] = true
+	# Une ancienne partie dont le joueur ou la voiture se retrouve dans une maison est remise dehors.
+	var moved := 0
+	var free := 0
+	for k in range(0, ZONE.buildings.size(), 40):
+		var b: Dictionary = ZONE.buildings[k]
+		var c := Vector2(b.cx, b.cy) if b.has("rot") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+		var spot := w.free_spot(c)
+		var car := w.free_road_spot(c, 0.0)
+		moved += 1
+		if not w.blocked(spot, 0.25) and not w.blocked(Vector2(car.x, car.y), 0.8):
+			free += 1
+	check(moved == free, "une ancienne partie coincée dans une maison repart dehors (%d sur %d)" % [free, moved])
+	check(streets.size() > 90, "un vrai réseau de rues et de ruelles (%d)" % streets.size())
+
+
+func _test_town_life() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var vendors := npcs.npcs.filter(func(n): return n.has_meta("market"))
+	check(vendors.size() >= 12, "un marchand derrière chaque étal (%d)" % vendors.size())
+	var terrace := npcs.seats.filter(func(st): return st.get("terrace", false))
+	check(terrace.size() >= 20, "%d chaises de terrasse où s'asseoir" % terrace.size())
+	# Une chaise renversée : son client s'en va et la place n'est plus proposée.
+	var st: Dictionary = terrace[0]
+	var n: Npc = npcs._regulars()[0]
+	npcs._leave_seat(n)
+	npcs._sit(n, npcs.seats.find(st), 60.0)
+	npcs.seat_lost(st.pos)
+	check(n.state == Npc.State.FLEE and st.has("broken"), "chaise renversée : le client se sauve")
+	npcs.seat_restored(st.pos)
+	check(not st.has("broken"), "la chaise remise en place sert de nouveau")
+	npcs.queue_free()
+	# Oiseaux : posés sur la place, ils s'envolent quand on approche et reviennent.
+	var birds := Birds.new(w)
+	var fountain := Vector2.ZERO
+	for p: Dictionary in ZONE.props:
+		if p.type == "fountain":
+			fountain = Vector2(p.x, p.y)
+			break
+	var far := fountain + Vector2(40, 0)
+	birds.update(1.0, far, [], true)
+	check(birds.birds.size() >= 8, "des pigeons autour de la fontaine (%d)" % birds.birds.size())
+	var one: Dictionary = birds.birds[0]
+	birds.scare(one.pos, 2.0)
+	check(one.state == "fly", "dérangé, l'oiseau s'envole")
+	for k in 900:
+		birds.update(0.05, far, [], true)
+	check(one.state == "peck" and one.h == 0.0, "puis il revient se poser")
+	birds.update(1.0, far + Vector2(0, 60), [], false)
+	check(birds.birds.is_empty(), "la nuit, plus d'oiseaux")
+	# Un personnage : une maille par membre (peu d'appels de dessin).
+	var m := CharacterModel.new(Npc.random_look(npcs.npcs[0].rng))
+	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 9, "un passant se dessine en peu de morceaux")
+	m.free()
+	await process_frame

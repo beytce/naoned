@@ -13,7 +13,8 @@ var pattern := 0
 var glow := 0.0
 
 ## Motifs du shader du décor (render/decor.gdshader).
-const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8, "stone": 9, "steps": 10}
+const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8, "stone": 9, "steps": 10,
+	"gravel": 11, "soil": 12, "terracotta": 13, "slab": 14, "metal": 15, "brick": 16}
 var _indices := PackedInt32Array()
 ## Repère appliqué à tout ce qui est ajouté ensuite (objet posé sur une pente, maison tournée le long d'une rue).
 var frame := Transform3D.IDENTITY
@@ -170,16 +171,64 @@ static func sphere_arrays(r: float, seg := 12) -> Array:
 	return _cache[key]
 
 
-## Toit à quatre pans : pyramide à base rectangulaire, posée à y = 0.
+## Toit à quatre pans : un faîte le long du grand côté (une pointe si la base est carrée), posé à y = 0.
 static func hip_arrays(w: float, d: float, h: float) -> Array:
 	var key := "hip:%s:%s:%s" % [w, d, h]
 	if not _cache.has(key):
-		var top := Vector3(0, h, 0)
-		var c := [Vector3(-w / 2, 0, -d / 2), Vector3(w / 2, 0, -d / 2), Vector3(w / 2, 0, d / 2), Vector3(-w / 2, 0, d / 2)]
+		var half := absf(w - d) / 2.0
+		var r0 := Vector3(-half, h, 0) if w >= d else Vector3(0, h, -half)
+		var r1 := -r0 + Vector3(0, 2.0 * h, 0)
+		var a := Vector3(-w / 2, 0, -d / 2)
+		var b := Vector3(w / 2, 0, -d / 2)
+		var c := Vector3(w / 2, 0, d / 2)
+		var e := Vector3(-w / 2, 0, d / 2)
+		var tris := [[a, b, r1], [a, r1, r0], [c, e, r0], [c, r0, r1], [e, a, r0], [b, c, r1]] if w >= d \
+			else [[b, c, r1], [b, r1, r0], [e, a, r0], [e, r0, r1], [a, b, r0], [c, e, r1]]
+		if half < 0.05:
+			var top := Vector3(0, h, 0)
+			tris = [[a, b, top], [b, c, top], [c, e, top], [e, a, top]]
+		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return _cache[key]
+
+
+## Tronc de pyramide (brisis d'un toit mansardé) : base w × d, rétréci de inset en haut, sans dessus.
+static func frustum_arrays(w: float, d: float, h: float, inset: float) -> Array:
+	var key := "fru:%s:%s:%s:%s" % [w, d, h, inset]
+	if not _cache.has(key):
+		var lo := [Vector3(-w / 2, 0, -d / 2), Vector3(w / 2, 0, -d / 2), Vector3(w / 2, 0, d / 2), Vector3(-w / 2, 0, d / 2)]
 		var tris := []
 		for i in 4:
-			tris.append([c[i], c[(i + 1) % 4], top])
-		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+			var j := (i + 1) % 4
+			var hi := func(v: Vector3) -> Vector3: return Vector3(v.x - signf(v.x) * inset, h, v.z - signf(v.z) * inset)
+			tris.append([lo[i], lo[j], hi.call(lo[j])])
+			tris.append([lo[i], hi.call(lo[j]), hi.call(lo[i])])
+		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.5, 0))
+	return _cache[key]
+
+
+## Toit en dents de scie (atelier) : n dents le long de X ; le côté droit de chaque dent est vertical
+## (rendu à part, vitré). Posé à y = 0, joues fermées.
+static func saw_arrays(w: float, d: float, h: float, n: int) -> Array:
+	var key := "saw:%s:%s:%s:%d" % [w, d, h, n]
+	if not _cache.has(key):
+		var parts := [PackedVector3Array(), PackedVector3Array()]
+		for k in n:
+			var x0 := -w / 2 + w * k / n
+			var x1 := -w / 2 + w * (k + 1) / n
+			var a := Vector3(x0, 0, -d / 2)
+			var b := Vector3(x0, 0, d / 2)
+			var c := Vector3(x1, h, d / 2)
+			var e := Vector3(x1, h, -d / 2)
+			var f := Vector3(x1, 0, d / 2)
+			var g := Vector3(x1, 0, -d / 2)
+			var arr := _flat_triangles([[a, b, c], [a, c, e], [b, f, c], [a, e, g], [f, g, e], [f, e, c]], Vector3((x0 + x1 * 2.0) / 3.0, h * 0.3, 0))
+			parts[0].append_array(arr[Mesh.ARRAY_VERTEX])
+			parts[1].append_array(arr[Mesh.ARRAY_NORMAL])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = parts[0]
+		arrays[Mesh.ARRAY_NORMAL] = parts[1]
+		_cache[key] = arrays
 	return _cache[key]
 
 

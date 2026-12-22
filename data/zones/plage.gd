@@ -55,6 +55,9 @@ const ZONE := {
 		{"id": "prom1", "a": "n_w2", "b": "pe", "via": [[-8, 57.6]], "width": 7.0, "name": "Promenade des Guimauves", "crossings": [0.5]},
 		{"id": "prom2", "a": "pe", "b": "pc", "via": [[-28, 58.4]], "width": 7.0, "name": "Promenade des Guimauves", "crossings": [0.5]},
 		{"id": "prom3", "a": "pc", "b": "pw", "via": [[-52, 58.6]], "width": 7.0, "name": "Promenade des Guimauves", "crossings": [0.5]},
+		# Rues qui coupent les grands pâtés de maisons.
+		{"id": "embruns", "a": "bd_gm3@0.5", "b": "prom3@0.42", "via": [[-52.4, 45]], "width": 6.0, "name": "Rue des Embruns", "crossings": [0.5]},
+		{"id": "coquillages", "a": "cabines@0.5", "b": "embruns@0.5", "via": [[-61, 44]], "width": 3.2, "kind": "alley", "name": "Traverse des Coquillages"},
 	],
 
 	"landuse": [
@@ -165,5 +168,5 @@ const ZONE := {
 		"g_b_3 g_pier_a", "g_pier_a g_pier",
 	],
 
-	"npc_count": 12,
+	"npc_count": 20,
 }

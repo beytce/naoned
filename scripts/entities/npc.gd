@@ -66,6 +66,10 @@ var model: CharacterModel
 ## Banc visé ou occupé (index dans NpcManager.seats, -1 = aucun) ; partenaire de discussion.
 var seat := -1
 var chat_with: Npc
+## Passant lointain : mis à jour un tour sur trois (voir NpcManager), il rattrape son retard d'un coup.
+var lag := 0.0
+var catch_up := 1.0
+var skipped := 0
 
 
 func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fixed_look := {}) -> void:
@@ -151,7 +155,7 @@ var alive: bool:
 
 ## Avance en glissant contre les obstacles. Renvoie la normale du choc (ZERO si rien).
 func step_move(delta: float) -> Vector2:
-	velocity = Vector3(vel2.x, 0, vel2.y)
+	velocity = Vector3(vel2.x, 0, vel2.y) * catch_up
 	move_and_slide()
 	position.y = 0
 	var n := Vector2.ZERO
