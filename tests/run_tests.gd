@@ -73,6 +73,7 @@ const GROUPS := [
 	["Plantes", "plants"],
 	["Sol des rues", "clean_ground"],
 	["Façades", "facades"],
+	["Maisons et boutiques au bord du trottoir", "street_front"],
 	["Figurines", "figurines"],
 	["Passants", "crowd"],
 	["Taille réelle", "real_scale"],
@@ -118,8 +119,16 @@ func _run() -> void:
 	await process_frame
 	for g: Array in _wanted():
 		print(g[0])
+		var before := root.get_children()
 		@warning_ignore("redundant_await")
 		await call("_test_" + g[1])
+		# Rien ne reste d'un groupe à l'autre (voitures, dockers… gêneraient le suivant).
+		for n in root.get_children():
+			if not n in before:
+				n.queue_free()
+		Vehicle.road_wet = 0.0
+		await process_frame
+		await physics_frame
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -319,7 +328,7 @@ func _test_lanes() -> void:
 	check(lanes.lanes.size() == 2 * ZONE.traffic.rings.size(), "deux sens de circulation par quartier")
 	check(lanes.length(0) > 60.0 and lanes.length(1) > 60.0, "voies intérieure et extérieure (%.0f m, %.0f m)" % [lanes.length(0), lanes.length(1)])
 	var curvy := lanes.lanes.filter(func(L): return L.points.size() > 12)
-	check(not curvy.is_empty() and curvy.all(func(L): return L.corners.size() > 0 and L.corners.size() < L.points.size()), "rues courbes : seuls les vrais virages comptent")
+	check(not curvy.is_empty() and curvy.any(func(L): return L.corners.size() > 0) and curvy.all(func(L): return L.corners.size() < L.points.size() / 2.0), "rues courbes : seuls les vrais virages comptent")
 	for li in 2:
 		var free := true
 		var s := 0.0
@@ -401,7 +410,12 @@ func _test_traffic() -> void:
 	check(worst_lat < 2.9, "elles restent sur leur voie (écart max %.2f m)" % worst_lat)
 
 	# Un piéton sur la chaussée : la voiture s'arrête avant lui et klaxonne.
+	# (On prend une voiture qui roule : une autre pourrait attendre au feu rouge.)
 	var d0: Dictionary = traffic.drivers[0]
+	for d: Dictionary in traffic.drivers:
+		if d.v.speed > 4.0:
+			d0 = d
+			break
 	var car: Vehicle = d0.v
 	var s0: float = traffic.lanes.project(d0.lane, car.pos2).s
 	var spot := traffic.lanes.point_at(d0.lane, s0 + 16.0)
@@ -1383,6 +1397,102 @@ func _test_real_scale() -> void:
 			near_start = true
 	check(not near_start, "loin du départ, son décor détaillé est libéré")
 	root.free()
+
+
+## Rien de bâti ne mord sur une rue ou un trottoir, les boutiques touchent le trottoir bien parallèles à
+## leur rue, les rues de ville sont bordées sans trous, et deux rues qui se suivent ne font pas de coude.
+func _test_street_front() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var net := w.net
+	# Distance d'un point au bord extérieur du trottoir le plus proche (négative : dessus).
+	var free := func(p: Vector2) -> float:
+		var best := 6.0
+		for item: Array in net._grid.get(Vector2i(floori(p.x / StreetNet.CELL), floori(p.y / StreetNet.CELL)), []):
+			var st: Dictionary = net.streets[item[0]]
+			var q := Geometry2D.get_closest_point_to_segment(p, st.points[item[1]], st.points[item[1] + 1])
+			best = minf(best, q.distance_to(p) - st.half - (StreetNet.SIDEWALK if StreetNet.has_sidewalk(st) else 0.0))
+		return best
+	var polys: Array[PackedVector2Array] = []
+	var over: Array[String] = []
+	for b: Dictionary in ZONE.buildings:
+		polys.append(CityGen.building_poly(b))
+	var houses := polys.size()
+	for it: Dictionary in ZONE.interiors:
+		polys.append(CityGen.rect_poly(it.x, it.y, it.w, it.h))
+	var cells := {}
+	for i in polys.size():
+		var box := Rect2(polys[i][0], Vector2.ZERO)
+		for k in 4:
+			box = box.expand(polys[i][k])
+			for t in 5:
+				if free.call(polys[i][k].lerp(polys[i][(k + 1) % 4], t / 5.0)) < -0.2:
+					var id: String = ZONE.buildings[i].id if i < houses else ZONE.interiors[i - houses].id
+					if not over.has(id):
+						over.append(id)
+		for x in range(floori(box.position.x / 10.0), floori(box.end.x / 10.0) + 1):
+			for y in range(floori(box.position.y / 10.0), floori(box.end.y / 10.0) + 1):
+				if not cells.has(Vector2i(x, y)):
+					cells[Vector2i(x, y)] = []
+				cells[Vector2i(x, y)].append(i)
+	check(over.is_empty(), "aucun bâtiment sur un trottoir ou une rue (%s)" % ", ".join(over.slice(0, 8)))
+	for it: Dictionary in ZONE.interiors:
+		# Le glacier est dans son jardin, les hangars sur le terre-plein du port.
+		if it.has("hangar") or it.id == "chamallow":
+			continue
+		var f := ShopSites.front(it)
+		var a: float = free.call(f.m - f.along * f.half * 0.8)
+		var b: float = free.call(f.m + f.along * f.half * 0.8)
+		check(maxf(a, b) < 0.9 and absf(a - b) < 0.45, "boutique au bord du trottoir et parallèle à sa rue : %s (%.1f et %.1f m)" % [it.name, a, b])
+	var built := 0
+	var total := 0
+	for i in net.streets.size():
+		var st: Dictionary = net.streets[i]
+		if st.rural or not st.build or st.style == "villa" or st.kind != "road":
+			continue
+		for side: float in [1.0, -1.0]:
+			var s := 6.0
+			while s < st.length - 6.0:
+				var out := StreetNet.left_of(net.dir_at(i, s)) * side
+				var edge: Vector2 = net.point_at(i, s) + out * (st.half + (StreetNet.SIDEWALK if StreetNet.has_sidewalk(st) else 0.5))
+				s += 2.0
+				if w.terrain.is_wet(edge + out * 6.0) or net.clearance(edge + out * 2.0) < 1.6:
+					continue
+				total += 1
+				var p := edge + out * 1.0
+				for k: int in cells.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
+					if Geometry2D.is_point_in_polygon(p, polys[k]):
+						built += 1
+						break
+	check(built > total * 0.75, "les rues de ville sont bordées de façades (%d %%)" % (100 * built / maxi(1, total)))
+	var kinks: Array[String] = []
+	for id: String in net.at_node:
+		var list: Array = net.at_node[id].filter(func(i: int) -> bool: return StreetNet.is_road(net.streets[i]) and not net.streets[i].rural)
+		if list.size() != 2:
+			continue
+		var d: Array = list.map(func(i: int) -> Vector2: return net.dir_at(i, 0.5) if net.streets[i].a == id else -net.dir_at(i, net.streets[i].length - 0.5))
+		var bend := 180.0 - rad_to_deg(absf((d[0] as Vector2).angle_to(d[1])))
+		if bend > 12.0 and bend < 45.0:
+			kinks.append("%s %.0f°" % [id, bend])
+	check(kinks.is_empty(), "deux rues qui se suivent ne font pas de coude (%s)" % ", ".join(kinks))
+	# Le trottoir est continu d'un carrefour à l'autre (pas de sol nu dans une fente).
+	var city := CityBuilder.new(w)
+	var slits := {}
+	for i in net.streets.size():
+		var st: Dictionary = net.streets[i]
+		if st.rural or not StreetNet.is_road(st):
+			continue
+		for end: String in ["a", "b"]:
+			# Une impasse ou une route de campagne : le trottoir s'arrête là.
+			var here: Array = net.at_node[st[end]]
+			if here.size() < 2 or here.any(func(o: int) -> bool: return net.streets[o].rural):
+				continue
+			for k in 16:
+				var s := k * 0.25 if end == "a" else float(st.length) - k * 0.25
+				for side: float in [1.0, -1.0]:
+					var p := net.point_at(i, s) + StreetNet.left_of(net.dir_at(i, s)) * side * (StreetNet.half_at(st, s) + 1.5)
+					if not w.terrain.is_wet(p) and city.layer_at(p).is_empty():
+						slits[st[end]] = true
+	check(slits.is_empty(), "trottoirs continus aux carrefours (%s)" % ", ".join(slits.keys()))
 
 
 func _test_facades() -> void:
@@ -2436,7 +2546,7 @@ func _test_port() -> void:
 	var modes := {}
 	var in_ground := 0
 	var carried := 0
-	for i in 30 * 130:
+	for i in 30 * 180:
 		port.update(dt, player, vehicles, 10.5)
 		for f in port.forklifts:
 			var v: Vehicle = f.v

@@ -126,6 +126,7 @@ static func build(generate := true) -> Dictionary:
 		_add_metric(city, src.get("metric", {}))
 	city.width = width
 	city.height = height
+	ShopSites.settle(city)
 	# Le réveil après une arrestation : dans le hall du commissariat, s'il a un intérieur.
 	for it: Dictionary in city.interiors:
 		if it.has("wake") and city.has("police_station"):
@@ -320,23 +321,7 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 	for g: Dictionary in groups:
 		if not g.has("interior"):
 			continue
-		var it: Dictionary = g.interior
-		var shift: Vector2 = g.shift
-		it.x = snappedf(it.x + shift.x, 0.01)
-		it.y = snappedf(it.y + shift.y, 0.01)
-		for f: Dictionary in it.get("furniture", []):
-			f.x = snappedf(f.x + shift.x, 0.01)
-			f.y = snappedf(f.y + shift.y, 0.01)
-		if it.has("wake"):
-			it.wake.x = snappedf(float(it.wake.x) + shift.x, 0.01)
-			it.wake.y = snappedf(float(it.wake.y) + shift.y, 0.01)
-		for key in ["box", "bay"]:
-			if it.has("garage"):
-				it.garage[key].x = snappedf(float(it.garage[key].x) + shift.x, 0.01)
-				it.garage[key].y = snappedf(float(it.garage[key].y) + shift.y, 0.01)
-		if it.has("keeper"):
-			it.keeper.x = snappedf(it.keeper.x + shift.x, 0.01)
-			it.keeper.y = snappedf(it.keeper.y + shift.y, 0.01)
+		ShopSites.move(g.interior, g.shift)
 	if not g_shop.is_empty():
 		var c := Rect2(g_shop.x, g_shop.y, g_shop.w, g_shop.h).get_center()
 		var door_x: float = c.x * k + (float(g_shop.door.x) - c.x) * LANDMARK

@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 9
+const VERSION := 10
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -233,11 +233,12 @@ func _take(poly: PackedVector2Array, solid := false) -> void:
 			_cells[key].append(index)
 
 
-func _overlaps(poly: PackedVector2Array) -> bool:
+## but : la forme (indice) qu'on a le droit de toucher.
+func _overlaps(poly: PackedVector2Array, but := -1) -> bool:
 	var box := Rect2(poly[0], Vector2.ZERO)
 	for p in poly:
 		box = box.expand(p)
-	var seen := {}
+	var seen := {but: true}
 	for x in range(floori(box.position.x / 10.0), floori(box.end.x / 10.0) + 1):
 		for y in range(floori(box.position.y / 10.0), floori(box.end.y / 10.0) + 1):
 			for index: int in _cells.get(Vector2i(x, y), []):
@@ -278,7 +279,8 @@ func _reserve_hand_made() -> void:
 		_take(building_poly(b, 0.6))
 		_take(building_poly(b), true)
 	for it: Dictionary in zone.get("interiors", []):
-		_take(rect_poly(it.x, it.y, it.w, it.h, 0.8))
+		# Les maisons voisines viennent se coller à la boutique.
+		_take(rect_poly(it.x, it.y, it.w, it.h, 0.8 if it.has("hangar") else 0.1))
 		_take(rect_poly(it.x, it.y, it.w, it.h), true)
 		# Le studio du joueur : son box et sa place de garage (étape 19).
 		for key in ["box", "bay"]:
@@ -418,74 +420,160 @@ func _trim(index: int, node: String) -> float:
 	return out if net.at_node.get(node, []).size() > 1 else 0.5
 
 
+## Les rangées de maisons : le long de chaque trottoir, on repère les bouts de rue libres (rien de prévu,
+## pas d'autre rue), puis on remplit chaque bout d'un coin à l'autre, mur contre mur, comme une vraie rue.
 func _houses() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		# Les rues de villas ont leurs parcelles (BlockFill).
 		if not st.build or st.kind in ["stairs", "track"] or st.style == "villa":
 			continue
-		var back := setback(st)
-		for side in [1.0, -1.0]:
-			var s := _trim(index, st.a)
-			var end: float = st.length - _trim(index, st.b)
-			while s < end - 3.5:
-				var style := _style_for(st, net.point_at(index, s))
-				var w := rng.randf_range(style.width[0], style.width[1])
-				if s + w > end:
-					w = end - s
-					if w < style.width[0] * 0.8:
-						break
-				elif end - s - w < float(style.width[0]) * 0.8:
-					# Le bout de rue qui resterait est trop court pour une maison : celle-ci va jusqu'au coin.
-					w = end - s if end - s < float(style.width[1]) * 1.3 else (end - s) / 2.0
-				var placed := false
-				for attempt in 4:
-					var ww: float = w * [1.0, 0.75, 0.55, 0.4][attempt]
-					if ww < 3.2:
-						break
-					var a := net.point_at(index, s)
-					var b := net.point_at(index, s + ww)
-					var dir := (b - a).normalized()
-					var n: Vector2 = StreetNet.left_of(dir) * side
-					# Le devant de la maison suit la corde de la courbe, au plus près du trottoir.
-					var mid := (a + b) / 2.0
-					var on_curve := net.point_at(index, s + ww / 2.0)
-					var bulge := maxf(0.0, (on_curve - mid).dot(n))
-					var front: Vector2 = mid + n * (back + bulge + 0.05)
-					# Devant déjà pris (maison voisine, réserve) : inutile d'essayer les profondeurs.
-					if _point_taken(front + n * 0.6) or _margin(front + n * 0.6) < -0.05:
-						continue
-					var depth := rng.randf_range(style.depth[0], style.depth[1])
-					for d in [depth, depth * 0.75, depth * 0.55, 4.5, 3.8]:
-						if d > depth or d < 3.8:
-							continue
-						var center: Vector2 = front + n * (d / 2.0)
-						var rot := rad_to_deg(atan2(n.x, -n.y))
-						var poly := obox_poly(center.x, center.y, ww, d, rot)
-						if not _fits(poly):
-							continue
-						_add_house(center, ww, d, rot, style, st)
-						_take(obox_poly(center.x, center.y, ww, d, rot, -0.08), true)
-						if StreetNet.is_road(st) and ww >= 5.5:
-							_maybe_shop(zone.buildings.back(), _style_name(st, center), front, n, dir, ww)
-						s += ww
-						placed = true
-						break
-					if placed:
-						break
-				if not placed:
-					s += 1.0
+		for side: float in [1.0, -1.0]:
+			for run: Vector2 in _free_runs(index, side):
+				_row(index, side, run.x, run.y)
 
 
-func _fits(poly: PackedVector2Array) -> bool:
+## Point au bord extérieur du trottoir, à la distance s le long de la rue.
+func _front_at(index: int, side: float, s: float) -> Vector2:
+	return net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * (setback(net.streets[index]) + 0.05)
+
+
+## Bouts de rue où l'on peut bâtir au bord du trottoir : [début, fin] le long de la rue.
+func _free_runs(index: int, side: float) -> Array[Vector2]:
+	const STEP := 0.4
+	var out: Array[Vector2] = []
+	var length: float = net.streets[index].length
+	var from := -1.0
+	var s := 0.2
+	while s <= length + STEP:
+		var ok := false
+		if s <= length - 0.2:
+			var p := _front_at(index, side, s) + StreetNet.left_of(net.dir_at(index, s)) * side * 0.6
+			ok = _margin(p) >= -0.05 and not _point_taken(p) and not terrain.is_wet(p)
+		if ok and from < 0.0:
+			from = s
+		elif not ok and from >= 0.0:
+			if s - STEP - from > 3.0:
+				out.append(Vector2(from, s - STEP))
+			from = -1.0
+		s += STEP
+	return out
+
+
+## Remplit un bout de rue libre, de s0 à s1 : les largeurs tombent juste, les hauteurs se suivent.
+func _row(index: int, side: float, s0: float, s1: float) -> void:
+	# La façade se mesure au bord du trottoir (plus long que la rue en dehors d'une courbe, plus court en dedans).
+	var at := PackedFloat32Array([s0])
+	var cum := PackedFloat32Array([0.0])
+	var line := PackedVector2Array([_front_at(index, side, s0)])
+	var n := maxi(2, ceili((s1 - s0) / 0.5))
+	for k in range(1, n + 1):
+		var s := lerpf(s0, s1, float(k) / n)
+		var q := _front_at(index, side, s)
+		at.append(s)
+		cum.append(cum[k - 1] + q.distance_to(line[k - 1]))
+		line.append(q)
+	var row := {"index": index, "side": side, "line": line, "cum": cum, "prev": -1, "prev_end": -10.0, "color": "", "level": 0.0, "houses": []}
+	var total := cum[n]
+	var u := 0.0
+	while total - u > 3.2:
+		var style := _style_for(net.streets[index], _along(row, u))
+		var w := rng.randf_range(style.width[0], style.width[1])
+		var left := total - u
+		if left - w < float(style.width[0]) * 0.8:
+			# Ce qui resterait est trop court pour une maison : celle-ci va jusqu'au coin, ou on partage en deux.
+			w = left if left < float(style.width[1]) * 1.3 else left / 2.0
+		_lot_house(row, u, u + w, style)
+		u += w
+	# Au milieu d'une rangée, un toit à quatre pans n'aurait pas de sens : deux pans, faîtage sur la rue.
+	var list: Array = row.houses
+	for k in range(1, list.size() - 1):
+		if list[k].b.roof == "hip" and list[k].u0 - list[k - 1].u1 < 0.3 and list[k + 1].u0 - list[k].u1 < 0.3:
+			list[k].b.roof = "gable"
+
+
+## Point de la façade à la distance u du début de la rangée.
+func _along(row: Dictionary, u: float) -> Vector2:
+	var cum: PackedFloat32Array = row.cum
+	var i := clampi(cum.bsearch(u) - 1, 0, cum.size() - 2)
+	return (row.line[i] as Vector2).lerp(row.line[i + 1], clampf((u - cum[i]) / maxf(cum[i + 1] - cum[i], 1e-5), 0.0, 1.0))
+
+
+## Une maison entre u0 et u1. Si elle ne tient pas : deux plus petites, puis la plus large qui tienne.
+func _lot_house(row: Dictionary, u0: float, u1: float, style: Dictionary) -> void:
+	if _try_house(row, u0, u1, style):
+		return
+	if u1 - u0 > 7.4:
+		var m := (u0 + u1) / 2.0
+		_lot_house(row, u0, m, style)
+		_lot_house(row, m, u1, style)
+		return
+	var cut := 0.5
+	while u1 - u0 - cut >= 3.4:
+		if _try_house(row, u0, u1 - cut, style) or _try_house(row, u0 + cut, u1, style):
+			return
+		cut += 0.5
+
+
+func _try_house(row: Dictionary, u0: float, u1: float, style: Dictionary) -> bool:
+	var a := _along(row, u0)
+	var b := _along(row, u1)
+	var w := a.distance_to(b)
+	if w < 3.2:
+		return false
+	var dir := (b - a) / w
+	var n: Vector2 = StreetNet.left_of(dir) * float(row.side)
+	# La façade est droite, le trottoir tourne : on recule de ce qu'il faut pour ne pas mordre dessus,
+	# et dans une courbe serrée on préfère deux maisons étroites.
+	var bulge := 0.0
+	var hollow := 0.0
+	var u := u0
+	while u < u1:
+		var v := (_along(row, u) - a).dot(n)
+		bulge = maxf(bulge, v)
+		hollow = maxf(hollow, -v)
+		u += 0.5
+	if maxf(bulge, hollow) > 0.5 and w > 6.5:
+		return false
+	var front: Vector2 = (a + b) / 2.0 + n * bulge
+	var depth := rng.randf_range(style.depth[0], style.depth[1])
+	var st: Dictionary = net.streets[row.index]
+	# La voisine de la même rangée : mur contre mur, elle peut s'emboîter un peu dans une courbe.
+	var beside: int = row.prev if absf(u0 - float(row.prev_end)) < 0.3 else -1
+	for d: float in [depth, depth * 0.75, depth * 0.55, 4.5, 3.8]:
+		if d > depth or d < 3.8:
+			continue
+		var c: Vector2 = front + n * (d / 2.0)
+		var rot := rad_to_deg(atan2(n.x, -n.y))
+		if not _fits(obox_poly(c.x, c.y, w, d, rot), beside):
+			continue
+		if row.level == 0.0:
+			row.level = rng.randf_range(style.height[0], style.height[1])
+		var h := clampf(float(row.level) + rng.randf_range(-1.7, 1.7), style.height[0], style.height[1])
+		row.level = lerpf(row.level, h, 0.5)
+		var house := _add_house(c, w, d, rot, style, st, h, String(row.color))
+		row.color = house.color
+		row.houses.append({"b": house, "u0": u0, "u1": u1})
+		row.prev = _taken.size()
+		row.prev_end = u1
+		_take(obox_poly(c.x, c.y, w, d, rot, -0.08), true)
+		if StreetNet.is_road(st) and w >= 5.5:
+			_maybe_shop(house, _style_name(st, c), front, n, dir, w)
+		return true
+	return false
+
+
+func _fits(poly: PackedVector2Array, beside := -1) -> bool:
 	if not _in_areas(poly):
 		return false
-	# Coins, milieux des bords et centre : hors des rues, au sec, pas trop en pente.
+	# Tout le tour (un point tous les 3 m au plus) et le centre : hors des rues, au sec, pas trop en pente.
 	var samples: Array[Vector2] = []
 	var center := Vector2.ZERO
 	for i in poly.size():
-		samples.append(poly[i])
-		samples.append((poly[i] + poly[(i + 1) % poly.size()]) / 2.0)
+		var next := poly[(i + 1) % poly.size()]
+		var parts := maxi(2, ceili(poly[i].distance_to(next) / 3.0))
+		for k in parts:
+			samples.append(poly[i].lerp(next, float(k) / parts))
 		center += poly[i]
 	samples.append(center / poly.size())
 	var lo := INF
@@ -500,17 +588,17 @@ func _fits(poly: PackedVector2Array) -> bool:
 		hi = maxf(hi, hh)
 	if hi - lo > 6.0:
 		return false
-	if _overlaps(poly):
-		return false
-	return true
+	return not _overlaps(poly, beside)
 
 
-func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, st: Dictionary) -> void:
+func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, st: Dictionary, height := 0.0, not_color := "") -> Dictionary:
 	_count += 1
-	var colors: Array = style.colors
+	# Jamais deux voisines de la même couleur.
+	var colors: Array = (style.colors as Array).filter(func(x): return x != not_color)
 	var roofs: Array = style.roofs
 	var roof_colors: Array = style.roof_colors
-	var height := rng.randf_range(style.height[0], style.height[1])
+	if height == 0.0:
+		height = rng.randf_range(style.height[0], style.height[1])
 	zone.buildings.append({
 		"id": "g%d" % _count, "cx": c.x, "cy": c.y, "w": w, "h": d, "rot": rot,
 		"x": c.x - w / 2.0, "y": c.y - d / 2.0,
@@ -524,6 +612,7 @@ func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, s
 		b.use = "workshop" if rng.randf() < 0.45 else "hangar"
 		b.color = USE_COLORS[b.use][rng.randi() % USE_COLORS[b.use].size()]
 		b.roof = "shed" if b.use == "workshop" and w >= 9.0 else "gable"
+	return zone.buildings.back()
 
 
 # ———————————————————————— Commerces de rez-de-chaussée ————————————————————————
@@ -705,7 +794,7 @@ func _clear_the_way() -> void:
 			var ok := false
 			if k < n:
 				var m := a + dir * length * (k + 0.5) / n
-				ok = not _on_the_way(obox_poly(m.x, m.y, length / n + 0.5, half * 2.0, rad_to_deg(dir.angle())), ways, grid)
+				ok = not _on_the_way(obox_poly(m.x, m.y, length / n + 0.8, half * 2.0, rad_to_deg(dir.angle())), ways, grid)
 			if ok and start < 0:
 				start = k
 			elif not ok and start >= 0:
@@ -725,9 +814,15 @@ func _clear_the_way() -> void:
 
 
 static func _on_the_way(poly: PackedVector2Array, ways: Array[PackedVector2Array], grid: Dictionary) -> bool:
-	for i: int in grid.get(Vector2i(floori(poly[0].x / 8.0), floori(poly[0].y / 8.0)), []):
-		if not Geometry2D.intersect_polyline_with_polygon(ways[i], poly).is_empty():
-			return true
+	var done := {}
+	for q in poly:
+		var key := Vector2i(floori(q.x / 8.0), floori(q.y / 8.0))
+		if done.has(key):
+			continue
+		done[key] = true
+		for i: int in grid.get(key, []):
+			if not Geometry2D.intersect_polyline_with_polygon(ways[i], poly).is_empty():
+				return true
 	return false
 
 

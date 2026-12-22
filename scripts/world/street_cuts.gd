@@ -36,6 +36,7 @@ static func apply(zones: Array) -> void:
 		return
 	# Tracé de chaque rue dès que ses deux bouts sont connus (une rue peut partir d'une rue qui part d'une rue).
 	var lines := {}
+	var next := StreetNet.joints(nodes, streets.values())
 	var progress := true
 	while progress:
 		progress = false
@@ -47,7 +48,7 @@ static func apply(zones: Array) -> void:
 			for v in st.get("via", []):
 				ctrl.append(Vector2(v[0], v[1]))
 			ctrl.append(nodes[st.b])
-			lines[id] = StreetNet._resample(StreetNet._spline(ctrl), 0.25)
+			lines[id] = StreetNet._resample(StreetNet._spline(ctrl, next.get(id, {}).get("before"), next.get(id, {}).get("after")), 0.25)
 			for key: String in cuts.get(id, {}):
 				nodes[key] = _at(lines[id], cuts[id][key])
 				owner[id].street_nodes[key] = [snappedf(nodes[key].x, 0.01), snappedf(nodes[key].y, 0.01)]

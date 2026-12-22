@@ -20,6 +20,9 @@ const GROUND := {"nature": 0, "panier": 1, "cours": 2, "port": 3, "biscuit": 4, 
 ## Largeur de ville derrière une rue qui n'entoure rien (bord de la ville).
 const EDGE := 27.0
 
+## Sols des données où l'on entre à pied depuis le trottoir : jamais fermés par un mur ou une haie.
+const OPEN_GROUND: Array[String] = ["plaza", "quay", "sand", "boardwalk", "grass", "court", "gravel"]
+
 ## Le terrain derrière une maison : profondeur [min, max], usages [sorte, poids], clôture, hauteur du mur.
 const LOTS := {
 	"panier": {"depth": [4.0, 9.0], "uses": [["patio", 4], ["garden", 2], ["annex", 5], ["veg", 1]], "wall": "wall", "h": 2.0},
@@ -28,8 +31,8 @@ const LOTS := {
 	"port": {"depth": [6.0, 13.0], "uses": [["depot", 4], ["annex", 5], ["court", 2]], "wall": "wall", "h": 2.2},
 	"dock": {"depth": [6.0, 12.0], "uses": [["depot", 6], ["annex", 3], ["court", 2]], "wall": "wall", "h": 2.2},
 	"biscuit": {"depth": [6.0, 12.0], "uses": [["depot", 2], ["annex", 4], ["veg", 3], ["garden", 2], ["court", 2]], "wall": "wall", "h": 1.8},
-	"plage": {"depth": [7.0, 15.0], "uses": [["garden", 4], ["pool", 2], ["patio", 3], ["veg", 1]], "wall": "stone", "h": 1.2},
-	"pralines": {"depth": [8.0, 17.0], "uses": [["garden", 5], ["pool", 3], ["patio", 2]], "wall": "hedge", "h": 1.3},
+	"plage": {"depth": [7.0, 15.0], "uses": [["garden", 4], ["pool", 5], ["patio", 3], ["veg", 1]], "wall": "stone", "h": 1.2},
+	"pralines": {"depth": [8.0, 17.0], "uses": [["garden", 5], ["pool", 6], ["patio", 2]], "wall": "hedge", "h": 1.3},
 }
 ## Maisons du cœur des pâtés : [largeur, profondeur, sorte de bâtiment, hauteur min, max, poids].
 const INNER := {
@@ -56,6 +59,7 @@ var _street := PackedInt32Array()
 var _seg := PackedInt32Array()
 var _kind := PackedByteArray()
 var _wall_cells := {}
+var _squares: Array[PackedVector2Array] = []
 
 
 func _init(g: CityGen) -> void:
@@ -391,8 +395,11 @@ func _use(use: String, f: Frame, half: float, depth: float, b: Dictionary, style
 		"pool":
 			var pl := minf(inner * 2.0 - 1.6, 8.0)
 			var pw := minf(depth - 4.0, 4.0)
+			# Parcelle étroite : un couloir de nage dans la longueur du jardin.
+			if pl < 4.0 and pl >= 2.4 and depth > 7.5:
+				pw = minf(depth - 4.0, 7.0)
 			var rect := f.quad(-pl / 2.0, 2.2, pl / 2.0, 2.2 + pw)
-			if pl < 4.0 or pw < 2.4 or _slope(rect) > 0.45:
+			if minf(pl, pw) < 2.4 or maxf(pl, pw) < 3.5 or _slope(rect) > 0.45:
 				_use("garden", f, half, depth, b, style)
 				return
 			_lot("tiles", f.quad(-half, 0.0, half, 3.2 + pw))
@@ -673,14 +680,22 @@ func _lot_first(kind: String, poly: PackedVector2Array) -> void:
 ## Le long de chaque rue, là où aucune maison ne borde le trottoir : un mur, une haie, une
 ## palissade. De temps en temps un passage reste ouvert vers la cour.
 func _close_fronts() -> void:
+	_squares.clear()
+	for l: Dictionary in zone.get("landuse", []):
+		if l.kind in OPEN_GROUND:
+			_squares.append(PackedVector2Array(Array(l.poly).map(func(q): return CityGen.point_of(q))))
+	# On vient chercher un vélo ou une trottinette depuis la rue.
+	for r: Dictionary in zone.get("rentals", []):
+		if r.has("x"):
+			_squares.append(CityGen.circle_poly(Vector2(r.x, r.y), 6.0))
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		if st.kind == "stairs" or _country(st):
 			continue
 		var back := CityGen.setback(st) + 0.25
 		for side: float in [1.0, -1.0]:
-			var s := gen._trim(index, st.a) - 0.6
-			var end: float = st.length - gen._trim(index, st.b) + 0.6
+			var s := 0.5
+			var end: float = st.length - 0.5
 			var from := INF
 			while s <= end + 0.5:
 				var p := net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * back
@@ -688,13 +703,25 @@ func _close_fronts() -> void:
 				# Rien derrière (la mer, un quai) : on laisse la vue.
 				if open:
 					var deep := net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * (back + 9.0)
-					open = not terrain.is_wet(deep)
+					open = not terrain.is_wet(deep) and not _on_square(index, s, side, back)
 				if open and from == INF:
 					from = s
 				elif not open and from != INF:
 					_front(index, st, side, back, from, s - 0.5)
 					from = INF
 				s += 0.5
+
+
+## Une place, un quai ou une cour dessinés dans les données bordent le trottoir : on y entre à pied,
+## rien ne les ferme.
+func _on_square(index: int, s: float, side: float, back: float) -> bool:
+	var out := StreetNet.left_of(net.dir_at(index, s)) * side
+	for deep: float in [0.3, 3.0, 6.0]:
+		var p := net.point_at(index, s) + out * (back + deep)
+		for sq: PackedVector2Array in _squares:
+			if Geometry2D.is_point_in_polygon(p, sq):
+				return true
+	return false
 
 
 func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1: float) -> void:
@@ -714,9 +741,16 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 		h = 2.0
 	var at := func(s: float) -> Vector2:
 		return net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * back
-	var n := maxi(1, ceili((s1 - s0) / 4.0))
+	# Jusqu'au mur de la maison voisine : pas de jour entre les deux.
+	var e0 := s0 - 0.3
+	var e1 := s1 + 0.3
+	while e0 > maxf(0.0, s0 - 1.2) and not gen._inside_taken(at.call(e0)):
+		e0 -= 0.1
+	while e1 < minf(st.length, s1 + 1.2) and not gen._inside_taken(at.call(e1)):
+		e1 += 0.1
+	var n := maxi(1, ceili((e1 - e0) / 4.0))
 	for k in n:
-		_wall(at.call(lerpf(s0 - 0.3, s1 + 0.3, float(k) / n)), at.call(lerpf(s0 - 0.3, s1 + 0.3, float(k + 1) / n)), h, kind)
+		_wall(at.call(lerpf(e0, e1, float(k) / n)), at.call(lerpf(e0, e1, float(k + 1) / n)), h, kind)
 
 
 # ———————————————————————— Ruelles ————————————————————————

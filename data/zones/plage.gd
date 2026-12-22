@@ -57,7 +57,7 @@ const ZONE := {
 		{"id": "prom3", "a": "pc", "b": "pw", "via": [[-52, 58.6]], "width": 7.0, "name": "Promenade des Guimauves", "crossings": [0.5]},
 		# Rues qui coupent les grands pâtés de maisons.
 		{"id": "embruns", "a": "bd_gm3@0.5", "b": "prom3@0.42", "via": [[-52.4, 45]], "width": 6.0, "name": "Rue des Embruns", "crossings": [0.5]},
-		{"id": "coquillages", "a": "cabines@0.5", "b": "embruns@0.5", "via": [[-61, 44]], "width": 3.2, "kind": "alley", "name": "Traverse des Coquillages"},
+		{"id": "coquillages", "a": "cabines@0.7", "b": "embruns@0.5", "via": [[-61, 47.5]], "width": 3.2, "kind": "alley", "name": "Traverse des Coquillages"},
 	],
 
 	"landuse": [

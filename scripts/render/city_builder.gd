@@ -155,13 +155,18 @@ func _build_shapes() -> void:
 		for k in pts.size():
 			var dir := (pts[mini(k + 1, pts.size() - 1)] - pts[maxi(k - 1, 0)]).normalized()
 			lefts.append(StreetNet.left_of(dir))
+		# Deux rues qui se suivent se coupent selon la même ligne : pas de fente dans le trottoir.
+		lefts[0] = _seam(index, "a", lefts[0])
+		lefts[pts.size() - 1] = _seam(index, "b", lefts[pts.size() - 1])
 		# Ruban découpé en tronçons de quelques mètres (contour : bord gauche puis bord droit à rebours).
-		var ribbon := func(k0: int, k1: int, w: float) -> PackedVector2Array:
+		# w : ce qui dépasse la chaussée ; walk : jusqu'au bord extérieur du trottoir (il ne bouge pas
+		# quand la chaussée se resserre).
+		var ribbon := func(k0: int, k1: int, w: float, walk := false) -> PackedVector2Array:
 			var poly := PackedVector2Array()
 			for k in range(k0, k1 + 1):
-				poly.append(pts[k] + lefts[k] * w)
+				poly.append(pts[k] + lefts[k] * (w + (half if walk else StreetNet.half_at(st, st.cum[k]))))
 			for k in range(k1, k0 - 1, -1):
-				poly.append(pts[k] - lefts[k] * w)
+				poly.append(pts[k] - lefts[k] * (w + (half if walk else StreetNet.half_at(st, st.cum[k]))))
 			return poly
 		var chunk := 4
 		var k0 := 0
@@ -169,20 +174,20 @@ func _build_shapes() -> void:
 			var k1 := mini(k0 + chunk, pts.size() - 1)
 			var on := {"street": index, "k0": k0, "k1": k1}
 			if road:
-				_add_shape(ribbon.call(k0, k1, half), "road", Color.TRANSPARENT, on)
+				_add_shape(ribbon.call(k0, k1, 0.0), "road", Color.TRANSPARENT, on)
 				if st.rural:
 					# Route de campagne : un bas-côté de gravier ; dans le village, des pavés.
-					_add_shape(ribbon.call(k0, k1, half + (1.3 if st.build else 0.6)), "alley" if st.build else "shoulder", Color.TRANSPARENT, on)
+					_add_shape(ribbon.call(k0, k1, 1.3 if st.build else 0.6), "alley" if st.build else "shoulder", Color.TRANSPARENT, on)
 					k0 = k1
 					continue
-				_add_shape(ribbon.call(k0, k1, half + CURBSTONE), "curbstone", Color.TRANSPARENT, on)
-				_add_shape(ribbon.call(k0, k1, half + StreetNet.SIDEWALK), "sidewalk", Color.TRANSPARENT, on)
+				_add_shape(ribbon.call(k0, k1, CURBSTONE), "curbstone", Color.TRANSPARENT, on)
+				_add_shape(ribbon.call(k0, k1, StreetNet.SIDEWALK, true), "sidewalk", Color.TRANSPARENT, on)
 			elif st.kind == "track":
 				# Chemin de terre : deux ornières et l'herbe au milieu.
-				_add_shape(ribbon.call(k0, k1, half * 0.2), "verge")
-				_add_shape(ribbon.call(k0, k1, half), "track")
+				_add_shape(ribbon.call(k0, k1, half * -0.8), "verge")
+				_add_shape(ribbon.call(k0, k1, 0.0), "track")
 			else:
-				_add_shape(ribbon.call(k0, k1, half), "stairs" if st.kind == "stairs" else "alley", Color.TRANSPARENT, on)
+				_add_shape(ribbon.call(k0, k1, 0.0), "stairs" if st.kind == "stairs" else "alley", Color.TRANSPARENT, on)
 			k0 = k1
 	for k in _corners:
 		_add_shape(k.fan, "road")
@@ -212,6 +217,40 @@ func _build_shapes() -> void:
 		for p in l.poly:
 			poly.append(Vector2(p[0], p[1]))
 		_add_shape(poly, l.kind)
+
+
+## Travers d'une rue à l'un de ses bouts : celui de la rue, ou la moyenne avec la rue de même sorte qui
+## la prolonge de l'autre côté du carrefour.
+func _seam(index: int, end: String, left: Vector2) -> Vector2:
+	var node: String = net.streets[index][end]
+	var next := _next_street(node, index)
+	# Chacune doit être la suite de l'autre (à un grand carrefour, trois rues peuvent se ressembler).
+	if next < 0 or _next_street(node, next) != index:
+		return left
+	var out := (_leaving(node, next) - _leaving(node, index)).normalized()
+	var seam := StreetNet.left_of(out if end == "b" else -out)
+	return seam / maxf(0.8, seam.dot(left))
+
+
+## Direction d'une rue qui part du carrefour.
+func _leaving(node: String, index: int) -> Vector2:
+	var st: Dictionary = net.streets[index]
+	return net.dir_at(index, 0.0) if st.a == node else -net.dir_at(index, float(st.length))
+
+
+## La rue qui prolonge celle-ci après le carrefour (-1 : aucune).
+func _next_street(node: String, index: int) -> int:
+	var into := -_leaving(node, index)
+	var best := deg_to_rad(40.0)
+	var out := -1
+	for other: int in net.at_node.get(node, []):
+		if other == index or StreetNet.is_road(net.streets[other]) != StreetNet.is_road(net.streets[index]):
+			continue
+		var bend := absf(into.angle_to(_leaving(node, other)))
+		if bend < best:
+			best = bend
+			out = other
+	return out
 
 
 ## Formes de chaque case de 4 m, déjà rangées par priorité (calculé une fois par case).
@@ -376,7 +415,7 @@ func _coords(sh: Dictionary, q: Vector2, y: float) -> Vector3:
 				lat = sqrt(d) * signf(ab.cross(q - a))
 		match String(sh.layer):
 			"road": return Vector3(s, lat, minf(s, float(st.length) - s))
-			"curbstone", "sidewalk": return Vector3(s, absf(lat) - float(st.half), 0.0)
+			"curbstone", "sidewalk": return Vector3(s, absf(lat) - StreetNet.half_at(st, s), 0.0)
 		return Vector3(s, lat, st.half)
 	if sh.has("o"):
 		var v := q - (sh.o as Vector2)
@@ -434,7 +473,7 @@ func _walls_of(key: Vector2i) -> Array:
 func _curb_near(sh: Dictionary, q: Vector2, at: Vector3) -> float:
 	var depth := 0.0
 	if sh.has("street"):
-		var half: float = net.streets[sh.street].half
+		var half := StreetNet.half_at(net.streets[sh.street], net.streets[sh.street].cum[sh.k0])
 		depth = half - absf(at.y)
 		if at.z > half + 8.0:
 			return clampf(depth / 4.0, 0.0, 1.0)
@@ -472,7 +511,7 @@ func _roads_of(key: Vector2i) -> Array:
 	for index: int in spans:
 		var pts: PackedVector2Array = net.streets[index].points
 		for k: int in spans[index]:
-			out.append([pts[k * 3], pts[mini(k * 3 + 3, pts.size() - 1)], float(net.streets[index].half)])
+			out.append([pts[k * 3], pts[mini(k * 3 + 3, pts.size() - 1)], StreetNet.half_at(net.streets[index], net.streets[index].cum[k * 3])])
 	_road_lists[key] = out
 	return out
 
@@ -943,7 +982,7 @@ func _build_corners() -> void:
 			var s := minf(4.0, float(st.length) / 2.0)
 			var p := net.point_at(index, s if at_a else float(st.length) - s)
 			var d := (p - c).normalized()
-			arms.append({"index": index, "end": "a" if at_a else "b", "d": d, "half": float(st.half), "ang": d.angle()})
+			arms.append({"index": index, "end": "a" if at_a else "b", "d": d, "half": float(st.half_a if at_a else st.half_b), "ang": d.angle()})
 		if arms.size() < 2:
 			continue
 		arms.sort_custom(func(x, y): return x.ang < y.ang)
@@ -1031,13 +1070,17 @@ func streets(r: Rect2) -> void:
 ## Peinture au sol : rectangle (long × large) centré en p, dans le sens d, collé au relief.
 func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color) -> void:
 	var l := StreetNet.left_of(d) * width / 2.0
-	var f := d * length / 2.0
-	var q := [p - f + l, p + f + l, p + f - l, p - f - l]
-	var v: Array[Vector3] = []
-	for c: Vector2 in q:
-		v.append(Vector3(c.x, terrain.height(c) + 0.012, c.y))
 	var sl := terrain.slope(p)
-	_quad(v[0], v[1], v[2], v[3], Vector3(-sl.x, 1.0, -sl.y).normalized(), color, P.marking)
+	var n := Vector3(-sl.x, 1.0, -sl.y).normalized()
+	# En petits morceaux : une longue bande passerait sous la chaussée là où la pente change.
+	var parts := maxi(1, ceili(length / 0.6))
+	for k in parts:
+		var a := p + d * length * (float(k) / parts - 0.5)
+		var b := p + d * length * (float(k + 1) / parts - 0.5)
+		var v: Array[Vector3] = []
+		for c: Vector2 in [a + l, b + l, b - l, a - l]:
+			v.append(Vector3(c.x, terrain.height(c) + 0.045, c.y))
+		_quad(v[0], v[1], v[2], v[3], n, color, P.marking)
 
 
 # ———————————————————————— Le rivage ————————————————————————

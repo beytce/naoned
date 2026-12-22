@@ -13,6 +13,10 @@ const SAMPLE := 1.0
 ## Largeur de trottoir le long d'une chaussée.
 const SIDEWALK := 3.0
 const CELL := 8.0
+## Deux rues dont l'angle au carrefour est plus faible que ça se prolongent : une seule courbe, sans cassure.
+const FOLLOW := deg_to_rad(45.0)
+## Une rue plus large que celle qu'elle prolonge se resserre entre ces deux distances du carrefour (m).
+const TAPER := Vector2(6.0, 18.0)
 
 ## id → Vector2
 var nodes := {}
@@ -33,18 +37,23 @@ func _init(zone: Dictionary) -> void:
 	for id in zone.get("street_nodes", {}):
 		var p: Array = zone.street_nodes[id]
 		nodes[id] = Vector2(p[0], p[1])
+	var next := joints(nodes, zone.get("streets", []))
 	for raw: Dictionary in zone.get("streets", []):
 		assert(nodes.has(raw.a) and nodes.has(raw.b), "Rue %s : carrefour inconnu" % raw.get("id", "?"))
 		var ctrl: Array[Vector2] = [nodes[raw.a]]
 		for v in raw.get("via", []):
 			ctrl.append(Vector2(v[0], v[1]))
 		ctrl.append(nodes[raw.b])
-		var pts := _resample(_spline(ctrl), SAMPLE)
+		var joint: Dictionary = next.get(raw.id, {})
+		var pts := _resample(_spline(ctrl, joint.get("before"), joint.get("after")), SAMPLE)
 		var st := {
 			"id": raw.id, "a": raw.a, "b": raw.b, "width": float(raw.get("width", 8.0)),
 			"half": float(raw.get("width", 8.0)) / 2.0, "kind": raw.get("kind", "road"),
 			"name": raw.get("name", ""), "style": raw.get("style", ""), "trees": raw.get("trees", false),
 			"build": raw.get("build", true), "rural": raw.get("rural", false), "walk": raw.get("walk", false), "crossings": raw.get("crossings", []), "points": pts,
+			# Demi-largeur à chaque bout : celle de la rue la plus étroite des deux qui se prolongent.
+			"half_a": minf(float(raw.get("width", 8.0)), float(joint.get("width_a", INF))) / 2.0,
+			"half_b": minf(float(raw.get("width", 8.0)), float(joint.get("width_b", INF))) / 2.0,
 		}
 		var cum := PackedFloat32Array()
 		var total := 0.0
@@ -86,19 +95,76 @@ static func has_sidewalk(st: Dictionary) -> bool:
 	return st.kind == "road" and not st.get("rural", false)
 
 
+## Demi-largeur de la chaussée à la distance s du début : constante, sauf près d'un carrefour où la rue
+## se prolonge par une rue plus étroite (le trottoir s'élargit d'autant, sans marche).
+static func half_at(st: Dictionary, s: float) -> float:
+	var h: float = st.half
+	if st.half_a < h:
+		h = minf(h, lerpf(st.half_a, st.half, smoothstep(TAPER.x, TAPER.y, s)))
+	if st.half_b < st.half:
+		h = minf(h, lerpf(st.half_b, st.half, smoothstep(TAPER.x, TAPER.y, float(st.length) - s)))
+	return h
+
+
 # ———————————————————————— Courbes ————————————————————————
 
+## Les rues qui se prolongent d'un carrefour à l'autre : pour chaque rue (id), le point de passage de sa
+## voisine à chaque bout (before, after), pour que la courbe continue sans angle, et la largeur de cette
+## voisine (width_a, width_b). Rues de ville seulement, chaussée avec chaussée, ruelle avec ruelle.
+static func joints(at: Dictionary, list: Array) -> Dictionary:
+	var arms := {}
+	for st: Dictionary in list:
+		var kind: String = st.get("kind", "road")
+		if st.get("rural", false) or not kind in ["road", "alley"] or not at.has(st.a) or not at.has(st.b) or st.a == st.b:
+			continue
+		var via: Array = st.get("via", [])
+		for end: String in ["a", "b"]:
+			var node: String = st[end]
+			var to: Vector2 = at[st.b if end == "a" else st.a]
+			if not via.is_empty():
+				var v: Array = via[0] if end == "a" else via[via.size() - 1]
+				to = Vector2(v[0], v[1])
+			if not arms.has(node):
+				arms[node] = []
+			arms[node].append({"id": st.id, "end": end, "to": to, "kind": kind, "width": float(st.get("width", 8.0))})
+	var out := {}
+	for node: String in arms:
+		var c: Vector2 = at[node]
+		var pairs := []
+		var here: Array = arms[node]
+		for i in here.size():
+			for j in range(i + 1, here.size()):
+				if here[i].kind != here[j].kind or here[i].id == here[j].id:
+					continue
+				var bend := absf((c - (here[i].to as Vector2)).angle_to((here[j].to as Vector2) - c))
+				if bend < FOLLOW:
+					pairs.append([bend, i, j])
+		pairs.sort_custom(func(x, y): return x[0] < y[0])
+		var used := {}
+		for p: Array in pairs:
+			if used.has(p[1]) or used.has(p[2]):
+				continue
+			used[p[1]] = true
+			used[p[2]] = true
+			for k: Array in [[here[p[1]], here[p[2]]], [here[p[2]], here[p[1]]]]:
+				var o: Dictionary = out.get_or_add(k[0].id, {})
+				o["before" if k[0].end == "a" else "after"] = k[1].to
+				o["width_" + String(k[0].end)] = k[1].width
+	return out
+
+
 ## Courbe de Catmull-Rom (centripète) passant par les points de contrôle, échantillonnée finement.
-static func _spline(ctrl: Array[Vector2]) -> Array[Vector2]:
-	if ctrl.size() == 2:
+## before, after : point de passage de la rue qui la prolonge à chaque bout (null : aucune).
+static func _spline(ctrl: Array[Vector2], before: Variant = null, after: Variant = null) -> Array[Vector2]:
+	if ctrl.size() == 2 and before == null and after == null:
 		return ctrl
 	var out: Array[Vector2] = []
 	var n := ctrl.size()
 	for i in n - 1:
-		var p0: Vector2 = ctrl[maxi(0, i - 1)] if i > 0 else ctrl[0] * 2.0 - ctrl[1]
+		var p0: Vector2 = ctrl[maxi(0, i - 1)] if i > 0 else (before if before != null else ctrl[0] * 2.0 - ctrl[1])
 		var p1: Vector2 = ctrl[i]
 		var p2: Vector2 = ctrl[i + 1]
-		var p3: Vector2 = ctrl[i + 2] if i + 2 < n else ctrl[n - 1] * 2.0 - ctrl[n - 2]
+		var p3: Vector2 = ctrl[i + 2] if i + 2 < n else (after if after != null else ctrl[n - 1] * 2.0 - ctrl[n - 2])
 		var steps := maxi(4, ceili(p1.distance_to(p2) / 0.5))
 		for k in steps:
 			out.append(_catmull(p0, p1, p2, p3, float(k) / steps))
@@ -201,7 +267,7 @@ func on_street(p: Vector2, margin := 0.0, any_kind := false) -> bool:
 		for item: Array in _grid[key]:
 			var st: Dictionary = streets[item[0]]
 			if any_kind or is_road(st):
-				segs.append_array([st.points[item[1]], st.points[item[1] + 1], Vector2(st.half, 0)])
+				segs.append_array([st.points[item[1]], st.points[item[1] + 1], Vector2(half_at(st, st.cum[item[1]]), 0)])
 		flat[key] = segs
 	var list: PackedVector2Array = flat[key]
 	var best := INF
@@ -225,7 +291,7 @@ func clearance(p: Vector2) -> float:
 		var pts: PackedVector2Array = st.points
 		var i: int = item[1]
 		var q := Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1])
-		best = minf(best, q.distance_to(p) - float(st.half))
+		best = minf(best, q.distance_to(p) - half_at(st, st.cum[i]))
 	return best
 
 

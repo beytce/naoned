@@ -128,7 +128,7 @@ const ZONE := {
 		"drops": [
 			{"name": "sur les marches de la mairie", "x": -42, "y": -37.6},
 			{"name": "à l'entrée du parc des Pralines", "x": -66.5, "y": -9.5},
-			{"name": "devant la bijouterie", "on": "corso_e", "at": 0.2, "offset": 4.4},
+			{"name": "devant la bijouterie", "on": "jasmin", "at": 0.6, "offset": 4.4},
 		],
 	},
 

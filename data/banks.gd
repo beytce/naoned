@@ -13,7 +13,7 @@
 ## Emplacements trouvés le long des rues, sur du plat, sans rien écraser.
 const SITES := [
 	{"id": "banque_carillon", "district": "carillon", "name": "Crédit Mirabellois — Carillon", "size": "agency",
-		"door": [75.94, 5.49], "side": "s"},
+		"door": [80.2, 5.49], "side": "s"},
 	{"id": "banque_quais", "district": "quais", "name": "Crédit Mirabellois — Quais", "size": "agency",
 		"door": [165.05, 77.33], "side": "w"},
 	{"id": "banque_biscuit", "district": "biscuit", "name": "Crédit Mirabellois — Biscuit", "size": "agency",

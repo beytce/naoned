@@ -95,7 +95,7 @@ const ZONE := {
 		{"id": "ch_bast3", "a": "t_wood", "b": "rte_o1@0.72", "via": [[-70, -690], [-120, -610]], "width": 3.4, "kind": "track", "name": "Chemin du Bois"},
 		{"id": "ch_oliv", "a": "t_wood", "b": "t_oliv", "via": [[-10, -720]], "width": 3.4, "kind": "track", "name": "Chemin des Oliviers"},
 		{"id": "ch_oliv2", "a": "t_oliv", "b": "rte_o2@0.6", "via": [[70, -600]], "width": 3.4, "kind": "track", "name": "Chemin des Oliviers"},
-		{"id": "ch_vig1", "a": "vr_fig", "b": "t_figue", "width": 3.6, "kind": "track", "name": "Allée de la Figue"},
+		{"id": "ch_vig1", "a": "vr_fig", "b": "t_figue", "via": [[-94, -512], [-102, -502], [-102, -490]], "width": 3.6, "kind": "track", "name": "Allée de la Figue"},
 		{"id": "ch_vig2", "a": "t_figue", "b": "t_vigne", "via": [[-40, -440]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
 		{"id": "ch_vig3", "a": "t_vigne", "b": "rte_s@0.42", "via": [[120, -410]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
 		{"id": "ch_vig4", "a": "t_vigne", "b": "nat1@0.38", "via": [[24, -380]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
@@ -171,7 +171,7 @@ const ZONE := {
 		{"id": "figue", "x": -120, "y": -497, "w": 14, "h": 9, "height": 6.6, "color": "#e9c79a", "roof": "gable", "roof_color": "#c4774c", "door": "s"},
 		{"id": "chai", "x": -98, "y": -498, "w": 22, "h": 10, "height": 5.0, "color": "#d8c29a", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
 		# Un cabanon par-ci, un cabanon par-là.
-		{"id": "cab1", "x": 26, "y": -404, "w": 5, "h": 4.4, "height": 3.6, "color": "#dfc69a", "roof": "gable", "roof_color": "#cf8458", "door": "s"},
+		{"id": "cab1", "x": 22.5, "y": -404.5, "w": 5, "h": 4.4, "height": 3.6, "color": "#dfc69a", "roof": "gable", "roof_color": "#cf8458", "door": "s"},
 		{"id": "cab2", "x": 56, "y": -652, "w": 5, "h": 4.4, "height": 3.6, "color": "#e4cfa6", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
 		{"id": "cab3", "x": 276, "y": -900, "w": 5.4, "h": 4.6, "height": 3.6, "color": "#e6d3ac", "roof": "gable", "roof_color": "#c98a63", "door": "s"},
 		{"id": "cab4", "x": 648, "y": -478, "w": 5.4, "h": 4.6, "height": 3.6, "color": "#dcc294", "roof": "gable", "roof_color": "#c4774c", "door": "s"},
@@ -208,7 +208,7 @@ const ZONE := {
 		{"type": "tree", "x": -160, "y": -852, "species": "tree_plane", "size": 1.3},
 		{"type": "borie", "x": -120, "y": -876, "rot": 40},
 		# ——— Le Domaine de la Figue : tonneaux et charrette.
-		{"type": "wine_barrels", "x": -94, "y": -484, "rot": 0},
+		{"type": "wine_barrels", "x": -87, "y": -485, "rot": 0},
 		{"type": "wine_barrels", "x": -80, "y": -484.6, "rot": 12},
 		{"type": "hay_cart", "x": -70, "y": -474, "rot": 100},
 		{"type": "tree", "x": -110, "y": -476, "species": "tree_plane", "size": 1.3},

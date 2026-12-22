@@ -55,7 +55,7 @@ const ZONE := {
 
 	"buildings": [
 		{"id": "ferme_pl", "x": 684, "y": -160, "w": 13, "h": 9, "height": 6.2, "color": "#ecdab2", "roof": "gable", "roof_color": "#c67c50", "door": "s"},
-		{"id": "cab_pl1", "x": 372, "y": -112, "w": 5, "h": 4.4, "height": 3.6, "color": "#e0c89c", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
+		{"id": "cab_pl1", "x": 367, "y": -114.5, "w": 5, "h": 4.4, "height": 3.6, "color": "#e0c89c", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
 	],
 
 	"walk_nodes": {}, "walk_links": [],

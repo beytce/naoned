@@ -221,9 +221,6 @@ const ZONE := {
 		{"type": "crates", "x": 158.2, "y": 103, "color": "#9c7a5a"},
 		# Le phare au bout du môle
 		{"type": "lighthouse", "x": 127.6, "y": 101},
-		# Le parvis du commissariat
-		{"type": "planter", "x": 119.4, "y": 31.6, "color": "#6f8fb0"},
-		{"type": "planter", "x": 132.6, "y": 31.6, "color": "#c4566a"},
 	],
 
 	# Garée dans le parc à conteneurs.
