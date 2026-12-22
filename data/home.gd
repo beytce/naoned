@@ -12,9 +12,9 @@ const PRICE := 2500
 ## Dormir : on se réveille à l'une de ces heures (la plus proche qui vient).
 const WAKE_HOURS := [7.0, 20.0]
 
-## Rue de la Loge, côté est de la rue (porte à l'est) : du plat, rien autour.
+## Grand-Rue, côté nord (porte au sud, face à la caméra).
 ## door : milieu de la porte du studio (carte au tiers).
-const SITE := {"id": "studio", "district": "carillon", "name": "Le studio", "door": [68.85, 20.96], "side": "e"}
+const SITE := {"id": "studio", "district": "carillon", "name": "Le studio", "door": [74.6, 38.2], "side": "s"}
 
 ## Plan porte en bas : le studio (9 × 10 m) à gauche, le box du garage et sa place à droite.
 const PLAN := {

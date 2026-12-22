@@ -217,9 +217,9 @@ static func bake_data() -> Dictionary:
 
 # ———————————————————————— Passage à la vraie taille ————————————————————————
 
-## Largeur réelle d'une rue dessinée à la largeur w : chaussée ×1,45 (6 m → 8,7 m), ruelles et escaliers ×1,4.
+## Largeur réelle d'une rue dessinée à la largeur w : chaussée ×1,45 (6 m → 8,7 m), ruelles ×1,6, escaliers ×1,4.
 static func real_width(w: float, kind: String) -> float:
-	return snappedf(w * (1.4 if kind in ["alley", "stairs"] else 1.45), 0.1)
+	return snappedf(w * (1.6 if kind == "alley" else 1.4 if kind == "stairs" else 1.45), 0.1)
 
 
 ## Décalage depuis l'axe d'une rue : sur la chaussée, proportionnel ; sur le trottoir, à la même place

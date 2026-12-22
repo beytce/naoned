@@ -68,7 +68,7 @@ static func _street_of(it: Dictionary, net: StreetNet, bent: Dictionary) -> Dict
 	var best := {}
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if st.rural or not st.kind in ["road", "alley"]:
+		if (st.rural and not st.get("walk", false)) or not st.kind in ["road", "alley"]:
 			continue
 		# Une boutique d'en face a déjà pu redresser cette rue.
 		var pts: PackedVector2Array = bent.get(index, st.points)

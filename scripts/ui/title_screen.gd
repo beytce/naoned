@@ -19,7 +19,7 @@ const TIPS := [
 	"Un masque cache le visage pendant un casse. Enlevé hors de vue, il fait perdre deux étoiles.",
 	"La nuit, les témoins voient moins bien. Les réverbères, eux, éclairent.",
 	"Sous la pluie, on freine plus long.",
-	"Le studio de la rue de la Loge garde les armes et le butin à l'abri.",
+	"Le studio de la Grand-Rue garde les armes et le butin à l'abri.",
 	"La Fouine, le receleur, n'ouvre que la nuit, derrière les conteneurs des docks.",
 	"Changer de tenue en étant recherché, hors de vue, fait perdre une étoile.",
 	"Les vélos et trottinettes en libre-service se rangent à n'importe quelle station.",

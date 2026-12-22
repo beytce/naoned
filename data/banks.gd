@@ -10,21 +10,22 @@
 ## « heist » (lu par scripts/entities/heists.gd) : positions en mètres depuis le coin (x, y) de la boutique.
 
 ## door : point de la porte (carte au tiers) ; side : côté de la boutique où est la porte.
-## Emplacements trouvés le long des rues, sur du plat, sans rien écraser.
+## Emplacements trouvés le long des rues, sur du plat, sans rien écraser. Toujours « s » (étape 35) : la caméra
+## regarde vers le nord, on ne verrait pas une autre façade.
 const SITES := [
 	{"id": "banque_carillon", "district": "carillon", "name": "Crédit Mirabellois — Carillon", "size": "agency",
 		"door": [80.2, 5.49], "side": "s"},
 	{"id": "banque_quais", "district": "quais", "name": "Crédit Mirabellois — Quais", "size": "agency",
-		"door": [165.05, 77.33], "side": "w"},
+		"door": [148.5, 93.67], "side": "s"},
 	{"id": "banque_biscuit", "district": "biscuit", "name": "Crédit Mirabellois — Biscuit", "size": "agency",
 		"door": [32.46, -16.02], "side": "s"},
 	{"id": "banque_plage", "district": "plage", "name": "Crédit Mirabellois — Plage", "size": "agency",
-		"door": [-66.2, 43.26], "side": "w"},
+		"door": [-57.2, 55.33], "side": "s"},
 	{"id": "banque_mirabelle", "district": "pralines", "name": "Banque de la Mirabelle", "size": "central",
-		"door": [-45.15, -8.18], "side": "n"},
-	# La deuxième bijouterie, en face de l'agence de la Plage (la première est aux Hauts-Pralines).
+		"door": [-48.67, -16.6], "side": "s"},
+	# La deuxième bijouterie, à côté de l'agence de la Plage (la première est aux Hauts-Pralines).
 	{"id": "coquillage", "district": "plage", "name": "Bijouterie Coquillage", "size": "jewelry",
-		"door": [-75.8, 43.36], "side": "e"},
+		"door": [-44.67, 55.9], "side": "s"},
 ]
 
 const TELLER_LOOK := {"skin": "#f2c9a8", "shirt": "#e8e4da", "pants": "#3a3f4c", "hair": "#6b4a32",

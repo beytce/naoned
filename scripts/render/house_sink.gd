@@ -16,7 +16,9 @@ const SPEED := 2.8
 const SPEED_CAR := 5.0
 const HOLD := 0.7
 ## Autour du joueur, le bout de rue que l'on veut voir : rayon et écart entre les points (m).
-const VIEW := {"foot": [16.0, 4.0], "car": [24.0, 6.0], "inside": [10.0, 2.5], "hall": [0.0, 4.0], "crane": [0.0, 4.0], "boat": [0.0, 4.0]}
+## (Étape 35 : vue fixe, et les maisons qui donneraient dos à leur rue sont de plain-pied ; ce qui reste à
+## écarter est tout près du joueur.)
+const VIEW := {"foot": [6.0, 3.0], "swim": [0.0, 4.0], "car": [14.0, 7.0], "inside": [10.0, 2.5], "hall": [0.0, 4.0], "crane": [0.0, 4.0], "boat": [0.0, 4.0]}
 ## Temps de calcul par image (µs) : le choix est refait en continu, un peu à chaque image.
 const BUDGET := 700
 const CELL := 32.0
@@ -224,8 +226,11 @@ static func hides(h: Dictionary, s: Vector3, cam: Vector3, lv := 0) -> bool:
 func _judge(i: int, cam: Vector3) -> void:
 	var h: Dictionary = houses[i]
 	var out := 0
-	for s in _samples:
-		if hides(h, s, cam):
+	for k in _samples.size():
+		# Une boutique ne s'ouvre que si elle cache le joueur lui-même.
+		if k > 0 and int(h.shop) >= 0 and not _indoor:
+			break
+		if hides(h, _samples[k], cam):
 			out = 1
 			break
 	var next := Vector3(_ahead.x, _ahead_y, _ahead.y)

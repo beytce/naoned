@@ -1452,6 +1452,9 @@ func _blind(p: Vector2) -> bool:
 
 ## Étages au-dessus du rez-de-chaussée et hauteur des murs d'une maison.
 static func storeys(b: Dictionary) -> Array:
+	if b.get("low", false):
+		# De plain-pied, au sud de sa rue (étape 35) : murs bas, la caméra voit la rue par-dessus.
+		return [0, CURB + 2.9]
 	var up := float(b.height) - CURB - GROUND_FLOOR - 0.3
 	var n := maxi(0, roundi(up / FLOOR)) if b.get("generated", false) else maxi(0, floori(up / FLOOR + 0.25))
 	var top: float = CURB + GROUND_FLOOR + n * FLOOR + 0.3 if b.get("generated", false) else float(b.height)

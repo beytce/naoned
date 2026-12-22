@@ -10,7 +10,7 @@ const NODES := ["c_e", "j_e", "q_nw", "q_n", "b_2", "b_1", "n_n2", "s2", "e1", "
 
 ## Dans l'ordre de la boucle.
 const STOPS := [
-	{"id": "carillon", "name": "Place du Carillon", "on": "grandrue", "at": 0.5},
+	{"id": "carillon", "name": "Place du Carillon", "on": "grandrue", "at": 0.8},
 	{"id": "criee", "name": "Quai de la Criée", "on": "quai_n1", "at": 0.5},
 	{"id": "dragees", "name": "Cours des Dragées", "on": "bd2", "at": 0.7},
 	{"id": "fournee", "name": "La Fournée", "on": "b_fournee3", "at": 0.4},

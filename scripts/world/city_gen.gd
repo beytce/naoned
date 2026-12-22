@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 12
+const VERSION := 13
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -28,40 +28,40 @@ const USE_COLORS := {
 }
 
 const STYLES := {
-	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [6.0, 10.2],
+	"panier": {"width": [5.0, 8.5], "depth": [7.0, 11.0], "height": [6.0, 6.6],
 		"colors": ["#f0d49a", "#ecb985", "#e39a63", "#f2e2c0", "#e7a77f", "#f5ead2", "#f1cf78", "#d98e5e", "#efd9b8", "#e8c08a"],
 		"roofs": ["gable", "gable", "hip", "gable", "flat"],
 		"roof_colors": ["#cf8458", "#c4774c", "#d69468", "#b96a42", "#c98a63"]},
-	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 9.6],
+	"port": {"width": [9.0, 15.0], "depth": [8.0, 13.0], "height": [6.0, 6.6],
 		"colors": ["#e8e0d0", "#dccfb5", "#eee2c8", "#d3c9b8", "#ebd0a0", "#dcd6c8"],
 		"roofs": ["flat", "gable", "flat"],
 		"roof_colors": ["#7d838c", "#c4774c", "#6c737c", "#8f959c"]},
 	# Port de commerce : entrepôts de brique et de tôle, quelques bureaux.
-	"dock": {"width": [13.0, 22.0], "depth": [11.0, 16.0], "height": [6.5, 9.5],
+	"dock": {"width": [13.0, 22.0], "depth": [11.0, 16.0], "height": [6.0, 6.6],
 		"colors": ["#d3c9b8", "#e2dacc", "#c8714f", "#dccfb5"],
 		"roofs": ["flat", "gable"],
 		"roof_colors": ["#7d838c", "#8f959c", "#6c737c"]},
-	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [9.2, 10.6],
+	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [6.0, 6.6],
 		"colors": ["#f3e9d4", "#ecdfc4", "#e8d4b0", "#f6efe0", "#eddcbc", "#f1dfc0"],
 		"roofs": ["mansard", "mansard", "flat", "mansard"],
 		"roof_colors": ["#5c6774", "#687482", "#525c68"]},
 	# Zone Biscuit : maisons ouvrières en brique et petits immeubles.
-	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 9.6],
+	"biscuit": {"width": [6.0, 10.0], "depth": [8.0, 12.0], "height": [6.0, 6.6],
 		"colors": ["#c8714f", "#bb6244", "#dcd5c8", "#cfc6b6", "#e6d2aa", "#b35e43", "#e2dacc", "#d4825a"],
 		"roofs": ["flat", "gable", "flat", "flat"],
 		"roof_colors": ["#7c7a75", "#8c8983", "#6f6d69", "#c4774c", "#95928b", "#64625e"]},
 	# Hauts-Pralines : grandes villas claires dans leurs jardins.
-	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.0, 9.6],
+	"pralines": {"width": [9.0, 13.0], "depth": [8.5, 12.0], "height": [6.0, 6.6],
 		"colors": ["#f6f0e2", "#f1e6cf", "#f5ead5", "#ece0c8", "#f3e5cc", "#f8f4ea", "#efdcbb"],
 		"roofs": ["hip", "hip", "flat", "gable"],
 		"roof_colors": ["#c4774c", "#5c6774", "#cf8458", "#687482", "#b96a42"]},
 	# Village perché : maisons de pierre serrées, tuiles anciennes.
-	"village": {"width": [5.0, 8.5], "depth": [6.5, 10.0], "height": [5.4, 9.0],
+	"village": {"width": [5.0, 8.5], "depth": [6.5, 10.0], "height": [5.4, 6.6],
 		"colors": ["#e3cfa8", "#d9bf95", "#e8d9b8", "#cfae84", "#dcc6a0", "#ead7b0", "#e2b98c", "#efe2c6"],
 		"roofs": ["gable", "gable", "hip", "gable"],
 		"roof_colors": ["#c98a63", "#b96a42", "#d69468", "#c4774c", "#cf8458"]},
 	# Plage : villas basses et larges, toits à quatre pans.
-	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
+	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 6.6],
 		"colors": ["#fbf6ec", "#f6ecd6", "#f5dfb2", "#f1cf98", "#e8efec", "#f3d1b0", "#f9eed2", "#ffffff", "#ecdcb9"],
 		"roofs": ["hip", "flat", "hip", "gable"],
 		"roof_colors": ["#cf8458", "#c4774c", "#d69468", "#b96a42", "#c98a63", "#c07a58"]},
@@ -516,6 +516,12 @@ func _lot_house(row: Dictionary, u0: float, u1: float, style: Dictionary) -> voi
 		cut += 0.5
 
 
+## Étape 35. La façade regarde le nord (n va de la rue vers la maison) à partir de cette part : on ne la
+## verra jamais, et la maison masquerait sa rue. Hauteurs de murs d'une maison de plain-pied (m).
+const HIDES := 0.35
+const LOW_HOUSE := [3.0, 3.5]
+
+
 func _try_house(row: Dictionary, u0: float, u1: float, style: Dictionary) -> bool:
 	var a := _along(row, u0)
 	var b := _along(row, u1)
@@ -552,13 +558,18 @@ func _try_house(row: Dictionary, u0: float, u1: float, style: Dictionary) -> boo
 			row.level = rng.randf_range(style.height[0], style.height[1])
 		var h := clampf(float(row.level) + rng.randf_range(-1.7, 1.7), style.height[0], style.height[1])
 		row.level = lerpf(row.level, h, 0.5)
+		var hides := n.y > HIDES
+		if hides:
+			# Au sud de sa rue, elle la cacherait à la caméra (fixe, tournée vers le nord) : plain-pied.
+			h = snappedf(rng.randf_range(LOW_HOUSE[0], LOW_HOUSE[1]), 0.1)
 		var house := _add_house(c, w, d, rot, style, st, h, String(row.color))
 		row.color = house.color
 		row.houses.append({"b": house, "u0": u0, "u1": u1})
 		row.prev = _taken.size()
 		row.prev_end = u1
 		_take(obox_poly(c.x, c.y, w, d, rot, -0.08), true)
-		if StreetNet.is_road(st) and w >= 5.5:
+		house.low = hides
+		if StreetNet.is_road(st) and w >= 5.5 and not hides:
 			_maybe_shop(house, _style_name(st, c), front, n, dir, w)
 		return true
 	return false

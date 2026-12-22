@@ -144,11 +144,11 @@ const ZONE := {
 			"id": "poivre",
 			"name": "Armurerie Poivre",
 			"sign": "ARMURERIE",
-			"x": 4, "y": 37.5, "w": 10, "h": 10,
+			"x": 2.67, "y": 43.8, "w": 10, "h": 10,
 			"height": 4.2,
 			"color": "#cfc6b6",
 			"roof_color": "#3f4652",
-			"door": {"side": "e", "at": 0.5, "width": 1.6},
+			"door": {"side": "s", "at": 0.5, "width": 1.6},
 			# shop : ce que vend le marchand quand on lui parle (voir data/weapons.gd).
 			"shop": "weapons",
 			# Horaires d'ouverture (de, à) ; sans horaires, ouvert jour et nuit (Chez Nougat).
@@ -156,11 +156,11 @@ const ZONE := {
 			# Pas de braquage ici : la marchande est mieux armée que toi.
 			"no_robbery": "Pose ça avant que je me fâche.",
 			"furniture": [
-				{"kind": "rack", "x": 4.6, "y": 38.4, "w": 0.7, "h": 8.2},
-				{"kind": "counter", "x": 9.2, "y": 39.8, "w": 0.8, "h": 5.4},
+				{"kind": "rack", "x": 3.57, "y": 44.4, "w": 8.2, "h": 0.7},
+				{"kind": "counter", "x": 4.97, "y": 49.0, "w": 5.4, "h": 0.8},
 			],
 			# facing : direction du regard en degrés (0 = vers l'est, vers la porte).
-			"keeper": {"x": 8.2, "y": 42.5, "facing": 0, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
+			"keeper": {"x": 7.67, "y": 48.0, "facing": 90, "name": "Madame Poivre", "greeting": "Entre, mais essuie tes pieds.",
 				"look": {"skin": "#cf9a73", "shirt": "#6f6a8f", "pants": "#4f4866", "hair": "#d7d0e0", "hair_style": "bun", "scale": 1.05}},
 		},
 	],

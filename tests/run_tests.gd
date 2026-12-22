@@ -546,7 +546,10 @@ func _test_traffic() -> void:
 			travelled[v] += v.pos2.distance_to(last[v])
 			last[v] = v.pos2
 			if k > 3:
-				worst_lat = maxf(worst_lat, absf(traffic.lanes.project(d.lane, v.pos2).lat))
+				var lat := absf(traffic.lanes.project(d.lane, v.pos2).lat)
+				if lat > 2.9 and lat > worst_lat:
+					print("    écart %.1f : %s en %s" % [lat, v.style, v.pos2.round()])
+				worst_lat = maxf(worst_lat, lat)
 	var slowest := INF
 	var crashes := 0
 	for v in vehicles:
@@ -1648,7 +1651,8 @@ func _test_street_front() -> void:
 		for item: Array in net._grid.get(Vector2i(floori(p.x / StreetNet.CELL), floori(p.y / StreetNet.CELL)), []):
 			var st: Dictionary = net.streets[item[0]]
 			var q := Geometry2D.get_closest_point_to_segment(p, st.points[item[1]], st.points[item[1] + 1])
-			best = minf(best, q.distance_to(p) - st.half - (StreetNet.SIDEWALK if StreetNet.has_sidewalk(st) else 0.0))
+			# Rue de village : bas-côté pavé au lieu d'un trottoir.
+			best = minf(best, q.distance_to(p) - (CityGen.setback(st) if st.rural and st.walk else st.half + (StreetNet.SIDEWALK if StreetNet.has_sidewalk(st) else 0.0)))
 		return best
 	var polys: Array[PackedVector2Array] = []
 	var over: Array[String] = []
@@ -3657,7 +3661,7 @@ func _test_house_sink() -> void:
 		for i in int(seconds * 60):
 			sink.update(p, 0.0, Vector2.ZERO, cam.call(p), "foot", street, flat, 1.0 / 60)
 	at.call(Vector2(0, 0), 1.0)
-	check(is_equal_approx(sink.level[0], 1.0), "devant la rue : la maison descend au rez-de-chaussée (%.2f)" % sink.level[0])
+	check(is_equal_approx(sink.level[0], 1.0), "elle cache le joueur : la maison descend au rez-de-chaussée (%.2f)" % sink.level[0])
 	check(sink.level[1] == 0.0, "la maison d'en face ne bouge pas")
 	at.call(Vector2(0, 3.2), 1.0)
 	check(is_equal_approx(sink.level[0], 2.0), "collé derrière son mur : elle descend au soubassement (%.2f)" % sink.level[0])
@@ -3666,7 +3670,7 @@ func _test_house_sink() -> void:
 	at.call(Vector2(-200, 0), 3.0)
 	check(sink.level[0] == 0.0, "on est loin : elle est remontée")
 	at.call(Vector2(40, 0), 1.0)
-	check(sink.shop_hides(0) and not sink.shop_hides(1), "une boutique qui cache la rue s'ouvre")
+	check(sink.shop_hides(0) and not sink.shop_hides(1), "une boutique qui cache le joueur s'ouvre")
 	check(sink.number("m") == 1 and sink.number("inconnue") == 0, "chaque maison a son numéro")
 	var kit := MeshKit.new()
 	kit.box(0, 0, 0, 1, 1, 1, Color.WHITE)
@@ -3680,12 +3684,12 @@ func _test_house_sink() -> void:
 	b._decor_mat = ShaderMaterial.new()
 	b._cut_mat = ShaderMaterial.new()
 	b._number_houses()
-	# La vue basse (étape 33) et l'ancienne, plus plongeante.
+	# La vue fixe (étape 35), de près et de loin.
 	# side : au milieu de la rue, puis sur le trottoir sud des rues est-ouest des Quais (toits de tuiles, étape 33.B).
 	var walks := [
-		[CameraRig.PITCH, 34.1, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
-		[deg_to_rad(57.0), 31.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
-		[CameraRig.PITCH, 34.1, ["bd", "quai_", "docks", "levant", "filets"], true]]
+		[CameraRig.PITCH, 32.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
+		[CameraRig.PITCH, 40.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
+		[CameraRig.PITCH, 32.0, ["bd", "quai_", "docks", "levant", "filets"], true]]
 	for view: Array in walks:
 		var pitch: float = view[0]
 		var dist: float = view[1]
@@ -3715,7 +3719,8 @@ func _test_house_sink() -> void:
 					before += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c)) else 0
 					after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
 				s += 0.15
-		check(before > total / 10 and after < total * 0.05, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
+		# (Trottoir sud : on longe le mur des maisons, seul cas où elles doivent encore s'écarter.)
+		check((view[3] or before < total * 0.3) and after < total * 0.03, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
 		print("    %s, vue %d° : caché %.1f %% → %.1f %%" % ["trottoir sud des Quais" if view[3] else "rues étroites", roundi(rad_to_deg(pitch)), 100.0 * before / total, 100.0 * after / total])
 	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
 	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)
@@ -3759,7 +3764,7 @@ func _test_bus() -> void:
 				check(world.is_sidewalk(p), "bus : place %d de « %s » (sens %d) sur le trottoir" % [k, st.name, way])
 				check(not world.blocked(p, 0.2), "bus : place %d de « %s » (sens %d) libre" % [k, st.name, way])
 			for along: float in [BusLine.FRONT_DOOR, BusLine.MID_DOOR]:
-				check(not world.blocked(BusLine.door_point(st, along, 0.8), 0.25), "bus : la porte s'ouvre sur un trottoir libre à « %s »" % st.name)
+				check(not world.blocked(BusLine.door_point(st, along, 0.8), 0.25), "bus : la porte s'ouvre sur un trottoir libre à « %s » (%s)" % [st.name, BusLine.door_point(st, along, 0.8).round()])
 	check(served.size() == stops.size(), "bus : tous les abris servent")
 
 	# Loin du joueur : les bus tournent, restent espacés et ne débordent pas.
