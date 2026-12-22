@@ -10,12 +10,13 @@ const RADIUS := 0.35
 const WALK := 2.4
 const RUN := 6.8
 
+## Un adulte, la trentaine : athlétique, barbe de trois jours, débardeur, jean brut, bottines, tatouages.
 const LOOK := {
-	"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527",
-	"hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#f0805c",
-	# Blouson turquoise sur marinière, jean retroussé, baskets rouges : la silhouette du héros.
-	"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff",
-	"head": "a", "eyes": "open", "iris": "#6b8f3a", "brows": "thick", "mouth": "smirk",
+	"skin": "#dba47c", "shirt": "#e4ded0", "pants": "#33466a", "hair": "#5a3c28",
+	"hair_style": "short", "hair_base": "short", "scale": 1.0,
+	"outfit": "tank", "legs": "pants", "footwear": "boot", "shoes": "#6a4a32",
+	"head": "h", "body": "h", "eyes": "adulthalf", "iris": "#5f7f94", "brows": "hard", "mouth": "flat", "beard": "stubble",
+	"tattoo": true, "chain": true, "watch": true,
 }
 ## Apparence actuelle (le magasin de vêtements la change ; sauvegardée).
 var look: Dictionary = LOOK.duplicate(true)

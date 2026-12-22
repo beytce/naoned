@@ -141,9 +141,9 @@ const ZONE := {
 	# Beaucoup de taxis : on est chez les touristes.
 	"traffic": {"loops": [
 		{"nodes": ["a1", "a2", "pc", "pe"], "cars": 3,
-			"mix": {"citadine": 2, "puce": 2, "cigale": 2, "berline": 1, "comtesse": 1, "taxi": 3, "camionnette": 1, "pickup": 1}},
+			"mix": {"bus": 1, "mesange": 3, "eclair": 2, "tramontane": 2, "maquis": 2, "foudre": 1, "citadine": 1, "puce": 1, "cigale": 1, "berline": 1, "comtesse": 1, "taxi": 3, "camionnette": 1, "pickup": 1}},
 		{"nodes": ["a2", "a3", "pw", "pc"], "cars": 3,
-			"mix": {"citadine": 2, "puce": 2, "cigale": 2, "berline": 1, "comtesse": 1, "taxi": 3, "camionnette": 1, "pickup": 1}},
+			"mix": {"bus": 1, "mesange": 3, "eclair": 2, "tramontane": 2, "maquis": 2, "foudre": 1, "citadine": 1, "puce": 1, "cigale": 1, "berline": 1, "comtesse": 1, "taxi": 3, "camionnette": 1, "pickup": 1}},
 	]},
 
 	"rentals": [

@@ -111,7 +111,7 @@ static func random(r: RandomNumberGenerator) -> Dictionary:
 	else:
 		look.hair_style = _pick(r, ["bald", "bald", "side", "buzz"] if old else ["tousled", "side", "quiff", "curly", "buzz", "side", "tousled", "bald"])
 	# — Tenue —
-	look.outfit = _pick(r, ["dress", "dress", "tee", "coat", "hoodie", "shirt", "jacket"] if fem else ["tee", "tee", "shirt", "shirt", "coat", "hoodie", "suit", "jacket", "vest", "overalls"])
+	look.outfit = _pick(r, ["dress", "dress", "tee", "coat", "hoodie", "shirt", "jacket"] if fem else ["tee", "tee", "shirt", "shirt", "coat", "hoodie", "suit", "jacket", "vest", "overalls"] + ([] if old else ["tank"]))
 	look.coat = _pick(r, COATS)
 	match look.outfit:
 		"suit":

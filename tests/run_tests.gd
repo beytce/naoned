@@ -1293,6 +1293,11 @@ func _test_figurines() -> void:
 		v.set_driver(Player.LOOK)
 		check(v._driver != null and v.wheels.size() == (2 if CARS.spec(style).get("two_wheels", false) else 4), "véhicules : %s se monte, conducteur compris" % style)
 		v.free()
+	# Le bus : on y monte tout du long, et il ne se gare pas sur une place de voiture.
+	var coach := Vehicle.new({"id": "tb", "style": "bus", "color": "#2f8f8c", "x": 0, "y": 0, "heading": 0})
+	check(coach.reach(Vector2(2.2, 1.8)) < 2.6 and coach.reach(Vector2(0, 1.8)) < 2.6 and coach.reach(Vector2(8, 0)) > 2.6, "bus : on monte à hauteur de la portière")
+	coach.free()
+	check(not ParkedCars.MIX.has("bus"), "pas de bus sur les places de stationnement")
 	for one in ["police_bar", "taxi_sign", "crank_velo"]:
 		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
 	for one in ["phone_0", "umbrella_0", "mask_balaclava", "mask_bandana", "mask_carnival"]:
@@ -1514,10 +1519,17 @@ func _test_station_and_clothes() -> void:
 	save.clear()
 	var old := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
-	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.beard == "stubble" and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
 	# Étape 20 : qui portait la tenue de départ d'avant reçoit la nouvelle ; une tenue achetée est gardée.
 	var was := {"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a", "hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a"}
 	check(SaveManager._look(was) == Player.LOOK, "ancienne tenue de départ → nouvelle")
+	# Étape 21 : pareil pour la tenue de l'étape 20 ; une tenue achetée depuis garde ses habits, avec le nouveau visage.
+	var was20 := {"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527", "hair_style": "short", "hair_base": "short", "backpack": "#f0805c",
+		"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff", "footwear": "sneaker", "iris": "#6b8f3a"}
+	check(SaveManager._look(was20) == Player.LOOK, "tenue de l'étape 20 → héros adulte")
+	was20.outfit = "suit"
+	var suited := SaveManager._look(was20)
+	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage")
 	var kept := was.duplicate()
 	kept.merge({"outfit": "suit", "shirt": "#2e2f35", "tie": "#8a2f3a", "glasses": true}, true)
 	var worn := SaveManager._look(kept)
@@ -1982,7 +1994,8 @@ func _test_heists() -> void:
 func _test_sounds() -> void:
 	var w := ZoneWorld.new(ZONE)
 	check(CityAudio.engine_of("velo") == "bike_freewheel" and CityAudio.engine_of("camionnette") == "engine_diesel"
-		and CityAudio.engine_of("citadine") == "engine_car", "chaque véhicule a son bruit de moteur")
+		and CityAudio.engine_of("citadine") == "engine_car"
+		and CityAudio.engine_of("foudre") == "engine_whine" and CityAudio.engine_of("bus") == "engine_diesel", "chaque véhicule a son bruit de moteur")
 	var idle := CityAudio.rpm_pitch(0.0, 30.0, 0.0)
 	check(idle < CityAudio.rpm_pitch(7.0, 30.0, 1.0), "le moteur monte dans les tours en accélérant")
 	check(CityAudio.rpm_pitch(7.4, 30.0, 1.0) > CityAudio.rpm_pitch(7.6, 30.0, 1.0), "le régime retombe au passage de la vitesse")

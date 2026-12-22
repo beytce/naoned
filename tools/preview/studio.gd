@@ -43,6 +43,13 @@ func _run() -> void:
 			for i in 4:
 				_person(Player.LOOK, Vector3(-3.3 + i * 2.2, 0, 0), [90.0, 45.0, 0.0, -90.0][i])
 			_look(Vector3(0, 2.2, 10.5), Vector3(0, 0.95, 0))
+		"hero":
+			_person(Player.LOOK, Vector3(-1.5, 0, 0), 65.0)
+			_person(Player.LOOK, Vector3(0.0, 0, 0), -80.0)
+			var big := Player.LOOK.duplicate()
+			big.scale = 2.6
+			_person(big, Vector3(1.75, -3.3, 0), 78.0)
+			_look(Vector3(0, 1.6, 6.4), Vector3(0, 1.0, 0))
 		"crowd":
 			for r in 2:
 				for i in 7:
@@ -51,7 +58,7 @@ func _run() -> void:
 		"faces":
 			for i in 4:
 				_person(Npc.random_look(rng), Vector3(-2.1 + i * 1.4, 0, 0), 90.0 + (i - 1.5) * 18.0)
-			_look(Vector3(0, 1.9, 7.0), Vector3(0, 1.25, 0))
+			_look(Vector3(0, 1.9, 6.0), Vector3(0, 1.4, 0))
 		"hats":
 			var styles := ["side", "quiff", "curly", "buzz", "bald", "ponytail", "wavy", "bob", "braids"]
 			for i in styles.size():
@@ -76,7 +83,9 @@ func _run() -> void:
 				v.position = Vector3((i % per - (per - 1) / 2.0) * 5.6, 0, -(i / per) * 6.4)
 				v.rotation.y = deg_to_rad((-50.0 if kind == "cars" else 130.0))
 				root.add_child(v)
-			if per == 2 and list.size() == 4:
+			if list.has("bus") and per == 1:
+				_look(Vector3(0, 6.0, 25.0), Vector3(0, 1.0, 0))
+			elif per == 2 and list.size() == 4:
 				cam.fov = 17.0
 				_look(Vector3(0, 10.0, 25.0), Vector3(0, 0.2, -2.8))
 			elif per <= 2:

@@ -588,6 +588,12 @@ func _bounce() -> void:
 
 
 ## Côté conducteur (gauche) : vecteur unitaire.
+## Distance pour monter à bord : au centre d'une voiture, le long d'un véhicule long (bus).
+func reach(p: Vector2) -> float:
+	var half := maxf(0.0, spec.length / 2.0 - 2.35)
+	return p.distance_to(pos2 + forward * clampf((p - pos2).dot(forward), -half, half))
+
+
 func left_side() -> Vector2:
 	return Vector2(forward.y, -forward.x)
 

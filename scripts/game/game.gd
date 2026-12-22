@@ -1459,7 +1459,7 @@ func _nearest_free_vehicle() -> Vehicle:
 	for v in vehicles:
 		if v.occupied or v.wrecked or not v.driver.is_empty():
 			continue
-		var d := v.pos2.distance_to(player.pos2)
+		var d := v.reach(player.pos2)
 		if d < bd:
 			bd = d
 			best = v
@@ -1473,7 +1473,7 @@ func _nearest_jackable() -> Vehicle:
 	for v in vehicles:
 		if v.driver.is_empty() or v.police or absf(v.speed) > JACK_SPEED:
 			continue
-		var d := v.pos2.distance_to(player.pos2)
+		var d := v.reach(player.pos2)
 		if d < bd:
 			bd = d
 			best = v
@@ -1607,7 +1607,9 @@ func _door_spot(v: Vehicle) -> Vector2:
 	var left := v.left_side()
 	var side: float = v.spec.width / 2.0 + 0.85
 	var ends: float = v.spec.length / 2.0 + 1.1
-	var spots := [v.pos2 + left * side, v.pos2 - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
+	# Un bus : à hauteur de la portière, tout devant.
+	var door := v.pos2 + v.forward * maxf(0.0, v.spec.length / 2.0 - 2.35) * 1.4
+	var spots := [door + left * side, door - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
 	for s: Vector2 in spots:
 		if not world.blocked(s, 0.4):
 			return s
@@ -1769,7 +1771,7 @@ func _process(delta: float) -> void:
 	for n in npcs.npcs:
 		if n.bubble_text == "":
 			continue
-		var h := (1.0 if n.fall > 0.5 else 1.75) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
+		var h := (0.7 if n.fall > 0.5 else 1.2) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
 		hud.bubble(camera, n.position + Vector3(0, h, 0), n.bubble_text, n.bubble_text.ends_with("!"))
 	if car and _horn_bubble > 0:
 		hud.bubble(camera, car.position + Vector3(0, 2.6, 0), "Tuut tuut !", true)

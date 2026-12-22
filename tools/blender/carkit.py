@@ -474,10 +474,11 @@ class Car:
 		return p + gradient(self.body, p.reshape(-1, 3)).reshape(p.shape) * h
 
 	# — Vitres —
-	def window(self, flat, where, trim="trim", r=0.009, door=False, part="", glass=True, open_=False):
-		"""Vitre : contour à plat, dans la zone where(p) < 0. trim : joint (noir ou chromé)."""
+	def window(self, flat, where, trim="trim", r=0.009, door=False, part="", glass=True, open_=False, one=0):
+		"""Vitre : contour à plat, dans la zone where(p) < 0. trim : joint (noir ou chromé).
+		one : d'un seul côté (1 = gauche, -1 = droite)."""
 		way = 0 if flat.axes == (0, 2) else (1 if where(V(5, 0, 1)[None])[0] < 0 else -1)
-		self.windows.append(((flat, way), door, glass))
+		self.windows.append(((flat, way, one), door, glass))
 		self.holes.append(both(flat, where))
 		if trim:
 			pts = _dense(np.concatenate([flat.poly, flat.poly[:1]]), 0.13)[:-1]
@@ -485,7 +486,10 @@ class Car:
 				p = self.out(self.at_side(pts[:, 0], pts[:, 1]), 0.001)
 				m = tube(p, r, 4, True)
 				m.thin = True
-				self.pair(trim, m, "door" if door else part)
+				if one:
+					self.add(trim, m if one > 0 else m.mirrored(), part=part)
+				else:
+					self.pair(trim, m, "door" if door else part)
 			else:
 				s = 1 if where(V(5, 0, 1)[None])[0] < 0 else -1
 				p = self.out(self.at_end(pts[:, 0], pts[:, 1], s), 0.001)
@@ -495,7 +499,7 @@ class Car:
 
 	def pane(self, w, door):
 		"""Verre : une feuille unique, un peu en retrait de la tôle, qui déborde sous le joint."""
-		flat, s = w
+		flat, s, one = w
 		mid = (flat.poly.min(0) + flat.poly.max(0)) / 2
 		pts = resample(flat.poly, 0.11)
 		q = pts - mid
@@ -510,7 +514,9 @@ class Car:
 		fn = np.cross(m.v[m.f[:, 1]] - m.v[m.f[:, 0]], m.v[m.f[:, 2]] - m.v[m.f[:, 0]])
 		if (fn * m.n[m.f[:, 0]]).sum() < 0:
 			m.f = m.f[:, ::-1]
-		if s == 0:
+		if one:
+			self.add("glass", m if one > 0 else m.mirrored())
+		elif s == 0:
 			self.pair("glass", m, "door" if door else "")
 		else:
 			self.add("glass", m)

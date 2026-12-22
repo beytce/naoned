@@ -25,6 +25,7 @@ const float KNIT = 8.0;
 const float EYE = 9.0;
 const float CHECKS = 10.0;
 const float DOTS = 11.0;
+const float STUBBLE = 12.0;
 
 bool is(float k) {
 	return abs(kind - k) < 0.5;
@@ -41,7 +42,7 @@ void vertex() {
 		float period = 2.8 + COLOR.a * 2.6;
 		float t = mod(TIME + COLOR.a * 37.0, period);
 		float shut = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.09, 0.16, t));
-		VERTEX.y = mix(VERTEX.y, -0.03 + (VERTEX.y + 0.03) * 0.1, shut);
+		VERTEX.y = mix(VERTEX.y, -0.01 + (VERTEX.y + 0.01) * 0.1, shut);
 	}
 }
 
@@ -72,10 +73,20 @@ void fragment() {
 		c = mix(c, c * vec3(1.06, 0.6, 0.52), mask * 0.75);
 		rough = 0.5;
 		spec = 0.42;
+	} else if (is(STUBBLE)) {
+		// Barbe de trois jours : poils semés, de plus en plus clairsemés vers le bord.
+		vec3 q = floor(local * 700.0);
+		float n = fract(sin(dot(q, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		float far = clamp(fwidth(local.y) * 700.0 - 0.6, 0.0, 1.0);
+		float n2 = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (mix(n, n2, far) > mask * 1.25) {
+			discard;
+		}
+		rough = 0.65;
 	} else if (is(HAIR)) {
 		rough = 0.42;
 		spec = 0.5;
-		c *= 0.92 + 0.16 * smoothstep(-0.3, 0.4, local.y);
+		c *= 0.92 + 0.16 * smoothstep(-0.12, 0.15, local.y);
 	} else if (is(SHINY)) {
 		rough = 0.24;
 		spec = 0.7;
@@ -87,13 +98,13 @@ void fragment() {
 		spec = 0.8;
 	} else if (is(STRIPES)) {
 		// Marinière : raies marine sur coton écru.
-		float s = line(local.y * 23.0, 0.42);
+		float s = line(local.y * 32.0, 0.42);
 		c = mix(c, vec3(0.022, 0.045, 0.12), s);
 	} else if (is(CHECKS)) {
-		float g = line(local.y * 14.0, 0.5) * 0.5 + line(flat_uv().x * 14.0, 0.5) * 0.5;
+		float g = line(local.y * 20.0, 0.5) * 0.5 + line(flat_uv().x * 20.0, 0.5) * 0.5;
 		c = mix(c, c * 0.32, g);
 	} else if (is(DOTS)) {
-		vec2 q = flat_uv() * 17.0;
+		vec2 q = flat_uv() * 24.0;
 		q.x += 0.5 * mod(floor(q.y), 2.0);
 		float d = length(fract(q) - 0.5);
 		c = mix(c, vec3(0.86, 0.83, 0.77), smoothstep(0.24, 0.17, d));
@@ -137,7 +148,7 @@ void fragment() {
 // Lumière enveloppante : passage doux à l'ombre, chaud sur la peau (le sang sous l'argile).
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
-	float skin = is(SKIN) ? 1.0 : 0.0;
+	float skin = is(SKIN) || is(STUBBLE) ? 1.0 : 0.0;
 	float w = mix(0.3, 0.42, skin);
 	float wrap = clamp((ndl + w) / (1.0 + w), 0.0, 1.0);
 	wrap *= wrap * (3.0 - 2.0 * wrap) * 0.35 + 0.65;

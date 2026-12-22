@@ -104,6 +104,12 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		var mixes: Array = cfg.get("mixes", [])
 		var mix: Dictionary = mixes[lane / 2] if lane / 2 < mixes.size() else cfg.get("mix", {})
 		var style := VEHICLES.pick(mix if not mix.is_empty() else VEHICLES.TRAFFIC_MIX, rng)
+		if style == "bus":
+			# Le bus : un seul dans le voisinage, sur un bout de rue droit et dégagé.
+			var other := drivers.any(func(o): return (o.v as Vehicle).style == "bus")
+			if other or not _room_at(p, vehicles, 16.0) \
+					or lanes.dir_at(lane, fposmod(s - 8.0, total)).dot(lanes.dir_at(lane, fposmod(s + 8.0, total))) < 0.95:
+				continue
 		var def := {
 			"id": "t%d" % _next_id, "kind": "traffic", "style": style,
 			"x": p.x, "y": p.y, "heading": rad_to_deg(lanes.dir_at(lane, s).angle()),
@@ -228,7 +234,7 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		else:
 			# Dépassée : elle est derrière nous d'au moins 7 m.
 			var ahead_b := lanes.ahead(lane, s, lanes.project(lane, (b as Vehicle).pos2).s)
-			if ahead_b > lanes.length(lane) / 2.0 and lanes.length(lane) - ahead_b > 7.0:
+			if ahead_b > lanes.length(lane) / 2.0 and lanes.length(lane) - ahead_b > maxf(7.0, 2.4 + (float(v.spec.length) + float((b as Vehicle).spec.length)) / 2.0):
 				d.overtake = null
 	var want_offset := -5.0 if d.overtake != null else 0.0
 	d.offset = move_toward(d.offset, want_offset, delta * 2.5)
@@ -242,6 +248,12 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
 	var steer := clampf(diff * 2.2, -1.0, 1.0)
 
+	# On ne recule jamais dans quelqu'un.
+	if (d.backup > 0 or d.reverse > 0) and not _clear_behind(v, player, vehicles):
+		d.backup = 0.0
+		d.reverse = 0.0
+		v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true}
+		return
 	if d.backup > 0:
 		d.backup -= delta
 		v.ai_controls = {"throttle": -0.6, "steer": 0.0, "handbrake": false}
@@ -271,6 +283,24 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": handbrake}
 
 
+## La voie est-elle libre juste derrière (quatre mètres) ?
+func _clear_behind(v: Vehicle, player: Player, vehicles: Array[Vehicle]) -> bool:
+	var back: float = v.spec.length / 2.0
+	var half: float = v.spec.width / 2.0
+	for o in vehicles:
+		if o == v or o.pos2.distance_squared_to(v.pos2) > 225.0:
+			continue
+		var reach: float = o.spec.length / 2.0 - o.spec.width / 2.0
+		for k: float in [-reach, 0.0, reach]:
+			var q := v.to_local2(o.pos2 + o.forward * k)
+			if q.x < 0.0 and q.x > -back - 4.0 - o.spec.width / 2.0 and absf(q.y) < half + o.spec.width / 2.0 + 0.3:
+				return false
+	if player.vehicle == null:
+		var p := v.to_local2(player.pos2)
+		return not (p.x < 0.0 and p.x > -back - 2.5 and absf(p.y) < half + 0.6)
+	return true
+
+
 ## L'obstacle le plus proche devant, sur la voie : {dist (m, de l'avant de la voiture), player, vehicle}.
 func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Vehicle], npcs: Array[Npc]) -> Dictionary:
 	var v: Vehicle = d.v
@@ -295,6 +325,9 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			best.player = is_player
 			best.vehicle = veh
 	var car_w: float = v.spec.width / 2.0
+	# On va couper la voie d'en face (virage serré à gauche) : ceux qui arrivent passent d'abord.
+	var ahead_dir := lanes.dir_at(lane, fposmod(s + 6.0 + half_len, lanes.length(lane)))
+	var turns_left: bool = angle_difference(v.heading, ahead_dir.angle()) < -0.45
 	for o in vehicles:
 		if o == v or o == d.overtake or (o == d.get("skip") and d.get("skip_t", 0.0) > 0.0):
 			continue
@@ -309,6 +342,15 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 		var reach: float = (o_w + 0.35) if oncoming else (car_w + o_w + 0.25)
 		consider.call(o.pos2 + f, o_w, reach, is_player, o)
 		consider.call(o.pos2 - f, o_w, reach, is_player, o)
+		if turns_left and not is_player and o.speed > 1.0 and o.forward.dot(v.forward) < -0.6:
+			var lead := o.pos2 - v.pos2
+			var left := lead.dot(Vector2(v.forward.y, -v.forward.x))
+			if lead.dot(v.forward) > 1.0 and left > -1.0 and left < 6.5 and lead.length() < 9.0 + o.speed * 1.6:
+				var room: float = maxf(0.0, lead.length() - half_len - o.spec.length / 2.0 - 5.0)
+				if room < best.dist:
+					best.dist = room
+					best.player = false
+					best.vehicle = o
 		# Carrefour : une voiture qui arrive de la droite, en travers, a la priorité (priorité à droite).
 		var to := o.pos2 - v.pos2
 		var right := Vector2(-v.forward.y, v.forward.x)

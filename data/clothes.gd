@@ -8,17 +8,17 @@ const COLORS := [
 	["blanc", "#ebe8e1"], ["noir", "#2e2f35"], ["gris", "#8a8f94"], ["marine", "#2f3a52"],
 	["rouge", "#a83f3f"], ["kaki", "#5f6e4a"], ["turquoise", "#5ec4b6"], ["moutarde", "#d0a94f"],
 	["beige", "#c9b89a"], ["bordeaux", "#6e2f3a"], ["bleu ciel", "#8fb6d8"], ["rose", "#e39aa8"],
-	["lagon", "#2fae9f"], ["fauve", "#b98a4e"],
+	["lagon", "#2fae9f"], ["fauve", "#b98a4e"], ["écru", "#e4ded0"],
 ]
 const PANTS_COLORS := [
 	["jean", "#3a4a6a"], ["noir", "#2e3038"], ["gris", "#6b6f74"], ["beige", "#c4b597"],
 	["marron", "#5a4e44"], ["marine", "#263248"], ["kaki", "#5f6e4a"], ["blanc", "#e6e3dc"],
-	["bleu", "#4668a6"],
+	["bleu", "#4668a6"], ["brut", "#33466a"],
 ]
 const SHOES_COLORS := [
 	["noires", "#2e2f35"], ["blanches", "#ebe8e1"], ["marron", "#5a3a28"], ["grises", "#8a8780"],
 	["rouges", "#a83f3f"], ["bleues", "#3f5f8f"],
-	["rouge vif", "#d2473a"],
+	["rouge vif", "#d2473a"], ["cuir", "#6a4a32"],
 ]
 
 ## Rayons, dans l'ordre du menu. models : [id, nom, prix] ; colors : liste de couleurs ou [] (sans couleur).
@@ -26,7 +26,7 @@ const SECTIONS := [
 	{"id": "top", "name": "Haut", "colors": COLORS, "models": [
 		["tee", "T-shirt", 25], ["hoodie", "Sweat à capuche", 45], ["coat", "Manteau", 110],
 		["dress", "Robe", 80], ["suit", "Costume", 220],
-		["shirt", "Chemise", 40], ["jacket", "Blouson", 90], ["vest", "Gilet", 70], ["overalls", "Salopette", 60]]},
+		["shirt", "Chemise", 40], ["jacket", "Blouson", 90], ["vest", "Gilet", 70], ["overalls", "Salopette", 60], ["tank", "Débardeur", 15]]},
 	{"id": "pants", "name": "Pantalon", "colors": PANTS_COLORS, "models": [
 		["pants", "Pantalon", 35], ["cuff", "Pantalon retroussé", 40], ["wide", "Pantalon large", 40], ["shorts", "Bermuda", 25]]},
 	{"id": "shoes", "name": "Chaussures", "colors": SHOES_COLORS, "models": [

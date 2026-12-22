@@ -11,10 +11,10 @@ const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
 const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
 ## Matières du shader (car.gdshader) et couleurs, selon le nom donné dans Blender.
 const KIND := {"paint": 1, "paint2": 1, "ribbed": 9, "trim": 2, "line": 2, "chrome": 3, "rubber": 4, "interior": 5, "seat": 5, "canvas": 5, "wood": 5,
-	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "straw": 13}
+	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "straw": 13, "gloss": 1, "paint3": 1, "sun": 3}
 const PART_COLORS := {"trim": "#2a2b30", "line": "#17171a", "chrome": "#e4e4e0", "rubber": "#232429", "interior": "#3c3734", "seat": "#a9845c", "canvas": "#3b3532",
 	"wood": "#a5753f", "light_front": "#f6f1da", "light_rear": "#c22a26", "light_turn": "#e88a2a", "plate": "#f4f1e8", "checker": "#f4f1e8", "rim": "#e9e4d8",
-	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "straw": "#c99a5b"}
+	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "straw": "#c99a5b", "gloss": "#1b1c21", "paint3": "#f0ebdf", "sun": "#e2b23a"}
 
 ## Où envoyer une pièce arrachée (portière, pare-chocs…) : f(node, vitesse, taille), réglé par le jeu
 ## (elle devient un objet physique). Sans lui, la pièce disparaît.
@@ -90,11 +90,29 @@ func _init(color: Color, style := "citadine") -> void:
 		_model("police_bar", body, color, _vec(_rig.bar))
 	elif style == "taxi":
 		_model("taxi_sign", body, color, _vec(_rig.bar))
+	elif style == "bus":
+		_bus_signs()
 	_smoke = _make_smoke()
 	_smoke.position = _engine() + Vector3(0, 0.1, 0)
 	if spec.get("two_wheels", false):
 		_smoke.amount = 1
 	add_child(_smoke)
+
+
+## Girouettes du bus : ligne et destination, devant, sur le flanc et derrière.
+func _bus_signs() -> void:
+	var l: float = float(_rig.length) / 2.0
+	for t: Array in [["7  CARILLON", Vector3(l - 0.02, 2.6, 0), 90.0, 0.0042], ["7", Vector3(-l - 0.01, 2.62, 0), -90.0, 0.0045], ["7  CARILLON", Vector3(2.2, 2.62, 1.13), 0.0, 0.0026]]:
+		var sign_ := Label3D.new()
+		sign_.text = t[0]
+		sign_.font_size = 48
+		sign_.outline_size = 0
+		sign_.pixel_size = t[3]
+		sign_.modulate = Color("#ffb53a") if t[2] != 0.0 else Color("#1f5f5d")
+		sign_.position = t[1]
+		sign_.rotation.y = deg_to_rad(t[2])
+		sign_.visibility_range_end = 70.0
+		body.add_child(sign_)
 
 
 ## Nom du modèle Blender d'un style (data/vehicles.gd).

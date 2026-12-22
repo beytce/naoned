@@ -27,6 +27,21 @@ const STYLES := {
 		"reverse_accel": 6.0, "turn_rate": 2.6, "length": 3.8, "width": 1.82},
 	"comtesse": {"label": "la Comtesse", "max_speed": 25.0, "max_reverse": 5.0, "accel": 9.5, "brake": 23.0,
 		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 5.0, "width": 1.92},
+	# Voitures récentes (étape 21) : électriques (départ vif, sans bruit), SUV, 4×4, coupé sportif.
+	"foudre": {"label": "la Foudre", "max_speed": 27.0, "max_reverse": 5.5, "accel": 13.5, "brake": 23.0,
+		"reverse_accel": 7.0, "turn_rate": 2.2, "length": 4.75, "width": 1.9, "electric": true},
+	"eclair": {"label": "l'Éclair", "max_speed": 25.0, "max_reverse": 5.5, "accel": 12.5, "brake": 22.0,
+		"reverse_accel": 7.0, "turn_rate": 2.1, "length": 4.75, "width": 1.96, "electric": true},
+	"mesange": {"label": "la Mésange", "max_speed": 21.0, "max_reverse": 5.0, "accel": 11.0, "brake": 21.0,
+		"reverse_accel": 6.5, "turn_rate": 2.5, "length": 4.05, "width": 1.84, "electric": true},
+	"tramontane": {"label": "la Tramontane", "max_speed": 23.0, "max_reverse": 5.0, "accel": 9.5, "brake": 21.0,
+		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 4.65, "width": 1.95},
+	"maquis": {"label": "le Maquis", "max_speed": 21.0, "max_reverse": 5.0, "accel": 9.0, "brake": 19.0,
+		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 4.65, "width": 2.0},
+	"fleche": {"label": "la Flèche", "max_speed": 32.0, "max_reverse": 6.0, "accel": 15.0, "brake": 25.0,
+		"reverse_accel": 7.0, "turn_rate": 2.5, "length": 4.5, "width": 1.94},
+	"bus": {"label": "le bus", "max_speed": 16.0, "max_reverse": 3.5, "accel": 5.0, "brake": 14.0,
+		"reverse_accel": 3.5, "turn_rate": 1.35, "length": 9.2, "width": 2.4, "color": "#2f8f8c"},
 	"velo": {"label": "le vélo", "max_speed": 8.5, "max_reverse": 1.5, "accel": 5.0, "brake": 14.0,
 		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.8, "width": 0.6, "two_wheels": true},
 	"trottinette": {"label": "la trottinette", "max_speed": 8.5, "max_reverse": 1.5, "accel": 6.0, "brake": 14.0,
@@ -34,7 +49,7 @@ const STYLES := {
 }
 
 ## Mélange de la circulation (poids), si le quartier n'en donne pas.
-const TRAFFIC_MIX := {"citadine": 3, "puce": 2, "cigale": 2, "garrigue": 2, "berline": 2, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
+const TRAFFIC_MIX := {"bus": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {

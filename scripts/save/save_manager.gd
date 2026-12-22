@@ -149,22 +149,29 @@ const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", 
 	"cap", "band", "under", "iris"]
 const LOOK_MASKS := ["balaclava", "bandana", "carnival"]
 const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat", "scarf"]
-const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit", "shirt", "jacket", "vest", "overalls"]
+const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit", "shirt", "jacket", "vest", "overalls", "tank"]
 ## Choix parmi une liste (étape 20) : coupe du pantalon, chaussures, lunettes, motif du maillot.
 const LOOK_CHOICES := {"legs": ["pants", "cuff", "wide", "shorts"], "footwear": ["sneaker", "dress", "boot", "sandal", "flat"],
 	"glasses": ["round", "square", "shades"], "under_pattern": ["stripe"]}
 ## Tenue de départ d'avant l'étape 20 : qui la portait encore reçoit la nouvelle.
 const OLD_LOOK := {"shirt": "#5ec4b6", "pants": "#4b5a86", "hair_style": "short", "backpack": "#ff8f7a"}
+## Celle de l'étape 20 (blouson lagon), remplacée par le héros adulte de l'étape 21.
+const OLD_LOOK_20 := {"outfit": "jacket", "coat": "#2fae9f", "pants": "#4668a6", "hair_style": "short", "backpack": "#f0805c", "shoes": "#d2473a"}
+## Traits qu'on ne choisit pas en jeu : ceux des anciens héros laissent la place aux nouveaux.
+const OLD_TRAITS := {"skin": ["#f0bd94", "#f6c8a4"], "hair": ["#7a4527", "#5a3a2a"], "iris": ["#6b8f3a"]}
 
 
 static func _look(raw) -> Dictionary:
 	var out: Dictionary = Player.LOOK.duplicate(true)
-	if not raw is Dictionary or (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k])):
+	if not raw is Dictionary or (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k])) \
+			or OLD_LOOK_20.keys().all(func(k): return raw.get(k) == OLD_LOOK_20[k]):
 		return out
 	# Une tenue enregistrée remplace celle de départ (blouson compris) ; le visage reste.
 	for k in ["outfit", "legs", "footwear"]:
 		out.erase(k)
 	for k in LOOK_COLORS:
+		if raw.get(k) is String and raw[k] in OLD_TRAITS.get(k, []):
+			continue
 		if raw.get(k) is String and Color.html_is_valid(raw[k]):
 			out[k] = raw[k]
 		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag", "mask_color", "cap", "band"]:
