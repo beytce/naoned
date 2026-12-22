@@ -86,7 +86,7 @@ func open(base: Dictionary, wp: Vector2) -> void:
 	visible = true
 	var pad := Controls.last_device == "gamepad"
 	_hint.text = ("Stick : déplacer · %s / %s : zoom · %s : poser / enlever le repère · %s : fermer" % [
-		Controls.pad("lb"), Controls.pad("rb"), Controls.pad("action"), Controls.pad("run")]) if pad else \
+		Controls.pad("lb"), Controls.pad("rb"), Controls.pad("confirm"), Controls.pad("back")]) if pad else \
 		"Flèches : déplacer · molette ou + / - : zoom · Entrée ou clic : repère · Échap : fermer"
 	_refresh()
 
@@ -117,9 +117,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("action"):
 		_toggle_waypoint(_cursor)
-	elif event.is_action_pressed("weapon_next") or (event is InputEventKey and event.pressed and event.keycode in [KEY_EQUAL, KEY_KP_ADD]):
+	elif event.is_action_pressed("page_right") or (event is InputEventKey and event.pressed and event.keycode in [KEY_EQUAL, KEY_KP_ADD]):
 		_set_zoom(_zoom - 1)
-	elif event.is_action_pressed("weapon_prev") or (event is InputEventKey and event.pressed and event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]):
+	elif event.is_action_pressed("page_left") or (event is InputEventKey and event.pressed and event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]):
 		_set_zoom(_zoom + 1)
 	else:
 		handled = false

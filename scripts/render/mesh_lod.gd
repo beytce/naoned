@@ -14,8 +14,13 @@ static var _cache := {}
 ## dans l'ordre d'assemblage.
 static func build(arrays: Array, parts: Array) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	if (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
-		return mesh
+	if not (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lighter(parts))
+	return mesh
+
+
+## Les versions allégées d'un assemblage : {écart: triangles}.
+static func lighter(parts: Array) -> Dictionary:
 	var lods := {}
 	var last := 0.0
 	for level in LEVELS:
@@ -37,8 +42,7 @@ static func build(arrays: Array, parts: Array) -> ArrayMesh:
 			break
 		last = error
 		lods[error] = idx
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-	return mesh
+	return lods
 
 
 ## [[écart avec l'original (m), triangles], …] de plus en plus léger.

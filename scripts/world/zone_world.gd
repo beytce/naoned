@@ -6,6 +6,11 @@ extends RefCounted
 
 const WALL := 0.3
 const COLLIDER_HEIGHT := 3.0
+## Hauteur (m) de ce qui est assez bas pour être sauté, ou pour s'y tenir debout (étape 34) ; le reste
+## (murs, arbres, réverbères…) arrête comme avant. Jamais moins de LOW_MIN : en dessous, on marcherait dessus.
+const LOW := {"bench": 0.5, "bollard": 0.6, "flowerbed": 0.45, "planter": 0.65, "barrier": 1.0, "bush": 0.8, "hedge": 1.05,
+	"garden": 0.8, "picnic": 0.75, "crate_pile": 0.9}
+const LOW_MIN := 0.45
 ## Hauteur du trottoir au-dessus de la chaussée.
 const CURB := 0.15
 const CELL := 8.0
@@ -105,7 +110,8 @@ func _init(zone_def: Dictionary) -> void:
 		var a := Vector2(w.ax, w.ay)
 		var b := Vector2(w.bx, w.by)
 		colliders.append({"kind": "obox", "x": (a.x + b.x) / 2.0, "y": (a.y + b.y) / 2.0, "hw": a.distance_to(b) / 2.0,
-			"hh": 0.3 if w.kind == "hedge" else 0.15, "rot": (b - a).angle(), "tag": "yard_wall"})
+			"hh": 0.3 if w.kind == "hedge" else 0.15, "rot": (b - a).angle(), "tag": "yard_wall",
+			"top": maxf(LOW_MIN, float(w.h) + 0.08)})
 	for g in zone.ground:
 		if g.kind == "water":
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
@@ -471,8 +477,10 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 		"laundry", "veg_row":
 			if p.type == "laundry":
 				out.append(_obox(c, float(p.get("size", 3.0)), 0.4, rot, "garden"))
+				out[-1].top = COLLIDER_HEIGHT
 		"swing":
 			out.append(_obox(c, 2.6, 1.0, rot, "garden"))
+			out[-1].top = COLLIDER_HEIGHT
 		"rock":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.85 * float(p.get("size", 1.0)), "tag": "rock"})
 		"newsstand":
@@ -883,6 +891,23 @@ func colliders_near(p: Vector2, r: float) -> Array:
 	return out
 
 
+## Hauteur d'un obstacle (m).
+static func top_of(c: Dictionary) -> float:
+	return float(c.get("top", LOW.get(c.get("tag", ""), COLLIDER_HEIGHT)))
+
+
+## Sur quoi se tiennent des pieds à la hauteur h, au point p : le dessus d'un obstacle bas, ou le sol (0).
+func footing(p: Vector2, h: float) -> float:
+	if h <= 0.0:
+		return 0.0
+	var best := 0.0
+	for c in colliders_near(p, 0.3):
+		var top := top_of(c)
+		if top <= h + 0.12 and top > best and push_out(p, 0.3, c) != Vector2.ZERO:
+			best = top
+	return best
+
+
 ## Vrai si un cercle de rayon r peut aller en ligne droite de a à b sans rien heurter.
 func clear_path(a: Vector2, b: Vector2, r := 0.3) -> bool:
 	var steps := maxi(1, ceili(a.distance_to(b) / 0.5))
@@ -958,6 +983,7 @@ func build_physics(parent: Node3D) -> void:
 			root.add_child(made)
 		var body: StaticBody3D = bodies[key]
 		var shape := CollisionShape3D.new()
+		var tall := top_of(c)
 		if c.has("door"):
 			if not door_shapes.has(c.door):
 				door_shapes[c.door] = []
@@ -969,20 +995,20 @@ func build_physics(parent: Node3D) -> void:
 			prop_shapes[c.prop].append(shape)
 		if c.kind == "rect":
 			var box := BoxShape3D.new()
-			box.size = Vector3(c.w, COLLIDER_HEIGHT, c.h)
+			box.size = Vector3(c.w, tall, c.h)
 			shape.shape = box
-			shape.position = Vector3(c.x + c.w / 2.0, COLLIDER_HEIGHT / 2, c.y + c.h / 2.0)
+			shape.position = Vector3(c.x + c.w / 2.0, tall / 2, c.y + c.h / 2.0)
 		elif c.kind == "obox":
 			var box := BoxShape3D.new()
-			box.size = Vector3(c.hw * 2.0, COLLIDER_HEIGHT, c.hh * 2.0)
+			box.size = Vector3(c.hw * 2.0, tall, c.hh * 2.0)
 			shape.shape = box
-			shape.position = Vector3(c.x, COLLIDER_HEIGHT / 2, c.y)
+			shape.position = Vector3(c.x, tall / 2, c.y)
 			shape.rotation.y = -float(c.rot)
 		else:
 			var cyl := CylinderShape3D.new()
 			cyl.radius = c.r
-			cyl.height = COLLIDER_HEIGHT
+			cyl.height = tall
 			shape.shape = cyl
-			shape.position = Vector3(c.x, COLLIDER_HEIGHT / 2, c.y)
+			shape.position = Vector3(c.x, tall / 2, c.y)
 		body.add_child(shape)
 	parent.add_child(root)

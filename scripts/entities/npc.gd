@@ -61,6 +61,9 @@ var chat_with: Npc
 var lag := 0.0
 var catch_up := 1.0
 var skipped := 0
+## Sa position à l'écran (étape 34), et s'il y est : hors champ, on ne l'anime pas.
+var glide := Glide.new()
+var seen := true
 
 
 func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fixed_look := {}) -> void:
@@ -93,9 +96,22 @@ func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fix
 	add_child(model)
 
 
+## Assembler une figurine neuve prend plus d'une image : les CAST premières sont toutes différentes (elles
+## naissent au chargement), les suivantes reprennent l'une d'elles, déjà prête.
+const CAST := 160
+static var _cast: Array[Dictionary] = []
+static var _cue := 0
+
+
 ## Apparence tirée au hasard (passants, conducteurs).
 static func random_look(r: RandomNumberGenerator) -> Dictionary:
-	return LOOKS.random(r)
+	if _cast.size() >= CAST:
+		# Chacun son tour : pas deux fois la même figurine avant d'avoir vu toutes les autres.
+		_cue += 1
+		return _cast[_cue % _cast.size()].duplicate(true)
+	var l := LOOKS.random(r)
+	_cast.append(l)
+	return l.duplicate(true)
 
 
 ## Temps passé à pousser contre quelque chose sans avancer, et temps où il se faufile (s).
@@ -134,6 +150,10 @@ var alive: bool:
 ## Avance en glissant contre les obstacles. Renvoie la normale du choc (ZERO si rien).
 func step_move(delta: float) -> Vector2:
 	velocity = Vector3(vel2.x, 0, vel2.y) * catch_up
+	if not seen and state == State.WALK:
+		# Hors de l'écran, il suit son chemin (toujours libre) sans chercher les obstacles.
+		position += velocity * get_physics_process_delta_time()
+		return Vector2.ZERO
 	move_and_slide()
 	position.y = 0
 	var n := Vector2.ZERO

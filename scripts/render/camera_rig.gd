@@ -96,6 +96,26 @@ func to_map(v: Vector2) -> Vector2:
 	return right2() * v.x - forward2() * v.y
 
 
+## Les quatre bords de l'image (plans), relevés une fois par image.
+var _edges: Array[Plane] = []
+
+
+func _look_over() -> void:
+	_edges.clear()
+	var all := get_frustum()
+	for i in range(2, all.size()):
+		_edges.append(all[i])
+
+
+## Le point p (à la hauteur y) est-il à l'écran, à margin mètres près ?
+func sees(p: Vector2, y: float, margin := 4.0) -> bool:
+	var q := Vector3(p.x, y + 1.0, p.y)
+	for e in _edges:
+		if e.distance_to(q) > margin:
+			return false
+	return true
+
+
 func snap(p: Vector2) -> void:
 	focus = p
 	_lead = Vector2.ZERO
@@ -136,3 +156,4 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var back := -forward2() * cos(_pitch) * _dist
 	position = Vector3(f.x + back.x, sin(_pitch) * _dist + _height, f.y + back.y)
 	look_at(Vector3(f.x, 0.8 + _height, f.y), Vector3.UP)
+	_look_over()

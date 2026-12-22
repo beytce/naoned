@@ -1,6 +1,6 @@
 class_name WeaponWheel
 extends Control
-## Roue des armes : bouton d'arme suivante (RB / Tab) maintenu, le temps ralentit, on pointe une
+## Roue des armes : bouton d'arme suivante (L1 / Tab) maintenu, le temps ralentit, on pointe une
 ## arme avec le stick gauche (ou la souris) et on lâche pour la prendre. Les armes non achetées
 ## sont grisées. Dessinée en code (cercles et textes), style jouet.
 

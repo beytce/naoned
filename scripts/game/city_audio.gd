@@ -416,7 +416,7 @@ func step_file(surface: String, wet_amount: float) -> String:
 
 
 func _footsteps(delta: float, player: Player) -> void:
-	if player.vehicle or not player.alive or player.air > 0.0:
+	if player.vehicle or not player.alive or player.air > 0.0 or player.jumping:
 		_stride = 0.0
 		return
 	var s := player.vel2.length()
@@ -429,10 +429,20 @@ func _footsteps(delta: float, player: Player) -> void:
 	if _stride < length:
 		return
 	_stride -= length
+	_step(player, -13.0 if running else -19.0)
+
+
+## Un pas tout de suite (retombée d'un saut), plus ou moins lourd (0…1).
+func step_now(player: Player, weight: float) -> void:
+	_stride = 0.0
+	_step(player, lerpf(-19.0, -8.0, weight))
+
+
+func _step(player: Player, volume: float) -> void:
 	var surface := world.surface_at(player.pos2)
 	var p := _steps[_step_i]
 	_step_i = (_step_i + 1) % _steps.size()
 	p.stream = _stream(step_file(surface, wet if surface != "tile" else 0.0), false)
-	p.volume_db = (-13.0 if running else -19.0) + _rng.randf_range(-1.5, 1.5)
+	p.volume_db = volume + _rng.randf_range(-1.5, 1.5)
 	p.pitch_scale = _rng.randf_range(0.92, 1.08)
 	p.play()

@@ -27,19 +27,20 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | | Clavier | Manette | Tactile |
 |---|---|---|---|
 | Marcher / diriger | ZQSD / WASD / flèches | stick gauche | joystick (pouce gauche, n'importe où) |
-| Courir | Maj | B | pousser le joystick jusqu'au bord |
-| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage, demander du boulot aux contacts marqués « ! ») | E | A | gros bouton rond |
+| Courir | Maj (maintenu) | clic du stick gauche (reste enclenché tant qu'on avance) | pousser le joystick jusqu'au bord |
+| Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage, demander du boulot aux contacts marqués « ! ») | E | Y (Triangle) | gros bouton rond |
+| Sauter (appui bref : petit saut) | Espace | A (Croix) | — |
 | Accélérer / freiner | haut / bas | RT / LT | joystick |
-| Frein à main / klaxon | Espace / H | X / Y | boutons qui apparaissent en voiture |
-| Frapper / tirer (à pied, visée automatique) | Espace ou F | X ou RT | bouton « Frapper / Tirer » |
-| Changer d'arme (maintenu : roue des armes) | Tab / A en AZERTY (Q en QWERTY) / 1 à 0 | RB / LB | pastille de l'arme |
-| Viser et garder la cible / roulade | C / Ctrl | LT / LT + B | — |
+| Frein à main / klaxon | Espace / H | X (Carré) / clic du stick gauche | boutons qui apparaissent en voiture |
+| Frapper / tirer (à pied, visée automatique) | F | RT (R2) | bouton « Frapper / Tirer » |
+| Changer d'arme (maintenu : roue des armes) | Tab / A en AZERTY (Q en QWERTY) / 1 à 0 | LB (L1) / RB (R1) | pastille de l'arme |
+| Viser et garder la cible / roulade | C / Ctrl | LT / B (Rond) | — |
 | Tirer par la fenêtre (en voiture) | F | B | — |
-| Carte et repère GPS / téléphone | V / T | View / clic du stick gauche | — |
+| Carte et repère GPS / téléphone | V / T | View / flèche haut | — |
 | Changer de tenue | O, ou menu pause | menu pause | menu |
-| Masque | M | Y à pied | — |
+| Masque | M | flèche bas | — |
 | Tourner la vue / revenir au nord | J, L ou clic droit / K | stick droit / clic du stick droit | — |
-| Cabine de grue : chariot / monter, descendre / accrocher, poser / sortir | ZQSD / Espace, Maj / E / H | stick gauche / RT, LT / A / Y | — |
+| Cabine de grue : chariot / monter, descendre / accrocher, poser / sortir | ZQSD / Espace, Maj / E / H | stick gauche / RT, LT / Y / clic du stick gauche | — |
 | Menu | Échap | Start | ☰ |
 
 ## Organisation du code
@@ -51,7 +52,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `data/zones/`, `data/city.gd` | **La carte, en données** : un quartier = un fichier (rues, maisons, objets, chemins des passants, gang) ; `city.gd` assemble les quartiers en une seule ville. |
 | `scripts/world/` | Transforme les données en monde jouable (obstacles, chemins, intérieurs, voies de circulation, réseau des routes pour la police). Pour les quartiers en courbes : `street_net.gd` (rues courbes tirées de leurs points de passage), `terrain.gd` (collines, eau, replats, pente des rues plafonnée à 22 %), `city_gen.gd` (maisons, commerces, réverbères, arbres, poubelles, panneaux, feux, places de stationnement et trottoirs générés le long des rues, avec une graine fixe), `block_fill.gd` (cœurs de pâtés : cours, jardins, villas, ateliers, clôtures), `street_cuts.gd` (rues branchées au milieu d'une autre), `shop_sites.gd` (met chaque boutique au bord de son trottoir et redresse la rue devant elle), `traffic_signals.gd` (cycle des feux tricolores et lignes d'arrêt sur les voies). |
 | `scripts/entities/` | Joueur, passants (PNJ), véhicules, circulation, combat, police (`police.gd` : témoins, étoiles, agents, voitures de police), braquage, garage, petits boulots (`jobs.gd`), vélos et trottinettes en libre-service (`rentals.gd`), voitures garées autour du joueur (`parked.gd`), objets physiques (`physics_props.gd`, moteur Jolt : pièces arrachées, mobilier renversé), mobilier de rue qui se renverse ou se plie (`street_props.gd`), corps projetés (`flight.gd`), oiseaux (`birds.gd`), le port (`port_life.gd` : portiques, grue, chariots élévateurs, palettes, dockers, cabines de grue ; `harbor.gd` : navires et leurs horaires ; `boat.gd` : bateaux pilotables ; `smuggling.gd` : contrebande et douaniers), casses (`heists.gd` : vitrines, portes, coffre, perceuse, directeur, gardes armés, vigile de nuit, caméras, boîtier électrique) : la logique de jeu. |
-| `scripts/render/` | Affichage : maisons qui s'abaissent quand elles cachent la rue (`house_sink.gd`), relief, rues courbes, quais et mer des quartiers en courbes (`city_builder.gd`), décor fusionné avec un seul matériau (`decor.gdshader` : un motif en relief par sol — chaussée, dalles, pavés, sable, herbe, planches… —, toits, ombre au pied des murs, fenêtres allumées ; trame `assets/textures/ground_noise.png` faite par `tools/make_ground_noise.gd`), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture (`vehicle_model.gd` : portières, capot et pare-chocs articulés d'après `assets/models/vehicles_rig.gd`, cabosses, vitres, feu, suspension), mobilier de rue (`street_props_view.gd`), casses (`heist_view.gd` : vitrines, portes qui s'ouvrent, champ des caméras, lampe du vigile, gyrophare), traces de pneus (`skid_marks.gd`), cours et jardins (`yard_kit.gd`), oiseaux (`birds_view.gd`), le port (`port_kit.gd` : ce qui est fixe, `port_view.gd` : ce qui bouge, `smuggling_view.gd` : caisses et lampes des douaniers), la mer (`sea.gdshader`), caméra, effet maquette et étalonnage (`tilt_shift.gdshader`). |
+| `scripts/render/` | Affichage : maisons qui s'abaissent quand elles cachent la rue (`house_sink.gd`), relief, rues courbes, quais et mer des quartiers en courbes (`city_builder.gd`), décor fusionné avec un seul matériau (`decor.gdshader` : un motif en relief par sol — chaussée, dalles, pavés, sable, herbe, planches… —, toits, ombre au pied des murs, fenêtres allumées ; trame `assets/textures/ground_noise.png` faite par `tools/make_ground_noise.gd`), ciel et soleil qui suivent l'heure (`sky_light.gd`), figurines, voiture (`vehicle_model.gd` : portières, capot et pare-chocs articulés d'après `assets/models/vehicles_rig.gd`, cabosses, vitres, feu, suspension), mobilier de rue (`street_props_view.gd`), casses (`heist_view.gd` : vitrines, portes qui s'ouvrent, champ des caméras, lampe du vigile, gyrophare), traces de pneus (`skid_marks.gd`), cours et jardins (`yard_kit.gd`), oiseaux (`birds_view.gd`), le port (`port_kit.gd` : ce qui est fixe, `port_view.gd` : ce qui bouge, `smuggling_view.gd` : caisses et lampes des douaniers), la mer (`sea.gdshader`), caméra (`camera_rig.gd`, `sees` : ce qui est à l'écran), mouvements lissés entre deux tours de jeu (`glide.gd`), effet maquette et étalonnage (`tilt_shift.gdshader`). |
 | `scripts/ui/` | Interface : bulles, messages, mini-carte (`minimap.gd`), carte plein écran (`city_map.gd`), écran titre, options, dialogues, téléphone, roue des armes, commandes tactiles, menu, boutique et consigne (`shop_menu.gd`), cabine d'essayage (`clothes_menu.gd`). |
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |

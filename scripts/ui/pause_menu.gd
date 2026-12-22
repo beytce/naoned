@@ -165,13 +165,13 @@ func _show_keys() -> void:
 	for c in _keys.get_children():
 		c.queue_free()
 	var p := func(k: String) -> String: return Controls.pad(k)
-	var foot := [["Marcher", "ZQSD"], ["Courir", "Maj"], ["Action", "E"], ["Frapper, tirer", "Espace"], ["Viser", "C"], ["Roulade", "Ctrl"],
-		["Changer d'arme (maintenu : roue)", "Tab"], ["Tourner la vue", "J / L"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
+	var foot := [["Marcher", "ZQSD"], ["Courir", "Maj"], ["Action", "E"], ["Sauter", "Espace"], ["Frapper, tirer", "F"], ["Viser", "C"], ["Roulade", "Ctrl"],
+		["Changer d'arme (maintenu : roue)", "Tab"], ["Masque", "M"], ["Tourner la vue", "J / L"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
 	var car := [["Accélérer, freiner", "Z / S"], ["Frein à main", "Espace"], ["Klaxon", "H"], ["Tirer par la fenêtre", "F"], ["Sortir", "E"]]
 	if Controls.last_device == "gamepad":
-		foot = [["Marcher", "Stick gauche"], ["Courir", p.call("run")], ["Action", p.call("action")], ["Frapper, tirer", p.call("attack")], ["Viser", p.call("lt")],
-			["Roulade", "%s + %s" % [p.call("lt"), p.call("run")]], ["Changer d'arme (%s maintenu : roue)" % p.call("rb"), "%s / %s" % [p.call("lb"), p.call("rb")]],
-			["Tourner la vue", "Stick droit"], ["Carte", p.call("map")], ["Téléphone", p.call("phone")]]
+		foot = [["Marcher", "Stick gauche"], ["Courir", "%s (stick gauche enfoncé)" % p.call("run") if p.call("run") == "L3" else p.call("run")], ["Sauter", p.call("jump")], ["Monter en voiture, parler, entrer", p.call("action")], ["Frapper, tirer", p.call("attack")], ["Viser", p.call("lt")],
+			["Roulade", p.call("roll")], ["Changer d'arme (maintenu : roue)", p.call("lb")],
+			["Tourner la vue", "Stick droit"], ["Carte", p.call("map")], ["Téléphone", p.call("phone")], ["Masque", p.call("mask")]]
 		car = [["Accélérer, freiner", "%s / %s" % [p.call("rt"), p.call("lt")]], ["Frein à main", p.call("handbrake")], ["Klaxon", p.call("horn")],
 			["Tirer par la fenêtre", p.call("driveby")], ["Sortir", p.call("action")]]
 	var box := VBoxContainer.new()

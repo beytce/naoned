@@ -57,7 +57,7 @@ func _ready() -> void:
 		func(v: bool) -> void:
 			Settings.rumble = v
 			Controls.rumble(0.4, 0.4, 0.2)))
-	_items.append(MenuKit.picker("Courir", [["en maintenant le bouton", "hold"], ["un appui pour courir", "toggle"]],
+	_items.append(MenuKit.picker("Courir (clavier)", [["en maintenant la touche", "hold"], ["un appui pour courir", "toggle"]],
 		0 if Settings.run_mode == "hold" else 1, func(v: String) -> void: Settings.run_mode = v))
 	_items.append(MenuKit.picker("Taille du texte", [["normale", 1.0], ["grande", 1.2], ["très grande", 1.4]],
 		[1.0, 1.2, 1.4].find(Settings.text_scale) if [1.0, 1.2, 1.4].has(Settings.text_scale) else 0,

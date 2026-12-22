@@ -403,14 +403,46 @@ static func _group_of(mat: String) -> String:
 static var ENGINE_PART := RegEx.create_from_string("^(forklift|tractor)_")
 
 
+## Ce qui ne dépend pas de la couleur (sommets, triangles, versions allégées) : calculé une fois par modèle.
+static var _built := {}
+
+
 ## Assemble les morceaux d'un modèle ; partagé entre les véhicules de la même couleur.
 static func _merge(name: String, group: String, color: Color) -> ArrayMesh:
 	var key := "%s|%s|%s" % [name, group, color.to_html(false) if group == "solid" else ""]
 	if _merged.has(key):
 		return _merged[key]
+	var shape := "%s|%s" % [name, group]
+	if not _built.has(shape):
+		_built[shape] = _assemble(name, group)
+	var built: Dictionary = _built[shape]
+	var mesh: ArrayMesh = null
+	if not built.is_empty():
+		var cols := PackedColorArray()
+		for run: Array in built.runs:
+			var mname: String = run[0]
+			var tint := color
+			if mname == "paint2":
+				tint = Color(CREAM) if color.get_luminance() < 0.75 else color.darkened(0.55)
+			elif not mname in ["paint", "ribbed"]:
+				tint = Color(PART_COLORS.get(mname, "#888888"))
+			var c := PackedColorArray()
+			c.resize(run[1])
+			c.fill(tint)
+			cols.append_array(c)
+		var arrays: Array = built.arrays.duplicate()
+		arrays[Mesh.ARRAY_COLOR] = cols
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], built.lods)
+	_merged[key] = mesh
+	return mesh
+
+
+## {arrays (sans les couleurs), lods, runs: [[matériau, nombre de sommets], …]}, vide si rien dans ce groupe.
+static func _assemble(name: String, group: String) -> Dictionary:
+	var runs := []
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
-	var cols := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var uv2s := PackedVector2Array()
 	var idx := PackedInt32Array()
@@ -432,34 +464,23 @@ static func _merge(name: String, group: String, color: Color) -> ArrayMesh:
 			uv.resize(v.size())
 			uv.fill(Vector2(0, 1))
 		uvs.append_array(uv)
-		var tint := color
-		if mname == "paint2":
-			tint = Color(CREAM) if color.get_luminance() < 0.75 else color.darkened(0.55)
-		elif not mname in ["paint", "ribbed"]:
-			tint = Color(PART_COLORS.get(mname, "#888888"))
-		var c := PackedColorArray()
-		c.resize(v.size())
-		c.fill(tint)
-		cols.append_array(c)
+		runs.append([mname, v.size()])
 		var k := PackedVector2Array()
 		k.resize(v.size())
 		k.fill(Vector2(KIND.get(mname, 2), 0))
 		uv2s.append_array(k)
 		for i: int in a[Mesh.ARRAY_INDEX]:
 			idx.append(base + i)
-	var mesh: ArrayMesh = null
-	if not verts.is_empty():
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_NORMAL] = norms
-		arrays[Mesh.ARRAY_COLOR] = cols
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
-		arrays[Mesh.ARRAY_INDEX] = idx
-		mesh = MeshLod.build(arrays, parts)
-	_merged[key] = mesh
-	return mesh
+	if verts.is_empty():
+		return {}
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	arrays[Mesh.ARRAY_INDEX] = idx
+	return {"arrays": arrays, "lods": MeshLod.lighter(parts), "runs": runs}
 
 
 ## La voiture s'abîme : elle prend sa propre copie du maillage.

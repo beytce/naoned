@@ -128,7 +128,7 @@ var _save_timer := 0.0
 var _time := 0.0
 var _quality_auto := true
 var _quality := 2
-var _perf := {"warm": 2.0, "t": 0.0, "frames": 0}
+var _perf := {"warm": 4.0, "slow": 0, "t": 0.0, "frames": 0}
 ## Compteur de tours (ce qui n'a pas besoin d'être recalculé à chaque tour).
 var _tick := 0
 var _upkeep := 0.0
@@ -148,8 +148,11 @@ func _ready() -> void:
 	world = ZoneWorld.new(ZONE)
 	_scale_ui()
 	get_tree().root.size_changed.connect(_scale_ui)
+	get_tree().root.size_changed.connect(_fit_resolution)
+	_pace_frames()
 
 	_setup_environment()
+	_fit_resolution()
 	_decor = WorldBuilder.new(world)
 	add_child(_decor.build())
 	world.build_physics(self)
@@ -164,6 +167,7 @@ func _ready() -> void:
 	add_child(_weather_view)
 
 	player = Player.new()
+	player.footing = world.footing
 	add_child(player)
 	for def in ZONE.vehicles:
 		_add_vehicle(def)
@@ -409,7 +413,7 @@ func _warm_models() -> void:
 		VehicleModel.new(Color.WHITE, style).free()
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
-	for i in 30:
+	for i in Npc.CAST:
 		CharacterModel.new(Npc.random_look(r)).free()
 
 
@@ -797,8 +801,28 @@ func _input(event: InputEvent) -> void:
 # ————————————————————————— Logique —————————————————————————
 
 func _physics_process(delta: float) -> void:
-	if menu.is_open or shop.is_open:
+	_still = menu.is_open or shop.is_open
+	if _still:
 		return
+	_physics(delta)
+	_glide_step()
+
+
+## Le jeu est arrêté (menu) : à l'écran, plus rien ne bouge non plus.
+var _still := false
+
+
+## Fin du tour : chacun retient d'où il vient et où il est, l'écran dessine l'entre-deux (Glide).
+func _glide_step() -> void:
+	Glide.tick += 1
+	player.glide.step(player.pos2, player.facing)
+	for v in vehicles:
+		v.glide.step(v.pos2, v.heading)
+	for n in npcs.npcs:
+		n.glide.step(n.pos2, n.facing, int(n.catch_up))
+
+
+func _physics(delta: float) -> void:
 	_time += delta
 	clock.advance(delta)
 	match weather.advance(delta):
@@ -810,7 +834,8 @@ func _physics_process(delta: float) -> void:
 	CarPhysics.world = world
 	npcs.rain = weather.rain
 	world.signals.advance(delta)
-	_daytime()
+	if _tick % 10 == 0:
+		_daytime()
 	player.recover(delta)
 	if _busted >= 0:
 		_arrested(delta)
@@ -827,8 +852,8 @@ func _physics_process(delta: float) -> void:
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
-		# Roulade (lot D) : Ctrl, ou le bouton de course pendant qu'on vise.
-		if Controls.just("roll") or (Input.is_action_pressed("aim") and Input.is_action_just_pressed("run")):
+		# Roulade (lot D) : Rond à la manette, Ctrl au clavier.
+		if Controls.just("roll"):
 			if player.start_roll(camera.to_map(Controls.move())):
 				sound.play("roll", -6.0)
 				Controls.rumble(0.25, 0.0, 0.1)
@@ -880,10 +905,14 @@ func _physics_process(delta: float) -> void:
 		_run_over_player()
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
-	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running())
+	_jump_input()
+	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running(), Input.is_action_pressed("jump"))
+	if player.landed > 0.0:
+		_landed(player.landed)
+		player.landed = 0.0
 	_update_cover(move)
 	_update_lock()
-	if player.vehicle == null and not harbor_side.busy():
+	if player.vehicle == null and not harbor_side.busy() and player.hop < 0.6:
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
 		match String(e.get("kind", "punch")):
@@ -1191,6 +1220,36 @@ func _update_cover(move: Vector2) -> void:
 		hud.toast("À couvert : l'abri arrête les balles.", 2.0)
 
 
+## Saut. Le bouton du bas sert aussi à valider et à fermer les menus : un appui qui vient d'un menu ne fait
+## pas sauter, il faut d'abord le relâcher.
+var _jump_tick := 0
+var _jump_lock := false
+func _jump_input() -> void:
+	var now := Engine.get_physics_frames()
+	if now - _jump_tick > 1:
+		_jump_lock = true
+	_jump_tick = now
+	if _jump_lock:
+		_jump_lock = Input.is_action_pressed("jump")
+		return
+	if Controls.just("jump") and _busted < 0 and not wheel.is_open and port.cab.is_empty():
+		var ground := not player.jumping
+		player.ask_jump()
+		if ground and player._can_jump():
+			sound.play("roll", -14.0, 0.1)
+
+
+## Les pieds retouchent terre : un pas, un peu de poussière, un petit coup dans la manette.
+func _landed(speed: float) -> void:
+	var k := clampf(speed / 7.5, 0.0, 1.0)
+	city_audio.step_now(player, k)
+	player.model.bounce(k)
+	if k > 0.5:
+		Controls.rumble(0.25 * k, 0.1, 0.07)
+		if _interior == null and is_nan(player.deck_y) and player.hop <= 0.0:
+			effects.dust(player.pos2, _ground_at(player.pos2))
+
+
 ## Un membre de gang se bat contre le joueur, tout près.
 func _gang_threat() -> bool:
 	for n in npcs.npcs:
@@ -1199,7 +1258,7 @@ func _gang_threat() -> bool:
 	return false
 
 
-## Tir depuis la voiture (lot D) : le bouton de course (ou F) tire par la fenêtre avec un pistolet,
+## Tir depuis la voiture (lot D) : Rond (ou F) tire par la fenêtre avec un pistolet,
 ## un revolver ou le pistolet-mitrailleur, sur la menace la plus proche (agents, gangs, voitures de police).
 func _driveby_input() -> void:
 	var car := player.vehicle
@@ -1370,7 +1429,7 @@ func _update_lock() -> void:
 			player.model.rotation.y = -player.facing
 	_lock_mark.visible = _lock != null
 	if _lock:
-		_lock_mark.position = Vector3(_lock.pos2.x, _ground_at(_lock.pos2) + 2.45 + sin(_time * 6.0) * 0.08, _lock.pos2.y)
+		_lock_mark.position = Vector3(_lock.glide.pos.x, _ground_at(_lock.pos2) + 2.45 + sin(_time * 6.0) * 0.08, _lock.glide.pos.y)
 		_lock_mark.rotation.y += 0.05
 
 
@@ -2405,7 +2464,7 @@ func _close_clothes() -> void:
 	player.set_look(clothes.result())
 	player.set_mask(player.mask_on)
 	if player.has_mask() and not had_mask:
-		hud.toast("Masque dans la poche : %s pour le mettre ou l'enlever." % ("M" if Controls.last_device != "gamepad" else Controls.pad("horn")), 4.0)
+		hud.toast("Masque dans la poche : %s pour le mettre ou l'enlever." % ("M" if Controls.last_device != "gamepad" else Controls.pad("mask")), 4.0)
 	get_tree().paused = false
 	if _new_outfit and police.stars > 0 and not police.seen:
 		police.drop_star()
@@ -3012,8 +3071,15 @@ const DECOR_BUDGET := 5000
 
 var _last_health := -1.0
 var _ctx := []
+## Hauteur du sol sous la figurine (lissée) et hauteur affichée du saut.
+var _floor_y := 0.0
+var _hop_y := 0.0
 func _process(delta: float) -> void:
 	var car := player.vehicle
+	Glide.part = 1.0 if _still else Engine.get_physics_interpolation_fraction()
+	player.glide.show()
+	for v in vehicles:
+		v.glide.show()
 	# Chaque blessure se sent dans la manette (balles, coups, chutes…), plus fort si elle est grave.
 	if player.health < _last_health - 0.5:
 		var k := clampf((_last_health - player.health) / 30.0, 0.15, 1.0)
@@ -3056,9 +3122,16 @@ func _process(delta: float) -> void:
 		_shake = maxf(_shake, clampf(land * 0.09, 0.1, 0.6))
 	player.model.visible = car == null and port.cab.is_empty()
 	if not is_nan(player.deck_y):
-		player.model.position.y = player.deck_y + 0.05
+		_floor_y = player.deck_y + 0.05
 	else:
-		player.model.position.y = lerpf(player.model.position.y, _ground_at(player.pos2) + 0.05, minf(1.0, delta * 20)) if player.air <= 0.0 else _ground_at(player.pos2) + 0.05 + player.air
+		var under := _ground_at(player.pos2) + 0.05
+		_floor_y = lerpf(_floor_y, under, minf(1.0, delta * 20)) if player.air <= 0.0 else under
+	_hop_y = lerpf(player.hop_before, player.hop, Glide.part) + lerpf(player.air_before, player.air, Glide.part)
+	player.model.position.y = _floor_y + _hop_y
+	player.model.lift = maxf(0.0, _hop_y - player.under)
+	player.model.airborne = player.jumping
+	player.model.rise = player.hop_v
+	player.show_facing(delta)
 	player.model.set_weapon(player.weapon)
 	if not menu.is_open and not shop.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
@@ -3074,12 +3147,32 @@ func _process(delta: float) -> void:
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
-		n.model.position.y = n.ground(world) + 0.05 + n.air
+		var was := n.seen
+		n.seen = camera.sees(n.pos2, n.model.position.y)
+		n.model.unseen = not n.seen
+		if not n.seen:
+			continue
+		n.glide.show()
+		var ny := n.ground(world) + 0.05
+		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
+		n.model.rotation.y = -n.glide.yaw
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
+		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
+		var there := v.seen
+		v.seen = v == car or camera.sees(v.pos2, v.model.position.y, 7.0)
+		v.unseen_t += delta
+		if not v.seen and v.unseen_t < 0.25:
+			continue
+		var dt := v.unseen_t
+		v.unseen_t = 0.0
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == player.driven else {}))
-		v.model.sync(v, delta)
+		v.model.sync(v, dt)
+		var aside := (v.glide.pos - v.pos2).rotated(-v.heading)
+		v.model.position.x = aside.x
+		v.model.position.z = aside.y
+		v.model.rotation.y = -angle_difference(v.heading, v.glide.yaw)
 		if v is Boat:
 			v.model.position.y = Terrain.WATER
 			continue
@@ -3095,11 +3188,13 @@ func _process(delta: float) -> void:
 		# Sur une pente, la voiture penche avec la rue (avant/arrière, et un peu de côté).
 		var sl: Vector2 = v.get_meta("slope")
 		var fwd: Vector2 = v.forward
+		var ease := minf(1.0, dt * 10.0)
+		var rise := minf(1.0, dt * 12.0) if there else 1.0
 		var pitch := atan(sl.dot(fwd))
 		var roll := atan(sl.dot(Vector2(-fwd.y, fwd.x)))
-		var slope_roll: float = lerpf(v.get_meta("slope_roll", 0.0), -roll, minf(1.0, delta * 10))
+		var slope_roll: float = lerpf(v.get_meta("slope_roll", 0.0), -roll, ease)
 		v.set_meta("slope_roll", slope_roll)
-		v.model.rotation.z = lerpf(v.model.rotation.z, pitch, minf(1.0, delta * 10))
+		v.model.rotation.z = lerpf(v.model.rotation.z, pitch, ease)
 		v.model.rotation.x = slope_roll + v.roll
 		# Tonneau : la caisse pivote sur son bord qui touche le sol (puis sur son toit).
 		var lift := 0.0
@@ -3112,9 +3207,9 @@ func _process(delta: float) -> void:
 		if v.sim:
 			# En l'air après une bosse : elle quitte vraiment le sol.
 			lift += v.sim.air
-		v.model.position.y = lerpf(v.model.position.y - float(v.get_meta("lift", 0.0)), g, minf(1.0, delta * 12)) + lift
+		v.model.position.y = lerpf(v.model.position.y - float(v.get_meta("lift", 0.0)), g, rise) + lift
 		v.set_meta("lift", lift)
-		v.model.position.z = side
+		v.model.position.z += side
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	# Ils s'effacent aussi quand la boutique cache la rue du joueur (les maisons, elles, s'abaissent).
@@ -3122,6 +3217,9 @@ func _process(delta: float) -> void:
 		var iv: Dictionary = _decor.interiors[k]
 		var aside: bool = _interior != iv.interior and _decor.sink.shop_hides(k)
 		var target := 0.0 if aside or (_interior != null and _interior == iv.interior) else 1.0
+		# Fermée et opaque, comme presque toutes : rien à changer.
+		if target == 1.0 and iv.get("shut", false):
+			continue
 		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
 		for m: StandardMaterial3D in iv.mats:
 			m.albedo_color.a = iv.opacity
@@ -3135,6 +3233,7 @@ func _process(delta: float) -> void:
 			var wt := 0.12 if target == 0.0 and (aside or (w.out as Vector2).dot(back) > 0.3) else 1.0
 			w.opacity = lerpf(w.opacity, wt, minf(1.0, delta * 8))
 			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
+		iv.shut = target == 1.0 and iv.opacity > 0.998 and iv.walls.all(func(w): return w.opacity > 0.998)
 
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
@@ -3155,7 +3254,7 @@ func _process(delta: float) -> void:
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
 	if _interior != null and _interior.def.has("hangar"):
 		mode = "hall"
-	var eye := player.pos2
+	var eye := car.glide.pos if car else player.glide.pos
 	var eye_h := world.relief_at(player.pos2)
 	if car is Boat:
 		mode = "boat"
@@ -3187,7 +3286,7 @@ func _process(delta: float) -> void:
 	if _tilt.visible:
 		# Le flou maquette garde le joueur net, où qu'il soit à l'écran.
 		var vs := get_viewport().get_visible_rect().size
-		var fp := camera.unproject_position(Vector3(player.pos2.x, _ground_at(player.pos2) + 1.0, player.pos2.y)) / vs
+		var fp := camera.unproject_position(Vector3(eye.x, eye_h + 1.0, eye.y)) / vs
 		var tm := _tilt.material as ShaderMaterial
 		var pv: Variant = tm.get_shader_parameter("focus")
 		var prev: Vector2 = pv if pv is Vector2 else Vector2(0.5, 0.54)
@@ -3210,16 +3309,17 @@ func _process(delta: float) -> void:
 	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open) else null)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
-		n.model.set_shadow(n.pos2.distance_squared_to(player.pos2) < 27.0 * 27.0)
+		if n.seen:
+			n.model.set_shadow(n.pos2.distance_squared_to(player.pos2) < 27.0 * 27.0)
 		if n.bubble_text == "":
 			continue
 		var h := (1.0 if n.fall > 0.5 else 1.75) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
-		hud.bubble(camera, n.position + Vector3(0, h, 0), n.bubble_text, n.bubble_text.ends_with("!"))
+		hud.bubble(camera, Vector3(n.glide.pos.x, n.model.position.y + h, n.glide.pos.y), n.bubble_text, n.bubble_text.ends_with("!"))
 	if car and _horn_bubble > 0:
-		hud.bubble(camera, car.position + Vector3(0, 2.6, 0), "Tuut tuut !", true)
+		hud.bubble(camera, Vector3(car.glide.pos.x, car.model.position.y + 2.6, car.glide.pos.y), "Tuut tuut !", true)
 	for v in vehicles:
 		if v.bubble_text != "":
-			hud.bubble(camera, v.position + Vector3(0, 2.6, 0), v.bubble_text, true)
+			hud.bubble(camera, Vector3(v.glide.pos.x, v.model.position.y + 2.6, v.glide.pos.y), v.bubble_text, true)
 	hud.end_bubbles()
 	hud.set_stats(player.health, player.money, _weapon_text())
 	touch.weapon_label = WEAPONS[player.weapon].name
@@ -3307,7 +3407,7 @@ func _update_help(delta := 0.0) -> void:
 	elif mode == "car":
 		hud.set_help("%s sortir   ·   %s toutes les commandes" % [Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
 	else:
-		hud.set_help("%s courir   ·   %s action   ·   %s toutes les commandes" % [Controls.pad("run") if pad else "Maj", Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
+		hud.set_help("%s courir   ·   %s sauter   ·   %s action   ·   %s toutes les commandes" % [Controls.pad("run") if pad else "Maj", Controls.pad("jump") if pad else "Espace", Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
 
 
 ## Secondes d'aide restantes, à pied et au volant.
@@ -3355,11 +3455,43 @@ func _set_quality(level: int) -> void:
 	_tilt.visible = level > 0 or modern
 	_lanterns.set_count([0, 14, 26][level] if modern else 0)
 	_decor.soften_pools(0.0 if modern and level > 0 else 1.0)
-	# Pas de rendu en résolution réduite : en mode Compatibility il délave les couleurs.
+	_fit_resolution()
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][level] if modern else (2048 if level == 2 else 1024), true)
 	_env.ssao_enabled = modern and level > 0
 	_sun.shadow_blur = 1.5 if level > 0 else 0.5
 	_env.glow_enabled = level > 0
+
+
+## Hauteur de la vue 3D (lignes) selon la qualité : au-delà, un écran Retina ou 4K demande deux à quatre fois
+## plus de travail pour une image à peine plus fine. L'interface, elle, garde toute la définition de l'écran.
+const LINES := [720.0, 900.0, 1200.0]
+## Si l'appareil peine, on réduit d'abord la définition, cran par cran, avant de toucher à la qualité.
+const SHRINK := [1.0, 0.85, 0.72]
+var _shrink := 0
+
+
+func _fit_resolution() -> void:
+	# (En mode Compatibility, une définition réduite délave les couleurs : jamais.)
+	if not modern:
+		return
+	var root := get_tree().root
+	var k := clampf(LINES[_quality] * SHRINK[_shrink] / maxf(1.0, root.size.y), 0.4, 1.0)
+	root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if k < 0.97 else Viewport.SCALING_3D_MODE_BILINEAR
+	root.fsr_sharpness = 0.6
+	root.scaling_3d_scale = k if k < 0.97 else 1.0
+
+
+## Cadence : l'écran dicte (synchronisation verticale), sans dépasser une allure que le jeu tient partout ;
+## sur un écran à 120 images par seconde, 60 régulières valent mieux que 60 à 120 en dents de scie.
+func _pace_frames() -> void:
+	Engine.physics_jitter_fix = 0.0
+	Engine.max_physics_steps_per_frame = 4
+	var hz := DisplayServer.screen_get_refresh_rate()
+	_rate = hz / maxf(1.0, roundf(hz / 60.0)) if hz > 1.0 else 60.0
+	Engine.max_fps = roundi(_rate) if hz > 90.0 else 0
+
+
+var _rate := 60.0
 
 
 ## Baisse la qualité si l'appareil peine (jamais l'inverse en cours de partie).
@@ -3375,9 +3507,17 @@ func _auto_quality(delta: float) -> void:
 		var fps: float = _perf.frames / _perf.t
 		_perf.t = 0.0
 		_perf.frames = 0
-		if fps < 40:
-			_set_quality(_quality - 1)
+		# Un creux de deux secondes peut arriver ; deux de suite, c'est trop lourd.
+		_perf.slow = _perf.slow + 1 if fps < _rate * 0.9 else 0
+		if _perf.slow >= 2:
+			_perf.slow = 0
 			_perf.warm = 1.5
+			if modern and _shrink < SHRINK.size() - 1:
+				_shrink += 1
+				_fit_resolution()
+			elif fps < 40:
+				_shrink = 0
+				_set_quality(_quality - 1)
 
 
 # ————————————————————————— Menu et sauvegarde —————————————————————————
@@ -3468,6 +3608,12 @@ func _options_closed() -> void:
 		menu.open()
 	else:
 		menu.locked = false
+
+
+## On quitte la partie : le décor en construction sur un autre cœur s'arrête d'abord.
+func _exit_tree() -> void:
+	if _decor:
+		_decor.close()
 
 
 func _notification(what: int) -> void:

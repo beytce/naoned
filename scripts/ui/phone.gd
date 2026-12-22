@@ -157,10 +157,10 @@ func _input(event: InputEvent) -> void:
 	var handled := true
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("phone") or event.is_action_pressed("menu"):
 		close()
-	elif event.is_action_pressed("ui_left") or event.is_action_pressed("weapon_prev"):
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("page_left"):
 		_tab = posmod(_tab - 1, _tabs.size())
 		_build()
-	elif event.is_action_pressed("ui_right") or event.is_action_pressed("weapon_next"):
+	elif event.is_action_pressed("ui_right") or event.is_action_pressed("page_right"):
 		_tab = posmod(_tab + 1, _tabs.size())
 		_build()
 	else:

@@ -233,9 +233,9 @@ func leave_cab() -> void:
 
 func _drive_crane(delta: float) -> void:
 	var stick: Vector2 = g.camera.to_map(Controls.move())
-	# Monter : attaque (gâchette droite, Espace) ; descendre : gâchette gauche, courir (Maj).
-	var up := 1.0 if Controls.attacking() else 0.0
-	var down := maxf(Input.get_action_strength("brake"), 1.0 if Controls.running() else 0.0)
+	# Monter : gâchette droite ou Espace ; descendre : gâchette gauche ou Maj.
+	var up := 1.0 if Controls.attacking() or Input.is_action_pressed("jump") else 0.0
+	var down := maxf(Input.get_action_strength("brake"), 1.0 if Input.is_action_pressed("run") else 0.0)
 	if port.cab.jib:
 		port.drive_jib(delta, stick, up - down)
 	else:

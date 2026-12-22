@@ -82,6 +82,12 @@ var _tiles := {}
 ## Carreaux dont le détail est construit (ou en cours).
 var _built := {}
 var _current: Dictionary = {}
+## Le travail confié à un autre cœur : {t: carreau, far: maquette lointaine ou détail}, {} si rien.
+var _job: Dictionary = {}
+var _task := -1
+var _stop := false
+## Ce que la construction laisse au fil principal pour la fin (étiquettes, listes partagées avec le jeu).
+var _late: Array[Callable] = []
 var _city: CityBuilder
 var _decor_mat: ShaderMaterial
 var _pool_mat: ShaderMaterial
@@ -112,6 +118,8 @@ func build() -> Node3D:
 	glow_materials.append(_pool_mat)
 	_city = CityBuilder.new(_world)
 	_number_houses()
+	if threaded() and _world.net:
+		_world.net.settle()
 	# Les morceaux de quartier de chaque carreau.
 	for d: Dictionary in ZoneWorld.districts_of(z):
 		var dr := Rect2(d.x, d.y, d.w, d.h)
@@ -304,7 +312,7 @@ func update_signals(signals: TrafficSignals) -> void:
 func _tile(key: Vector2i) -> Dictionary:
 	if not _tiles.has(key):
 		_tiles[key] = {"key": key, "rect": Rect2(Vector2(key) * TILE, Vector2(TILE, TILE)), "pieces": [], "roads": [],
-			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null, "multi": {}, "rural": {},
+			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null, "mesh": null, "multi": {}, "rural": {},
 			"steps": [], "step": 0, "kit": null, "grass_kit": null, "roof_kit": null, "pools": [], "lamps": []}
 	return _tiles[key]
 
@@ -320,9 +328,68 @@ static func _rect_distance(r: Rect2, p: Vector2) -> float:
 	return p.distance_to(Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y)))
 
 
+# Le décor se construit sur un autre cœur que le jeu, un carreau à la fois (étape 34) : les sommets et le
+# maillage là-bas, la pose dans la scène ici. Le constructeur ne lit que des données qui ne changent plus ;
+# ce qui est partagé avec le jeu (sink, waters, étiquettes) passe par _late.
+
+## Un seul cœur disponible, ou navigateur sans fils : tout se fait ici, un peu à chaque image.
+static func threaded() -> bool:
+	return OS.has_feature("threads") and OS.get_processor_count() > 2
+
+
+func _launch(t: Dictionary, far: bool) -> void:
+	_job = {"t": t, "far": far}
+	if not far:
+		_start(t)
+	_task = WorkerThreadPool.add_task(_work, false, "Décor")
+
+
+## Sur l'autre cœur.
+func _work() -> void:
+	if _job.far:
+		_model_far(_job.t)
+		return
+	while not _stop and _current.step < _current.steps.size():
+		_one_step()
+	if not _stop:
+		_model_tile(_current)
+
+
+## Le travail en cours est-il rendu ? wait : l'attendre.
+func _collect(wait := false) -> bool:
+	if _task < 0:
+		return true
+	if not wait and not WorkerThreadPool.is_task_completed(_task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	var t: Dictionary = _job.t
+	if _job.far:
+		_place_far(t)
+	else:
+		_finish(t)
+		_current = {}
+	_job = {}
+	return true
+
+
+## On quitte la partie : le carreau en cours est abandonné, on ne libère rien sous les pieds du constructeur.
+func close() -> void:
+	if _task >= 0:
+		_stop = true
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		if _current.get("node") != null:
+			(_current.node as Node).free()
+			_current.node = null
+	_current = {}
+	_job = {}
+
+
 ## Construit tout de suite le détail autour de p (au chargement).
 func build_around(p: Vector2) -> void:
 	# On finit d'abord le carreau commencé.
+	_collect(true)
 	while not _current.is_empty():
 		_step()
 	for key: Vector2i in _keys_near(p, FAR_START):
@@ -344,6 +411,19 @@ func update(p: Vector2, budget_usec: int) -> void:
 		var t: Dictionary = _tiles[key]
 		if t.node != null and not is_same(t, _current) and _rect_distance(t.rect, p) > FREE_AT:
 			_free(t)
+	if threaded():
+		if not _collect():
+			return
+		# Le détail tout proche passe avant les maquettes lointaines, elles-mêmes avant le détail plus loin.
+		var next := _next_tile(p)
+		if next.is_empty() or _rect_distance(next.rect, p) > DETAIL_AT * 0.5:
+			for key: Vector2i in _keys_near(p, FAR_AT):
+				if _tiles[key].far == null:
+					_launch(_tiles[key], true)
+					return
+		if not next.is_empty():
+			_launch(next, false)
+		return
 	# Une maquette lointaine au plus par image, avant qu'on la voie.
 	for key: Vector2i in _keys_near(p, FAR_AT):
 		if _tiles[key].far == null:
@@ -351,21 +431,27 @@ func update(p: Vector2, budget_usec: int) -> void:
 			break
 	while true:
 		if _current.is_empty():
-			var best: Dictionary = {}
-			var bd := DETAIL_AT
-			for key: Vector2i in _keys_near(p, DETAIL_AT):
-				var t: Dictionary = _tiles[key]
-				if t.node == null:
-					var d := _rect_distance(t.rect, p)
-					if d <= bd:
-						bd = d
-						best = t
+			var best := _next_tile(p)
 			if best.is_empty():
 				return
 			_start(best)
 		if Time.get_ticks_usec() - t0 >= budget_usec:
 			return
 		_step()
+
+
+## Le carreau le plus proche dont le détail manque ({} : aucun).
+func _next_tile(p: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := DETAIL_AT
+	for key: Vector2i in _keys_near(p, DETAIL_AT):
+		var t: Dictionary = _tiles[key]
+		if t.node == null:
+			var d := _rect_distance(t.rect, p)
+			if d <= bd:
+				bd = d
+				best = t
+	return best
 
 
 # ———————————————————————— Le joueur derrière une maison ————————————————————————
@@ -391,11 +477,12 @@ func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: Stri
 	_cut_mat.set_shader_parameter("cut_radius", float(CUT_RADIUS.get(mode, 4.2)) * smoothstep(0.0, 1.0, _cut))
 	var reach := p + (Vector2(cam.x, cam.z) - p).limit_length(22.0)
 	var zone := Rect2(p, Vector2.ZERO).expand(reach).grow(8.0)
-	for key: Vector2i in _tiles:
+	for key: Vector2i in _built:
 		var t: Dictionary = _tiles[key]
-		if t.node == null or is_same(t, _current):
+		if is_same(t, _current):
 			continue
-		var mesh := (t.node as Node3D).get_node_or_null("Decor") as MeshInstance3D
+		# Un carreau en travaux n'a pas encore de maillage ; les autres le gardent sous la main.
+		var mesh: MeshInstance3D = t.mesh
 		if mesh:
 			var want := _cut_mat if _cut > 0.0 and zone.intersects(t.rect) else _decor_mat
 			if mesh.material_override != want:
@@ -471,7 +558,9 @@ func _light(at: Vector3, kind: String) -> void:
 func near_lamps() -> Array:
 	var out := [_fixed_lamps]
 	for key: Vector2i in _built:
-		out.append(_tiles[key].lamps)
+		# Le carreau en construction n'est pas à nous : il s'écrit encore.
+		if not is_same(_tiles[key], _current):
+			out.append(_tiles[key].lamps)
 	return out
 
 
@@ -491,6 +580,15 @@ func soften_pools(k: float) -> void:
 ## Une étape de construction du carreau en cours.
 func _step() -> void:
 	var t := _current
+	_one_step()
+	if t.step >= t.steps.size():
+		_model_tile(t)
+		_finish(t)
+		_current = {}
+
+
+func _one_step() -> void:
+	var t := _current
 	var job: Array = t.steps[t.step]
 	t.step += 1
 	_into = t.node
@@ -502,9 +600,6 @@ func _step() -> void:
 	_unlift()
 	_into = root
 	_lamps = _fixed_lamps
-	if t.step >= t.steps.size():
-		_finish(t)
-		_current = {}
 
 
 ## La liste des étapes d'un carreau : sol par morceaux, marquages, maisons une à une, objets par petits lots.
@@ -798,36 +893,19 @@ func _pebble(q: Vector2, size: float) -> void:
 		Vector3(0, _rng.randf() * TAU, 0), Vector3(size, size * 0.6, size * (0.7 + 0.4 * _rng.randf())))
 
 
-## Le carreau est prêt : ses maillages remplacent la maquette simplifiée.
-func _finish(t: Dictionary) -> void:
+## Les étapes sont finies : les maillages du carreau, encore hors de la scène.
+func _model_tile(t: Dictionary) -> void:
 	var node: Node3D = t.node
-	var kit: MeshKit = t.kit
-	if not kit.is_empty():
-		var mesh := MeshInstance3D.new()
-		mesh.name = "Decor"
-		mesh.mesh = kit.build()
-		mesh.material_override = _decor_mat
-		node.add_child(mesh)
-	var rk: MeshKit = t.roof_kit
-	if not rk.is_empty():
-		var tiles := MeshInstance3D.new()
-		tiles.name = "Habillage"
-		tiles.mesh = rk.build()
-		tiles.material_override = _decor_mat
-		tiles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tiles.visible = grass_visible
-		node.add_child(tiles)
-		dress_meshes.append(tiles)
-	var gk: MeshKit = t.grass_kit
-	if not gk.is_empty():
-		var grass := MeshInstance3D.new()
-		grass.name = "Herbe"
-		grass.mesh = gk.build()
-		grass.material_override = _decor_mat
-		grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		grass.visible = grass_visible
-		node.add_child(grass)
-		grass_meshes.append(grass)
+	for part: Array in [["Decor", t.kit], ["Habillage", t.roof_kit], ["Herbe", t.grass_kit]]:
+		if (part[1] as MeshKit).is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = part[0]
+		mi.mesh = (part[1] as MeshKit).build()
+		mi.material_override = _decor_mat
+		if part[0] != "Decor":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mi)
 	RuralKit.finish(t, node, _decor_mat)
 	t.multi = {}
 	if not (t.pools as Array).is_empty():
@@ -837,9 +915,27 @@ func _finish(t: Dictionary) -> void:
 	t.grass_kit = null
 	t.roof_kit = null
 	t.steps = []
+
+
+## Le carreau est prêt : ses maillages remplacent la maquette simplifiée.
+func _finish(t: Dictionary) -> void:
+	var node: Node3D = t.node
+	for part: Array in [["Habillage", dress_meshes], ["Herbe", grass_meshes]]:
+		var mi := node.get_node_or_null(String(part[0])) as MeshInstance3D
+		if mi:
+			mi.visible = grass_visible
+			(part[1] as Array).append(mi)
+	t.mesh = node.get_node_or_null("Decor")
 	root.add_child(node)
 	if t.far:
 		(t.far as Node3D).visible = false
+	_settle_late()
+
+
+func _settle_late() -> void:
+	for c in _late:
+		c.call()
+	_late.clear()
 
 
 ## Le carreau est loin : on libère son détail et la maquette simplifiée revient.
@@ -850,6 +946,7 @@ func _free(t: Dictionary) -> void:
 	waters = waters.filter(func(w): return is_instance_valid(w) and not node.is_ancestor_of(w))
 	node.queue_free()
 	t.node = null
+	t.mesh = null
 	_built.erase(t.key)
 	if t.far:
 		(t.far as Node3D).visible = true
@@ -861,6 +958,18 @@ const FAR_STEP := 4.0
 
 
 func _build_far(t: Dictionary) -> void:
+	_model_far(t)
+	_place_far(t)
+
+
+func _place_far(t: Dictionary) -> void:
+	root.add_child(t.far)
+	(t.far as Node3D).visible = t.node == null
+	_settle_late()
+
+
+## La maquette, encore hors de la scène.
+func _model_far(t: Dictionary) -> void:
 	_kit = MeshKit.new()
 	for piece: Dictionary in t.pieces:
 		var pr: Rect2 = piece.rect
@@ -944,18 +1053,15 @@ func _build_far(t: Dictionary) -> void:
 			_unlift()
 	if _kit.is_empty():
 		t.far = Node3D.new()
-		root.add_child(t.far)
 		return
 	var far := MeshInstance3D.new()
 	far.name = "Loin_%d_%d" % [t.key.x, t.key.y]
 	far.mesh = _kit.build()
 	far.material_override = _decor_mat
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(far)
-	t.far = far
 	if not t.rural.is_empty():
 		RuralKit.far(t, _world, far, _decor_mat)
-	far.visible = t.node == null or is_same(t, _current)
+	t.far = far
 
 
 var _water_mat: ShaderMaterial
@@ -1184,12 +1290,14 @@ func _ground(g: Dictionary) -> void:
 		_kit.box(cx, -2.9, cz, g.w, 2.2, g.h, C.WATER_DEEP)
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(g.w, g.h)
-		water = MeshInstance3D.new()
-		water.mesh = plane
-		water.material_override = _water_material()
-		water.position = Vector3(cx, -0.55, cz)
-		_into.add_child(water)
-		waters.append(water)
+		var into := _into
+		_late.append(func() -> void:
+			water = MeshInstance3D.new()
+			water.mesh = plane
+			water.material_override = _water_material()
+			water.position = Vector3(cx, -0.55, cz)
+			into.add_child(water)
+			waters.append(water))
 		if g.get("shore", "") == "beach":
 			# Plage : le sable descend en pente douce dans l'eau, avec un liseré d'écume.
 			_kit.box(cx, -1.2, g.y + 0.6, g.w, 1.35, 1.6, C.SAND_WET, 0.6)
@@ -1467,16 +1575,21 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 			_kit.shape(MeshKit.rounded_box(0.12 if horizontal else 0.45, 0.45, 0.45 if horizontal else 0.12, 0.03, 1), Vector3(f.x, y + 0.3, f.y), Color("#d8382c"), rot)
 		_kit.glow = 0.0
 	# Nom du commerce sur le bandeau.
-	var label := Label3D.new()
-	label.text = String(look.shop.name)
-	label.font_size = 80
-	label.pixel_size = 0.0055
-	label.modulate = Color("#fbf6ea")
-	label.outline_size = 0
 	var lp: Vector2 = at.call(length / 2.0, 0.16)
-	label.transform = _kit.frame * Transform3D(Basis(Vector3.UP, {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]), Vector3(lp.x, top - 0.41, lp.y))
-	_into.add_child(label)
-	sink.add_label(_kit.house, label)
+	var xf := _kit.frame * Transform3D(Basis(Vector3.UP, {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]), Vector3(lp.x, top - 0.41, lp.y))
+	var into := _into
+	var house := _kit.house
+	var sign_text := String(look.shop.name)
+	_late.append(func() -> void:
+		var label := Label3D.new()
+		label.text = sign_text
+		label.font_size = 80
+		label.pixel_size = 0.0055
+		label.modulate = Color("#fbf6ea")
+		label.outline_size = 0
+		label.transform = xf
+		into.add_child(label)
+		sink.add_label(house, label))
 
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement

@@ -32,7 +32,14 @@ var _uv2s := PackedVector2Array()
 var house := 0
 var _houses := PackedFloat32Array()
 
-static var _cache := {}
+## Formes déjà calculées. Deux casiers : un pour le jeu, un pour le constructeur du décor, qui travaille
+## sur un autre cœur en même temps (WorldBuilder) et ne doit jamais lire ce que l'autre écrit.
+static var _shapes := {}
+static var _shapes_aside := {}
+
+
+static func _bank() -> Dictionary:
+	return _shapes if OS.get_thread_caller_id() == OS.get_main_thread_id() else _shapes_aside
 
 
 ## Ajoute une forme (tableaux de maillage) déplacée par xf, d'une couleur.
@@ -179,33 +186,110 @@ static func _c(color: Variant) -> Color:
 
 static func cylinder_arrays(r_top: float, r_bottom: float, h: float, seg := 14) -> Array:
 	var key := "cyl:%s:%s:%s:%s" % [r_top, r_bottom, h, seg]
-	if not _cache.has(key):
-		var m := CylinderMesh.new()
-		m.top_radius = r_top
-		m.bottom_radius = r_bottom
-		m.height = h
-		m.radial_segments = seg
-		m.rings = 1
-		_cache[key] = m.get_mesh_arrays()
-	return _cache[key]
+	var bank := _bank()
+	if not bank.has(key):
+		bank[key] = _cylinder(r_top, r_bottom, h, seg)
+	return bank[key]
 
 
 static func sphere_arrays(r: float, seg := 12) -> Array:
 	var key := "sph:%s:%s" % [r, seg]
-	if not _cache.has(key):
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = r * 2
-		m.radial_segments = seg
-		m.rings = maxi(4, seg / 2)
-		_cache[key] = m.get_mesh_arrays()
-	return _cache[key]
+	var bank := _bank()
+	if not bank.has(key):
+		bank[key] = ball_arrays(r, seg, maxi(4, seg / 2))
+	return bank[key]
+
+
+# Les formes simples sont calculées ici plutôt que demandées à Godot (CylinderMesh…) : relire un maillage
+# passe par la carte graphique, donc attend l'image suivante quand on n'est pas dans le fil principal.
+
+## Boule : anneaux de sommets du pôle haut au pôle bas.
+static func ball_arrays(r: float, seg: int, rings: int) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for j in rings + 2:
+		var a := PI * j / (rings + 1)
+		for i in seg + 1:
+			var u := TAU * i / seg
+			var d := Vector3(sin(u) * sin(a), cos(a), cos(u) * sin(a))
+			v.append(d * r)
+			n.append(d)
+	return _grid(v, n, _weave(rings + 2, seg + 1, 0))
+
+
+## Tronc de cône debout, centré, avec ses deux couvercles.
+static func _cylinder(top: float, bottom: float, h: float, seg: int) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	for j in 3:
+		var k := j / 2.0
+		for i in seg + 1:
+			var u := TAU * i / seg
+			v.append(Vector3(sin(u) * lerpf(top, bottom, k), h * (0.5 - k), cos(u) * lerpf(top, bottom, k)))
+			n.append(Vector3(sin(u), (bottom - top) / h, cos(u)).normalized())
+	var idx := _weave(3, seg + 1, 0)
+	for side: Array in [[top, 1.0], [bottom, -1.0]]:
+		if side[0] <= 0.0:
+			continue
+		var c := v.size()
+		v.append(Vector3(0, h * 0.5 * side[1], 0))
+		n.append(Vector3(0, side[1], 0))
+		for i in seg + 1:
+			var u := TAU * i / seg
+			v.append(Vector3(sin(u) * side[0], h * 0.5 * side[1], cos(u) * side[0]))
+			n.append(Vector3(0, side[1], 0))
+			if i > 0:
+				idx.append_array([c, c + i + 1, c + i] if side[1] > 0.0 else [c, c + i, c + i + 1])
+	return _grid(v, n, idx)
+
+
+## Boîte à arêtes vives.
+static func _sharp_box(half: Vector3) -> Array:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var idx := PackedInt32Array()
+	for ax in 3:
+		for s: float in [1.0, -1.0]:
+			var d := Vector3.ZERO
+			d[ax] = s
+			var a := Vector3.ZERO
+			a[(ax + 1) % 3] = half[(ax + 1) % 3]
+			var b := Vector3.ZERO
+			b[(ax + 2) % 3] = half[(ax + 2) % 3] * s
+			var c := v.size()
+			for q: Vector3 in [-a - b, a - b, a + b, b - a]:
+				v.append(d * half + q)
+				n.append(d)
+			# Godot : faces avant dans le sens horaire vues de l'extérieur.
+			idx.append_array([c, c + 2, c + 1, c, c + 3, c + 2])
+	return _grid(v, n, idx)
+
+
+## Triangles d'une nappe de rangs × colonnes sommets.
+static func _weave(rows: int, cols: int, base: int) -> PackedInt32Array:
+	var idx := PackedInt32Array()
+	for j in range(1, rows):
+		for i in range(1, cols):
+			var a := base + (j - 1) * cols + i
+			var b := base + j * cols + i
+			idx.append_array([a - 1, a, b - 1, a, b, b - 1])
+	return idx
+
+
+static func _grid(v: PackedVector3Array, n: PackedVector3Array, idx: PackedInt32Array) -> Array:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = n
+	arrays[Mesh.ARRAY_INDEX] = idx
+	return arrays
 
 
 ## Toit à quatre pans : un faîte le long du grand côté (une pointe si la base est carrée), posé à y = 0.
 static func hip_arrays(w: float, d: float, h: float) -> Array:
 	var key := "hip:%s:%s:%s" % [w, d, h]
-	if not _cache.has(key):
+	var bank := _bank()
+	if not bank.has(key):
 		var half := absf(w - d) / 2.0
 		var r0 := Vector3(-half, h, 0) if w >= d else Vector3(0, h, -half)
 		var r1 := -r0 + Vector3(0, 2.0 * h, 0)
@@ -218,14 +302,15 @@ static func hip_arrays(w: float, d: float, h: float) -> Array:
 		if half < 0.05:
 			var top := Vector3(0, h, 0)
 			tris = [[a, b, top], [b, c, top], [c, e, top], [e, a, top]]
-		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
-	return _cache[key]
+		bank[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return bank[key]
 
 
 ## Tronc de pyramide (brisis d'un toit mansardé) : base w × d, rétréci de inset en haut, sans dessus.
 static func frustum_arrays(w: float, d: float, h: float, inset: float) -> Array:
 	var key := "fru:%s:%s:%s:%s" % [w, d, h, inset]
-	if not _cache.has(key):
+	var bank := _bank()
+	if not bank.has(key):
 		var lo := [Vector3(-w / 2, 0, -d / 2), Vector3(w / 2, 0, -d / 2), Vector3(w / 2, 0, d / 2), Vector3(-w / 2, 0, d / 2)]
 		var tris := []
 		for i in 4:
@@ -233,15 +318,16 @@ static func frustum_arrays(w: float, d: float, h: float, inset: float) -> Array:
 			var hi := func(v: Vector3) -> Vector3: return Vector3(v.x - signf(v.x) * inset, h, v.z - signf(v.z) * inset)
 			tris.append([lo[i], lo[j], hi.call(lo[j])])
 			tris.append([lo[i], hi.call(lo[j]), hi.call(lo[i])])
-		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.5, 0))
-	return _cache[key]
+		bank[key] = _flat_triangles(tris, Vector3(0, h * 0.5, 0))
+	return bank[key]
 
 
 ## Toit en dents de scie (atelier) : n dents le long de X ; le côté droit de chaque dent est vertical
 ## (rendu à part, vitré). Posé à y = 0, joues fermées.
 static func saw_arrays(w: float, d: float, h: float, n: int) -> Array:
 	var key := "saw:%s:%s:%s:%d" % [w, d, h, n]
-	if not _cache.has(key):
+	var bank := _bank()
+	if not bank.has(key):
 		var parts := [PackedVector3Array(), PackedVector3Array()]
 		for k in n:
 			var x0 := -w / 2 + w * k / n
@@ -259,14 +345,15 @@ static func saw_arrays(w: float, d: float, h: float, n: int) -> Array:
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = parts[0]
 		arrays[Mesh.ARRAY_NORMAL] = parts[1]
-		_cache[key] = arrays
-	return _cache[key]
+		bank[key] = arrays
+	return bank[key]
 
 
 ## Toit à deux pentes : faîte le long de X, posé à y = 0.
 static func gable_arrays(length: float, width: float, h: float, ends := true) -> Array:
 	var key := "gable:%s:%s:%s:%s" % [length, width, h, ends]
-	if not _cache.has(key):
+	var bank := _bank()
+	if not bank.has(key):
 		var l := length / 2
 		var wd := width / 2
 		var a := Vector3(-l, 0, -wd)
@@ -278,19 +365,20 @@ static func gable_arrays(length: float, width: float, h: float, ends := true) ->
 		var tris := [[a, b, f], [a, f, e], [d, e, f], [d, f, c]]
 		if ends:
 			tris.append_array([[a, e, d], [b, c, f]])
-		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
-	return _cache[key]
+		bank[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return bank[key]
 
 
 ## Pignons d'un toit à deux pentes (faîte le long de X) : deux triangles de mur aux bouts, posés à y = 0.
 static func gable_ends(length: float, width: float, h: float) -> Array:
 	var key := "gable_ends:%s:%s:%s" % [length, width, h]
-	if not _cache.has(key):
+	var bank := _bank()
+	if not bank.has(key):
 		var l := length / 2
 		var wd := width / 2
 		var tris := [[Vector3(-l, 0, -wd), Vector3(-l, 0, wd), Vector3(-l, h, 0)], [Vector3(l, 0, -wd), Vector3(l, 0, wd), Vector3(l, h, 0)]]
-		_cache[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
-	return _cache[key]
+		bank[key] = _flat_triangles(tris, Vector3(0, h * 0.3, 0))
+	return bank[key]
 
 
 ## Triangles à facettes ; l'ordre des sommets est corrigé pour que la face regarde vers l'extérieur.
@@ -323,16 +411,15 @@ static func _flat_triangles(tris: Array, center: Vector3) -> Array:
 static func rounded_box(w: float, h: float, d: float, radius := 0.12, seg := 2) -> Array:
 	var r := minf(radius, minf(w, minf(h, d)) / 2.0 - 0.001)
 	var key := "rb:%.3f:%.3f:%.3f:%.3f:%d" % [w, h, d, r, seg]
-	if _cache.has(key):
-		return _cache[key]
+	var bank := _bank()
+	if bank.has(key):
+		return bank[key]
 	var half := Vector3(w, h, d) / 2.0
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	if r <= 0.005:
-		var bm := BoxMesh.new()
-		bm.size = Vector3(w, h, d)
-		arrays = bm.get_mesh_arrays()
-		_cache[key] = arrays
+		arrays = _sharp_box(half)
+		bank[key] = arrays
 		return arrays
 	var inner := half - Vector3(r, r, r)
 	# Coordonnées le long d'un axe : serrées près des bords pour bien arrondir.
@@ -394,7 +481,7 @@ static func rounded_box(w: float, h: float, d: float, radius := 0.12, seg := 2) 
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
-	_cache[key] = arrays
+	bank[key] = arrays
 	return arrays
 
 

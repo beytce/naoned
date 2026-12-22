@@ -100,6 +100,9 @@ const GROUPS := [
 	["Rues vivantes", "street_life"],
 	["Commissariat et vêtements", "station_and_clothes"],
 	["Manettes", "gamepads"],
+	["Saut", "jump"],
+	["Mouvements lissés", "glide"],
+	["Décor sur un autre cœur", "decor_thread"],
 	["Voitures abîmées", "car_damage"],
 	["Mobilier de rue", "street_props"],
 	["Corps et tonneaux", "bodies_and_rolls"],
@@ -1993,12 +1996,149 @@ func _test_gamepads() -> void:
 				return e.button_index
 		return -1
 	Controls.setup("nintendo")
-	check(button.call("action") == JOY_BUTTON_B and button.call("ui_accept") == JOY_BUTTON_B and button.call("ui_cancel") == JOY_BUTTON_A
-		and Controls.pad("action") == "A", "Switch : action et validation sur « A » (à droite), retour sur « B »")
+	check(button.call("ui_accept") == JOY_BUTTON_B and button.call("ui_cancel") == JOY_BUTTON_A and Controls.pad("confirm") == "A",
+		"Switch : validation sur « A » (à droite), retour sur « B »")
+	check(Controls.pad("action") == "X" and Controls.pad("jump") == "B", "Switch : action sur « X » (en haut), saut sur « B » (en bas)")
 	Controls.setup("playstation")
-	check(button.call("action") == JOY_BUTTON_A and button.call("ui_cancel") == JOY_BUTTON_B and Controls.pad("action") == "Croix",
-		"PlayStation : action sur Croix, retour sur Rond")
+	check(button.call("ui_accept") == JOY_BUTTON_A and button.call("ui_cancel") == JOY_BUTTON_B, "PlayStation : validation sur Croix, retour sur Rond")
+	check(button.call("action") == JOY_BUTTON_Y and Controls.pad("action") == "Triangle", "Triangle : monter en voiture et agir")
+	check(button.call("jump") == JOY_BUTTON_A and Controls.pad("jump") == "Croix", "Croix : sauter")
+	check(button.call("weapon_next") == JOY_BUTTON_LEFT_SHOULDER, "L1 : changer d'arme")
+	check(button.call("sprint") == JOY_BUTTON_LEFT_STICK, "clic du stick gauche : courir")
+	var trigger := InputMap.action_get_events("attack").filter(func(e): return e is InputEventJoypadMotion and e.axis == JOY_AXIS_TRIGGER_RIGHT)
+	check(trigger.size() == 1, "R2 : frapper")
+	# Un clic du stick lance la course, elle tient sans rien appuyer, et s'arrête quand on lâche le stick.
+	Input.action_press("move_right")
+	await physics_frame
+	check(not Controls.running(), "stick poussé : on marche")
+	Input.action_press("sprint")
+	await physics_frame
+	var on := Controls.running()
+	Input.action_release("sprint")
+	for i in 40:
+		await physics_frame
+		on = on and Controls.running()
+	check(on, "un clic du stick : on court tant qu'on le pousse")
+	Input.action_release("move_right")
+	for i in 60:
+		await physics_frame
+		await process_frame
+		Controls.running()
+		OS.delay_msec(12)
+	check(not Controls.running(), "stick lâché : la course s'arrête")
 	Controls.setup()
+
+
+func _test_jump() -> void:
+	var w := ZoneWorld.new(ZONE)
+	check(w.colliders.all(func(c): return ZoneWorld.top_of(c) > 1.3 or c.tag != "building"), "on ne saute pas par-dessus une maison")
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.4, 0.8, 6.0)
+	shape.shape = box
+	shape.position = Vector3(3.0, 0.4, 0)
+	wall.add_child(shape)
+	scene.add_child(wall)
+	var p := Player.new()
+	p.footing = func(q: Vector2, h: float) -> float: return 0.8 if absf(q.x - 3.0) < 0.2 and absf(q.y) < 3.0 and h > 0.7 else 0.0
+	scene.add_child(p)
+	await physics_frame
+	var go := func(frames: int, dir: Vector2, held: bool) -> float:
+		var top := 0.0
+		for i in frames:
+			await physics_frame
+			p.walk(1.0 / 60, dir, true, held)
+			top = maxf(top, p.hop)
+		return top
+	var tall: float = await go.call(1, Vector2.ZERO, false)
+	p.ask_jump()
+	tall = await go.call(60, Vector2.ZERO, true)
+	check(tall > 1.1 and tall < 1.5 and not p.jumping and p.hop == 0.0, "saut : il monte de %.2f m et retombe sur ses pieds" % tall)
+	p.ask_jump()
+	await go.call(3, Vector2.ZERO, true)
+	var small: float = await go.call(50, Vector2.ZERO, false)
+	check(small > 0.25 and small < tall * 0.7, "appui bref : petit saut (%.2f m)" % small)
+	p.pos2 = Vector2.ZERO
+	p.vel2 = Vector2.ZERO
+	await go.call(80, Vector2.RIGHT, false)
+	check(p.pos2.x < 2.6, "un muret arrête celui qui court (%.2f m)" % p.pos2.x)
+	p.pos2 = Vector2(0.8, 0)
+	p.vel2 = Vector2(6, 0)
+	p.ask_jump()
+	await go.call(50, Vector2.RIGHT, true)
+	check(p.pos2.x > 3.6, "en sautant, il passe par-dessus (%.2f m)" % p.pos2.x)
+	p.stun_time = 1.0
+	p.ask_jump()
+	var stuck: float = await go.call(20, Vector2.ZERO, true)
+	check(stuck == 0.0, "à terre, on ne saute pas")
+	scene.queue_free()
+
+
+func _test_glide() -> void:
+	# Deux tours à 1 m d'écart : à mi-chemin du tour, on le dessine au milieu.
+	var g := Glide.new()
+	var was := [Glide.tick, Glide.part]
+	g.step(Vector2.ZERO, 0.0)
+	Glide.tick += 1
+	g.step(Vector2(1, 0), 1.0)
+	Glide.part = 0.5
+	g.show()
+	check(g.pos.is_equal_approx(Vector2(0.5, 0)) and is_equal_approx(g.yaw, 0.5), "mouvement lissé : dessiné entre deux tours")
+	Glide.part = 1.0
+	g.show()
+	check(g.pos.is_equal_approx(Vector2(1, 0)), "au bout du tour, il est à sa place")
+	Glide.tick += 1
+	g.step(Vector2(80, 0), 1.0)
+	Glide.part = 0.1
+	g.show()
+	check(g.pos == Vector2(80, 0), "posé ailleurs : il y apparaît d'un coup, sans traverser la ville")
+	# Passant lointain : un pas pour trois tours, étalé sur trois tours.
+	Glide.tick += 1
+	g.step(Vector2(83, 0), 1.0, 3)
+	Glide.tick += 1
+	Glide.part = 0.5
+	g.show()
+	check(g.pos.is_equal_approx(Vector2(81.5, 0)), "un pas sur trois tours avance régulièrement (%.2f)" % g.pos.x)
+	Glide.tick = was[0]
+	Glide.part = was[1]
+
+
+## Le décor construit sur un autre cœur est le même que celui construit sur place.
+func _test_decor_thread() -> void:
+	if not WorldBuilder.threaded():
+		return
+	var w := ZoneWorld.new(ZONE)
+	var at := Vector2(254, 186)
+	var count := func(b: WorldBuilder) -> Dictionary:
+		var out := {}
+		for key: Vector2i in b._built:
+			if b._tiles[key].mesh and b._rect_distance(b._tiles[key].rect, at) < 1.0:
+				out[key] = (b._tiles[key].mesh.mesh as ArrayMesh).surface_get_array_len(0)
+		return out
+	var here := WorldBuilder.new(w)
+	root.add_child(here.build())
+	here.build_around(at)
+	var aside := WorldBuilder.new(w)
+	root.add_child(aside.build())
+	var t0 := Time.get_ticks_msec()
+	var worst := 0
+	while (count.call(aside) as Dictionary).is_empty() and Time.get_ticks_msec() - t0 < 60000:
+		var t1 := Time.get_ticks_usec()
+		aside.update(at, 5000)
+		worst = maxi(worst, Time.get_ticks_usec() - t1)
+		await process_frame
+	var a: Dictionary = count.call(here)
+	var b: Dictionary = count.call(aside)
+	check(not b.is_empty() and b.keys().all(func(k): return a[k] == b[k]), "décor construit sur un autre cœur : identique (%s, %s)" % [a, b])
+	check(worst < 25000, "pendant ce temps, le jeu n'attend pas (%.1f ms au pire)" % (worst / 1000.0))
+	aside.update(at, 5000)
+	aside.close()
+	check(aside._task < 0, "on quitte en plein travail : le constructeur s'arrête proprement")
+	here.root.queue_free()
+	aside.root.queue_free()
 
 
 func _test_car_damage() -> void:

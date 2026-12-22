@@ -255,6 +255,26 @@ func nearest(p: Vector2, filter := Callable()) -> Dictionary:
 	return best
 
 
+func _flatten(key: Vector2i) -> void:
+	var road := PackedVector2Array()
+	var any := PackedVector2Array()
+	for item: Array in _grid[key]:
+		var st: Dictionary = streets[item[0]]
+		var three := PackedVector2Array([st.points[item[1]], st.points[item[1] + 1], Vector2(half_at(st, st.cum[item[1]]), 0)])
+		any.append_array(three)
+		if is_road(st):
+			road.append_array(three)
+	_flat_road[key] = road
+	_flat_any[key] = any
+
+
+## Range toutes les cases d'avance : ensuite plus rien n'est écrit, on peut lire de plusieurs cœurs à la fois.
+func settle() -> void:
+	for key in _grid:
+		if not _flat_any.has(key):
+			_flatten(key)
+
+
 ## Sur une chaussée (ou une ruelle, un escalier si any_kind) ? margin élargit la rue.
 ## (Question posée des milliers de fois par seconde : les tronçons de chaque case sont rangés à plat.)
 func on_street(p: Vector2, margin := 0.0, any_kind := false) -> bool:
@@ -263,12 +283,7 @@ func on_street(p: Vector2, margin := 0.0, any_kind := false) -> bool:
 		return false
 	var flat: Dictionary = _flat_any if any_kind else _flat_road
 	if not flat.has(key):
-		var segs := PackedVector2Array()
-		for item: Array in _grid[key]:
-			var st: Dictionary = streets[item[0]]
-			if any_kind or is_road(st):
-				segs.append_array([st.points[item[1]], st.points[item[1] + 1], Vector2(half_at(st, st.cum[item[1]]), 0)])
-		flat[key] = segs
+		_flatten(key)
 	var list: PackedVector2Array = flat[key]
 	var best := INF
 	var half := 0.0

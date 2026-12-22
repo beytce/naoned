@@ -265,19 +265,33 @@ func _sort_walkers(npcs: Array[Npc]) -> void:
 
 ## Calcule les commandes de chaque habitant pour ce tour (rangées dans v.ai_controls).
 ## Renvoie les événements à montrer : [{kind: "honk"|"wreck", v}].
+const THINK_EVERY := 2
+var _turn := 0
+
+
 func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[Npc]) -> Array:
 	var events := []
 	_vehicles = vehicles
 	_sort_walkers(npcs)
+	_turn += 1
+	var i := 0
 	for d in drivers.duplicate():
 		var v: Vehicle = d.v
+		i += 1
 		if v.wrecked:
 			events.append({"kind": "wreck", "v": v})
 			continue
 		if v.last_hit > 3.0:
 			v.say(LINES.crash[rng.randi() % LINES.crash.size()], 2.0)
 		v.last_hit = 0.0
-		_drive(d, delta, player, vehicles, npcs, events)
+		# Un conducteur regarde et décide un tour sur deux (chacun le sien), un sur quatre hors de l'écran, et
+		# garde le pied où il est entre-temps.
+		d.late = float(d.get("late", 0.0)) + delta
+		if (_turn + i) % (THINK_EVERY if v.seen or d.has("halt") else THINK_EVERY * 2) != 0 and not v.ai_controls.is_empty():
+			continue
+		var dt: float = d.late
+		d.late = 0.0
+		_drive(d, dt, player, vehicles, npcs, events)
 	return events
 
 

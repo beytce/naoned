@@ -117,6 +117,10 @@ var thrown := 0.0
 var style := "citadine"
 ## Route mouillée 0…1 (météo, étape 18) : la voiture du joueur glisse dans les virages et freine moins.
 static var road_wet := 0.0
+## Sa position à l'écran (étape 34), et s'il y est ; images passées hors champ depuis la dernière mise à jour.
+var glide := Glide.new()
+var seen := true
+var unseen_t := 0.0
 ## Sens réel du déplacement (il rattrape le capot plus lentement sur route mouillée).
 var _travel := Vector2.ZERO
 var spec: Dictionary = SPEC

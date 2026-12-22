@@ -11,6 +11,8 @@ signal quit_requested
 
 const C := preload("res://scripts/render/palette.gd")
 const TIPS := [
+	"À la manette, un clic du stick gauche lance la course. Elle tient tant qu'on avance.",
+	"Un saut bien placé passe par-dessus un muret ou une haie basse, et permet de grimper sur un banc.",
 	"Les témoins appellent la police au bout de 4 secondes : on peut les en empêcher.",
 	"Hors de vue de la police, les étoiles finissent par s'éteindre.",
 	"Gégé, au garage Clé-de-Douze, rachète les voitures volées. Pas celles du quartier.",

@@ -96,8 +96,13 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 	var list := near(player_pos, NEAR)
 	list.sort_custom(func(a, b): return Vector2(slots[a][0], slots[a][1]).distance_squared_to(player_pos) \
 		< Vector2(slots[b][0], slots[b][1]).distance_squared_to(player_pos))
+	var made := false
 	for i in list:
 		if cars.size() >= MAX_CARS:
+			break
+		if made and not force:
+			# Une voiture à la fois, la suivante dans un instant : pas d'à-coup.
+			_t = 0.07
 			break
 		if cars.has(i) or emptied.has(i) or not occupied(i):
 			continue
@@ -114,3 +119,4 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 		var style := VEHICLES.pick(MIX, rng)
 		cars[i] = _spawn.call({"id": "g%d" % i, "kind": "parked", "style": style,
 			"color": COLORS[rng.randi() % COLORS.size()], "x": p.x, "y": p.y, "heading": float(slots[i][2])})
+		made = true

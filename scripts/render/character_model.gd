@@ -244,6 +244,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		_mesh(body, ["clipboard_0"], GEAR_COLORS, {})
 		pose = "check"
 	var build: float = look.get("build", 1.0)
+	_build = build
 	body.scale = Vector3(build, 1, build)
 	head.scale = Vector3(1.0 / build, 1, 1.0 / build) * HEAD_SIZE
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
@@ -345,7 +346,7 @@ func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary) 
 				used[m] = _color_of(m, colors)
 				key += "|%s%s%d" % [m, (used[m] as Color).to_html(false), int(kinds.get(m, KIND.get(m, 0)))]
 	if not _merged.has(key):
-		if _merged.size() > 600:
+		if _merged.size() > 3000:
 			_merged.clear()
 		_merged[key] = _merge(names, used, kinds)
 	var mi := MeshInstance3D.new()
@@ -550,10 +551,86 @@ static func _bend(to: Vector2, l1: float, l2: float) -> Vector3:
 	return Vector3(atan2(to.x, -to.y), a, b)
 
 
+## Le joueur : gestes liés les uns aux autres (inertie, ressorts, passages en douceur d'une pose à l'autre).
+## Les passants s'en passent : on ne le voit pas de loin, et ils sont nombreux.
+var supple := false
+var _pace := 0.0
+var _surge := 0.0
+var _lean_v := 0.0
+## Saut (étape 34) : en l'air ou non, vitesse verticale (m/s), hauteur au-dessus de ce qui est dessous (m).
+var airborne := false
+var rise := 0.0
+var lift := 0.0
+var _air_k := 0.0
+## Ressort d'écrasement : négatif = tassé (retombée), positif = étiré (envol).
+var _squash := 0.0
+var _squash_v := 0.0
+var _build := 1.0
+## Hors de l'écran : inutile de bouger bras et jambes (étape 34).
+var unseen := false
+var _joints: Array[Node3D] = []
+var _pose := PackedVector3Array()
+
+
+## Retombée : la figurine se tasse puis rebondit (weight : 0…1).
+func bounce(weight: float) -> void:
+	_squash_v -= 1.2 + 2.6 * weight
+
+
+## En l'air : un genou monte, les bras s'ouvrent ; les jambes se tendent vers le sol en redescendant.
+func _airborne_pose(delta: float) -> void:
+	_air_k = move_toward(_air_k, 1.0 if airborne else 0.0, delta * (11.0 if airborne else 9.0))
+	if _air_k > 0.0:
+		var k := smoothstep(0.0, 1.0, _air_k)
+		var down := smoothstep(2.5, -5.0, rise)
+		leg_l.rotation.z = lerpf(leg_l.rotation.z, lerpf(1.15, 0.55, down), k)
+		shin_l.rotation.z = lerpf(shin_l.rotation.z, lerpf(-1.35, -0.45, down), k)
+		leg_r.rotation.z = lerpf(leg_r.rotation.z, lerpf(-0.35, 0.12, down), k)
+		shin_r.rotation.z = lerpf(shin_r.rotation.z, lerpf(-0.75, -0.3, down), k)
+		var open := lerpf(0.55, 1.15, down)
+		arm_l.rotation = arm_l.rotation.lerp(Vector3(open, 0, 0.5), k)
+		arm_r.rotation = arm_r.rotation.lerp(Vector3(-open, 0, 0.35), k)
+		fore_l.rotation.z = lerpf(fore_l.rotation.z, 0.55, k)
+		fore_r.rotation.z = lerpf(fore_r.rotation.z, 0.55, k)
+		body.rotation.z = lerpf(body.rotation.z, lerpf(-0.16, -0.04, down), k)
+	var dt := minf(delta, 0.033)
+	var goal := clampf(rise * 0.014, -0.02, 0.09) if airborne else 0.0
+	_squash_v += ((goal - _squash) * 260.0 - _squash_v * 19.0) * dt
+	_squash = clampf(_squash + _squash_v * dt, -0.24, 0.16)
+	var girth := _build * (1.0 - _squash * 0.45)
+	body.scale = Vector3(girth, 1.0 + _squash, girth)
+	if shadow:
+		# L'ombre reste par terre et se resserre quand il monte.
+		shadow.position.y = 0.03 - lift / maxf(0.1, scale.y)
+		shadow.scale = Vector3.ONE * (1.0 - clampf(lift * 0.22, 0.0, 0.4))
+
+
+## Chaque articulation rejoint sa nouvelle pose en un instant au lieu d'y sauter.
+func _settle(delta: float, rate: float) -> void:
+	if _joints.is_empty():
+		_joints = [arm_l, arm_r, fore_l, fore_r, leg_l, leg_r, shin_l, shin_r, head, body]
+		for j in _joints:
+			_pose.append(j.rotation)
+		return
+	var k := 1.0 - exp(-rate * delta)
+	for i in _joints.size():
+		_pose[i] = _pose[i].lerp(_joints[i].rotation, k)
+		_joints[i].rotation = _pose[i]
+
+
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
 ## tumble : rotation en plus (corps projeté qui tourne, ou qui titube).
 func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false, tumble := 0.0) -> void:
 	_time += delta
+	if unseen:
+		return
+	if supple and delta > 0.0:
+		# L'allure suit la vitesse avec un temps d'inertie ; le buste part en avant quand il s'élance et se
+		# redresse quand il freine.
+		var was := _pace
+		_pace = lerpf(_pace, speed, 1.0 - exp(-13.0 * delta))
+		_surge = lerpf(_surge, clampf((_pace - was) / delta * 0.013, -0.2, 0.22), 1.0 - exp(-12.0 * delta))
+		speed = _pace
 	var moving := minf(1.0, speed / 1.6)
 	var run := smoothstep(2.6, 5.5, speed)
 	phase += delta * (3.6 + speed * lerpf(2.7, 1.9, run))
@@ -585,7 +662,15 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if delta > 0.0:
 		var turn := angle_difference(_last_yaw, rotation.y) / delta
 		_last_yaw = rotation.y
-		_lean = lerpf(_lean, clampf(turn * 0.06 * moving, -0.3, 0.3), minf(1.0, delta * 8.0))
+		if supple:
+			# Ressort : il se couche dans le virage et se relève avec un léger balancement.
+			var dt := minf(delta, 0.033)
+			_lean_v += ((clampf(turn * 0.055 * moving, -0.34, 0.34) - _lean) * 130.0 - _lean_v * 15.0) * dt
+			_lean += _lean_v * dt
+			body.rotation.z -= _surge
+			head.rotation.z += _surge * 0.6
+		else:
+			_lean = lerpf(_lean, clampf(turn * 0.06 * moving, -0.3, 0.3), minf(1.0, delta * 8.0))
 		body.rotation.x += _lean
 	if expression != _shown and Engine.get_process_frames() != _face_frame:
 		_face_frame = Engine.get_process_frames()
@@ -609,6 +694,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.9, fall)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.1, fall)
 		shin_l.rotation.z = lerpf(shin_l.rotation.z, -0.6, fall)
+	if supple:
+		_airborne_pose(delta)
 	if roll > 0.0:
 		# Culbute en avant, roulé en boule (le corps tourne autour de son ventre).
 		var ball := sin(roll * PI)
@@ -667,6 +754,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		head.rotation = Vector3(0, 0.0, -0.28)
 	# Coups et visée par-dessus la marche
 	var gun := weapon in GUNS
+	var quick := swing > 0.0 or aim > 0.0
 	if swing > 0:
 		swing = maxf(0.0, swing - delta * 4.0)
 		# Bras armé en arrière, puis détente vers l'avant avec tout le buste.
@@ -718,3 +806,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation = Vector3(-0.5, 0, 2.6 - shake)
 		fore_l.rotation = Vector3(0, 0, 0.45)
 		fore_r.rotation = Vector3(0, 0, 0.45)
+	if supple:
+		_settle(delta, 70.0 if quick or roll > 0.0 else 32.0)
+		if gun and _held:
+			_held.rotation.z = -(arm_r.rotation.z + fore_r.rotation.z) - (0.0 if aim > 0 else 0.55)

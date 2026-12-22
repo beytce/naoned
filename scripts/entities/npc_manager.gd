@@ -514,6 +514,10 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 	var events := []
 	shop_life.crowd = crowd
 	shop_life.update(delta, player.pos2, world.interior_at(player.pos2))
+	_rolling.clear()
+	for v in vehicles:
+		if absf(v.speed) >= 2.0:
+			_rolling.append(v)
 	for n: Npc in npcs.duplicate():
 		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
 			shop_life.release(n)
@@ -523,7 +527,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		delta = frame_delta
 		n.catch_up = 1.0
 		if n.state in CALM and not n.police and (_tick + n.id_number()) % 3 != 0 \
-				and n.pos2.distance_squared_to(player.pos2) > CALM_AWAY * CALM_AWAY:
+				and (not n.seen or n.pos2.distance_squared_to(player.pos2) > CALM_AWAY * CALM_AWAY):
 			n.lag += frame_delta
 			n.skipped += 1
 			continue
@@ -543,7 +547,6 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		if n.state == Npc.State.FIXED:
 			if not n.visible or n.pos2.distance_squared_to(player.pos2) > 8100.0:
 				continue
-			n.model.rotation.y = -n.facing
 			n.model.expression = "fear" if n.has_meta("hands_up") else ""
 			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
@@ -563,10 +566,13 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			else:
 				_move(n, delta, player)
 		if n.state != Npc.State.SIT:
-			_contacts(n, player, vehicles)
+			_contacts(n, player)
 		if n.state == Npc.State.FIGHT:
 			_fight(n, delta, player, events)
-		n.model.rotation.y = -n.facing
+		if not n.seen:
+			n.stagger = maxf(0.0, n.stagger - delta)
+			n.model.sit = 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0
+			continue
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
 		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0, delta * 4.0)
 		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT, Npc.State.BUS]
@@ -1176,12 +1182,16 @@ func _untangle(n: Npc, still: bool, delta: float) -> void:
 		n.target = back
 
 
-func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
+## Les voitures qui roulent, listées une fois par tour.
+var _rolling: Array[Vehicle] = []
+
+
+func _contacts(n: Npc, player: Player) -> void:
 	# Voitures qui roulent
-	for v in vehicles:
-		var speed := absf(v.speed)
-		if speed < 2:
+	for v in _rolling:
+		if v.pos2.distance_squared_to(n.pos2) > 64.0:
 			continue
+		var speed := absf(v.speed)
 		for c in v.contact_circles():
 			var d := n.pos2 - c
 			var m: float = v.spec.width / 2.0 + 0.1 + Npc.RADIUS

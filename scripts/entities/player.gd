@@ -8,8 +8,9 @@ const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
 
 const LAYER := 2
 const RADIUS := 0.35
-const WALK := 2.4
-const RUN := 6.8
+## Stick à fond : pas vif ; stick à moitié : on flâne. La course se lance d'un clic du stick gauche.
+const WALK := 3.0
+const RUN := 7.2
 
 ## Blouson turquoise sur marinière, jean retroussé, baskets rouges ; un visage d'adulte (barbe de trois jours).
 const LOOK := {
@@ -31,6 +32,8 @@ var vehicle: Vehicle = null:
 		vehicle = v
 		if v == null:
 			riding = false
+		else:
+			land()
 ## Passager du bus (étape 22) : il est dans le véhicule mais ne le conduit pas.
 var riding := false
 ## Le véhicule qu'il conduit (null à pied ou en passager).
@@ -85,13 +88,92 @@ var cover_dir := Vector2.ZERO
 var combo := 0
 var combo_t := 99.0
 
+## Saut (étape 34). hop : hauteur des pieds au-dessus du sol (m) ; on peut retomber sur un banc ou un
+## muret et y rester debout. À part du vol plané d'un corps projeté (air), qui lui échappe au joueur.
+const JUMP_SPEED := 6.3
+## On monte moins vite qu'on ne retombe, et un appui bref fait un petit saut.
+const JUMP_RISE := 15.0
+const JUMP_FALL := 23.0
+const JUMP_CUT := 34.0
+## Un appui juste avant de toucher terre compte encore (s).
+const JUMP_BUFFER := 0.13
+var hop := 0.0
+## Au tour d'avant (l'image se dessine entre deux tours), et ce qu'il y a sous les pieds.
+var hop_before := 0.0
+var air_before := 0.0
+var under := 0.0
+var hop_v := 0.0
+var jumping := false
+var _jump_wait := 0.0
+## Vitesse de chute au dernier contact avec le sol (m/s), 0 sinon : lue puis remise à zéro par le jeu.
+var landed := 0.0
+## Hauteur de ce sur quoi on peut se tenir en un point : (position, hauteur des pieds) → m (0 : le sol).
+var footing: Callable
+var _shape: CollisionShape3D
+
+
+## Demande un saut ; il part tout de suite, ou dès que les pieds touchent terre si c'est imminent.
+func ask_jump() -> void:
+	_jump_wait = JUMP_BUFFER
+
+
+## Les deux pieds par terre, sans élan (monter en voiture, tomber, être déplacé).
+func land() -> void:
+	hop = 0.0
+	hop_before = 0.0
+	under = 0.0
+	hop_v = 0.0
+	jumping = false
+	_jump_wait = 0.0
+	if _shape:
+		_place_shape()
+
+
+func _can_jump() -> bool:
+	return alive and not jumping and vehicle == null and stun_time <= 0.0 and air <= 0.0 and roll_time <= 0.0 and carrying == ""
+
+
+## Un pas du saut. held : le bouton est encore enfoncé.
+func _step_hop(delta: float, held: bool) -> void:
+	under = float(footing.call(pos2, hop)) if footing.is_valid() and not carried else 0.0
+	if _jump_wait > 0.0:
+		_jump_wait -= delta
+		if _can_jump():
+			_jump_wait = 0.0
+			jumping = true
+			cover = false
+			hop_v = JUMP_SPEED
+	if not jumping:
+		if hop <= under + 0.02:
+			hop = under
+			_place_shape()
+			return
+		# On a quitté le bord d'un banc : on tombe.
+		jumping = true
+		hop_v = 0.0
+	var pull := JUMP_FALL if hop_v <= 0.0 else (JUMP_RISE if held else JUMP_CUT)
+	hop_v -= pull * delta
+	hop += hop_v * delta
+	if hop_v <= 0.0 and hop <= under:
+		landed = -hop_v
+		hop = under
+		hop_v = 0.0
+		jumping = false
+	_place_shape()
+
+
+## La forme qui cogne contre les obstacles monte avec les pieds : on passe au-dessus de ce qui est bas.
+func _place_shape() -> void:
+	_shape.position.y = 0.8 + (hop + 0.03 if hop > 0.0 else 0.0)
+
+
 var alive: bool:
 	get: return down_time < 0
 
 
 ## Lance une roulade dans la direction voulue (ou devant soi). Renvoie faux si impossible.
 func start_roll(dir: Vector2) -> bool:
-	if roll_time > 0.0 or _roll_wait > 0.0 or vehicle or not alive or stun_time > 0.0 or air > 0.0:
+	if roll_time > 0.0 or _roll_wait > 0.0 or vehicle or not alive or stun_time > 0.0 or air > 0.0 or jumping:
 		return false
 	roll_dir = dir.normalized() if dir.length() > 0.2 else Vector2.from_angle(facing)
 	facing = roll_dir.angle()
@@ -219,7 +301,9 @@ func _init() -> void:
 	shape.shape = cap
 	shape.position.y = 0.8
 	add_child(shape)
+	_shape = shape
 	model = CharacterModel.new(look, true)
+	model.supple = true
 	model.set_mask(false)
 	add_child(model)
 
@@ -237,6 +321,7 @@ func set_look(l: Dictionary) -> void:
 	look = l.duplicate(true)
 	var old := model
 	model = CharacterModel.new(look, true)
+	model.supple = true
 	model.set_mask(mask_on)
 	model.position = old.position
 	model.rotation = old.rotation
@@ -269,19 +354,35 @@ var deck_y := NAN
 var carrying := ""
 
 
-func walk(delta: float, move: Vector2, run: bool) -> void:
+## Sa position à l'écran (étape 34).
+var glide := Glide.new()
+
+
+## Vitesse de rotation (rad/s) : on pivote en souplesse, sans à-coup au départ ni à l'arrivée.
+var _turn := 0.0
+
+
+## jump_held : bouton de saut enfoncé (un appui bref fait un petit saut).
+func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
+	hop_before = hop
+	air_before = air
 	if carried:
 		velocity = Vector3.ZERO
+		_step_hop(delta, jump_held)
 		return
 	run = run and carrying == ""
 	if vehicle:
 		position = vehicle.position
 		facing = vehicle.heading
 		vel2 = Vector2.ZERO
+		_turn = 0.0
 		return
 	if not alive or stun_time > 0:
 		move = Vector2.ZERO
 		roll_time = 0.0
+	if air > 0.0:
+		land()
+	_step_hop(delta, jump_held)
 	var target := move * (RUN * burden() if run else WALK)
 	if roll_time > 0.0 and air <= 0.0:
 		# Roulade : élan fixe, qui retombe à la fin.
@@ -289,11 +390,8 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		if roll_time == 0.0:
 			_roll_wait = ROLL_COOLDOWN
 		vel2 = roll_dir * ROLL_SPEED * (0.55 + 0.45 * (roll_time / ROLL_TIME))
-		velocity = Vector3(vel2.x, 0, vel2.y)
-		move_and_slide()
-		position.y = 0
-		vel2 = Vector2(velocity.x, velocity.z)
-		model.rotation.y = -facing
+		_turn = 0.0
+		_slide()
 		return
 	if Flight.step(self, delta):
 		# En l'air : on ne dirige plus rien.
@@ -303,15 +401,30 @@ func walk(delta: float, move: Vector2, run: bool) -> void:
 		vel2 *= exp(-5.0 * delta)
 	else:
 		# Élan (étape 20) : on prend de la vitesse en un quart de seconde, on s'arrête un peu plus
-		# vite, et un demi-tour franc casse l'élan au lieu de glisser.
-		var rate := 7.0 if target.length() > vel2.length() + 0.1 else 11.0
+		# vite, et un demi-tour franc casse l'élan au lieu de glisser. En plein saut, on garde son élan.
+		var rate := 7.5 if target.length() > vel2.length() + 0.1 else 10.0
 		if target.length() > 0.1 and vel2.length() > 1.0 and vel2.dot(target) < 0.0:
-			rate = 16.0
+			rate = 14.0
+		if jumping:
+			rate = 3.0
 		vel2 = vel2.lerp(target, 1.0 - exp(-rate * delta))
-	if move.length() > 0.1:
-		facing = rotate_toward(facing, move.angle(), 14.0 * delta)
+		var want := 0.0
+		if move.length() > 0.1:
+			want = clampf(angle_difference(facing, move.angle()) * 15.0, -13.0, 13.0)
+		_turn = lerpf(_turn, want, 1.0 - exp(-(9.0 if jumping else 26.0) * delta))
+		facing = wrapf(facing + _turn * delta, -PI, PI)
+	_slide()
+
+
+func _slide() -> void:
 	velocity = Vector3(vel2.x, 0, vel2.y)
 	move_and_slide()
 	position.y = 0
 	vel2 = Vector2(velocity.x, velocity.z)
-	model.rotation.y = -facing
+
+
+## La figurine se tourne vers où il regarde (à chaque image, en douceur).
+func show_facing(delta: float) -> void:
+	model.rotation.y = lerp_angle(model.rotation.y, -glide.yaw, 1.0 - exp(-40.0 * delta))
+	model.position.x = glide.pos.x - position.x
+	model.position.z = glide.pos.y - position.z

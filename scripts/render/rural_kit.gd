@@ -211,9 +211,4 @@ static func far(t: Dictionary, world: ZoneWorld, node: Node3D, mat: Material) ->
 
 
 static func _ball() -> Array:
-	var m := SphereMesh.new()
-	m.radius = 1.0
-	m.height = 2.0
-	m.radial_segments = 7
-	m.rings = 3
-	return m.get_mesh_arrays()
+	return MeshKit.ball_arrays(1.0, 7, 3)

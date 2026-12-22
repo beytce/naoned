@@ -1,7 +1,8 @@
 class_name Controls
 ## Commandes du jeu : clavier (QWERTY et AZERTY), manette, et tactile (écrit par TouchControls).
-## Une seule source pour toute la logique : move, run, action, horn, handbrake, menu, throttle,
-## attack (à pied), weapon_next / weapon_prev et weapon_1…6.
+## Une seule source pour toute la logique. À la manette (choix du porteur, étape 34) : clic du stick
+## gauche = courir, L1 = changer d'arme, Triangle = action (monter en voiture, parler, entrer),
+## R2 = frapper ou tirer, Croix = sauter, Rond = roulade ; au volant, le clic du stick gauche klaxonne.
 
 const DEADZONE := 0.18
 
@@ -19,12 +20,15 @@ static var pad_family := "xbox"
 
 ## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
 const PAD_LABELS := {
-	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
-		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View", "phone": "L3", "driveby": "B"},
-	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
-		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile", "phone": "L3", "driveby": "Rond"},
-	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
-		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−", "phone": "clic du stick gauche", "driveby": "B"},
+	"xbox": {"action": "Y", "jump": "A", "roll": "B", "driveby": "B", "handbrake": "X", "attack": "RT", "run": "L3", "horn": "L3",
+		"confirm": "A", "back": "B", "lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View",
+		"phone": "croix haut", "mask": "croix bas"},
+	"playstation": {"action": "Triangle", "jump": "Croix", "roll": "Rond", "driveby": "Rond", "handbrake": "Carré", "attack": "R2", "run": "L3", "horn": "L3",
+		"confirm": "Croix", "back": "Rond", "lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile",
+		"phone": "flèche haut", "mask": "flèche bas"},
+	"nintendo": {"action": "X", "jump": "B", "roll": "A", "driveby": "A", "handbrake": "Y", "attack": "ZR", "run": "clic du stick gauche", "horn": "clic du stick gauche",
+		"confirm": "A", "back": "B", "lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−",
+		"phone": "flèche haut", "mask": "flèche bas"},
 }
 
 
@@ -39,29 +43,37 @@ static func setup(family := "xbox") -> void:
 		back = JOY_BUTTON_A
 	_action("ui_accept", [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE], [confirm], [])
 	_action("ui_cancel", [KEY_ESCAPE], [back], [])
-	_action("move_left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
-	_action("move_right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
-	_action("move_up", [KEY_W, KEY_UP], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
-	_action("move_down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
-	_action("run", [KEY_SHIFT], [back], [])
-	_action("action", [KEY_E, KEY_ENTER], [confirm], [])
-	# À pied : Espace / F ou X / gâchette droite pour frapper ou tirer.
-	_action("attack", [KEY_SPACE, KEY_F], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
-	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
-	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
+	# (La croix directionnelle ne fait plus marcher : elle sert au téléphone et au masque.)
+	_action("move_left", [KEY_A, KEY_LEFT], [], [[JOY_AXIS_LEFT_X, -1.0]])
+	_action("move_right", [KEY_D, KEY_RIGHT], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_action("move_up", [KEY_W, KEY_UP], [], [[JOY_AXIS_LEFT_Y, -1.0]])
+	_action("move_down", [KEY_S, KEY_DOWN], [], [[JOY_AXIS_LEFT_Y, 1.0]])
+	# Courir : Maj au clavier (maintenu, ou à bascule selon les options) ; à la manette, un clic du stick
+	# gauche lance la course jusqu'à ce qu'on lâche le stick (voir running).
+	_action("run", [KEY_SHIFT], [], [])
+	_action("sprint", [], [JOY_BUTTON_LEFT_STICK], [])
+	# Le bouton du haut (Triangle, Y, X) : monter en voiture, parler, entrer, ramasser.
+	_action("action", [KEY_E, KEY_ENTER], [JOY_BUTTON_Y], [])
+	# Le bouton du bas (Croix, A, B) : sauter.
+	_action("jump", [KEY_SPACE], [JOY_BUTTON_A], [])
+	# À pied : F ou la gâchette droite pour frapper ou tirer.
+	_action("attack", [KEY_F], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER], [])
+	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_RIGHT_SHOULDER], [])
+	# Menus et carte : onglet ou zoom de gauche et de droite.
+	_action("page_left", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
+	_action("page_right", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	for i in 10:
 		_action("weapon_%d" % (i + 1), [KEY_1 + i if i < 9 else KEY_0], [], [])
-	# Lot D : roulade (Ctrl ; à la manette, le bouton de course pendant qu'on vise) et tir par la
-	# fenêtre de la voiture (F, ou le bouton de course au volant).
-	_action("roll", [KEY_CTRL], [], [])
-	_action("driveby", [KEY_F], [back], [])
+	# Le bouton de droite (Rond, B, A) : roulade à pied (Ctrl au clavier), tir par la fenêtre au volant (F).
+	_action("roll", [KEY_CTRL], [JOY_BUTTON_B], [])
+	_action("driveby", [KEY_F], [JOY_BUTTON_B], [])
 	# À pied : gâchette gauche (ou C) tenue = visée verrouillée ; stick droit d'un coup sec = cible suivante.
 	_action("aim", [KEY_C], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
-	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
-	# À pied, le même bouton met ou retire le masque (étape 17).
-	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
-	# Changer de tenue n'importe où (étape 29) : O au clavier ; à la manette, par le menu pause
-	# (son bouton d'avant ouvre maintenant la carte).
+	_action("horn", [KEY_H], [JOY_BUTTON_LEFT_STICK], [])
+	# Mettre ou retirer le masque (étape 17).
+	_action("mask", [KEY_M], [JOY_BUTTON_DPAD_DOWN], [])
+	# Changer de tenue n'importe où (étape 29) : O au clavier ; à la manette, par le menu pause.
 	_action("outfit", [KEY_O], [], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
 	# Caméra : rotation à l'horizontale (stick droit, J / L), retour au nord (clic du stick droit, K).
@@ -71,8 +83,8 @@ static func setup(family := "xbox") -> void:
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
 	# Carte plein écran (étape 20.6) : V, ou le bouton « Select » (View, pavé tactile, −).
 	_action("map", [KEY_V], [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [])
-	# Téléphone (étape 20.7) : T, ou clic du stick gauche.
-	_action("phone", [KEY_T], [JOY_BUTTON_LEFT_STICK], [])
+	# Téléphone (étape 20.7) : T, ou la croix directionnelle vers le haut.
+	_action("phone", [KEY_T], [JOY_BUTTON_DPAD_UP], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("brake", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 
@@ -118,20 +130,32 @@ static func move() -> Vector2:
 	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
 
+## Course lancée d'un clic (stick gauche, ou Maj en mode « à bascule »), et temps depuis que le stick est au repos.
 static var _run_on := false
+static var _idle_since := 0
+static var _run_frame := -1
 
 
+## Court-on ? À la manette, un clic du stick gauche lance la course (un autre l'arrête) ; elle s'arrête
+## d'elle-même quand on lâche le stick, avec un court délai : un demi-tour passe par le centre.
 static func running() -> bool:
 	if touch_active:
 		return touch_stick.length() > 0.9
-	if Settings.run_mode == "toggle":
-		# Un appui lance la course, un autre l'arrête ; lâcher le stick l'arrête aussi.
-		if Input.is_action_just_pressed("run"):
+	# Une seule lecture par tour de jeu, même si plusieurs endroits posent la question.
+	var frame := Engine.get_physics_frames()
+	if frame != _run_frame:
+		_run_frame = frame
+		var now := Time.get_ticks_msec()
+		var click := Input.is_action_just_pressed("sprint") or (Settings.run_mode == "toggle" and Input.is_action_just_pressed("run"))
+		if move().length() > 0.2:
+			_idle_since = now
+		if click:
 			_run_on = not _run_on
-		if move().length() < 0.2:
+			# On clique souvent juste avant de pousser le stick.
+			_idle_since = now + 350
+		elif now - _idle_since > 220:
 			_run_on = false
-		return _run_on
-	return Input.is_action_pressed("run")
+	return _run_on or (Settings.run_mode != "toggle" and Input.is_action_pressed("run"))
 
 
 ## Attaque tenue (les armes tirent en continu tant qu'on appuie).
