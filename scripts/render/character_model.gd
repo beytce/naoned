@@ -79,6 +79,8 @@ func _init(look: Dictionary, xray := false) -> void:
 			hair_colors["cloth2"] = look.get("hood", look.shirt)
 		"beanie":
 			hair_colors["cloth2"] = coat
+		"helmet":
+			hair_colors["hat"] = look.get("helmet", "#e9b83a")
 	var hair_model := "hair_" + style
 	if not PlantKit.has(hair_model):
 		hair_model = "hair_short"
@@ -97,6 +99,12 @@ func _init(look: Dictionary, xray := false) -> void:
 		var mc: String = look.get("mask_color", "#2e2f35")
 		_model(_mask, "mask_" + mask, {"cloth": mc, "trim": Color(mc).lightened(0.35), "eye": "#231f2b", "white": C_WHITE,
 			"gold": "#d8b45a"})
+	# Docker (étape 21) : gilet fluorescent, et parfois une planche à pince.
+	if look.has("vest"):
+		_model(body, "vest_0", {"vest": look.vest, "band": "#eef0e6"})
+	if look.get("clipboard", false):
+		_model(body, "clipboard_0", GEAR_COLORS)
+		pose = "check"
 	if look.has("backpack"):
 		var pack: Color = Color(look.backpack)
 		_model(body, "backpack_0", {"cloth": pack, "strap": pack.darkened(0.35)})
@@ -115,6 +123,27 @@ func _init(look: Dictionary, xray := false) -> void:
 	for parent: Node3D in _batch:
 		_flush(parent, _batch[parent])
 	_batch.clear()
+
+
+## Geste tenu par-dessus la marche : "" (aucun), "carry" (les bras portent), "check" (planche à pince),
+## "guide" (grands signes au grutier).
+var pose := ""
+const GEAR_COLORS := {"wood": "#a87a4c", "plain": "#efe9dd", "metal": "#8f969a"}
+var _load: Node3D
+var _load_model := ""
+
+
+## Ce que porte un docker devant lui (« carry_crate_0 », « carry_sack_0 », « clipboard_0 »).
+func set_load(model: String, on: bool) -> void:
+	if on and model != _load_model:
+		if _load:
+			_load.queue_free()
+		_load = Node3D.new()
+		body.add_child(_load)
+		_model(_load, model, GEAR_COLORS)
+		_load_model = model
+	if _load:
+		_load.visible = on
 
 
 var _mask: Node3D
@@ -399,6 +428,17 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation.x = 0.0
 	elif weapon in ["pistol", "shotgun", "taser"]:
 		arm_r.rotation.z = 0.5 + s * 0.3
+	match pose:
+		"carry":
+			arm_l.rotation.z = 1.15
+			arm_r.rotation.z = 1.15
+		"check":
+			arm_l.rotation.z = 1.0
+			arm_r.rotation.z = 0.85 + sin(phase * 1.3) * 0.12
+		"guide":
+			# Grands signes : les deux bras montent et descendent ensemble.
+			arm_l.rotation.z = 2.1 + sin(phase * 0.55) * 0.55
+			arm_r.rotation.z = 2.1 + sin(phase * 0.55) * 0.55
 	if hands_up:
 		# Les mains en l'air (braquage), avec un petit tremblement.
 		var shake := sin(phase * 6.0) * 0.06

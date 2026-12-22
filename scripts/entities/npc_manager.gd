@@ -39,6 +39,11 @@ const LINES := {
 		"Encore des travaux, rue du Nord.", "Les Lapins traînent de plus en plus par ici.", "Il paraît que le maire…",
 		"On se fait un café ?", "Mon neveu a vu un Chapeau-Melon armé.",
 	],
+	"docker": [
+		"Mets un casque, au moins.", "Reste pas sous la grue, petit.", "Marius embauche. Il est devant le bureau.",
+		"Vingt ans que je décharge ici. Vingt ans.", "S'ils rasent le Carillon, le port y passera aussi.",
+		"Le café du bureau, n'y touche pas.",
+	],
 	"market": [
 		"Goûte-moi ça, ça vient du jardin !", "Trois pour le prix de deux, mais dépêche-toi.",
 		"Le maire veut nous mettre dans une galerie marchande. Jamais.", "Tu achètes ou tu tâtes ?",
@@ -517,7 +522,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		if n.state != Npc.State.CHASE and (not n.has_meta("heist_guard") or n.state == Npc.State.KNOCKED):
 			_perceive(n, car, horn)
 			_think(n, delta, player)
-			if n.state == Npc.State.SHOP:
+			if n.state == Npc.State.SHOP or n.state == Npc.State.WORK:
 				pass
 			elif n.state == Npc.State.SIT:
 				n.vel2 = Vector2.ZERO
@@ -530,7 +535,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			_fight(n, delta, player, events)
 		n.model.rotation.y = -n.facing
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
-		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT else 0.0, delta * 4.0)
+		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0, delta * 4.0)
 		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT]
 		# Sous la pluie, six passants sur dix ouvrent leur parapluie.
 		var brolly := rain > 0.25 and _idler(n) and n.id_number() % 10 < 6 \
@@ -611,6 +616,19 @@ func add_shopper(p: Vector2) -> Npc:
 	n.state = Npc.State.SHOP
 	n.collision_layer = 0
 	n.collision_mask = 0
+	npcs.append(n)
+	add_child(n)
+	return n
+
+
+## Un docker (mené par PortLife tant qu'il est au travail).
+func add_worker(p: Vector2, look: Dictionary, who: String) -> Npc:
+	_next_extra += 1
+	var n := Npc.new(_next_extra, p, "", who, look)
+	n.extra = true
+	n.state = Npc.State.WORK
+	n.set_meta("worker", true)
+	n.set_meta("talk_lines", LINES.docker)
 	npcs.append(n)
 	add_child(n)
 	return n
@@ -720,7 +738,7 @@ func cull(player_pos: Vector2) -> void:
 		moved += 1
 	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():
-		if n.busy() or n.has_meta("shopper") or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
+		if n.busy() or n.has_meta("shopper") or n.has_meta("worker") or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
 			continue
 		# La nuit tombe : des habitants rentrent chez eux (loin des yeux du joueur).
 		var home := extra_regulars > 0 and _regulars().has(n) and not n.has_meta("talk_lines")
@@ -870,6 +888,9 @@ func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
 
 func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
 	if n.state == Npc.State.KNOCKED or n.state == Npc.State.FIGHT or car == null:
+		return
+	# Un docker ne s'affole pas pour un chariot élévateur.
+	if n.has_meta("worker") and car.style == "chariot":
 		return
 	var rel := n.pos2 - car.pos2
 	var d := rel.length()

@@ -89,6 +89,7 @@ const GROUPS := [
 	["Le studio", "home"],
 	["Ville dense", "dense_city"],
 	["Vie de la rue", "town_life"],
+	["Le port", "port"],
 ]
 
 
@@ -949,7 +950,7 @@ func _test_daynight() -> void:
 
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
-	check(ZONE.districts.size() == 5, "la ville a cinq quartiers")
+	check(ZONE.districts.size() == 6, "la ville a six quartiers (avec le port)")
 	check(city.district_at(ZONE, _old(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, _old(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
 	var roads := _roads(w)
@@ -2340,4 +2341,175 @@ func _test_town_life() -> void:
 	var m := CharacterModel.new(Npc.random_look(npcs.npcs[0].rng))
 	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 9, "un passant se dessine en peu de morceaux")
 	m.free()
+	await process_frame
+
+
+## Le port de commerce (étape 21) : places libres, trajets des chariots, grues, dockers, palettes payées.
+func _test_port() -> void:
+	var map: Dictionary = ZONE.duplicate()
+	map.npc_count = 0
+	map.gangs = []
+	var w := ZoneWorld.new(map)
+	var data: Dictionary = map.port
+	var vehicles: Array[Vehicle] = []
+	var player := Player.new()
+	root.add_child(player)
+	player.pos2 = Vector2(612, 203)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var adder := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		vehicles.append(v)
+		root.add_child(v)
+		return v
+	var remover := func(v: Vehicle) -> void:
+		vehicles.erase(v)
+		v.queue_free()
+	var port := PortLife.new(w, npcs, adder, remover)
+	root.add_child(port)
+
+	# Le plan : tout ce qui sert au travail est posé sur du sol libre.
+	for at: Array in data.job_stock + data.npc_stock:
+		check(not w.blocked(Vector2(at[0], at[1]), 0.6), "réserve de palettes libre en %s" % [at])
+	for s in port.slot_names("j") + port.slot_names("n"):
+		check(not w.blocked(port.slot_pos(s), 0.6), "place de grue %s libre" % s)
+	check(w.terrain.is_wet(port.slot_pos("ship")), "la grue à flèche atteint le navire")
+	for d: Dictionary in data.dockers:
+		for at in [d.get("at"), d.get("a"), d.get("b")] + d.get("spots", []):
+			if at != null:
+				check(not w.blocked(Vector2(at[0], at[1]), 0.3), "poste de docker libre en %s" % [at])
+	for g: Dictionary in data.gantries:
+		check(w.terrain.is_wet(Vector2(g.x, float(data.ships[0].y))) and not w.terrain.is_wet(Vector2(g.x, g.y)), "le portique %s va du quai au cargo" % g.id)
+	check(w.clear_path(Vector2(647, 150), Vector2(647, 205), 1.1), "une voiture entre par le portail du port")
+
+	# Une heure de travail environ : les navettes ne traversent rien, les grues chargent et déchargent.
+	var dt := 1.0 / 30.0
+	var blocked := 0
+	var moves := {"g1": 0, "g2": 0}
+	var last := {}
+	var modes := {}
+	var in_ground := 0
+	var carried := 0
+	for i in 30 * 130:
+		port.update(dt, player, vehicles, 10.5)
+		for f in port.forklifts:
+			var v: Vehicle = f.v
+			if v.on_rails and v.speed != 0.0 and i % 5 == 0:
+				for c in v.contact_circles():
+					if w.blocked(c, 0.5):
+						blocked += 1
+			if v.on_rails and not f.pallet.is_empty():
+				carried += 1
+		for c in port.gantries:
+			if last.has(c.def.id) and last[c.def.id] != c.move:
+				moves[c.def.id] += 1
+			last[c.def.id] = c.move
+			if c.h < 0.5:
+				in_ground += 1
+		modes[port.jib.mode] = true
+	check(blocked == 0, "les chariots des dockers ne traversent aucun obstacle (%d)" % blocked)
+	check(carried > 200, "ils portent des palettes")
+	check(moves.g1 >= 3 and moves.g2 >= 3, "les portiques déplacent des conteneurs (%s)" % [moves])
+	check(in_ground == 0, "le palonnier ne rentre pas dans le quai")
+	check(modes.size() == 2, "la grue à flèche charge puis décharge")
+	var total := 0
+	for c in port.gantries:
+		for s in c.stacks:
+			total += c.stacks[s].size()
+		total += int(c.held != "")
+	check(total == 12, "aucun conteneur perdu (%d)" % total)
+	check(port.crew.filter(func(d): return d.n != null).size() >= 7, "les dockers sont à leur poste")
+	check(npcs.npcs.filter(func(n): return n.has_meta("worker") and n.look.has("vest")).size() >= 7, "ils portent le gilet")
+
+	# Quelqu'un sous la charge : la grue attend.
+	var g1: Dictionary = port.gantries[0]
+	var spot := Vector2(g1.pos.x, g1.pos.y + PortLife.QUAY_ROWS[0])
+	g1.merge({"move": 0, "held": "#b8463a", "phase": "down", "h": 9.0, "z": PortLife.QUAY_ROWS[0], "wait": 0.0}, true)
+	var people: Array[Vector2] = [spot]
+	port._gantry(g1, 0.5, people)
+	check(g1.h == 9.0, "la charge ne descend pas sur quelqu'un")
+	people.clear()
+	port._gantry(g1, 0.5, people)
+	check(g1.h < 9.0, "elle descend une fois la place libre")
+
+	# Horaires : pauses et nuit.
+	port.hour = 12.5
+	check(port.on_break() and port.open(), "pause à midi")
+	port.hour = 23.0
+	check(not port.open(), "fermé la nuit")
+	for i in 60:
+		port.update(dt, player, vehicles, 12.5)
+	check(not port.working, "à la pause, le port s'arrête")
+	for i in 30 * 60:
+		port.update(dt, player, vehicles, 23.0)
+		if i % 10 == 0:
+			npcs.update(dt, player, vehicles, false)
+	var still := port.forklifts.filter(func(f): return f.v.on_rails and f.v.speed != 0.0)
+	check(still.is_empty(), "la nuit, les navettes sont à l'arrêt")
+
+	# Le petit boulot : prendre une palette, la poser sous la grue, la grue la charge.
+	var jobs := Jobs.new(map)
+	jobs.port = port
+	jobs.hour = 12.5
+	check(not jobs.available("marius"), "Marius n'embauche pas pendant la pause")
+	check(jobs.talk("marius", Vector2(600, 183), Callable()).line == Jobs.DATA.CONTACTS.marius.pause, "il le dit")
+	jobs.hour = 10.5
+	var r := jobs.talk("marius", Vector2(600, 183), Callable())
+	check(jobs.active.get("kind", "") == "pallets" and r.line != "", "Marius embauche en journée")
+	check(jobs.target().distance_to(port.forklifts[0].v.pos2) < 0.1 or jobs.target() != Vector2.INF, "le repère montre un chariot")
+	var fk: Dictionary = port.forklifts[0]
+	var v: Vehicle = fk.v
+	jobs.rider = v
+	v.occupied = true
+	var first: Dictionary = port.pallets.filter(func(p): return p.role == "job")[0]
+	v.place(first.pos + Vector2(0.2, PortLife.FORK_REACH), -PI / 2.0)
+	check(not port.pallet_ahead(v).is_empty(), "les fourches trouvent la palette")
+	port.lift(fk, port.pallet_ahead(v))
+	for i in 40:
+		port.update(dt, player, vehicles, 10.5)
+	check(port.carried(v) == first and absf(first.y - PortLife.FORK_UP) < 0.01, "la palette est levée")
+	check(first.pos.distance_to(v.pos2 + v.forward * PortLife.FORK_REACH) < 0.02, "elle est calée sur les fourches")
+	check(jobs.target().distance_to(port.slot_pos("j1")) < 6.0, "le repère montre les carrés verts")
+	v.place(port.slot_pos("j1") + Vector2(0.5, -PortLife.FORK_REACH - 0.3), PI / 2.0)
+	check(port.job_slot_ahead(v) == "j1", "le carré vert est reconnu")
+	port.put(fk, "j1")
+	var e := jobs.pallet_done()
+	check(e.pay == Jobs.DATA.PALLETS.pay and jobs.active.done == 1, "palette payée tout de suite")
+	v.place(Vector2(600, 190), 0.0)
+	for i in 30 * 30:
+		port.update(dt, player, vehicles, 10.5)
+	check(not port.pallets.has(first), "la grue a chargé la palette du joueur")
+	check(jobs.pallet_broken().kind == "broken", "une palette cassée est retenue")
+	for i in 7:
+		e = jobs.pallet_done()
+	check(e.bonus == Jobs.DATA.PALLETS.bonus and jobs.active.is_empty(), "prime quand tout est à bord")
+	jobs.waits.clear()
+	jobs.talk("marius", Vector2(600, 183), Callable())
+	check(jobs.update(0.1, Vector2(100, 100))[0].kind == "failed", "quitter le port, c'est perdre la place")
+	jobs.waits.clear()
+	jobs.talk("marius", Vector2(600, 183), Callable())
+	jobs.pallet_broken()
+	jobs.pallet_broken()
+	check(jobs.pallet_broken().kind == "failed", "renvoyé à la troisième palette cassée")
+
+	# On vole un chariot : le docker en descend, la navette s'arrête, il reste conduisible.
+	var fs: Dictionary = port.forklifts.filter(func(f): return not f.shuttle.is_empty())[0]
+	port.release(fs.v)
+	check(not fs.v.on_rails and fs.v.driver.is_empty(), "chariot pris au docker")
+	(fs.v as Vehicle).occupied = true
+	fs.v.drive(0.1, {"throttle": 1.0, "steer": 0.0, "handbrake": false})
+	check(fs.v.speed > 0.0, "il se conduit comme une voiture")
+	fs.v.occupied = false
+	v.occupied = false
+	# Le joueur s'en va : tout reprend sa place, les dockers disparaissent.
+	player.pos2 = Vector2(100, 100)
+	port.update(dt, player, vehicles, 10.5)
+	check(fs.v.on_rails or port.forklifts.filter(func(f): return f.v.on_rails).size() == 2, "la navette reprend quand le joueur est loin")
+	check(port.crew.filter(func(d): return d.n != null).is_empty(), "plus de dockers quand personne ne regarde")
+	check(port.pallets.filter(func(p): return p.role == "job" and p.slot == "").size() == 8, "la réserve est de nouveau pleine")
+	for x in vehicles:
+		x.queue_free()
+	port.queue_free()
+	npcs.queue_free()
+	player.queue_free()
 	await process_frame

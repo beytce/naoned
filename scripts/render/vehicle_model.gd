@@ -52,12 +52,13 @@ static var _glass: StandardMaterial3D
 var _lights: Array[MeshInstance3D] = []
 var _lamp_parts: Array[MeshInstance3D] = []
 var _taxi_sign: MeshInstance3D
+var _forks: Node3D
 var _style := "citadine"
 static var _night_on := false
 ## Taille des modèles tels qu'ils sont dessinés (longueur, largeur) : le modèle est étiré
 ## à la taille réelle donnée dans data/vehicles.gd (longueur et hauteur ensemble, largeur à part).
 const DRAWN := {"citadine": [3.0, 1.7], "police": [3.0, 1.7], "berline": [3.6, 1.75], "taxi": [3.6, 1.75],
-	"camionnette": [3.9, 1.9], "pickup": [3.8, 1.85], "cabriolet": [3.7, 1.75], "velo": [1.7, 0.6],
+	"camionnette": [3.9, 1.9], "pickup": [3.8, 1.85], "cabriolet": [3.7, 1.75], "chariot": [2.6, 1.1], "velo": [1.7, 0.6],
 	"trottinette": [1.2, 0.5]}
 ## Taille du conducteur dessinée avec les modèles (échelle des figurines à l'époque).
 const DRAWN_FIGURE := 1.25
@@ -67,6 +68,7 @@ const SEATS := {
 	"berline": [Vector3(-0.05, 0.12, -0.36), 0.78], "taxi": [Vector3(-0.05, 0.12, -0.36), 0.78],
 	"camionnette": [Vector3(0.95, 0.45, -0.4), 0.78], "pickup": [Vector3(0.3, 0.2, -0.36), 0.78],
 	"cabriolet": [Vector3(-0.35, -0.02, -0.38), 0.78],
+	"chariot": [Vector3(-0.1, 0.42, 0), 1.0],
 	"velo": [Vector3(-0.12, 0.38, 0), 1.0], "trottinette": [Vector3(-0.08, 0.34, 0), 1.0],
 }
 
@@ -88,6 +90,8 @@ func _init(color: Color, style := "citadine") -> void:
 			_build_pickup(color)
 		"cabriolet":
 			_build_cabriolet(color)
+		"chariot":
+			_build_forklift(color)
 		_:
 			_build_city(color, style == "police")
 	var spec := preload("res://data/vehicles.gd").spec(style)
@@ -102,7 +106,7 @@ func _init(color: Color, style := "citadine") -> void:
 
 ## Couleurs des matériaux des modèles Blender (tools/blender/vehicles.py), sauf la peinture.
 const PART_COLORS := {"trim": "#2b2c30", "chrome": "#dcdcd8", "light_front": "#fffbe0", "light_rear": "#ff8a8a",
-	"interior": "#3a3634", "seat": "#d8c3a0", "plate": "#f4f1e8", "hub": "#f1efe9", "tyre": "#26272b",
+	"interior": "#3a3634", "plain": "#2f3136", "metal": "#9aa0a4", "seat": "#d8c3a0", "plate": "#f4f1e8", "hub": "#f1efe9", "tyre": "#26272b",
 	"siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "basket": "#f2eadb"}
 
 
@@ -214,6 +218,16 @@ func _build_pickup(color: Color) -> void:
 	_rigged("car_pickup", color)
 	_part(body, MeshKit.rounded_box(0.6, 0.35, 0.7, 0.1, 2), Color("#c79a6b"), Vector3(-1.1, 1.22, 0.3))
 	_wheels([1.2, -1.2], 0.86, 0.4)
+
+
+## Chariot élévateur : mât fixe, fourches qui montent (sync), petites roues.
+func _build_forklift(color: Color) -> void:
+	_model("forklift_body", body, color)
+	_model("forklift_mast", body, color)
+	_forks = Node3D.new()
+	body.add_child(_forks)
+	_model("forklift_forks", _forks, color)
+	_wheels([0.62, -0.86], 0.45, 0.27)
 
 
 ## Vélo en libre-service, version jouet (modèle Blender « bike_0 ») : cadre à la couleur de la flotte.
@@ -354,12 +368,15 @@ func set_driver(look: Dictionary) -> void:
 	_driver.scale *= seat[1]
 	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;
 	# sur un deux-roues, il garde sa vraie taille.
-	if _style in ["velo", "trottinette"]:
+	if _style in ["velo", "trottinette", "chariot"]:
 		_driver.scale /= scale.x
 	else:
 		_driver.scale *= DRAWN_FIGURE / CharacterModel.SCALE
 	_driver.scale.z *= scale.x / scale.z
 	_driver.position = seat[0]
+	if _style == "chariot":
+		# Assis au volant, à l'air libre : on le voit en entier.
+		_driver.sit = 1.0
 	body.add_child(_driver)
 
 
@@ -390,6 +407,10 @@ static func _shared_mat(color: Color, seen := false) -> StandardMaterial3D:
 
 
 func sync(v: Vehicle, delta: float) -> void:
+	if _forks:
+		_forks.position.y = v.forks * PortLife.FORK_UP
+		if _driver:
+			_driver.animate(0.0, delta)
 	for fw in front_wheels:
 		fw.rotation.y = -v.steer * 0.5
 	_spin += v.speed * delta / 0.36

@@ -85,7 +85,7 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 	if not enabled():
 		return
 	var tries := 0
-	while drivers.size() < wanted() and tries < 400:
+	while drivers.size() < wanted() and tries < (1200 if initial else 400):
 		tries += 1
 		var lane := rng.randi() % lanes.lanes.size()
 		var s := rng.randf() * lanes.length(lane)
@@ -295,10 +295,13 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			best.player = is_player
 			best.vehicle = veh
 	var car_w: float = v.spec.width / 2.0
+	# Ce qui est hors du couloir devant nous est écarté d'un coup d'œil.
+	var path := lanes.corridor(lane, s - 6.0, LOOK_FAR + 12.0).grow(car_w + 2.0 + absf(d.offset))
+	var around := Rect2(v.pos2, Vector2.ZERO).grow(14.0).merge(path.grow(3.0))
 	for o in vehicles:
 		if o == v or o == d.overtake or (o == d.get("skip") and d.get("skip_t", 0.0) > 0.0):
 			continue
-		if v.pos2.distance_squared_to(o.pos2) > (LOOK_FAR + 8.0) * (LOOK_FAR + 8.0):
+		if not around.has_point(o.pos2) or v.pos2.distance_squared_to(o.pos2) > (LOOK_FAR + 8.0) * (LOOK_FAR + 8.0):
 			continue
 		var o_w: float = o.spec.width / 2.0
 		var f: Vector2 = o.forward * (o.spec.length / 2.0 - o_w)
@@ -342,17 +345,17 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 				best.vehicle = null
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
+	# (Un piéton qui va traverser compte jusqu'à 12 m du passage.)
+	var wide := path.grow(12.0)
 	for n in npcs:
-		if n.state == Npc.State.FIXED:
-			continue
 		# Loin de la voiture : rien à voir (test rapide avant le reste).
-		if v.pos2.distance_squared_to(n.pos2) > (LOOK_FAR + 12.0) * (LOOK_FAR + 12.0):
+		if not wide.has_point(n.pos2) or n.state == Npc.State.FIXED:
 			continue
-		if not world.is_sidewalk(n.pos2):
+		if path.has_point(n.pos2) and not n.on_sidewalk(world):
 			consider.call(n.pos2, Npc.RADIUS, car_w + Npc.RADIUS + 0.4, false, null)
 		# Un piéton qui s'engage sur un passage piéton : on s'arrête avant les bandes.
 		if n.state == Npc.State.WALK or n.state == Npc.State.IDLE:
-			var ci := world.crossing_between(n.prev, n.target)
+			var ci := n.crossing(world)
 			if ci < 0:
 				continue
 			var goal: Vector2 = world.nodes[n.target].pos

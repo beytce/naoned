@@ -9,7 +9,7 @@ const P := MeshKit.PATTERN
 const CURB := ZoneWorld.CURB
 ## Enduits des murs de clôture, selon le style du quartier.
 const WALL_COLORS := {
-	"panier": ["#ecd3a4", "#e6c79a", "#f0dfc0"], "port": ["#cfc6b4", "#c4bcae"], "biscuit": ["#b8684a", "#c9bfae"],
+	"panier": ["#ecd3a4", "#e6c79a", "#f0dfc0"], "port": ["#cfc6b4", "#c4bcae"], "dock": ["#cfc6b4", "#c4bcae", "#b8684a"], "biscuit": ["#b8684a", "#c9bfae"],
 	"plage": ["#f4ead6"], "pralines": ["#f1e6cf"],
 }
 

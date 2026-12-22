@@ -8,8 +8,8 @@ const RADIUS := 0.32
 const RULES := preload("res://data/rules.gd")
 
 ## SEEK : va vers un banc ; SIT : assis ; CHAT : discute avec un autre passant ;
-## SHOP : client d'une boutique (mené par ShopLife).
-enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT, SHOP }
+## SHOP : client d'une boutique (mené par ShopLife) ; WORK : docker au travail (mené par PortLife).
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT, SHOP, WORK }
 
 const SKINS := ["#f1d3bb", "#e6bb98", "#cf9a73", "#a8704d", "#7a4b31", "#ecc9aa"]
 const SHIRTS := ["#e9e6e0", "#2f3a52", "#8a9aa8", "#a83f3f", "#5f6e4a", "#c9b89a", "#3a3a3d", "#6f88a8",
@@ -163,3 +163,35 @@ func step_move(delta: float) -> Vector2:
 		var c := get_slide_collision(i).get_normal()
 		n += Vector2(c.x, c.z)
 	return n
+
+
+# Réponses gardées tant qu'il ne bouge pas : le sol sous ses pieds, le passage piéton de son trajet.
+var _ground_pos := Vector2.INF
+var _ground_y := 0.0
+var _sidewalk := false
+var _link := ["", "", -1]
+
+
+func _look_down(world: ZoneWorld) -> void:
+	if _ground_pos.distance_squared_to(pos2) > 0.0009:
+		_ground_pos = pos2
+		_sidewalk = world.is_sidewalk(pos2)
+		_ground_y = world.relief_at(pos2) + (ZoneWorld.CURB if _sidewalk else 0.0)
+
+
+## Hauteur du sol sous ses pieds.
+func ground(world: ZoneWorld) -> float:
+	_look_down(world)
+	return _ground_y
+
+
+func on_sidewalk(world: ZoneWorld) -> bool:
+	_look_down(world)
+	return _sidewalk
+
+
+## Passage piéton entre le point d'où il vient et celui où il va, ou -1.
+func crossing(world: ZoneWorld) -> int:
+	if _link[0] != prev or _link[1] != target:
+		_link = [prev, target, world.crossing_between(prev, target)]
+	return _link[2]

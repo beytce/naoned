@@ -336,6 +336,65 @@ def door_swing():
 	return x
 
 
+# ————————————————————————— Le port (étape 21) —————————————————————————
+
+def amb_docks(sec):
+	"""Port de commerce au travail : moteurs des grues, groupes électrogènes, chaînes, chocs de tôle au loin."""
+	t = t_axis(sec)
+	x = 0.5 * np.sin(2 * np.pi * 41 * t) + 0.35 * np.sin(2 * np.pi * 82 * t + 0.6) + 0.2 * np.sin(2 * np.pi * 123 * t)
+	x *= 0.75 + 0.25 * np.sin(2 * np.pi * 0.21 * t)
+	hum = np.sin(2 * np.pi * np.cumsum(210 + 26 * np.sin(2 * np.pi * 0.14 * t)) / RATE)
+	x += 0.16 * hum * (0.5 + 0.5 * np.sin(2 * np.pi * 0.14 * t + 1.0)) + 1.0 * lowpass_fast(noise(sec), 260)
+	for at in rng.uniform(0.3, sec - 1.6, 5):
+		place(x, rng.uniform(0.12, 0.3) * clank(0.9, rng.uniform(0.8, 1.2)), int(at * RATE))
+	for at in rng.uniform(0.3, sec - 1.8, 3):
+		# Une chaîne qui file : une volée de petits tintements.
+		for k in range(14):
+			n = int(RATE * 0.06)
+			tt = np.arange(n) / RATE
+			ring = np.sin(2 * np.pi * rng.uniform(1700, 3100) * tt) * np.exp(-tt / 0.012)
+			place(x, 0.09 * ring, int((at + k * 0.055 + rng.uniform(0, 0.015)) * RATE))
+	return loopify(x, 1.0)
+
+
+def clank(sec, pitch=1.0):
+	"""Conteneur ou palette qui touche : choc grave et tôle qui résonne."""
+	n = int(RATE * sec)
+	t = np.arange(n) / RATE
+	x = 1.0 * np.sin(2 * np.pi * 74 * pitch * t) * np.exp(-t / 0.09)
+	for f, a, d in [(212, 0.5, 0.2), (347, 0.4, 0.16), (563, 0.28, 0.12), (911, 0.16, 0.08)]:
+		x += a * np.sin(2 * np.pi * f * pitch * t) * np.exp(-t / d)
+	x += 0.5 * lowpass_fast(rng.uniform(-1, 1, n), 1800) * np.exp(-t / 0.03)
+	return x * np.minimum(1.0, t / 0.002)
+
+
+def port_horn(sec):
+	"""Sirène du port : deux notes graves qui montent et retombent doucement."""
+	t = t_axis(sec)
+	x = np.zeros(len(t))
+	for f, a in [(98.0, 1.0), (130.8, 0.7)]:
+		for k in range(1, 7):
+			x += a / k ** 1.2 * np.sin(2 * np.pi * f * k * t * (1.0 + 0.0008 * np.sin(2 * np.pi * 4.0 * t)))
+	env = np.minimum(1.0, t / 0.25) * np.minimum(1.0, (sec - t) / 0.7)
+	return (x + 0.25 * lowpass_fast(noise(sec), 700)) * env
+
+
+def port_forks():
+	"""Vérins des fourches : sifflement hydraulique et cliquetis de chaîne."""
+	n = int(RATE * 0.6)
+	t = np.arange(n) / RATE
+	x = 0.5 * bandpass(noise(0.6), 500, 2600)[:n] + 0.35 * np.sin(2 * np.pi * np.cumsum(230 + 190 * t) / RATE)
+	return x * np.sin(np.pi * np.minimum(1.0, t / 0.6)) ** 0.7
+
+
+def port_beep():
+	"""Bip de recul d'un chariot élévateur."""
+	n = int(RATE * 0.32)
+	t = np.arange(n) / RATE
+	x = np.sin(2 * np.pi * 1180 * t) + 0.25 * np.sin(2 * np.pi * 2360 * t)
+	return x * np.minimum(1.0, t / 0.008) * np.minimum(1.0, (0.32 - t) / 0.02)
+
+
 def main():
 	save("engine_car", engine(38.0, 1.6, 0.35, [1.0, 0.55, 0.4, 0.22, 0.12, 0.08]), 0.8)
 	save("engine_diesel", engine(30.0, 1.6, 0.6, [1.0, 0.75, 0.5, 0.4, 0.25, 0.2]), 0.8)
@@ -359,6 +418,12 @@ def main():
 	save("thunder", thunder(4.5), 0.95)
 	save("door_bell", door_bell(), 0.6)
 	save("door_swing", door_swing(), 0.6)
+	# Le port reste en dernier : le hasard des autres sons ne change pas.
+	save("amb_docks", amb_docks(13.0), 0.7)
+	save("port_clank", clank(0.9), 0.8)
+	save("port_horn", port_horn(2.6), 0.8)
+	save("port_forks", port_forks(), 0.6)
+	save("port_beep", port_beep(), 0.45)
 
 
 if __name__ == "__main__":

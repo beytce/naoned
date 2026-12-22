@@ -29,6 +29,7 @@ var _style := ""
 const TREES_BY_STYLE := {
 	"panier": [["tree_plane", 5], ["tree_olive", 3], ["tree_cypress", 2]],
 	"port": [["tree_plane", 8], ["tree_pine", 2]],
+	"dock": [["tree_plane", 3], ["tree_pine", 2]],
 	"biscuit": [["tree_plane", 7], ["tree_olive", 3]],
 	"plage": [["tree_pine", 7], ["tree_olive", 3]],
 	"pralines": [["tree_cypress", 4], ["tree_pine", 3], ["tree_olive", 3]],
@@ -446,7 +447,7 @@ func _plan(t: Dictionary) -> Array:
 		jobs.append(["props", func() -> void:
 			for p: Dictionary in batch:
 				_style = _style_at(Vector2(p.x, p.y))
-				_lift(Vector2(p.x, p.y), Terrain.WATER - CURB if p.type == "boat" else NAN)
+				_lift(Vector2(p.x, p.y), _float_height(p))
 				_prop(p)
 				_unlift()])
 	if not t.rentals.is_empty():
@@ -591,6 +592,11 @@ func _build_far(t: Dictionary) -> void:
 		else:
 			_kit.box(0, ry0, 0, b.w, 0.5, b.h, Color(b.roof_color))
 	_unlift()
+	for p: Dictionary in t.props:
+		if p.type in ["container", "silo", "big_tank", "trawler", "tug", "truck"]:
+			_lift(Vector2(p.x, p.y), _float_height(p))
+			PortKit.far(_kit, p, -deg_to_rad(float(p.get("rot", 0.0))))
+			_unlift()
 	if _kit.is_empty():
 		return
 	var far := MeshInstance3D.new()
@@ -631,6 +637,13 @@ func _lift(p: Vector2, h := NAN) -> void:
 	var y := _world.relief_at(p) if is_nan(h) else h
 	_kit.frame = Transform3D(Basis(), Vector3(0, y, 0))
 	_kit.ground = y
+
+
+## Hauteur forcée des objets qui flottent (NAN : posé sur le relief).
+static func _float_height(p: Dictionary) -> float:
+	if p.type == "boat":
+		return Terrain.WATER - CURB
+	return Terrain.WATER if p.type in PortKit.AFLOAT else NAN
 
 
 func _unlift() -> void:
@@ -704,8 +717,10 @@ const POOL_SHADER := preload("res://scripts/render/lamp_pool.gdshader")
 func _pool_mesh() -> MeshInstance3D:
 	var verts := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	var r := 4.2
-	for p in _pools:
+	for q in _pools:
+		# Vector3 : x, rayon, y (mâts du port, plus larges qu'un réverbère).
+		var p := Vector2(q.x, q.z) if q is Vector3 else q as Vector2
+		var r: float = q.y if q is Vector3 else 4.2
 		var y := _world.ground_at(p) + 0.03
 		var a := Vector3(p.x - r, y, p.y - r)
 		var b := Vector3(p.x + r, y, p.y - r)
@@ -1265,6 +1280,10 @@ func _prop(p: Dictionary) -> void:
 	var rot := Vector3(0, ry, 0)
 	if YardKit.prop(_kit, _world, p, ry, _style):
 		return
+	if PortKit.prop(_kit, p, ry):
+		if p.type == "light_mast":
+			_pools.append(Vector3(px, 17.0, pz))
+		return
 	var accent := Color(p.get("color", C.CORAL))
 	match p.type:
 		"tree":
@@ -1316,14 +1335,6 @@ func _prop(p: Dictionary) -> void:
 				_kit.shape(MeshKit.rounded_box(size / n - 0.02, 0.35, 0.12, 0.04, 1), l + Vector3(0, 0.75, 0), C.WHITE if i % 2 else C.CORAL, rot)
 			for lx in [-size / 2 + 0.2, size / 2 - 0.2, 0.0]:
 				_kit.shape(MeshKit.rounded_box(0.12, 1.0, 0.5, 0.04, 1), local.call(lx, 0.0) + Vector3(0, 0.5, 0), C.METAL, rot)
-		"container":
-			# Conteneur de port : caisse rainurée, portes au bout.
-			_kit.shape(MeshKit.rounded_box(6.0, 2.6, 2.5, 0.08, 1), local.call(0.0, 0.0) + Vector3(0, CURB + 1.3, 0), accent, rot)
-			for i in 9:
-				var lx := -2.6 + i * 0.65
-				for side in [-1.27, 1.27]:
-					_kit.shape(MeshKit.rounded_box(0.14, 2.3, 0.06, 0.02, 1), local.call(lx, side) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.85), rot)
-			_kit.shape(MeshKit.rounded_box(0.06, 2.4, 2.3, 0.02, 1), local.call(3.02, 0.0) + Vector3(0, CURB + 1.3, 0), shade(accent, 0.75), rot)
 		"crates":
 			if loose_props:
 				return

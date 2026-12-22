@@ -118,14 +118,7 @@ func project_ahead(lane: int, p: Vector2, s0: float, span: float) -> Dictionary:
 	var total: float = L.length
 	s0 = fposmod(s0, total)
 	# Premier segment qui contient s0 (recherche par dichotomie).
-	var lo := 0
-	var hi := n - 1
-	while lo < hi:
-		var mid := (lo + hi + 1) / 2
-		if float(cum[mid]) <= s0:
-			lo = mid
-		else:
-			hi = mid - 1
+	var lo := _segment(cum, s0)
 	var best := INF
 	var out := {}
 	var covered := 0.0
@@ -155,13 +148,41 @@ func point_at(lane: int, s: float) -> Vector2:
 	var L: Dictionary = lanes[lane]
 	s = fposmod(s, L.length)
 	var pts: Array = L.points
-	for i in pts.size():
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % pts.size()]
-		var seg := a.distance_to(b)
-		if s <= L.cum[i] + seg:
-			return a.lerp(b, (s - L.cum[i]) / seg)
-	return pts[0]
+	var i := _segment(L.cum, s)
+	var a: Vector2 = pts[i]
+	var b: Vector2 = pts[(i + 1) % pts.size()]
+	var seg := a.distance_to(b)
+	return a.lerp(b, minf(1.0, (s - float(L.cum[i])) / seg)) if seg > 1e-6 else a
+
+
+## Numéro du segment qui contient s (recherche par dichotomie).
+static func _segment(cum: Array, s: float) -> int:
+	var lo := 0
+	var hi := cum.size() - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if float(cum[mid]) <= s:
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
+
+
+## Rectangle qui entoure la portion de voie entre s0 et s0 + span : ce qui est dehors ne la touche pas.
+func corridor(lane: int, s0: float, span: float) -> Rect2:
+	var L: Dictionary = lanes[lane]
+	var pts: Array = L.points
+	s0 = fposmod(s0, L.length)
+	var i := _segment(L.cum, s0)
+	var r := Rect2(point_at(lane, s0), Vector2.ZERO).expand(point_at(lane, s0 + span))
+	var covered := float(L.cum[i]) - s0
+	for k in pts.size():
+		covered += (pts[i] as Vector2).distance_to(pts[(i + 1) % pts.size()])
+		i = (i + 1) % pts.size()
+		if covered >= span:
+			break
+		r = r.expand(pts[i])
+	return r
 
 
 ## Sens de marche à la distance s.

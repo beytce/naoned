@@ -16,7 +16,7 @@ extends RefCounted
 
 ## Pas de la grille d'analyse (m).
 const STEP := 2.0
-const GROUND := {"nature": 0, "panier": 1, "cours": 2, "port": 3, "biscuit": 4, "plage": 5, "pralines": 5, "villa": 5}
+const GROUND := {"nature": 0, "panier": 1, "cours": 2, "port": 3, "biscuit": 4, "plage": 5, "pralines": 5, "villa": 5, "dock": 3}
 ## Largeur de ville derrière une rue qui n'entoure rien (bord de la ville).
 const EDGE := 27.0
 
@@ -25,6 +25,7 @@ const LOTS := {
 	"panier": {"depth": [4.0, 9.0], "uses": [["patio", 4], ["garden", 2], ["annex", 5], ["veg", 1]], "wall": "wall", "h": 2.0},
 	"cours": {"depth": [6.0, 12.0], "uses": [["patio", 3], ["garden", 2], ["annex", 4], ["court", 2]], "wall": "wall", "h": 2.2},
 	"port": {"depth": [6.0, 13.0], "uses": [["depot", 4], ["annex", 5], ["court", 2]], "wall": "wall", "h": 2.2},
+	"dock": {"depth": [6.0, 12.0], "uses": [["depot", 6], ["annex", 3], ["court", 2]], "wall": "wall", "h": 2.2},
 	"biscuit": {"depth": [6.0, 12.0], "uses": [["depot", 2], ["annex", 4], ["veg", 3], ["garden", 2], ["court", 2]], "wall": "wall", "h": 1.8},
 	"plage": {"depth": [7.0, 15.0], "uses": [["garden", 4], ["pool", 2], ["patio", 3], ["veg", 1]], "wall": "stone", "h": 1.2},
 	"pralines": {"depth": [8.0, 17.0], "uses": [["garden", 5], ["pool", 3], ["patio", 2]], "wall": "hedge", "h": 1.3},
@@ -34,6 +35,7 @@ const INNER := {
 	"panier": [[9.0, 8.0, "", 6.5, 10.0, 4], [7.5, 7.0, "", 6.0, 9.5, 4], [6.0, 5.5, "", 3.8, 7.0, 3]],
 	"cours": [[12.0, 9.0, "", 10.0, 13.5, 3], [9.0, 8.0, "", 6.5, 10.0, 3], [10.0, 7.0, "workshop", 4.5, 5.5, 2]],
 	"port": [[20.0, 13.0, "hangar", 7.0, 9.0, 4], [14.0, 11.0, "hangar", 6.0, 8.0, 4], [9.0, 8.0, "", 6.0, 9.0, 2]],
+	"dock": [[22.0, 14.0, "hangar", 7.0, 9.0, 5], [16.0, 12.0, "workshop", 6.0, 8.0, 3], [11.0, 9.0, "hangar", 5.5, 7.0, 3]],
 	"biscuit": [[18.0, 12.0, "workshop", 5.5, 7.0, 4], [12.0, 9.0, "workshop", 5.0, 6.0, 3], [9.0, 8.0, "", 6.5, 10.0, 3]],
 	"plage": [[11.0, 9.0, "", 6.5, 7.5, 3], [9.0, 8.0, "", 3.8, 7.0, 3]],
 	"pralines": [[12.0, 10.0, "", 6.5, 7.5, 3], [10.0, 8.0, "", 6.5, 7.5, 3]],
@@ -145,7 +147,7 @@ func _survey() -> void:
 		var p := _center(c)
 		if _street[c] < 0 or terrain.is_wet(p):
 			continue
-		if outside[c] == 0 or _dist[c] < EDGE or (gen._style_name(net.streets[_street[c]], p) == "port" and _dist[c] < 60.0):
+		if outside[c] == 0 or _dist[c] < EDGE or (gen._style_name(net.streets[_street[c]], p) in ["port", "dock"] and _dist[c] < 110.0):
 			_kind[c] = GROUND.get(_style(p), 1)
 
 
@@ -375,10 +377,10 @@ func _use(use: String, f: Frame, half: float, depth: float, b: Dictionary, style
 			var side := 0.0 if full else (half - aw / 2.0 - 0.05) * (1.0 if rng.randf() < 0.5 else -1.0)
 			var c := f.at(side, ad / 2.0 + 0.02)
 			var h := rng.randf_range(3.6, maxf(4.0, float(b.height) - 2.6))
-			var kind := "workshop" if style in ["biscuit", "port"] and rng.randf() < 0.6 else ""
+			var kind := "workshop" if style in ["biscuit", "port", "dock"] and rng.randf() < 0.6 else ""
 			_house(c, aw, ad, float(b.rot), h, style, String(b.street), kind)
 			gen._take(CityGen.obox_poly(c.x, c.y, aw, ad, b.rot, -0.1), true)
-			_lot("concrete" if style in ["biscuit", "port"] else "tiles", f.quad(-half, 0.0, half, depth))
+			_lot("concrete" if style in ["biscuit", "port", "dock"] else "tiles", f.quad(-half, 0.0, half, depth))
 			if depth - ad > 1.8:
 				_prop("pot", f.at(-side * 0.5, ad + 1.0), f.rot)
 			if not full and inner > 1.8:
@@ -671,7 +673,7 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 	if style in ["plage", "pralines", "villa"]:
 		kind = "hedge" if style != "plage" else "stone"
 		h = 1.5
-	elif style in ["biscuit", "port"] and s1 - s0 > 6.0:
+	elif style in ["biscuit", "port", "dock"] and s1 - s0 > 6.0:
 		kind = "fence"
 		h = 2.0
 	var at := func(s: float) -> Vector2:
@@ -718,7 +720,7 @@ func _furnish_courts() -> void:
 			continue
 		var rot := 90.0 * (rng.randi() % 4)
 		if not gen._overlaps(CityGen.circle_poly(p, 3.4)):
-			if style in ["port"] and rng.randf() < 0.8:
+			if style in ["port", "dock"] and rng.randf() < 0.8:
 				_prop(["pallets", "drums", "crates", "pallets"][rng.randi() % 4], p, rot, {"color": "#9c7a5a"})
 				gen._take(CityGen.circle_poly(p, 2.6))
 				continue
@@ -735,9 +737,9 @@ func _furnish_courts() -> void:
 			elif r < 0.68:
 				_prop("vespa", p, rot, {"color": _paint()})
 			elif r < 0.8:
-				_prop("dumpster" if style in ["biscuit", "port"] else "garden_table", p, rot, {"color": "#4f8a7a", "parasol": false})
+				_prop("dumpster" if style in ["biscuit", "port", "dock"] else "garden_table", p, rot, {"color": "#4f8a7a", "parasol": false})
 			else:
-				_prop("pallets" if style in ["biscuit", "port"] else "bush", p, rot, {} if style in ["biscuit", "port"] else {"size": 0.9})
+				_prop("pallets" if style in ["biscuit", "port", "dock"] else "bush", p, rot, {} if style in ["biscuit", "port", "dock"] else {"size": 0.9})
 			gen._take(CityGen.circle_poly(p, 1.6))
 		elif not gen._overlaps(CityGen.circle_poly(p, 0.6)) and rng.randf() < 0.5:
 			_prop("pot", p, rot)

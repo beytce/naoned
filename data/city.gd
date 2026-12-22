@@ -17,6 +17,7 @@ const DISTRICTS := [
 	preload("res://data/zones/biscuit.gd"),
 	preload("res://data/zones/plage.gd"),
 	preload("res://data/zones/pralines.gd"),
+	preload("res://data/zones/port.gd"),
 ]
 
 ## Échelle : les quartiers sont dessinés au tiers (une unité des fichiers = 3 m). À l'assemblage,
@@ -113,6 +114,7 @@ static func build(generate := true) -> Dictionary:
 		var j: Dictionary = z.get("jobs", {})
 		city.jobs.contacts.append_array(j.get("contacts", []))
 		city.jobs.drops.append_array(j.get("drops", []))
+		_add_metric(city, src.get("metric", {}))
 	city.width = width
 	city.height = height
 	# Le réveil après une arrestation : dans le hall du commissariat, s'il a un intérieur.
@@ -401,6 +403,42 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 		var p: Vector2 = move.call(float(q[0]), float(q[1]))
 		z.walk_nodes[id] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01)]
 	return z
+
+
+## La partie « metric » d'un quartier (le terre-plein du port) est déjà en mètres réels : ajoutée telle quelle.
+## « stacks » : piles de conteneurs, dépliées en objets (levels : nombre de conteneurs empilés).
+static func _add_metric(city: Dictionary, m: Dictionary) -> void:
+	if m.is_empty():
+		return
+	for key in ["buildings", "props", "vehicles", "rentals"]:
+		city[key].append_array(m.get(key, []))
+	city.jobs.contacts.append_array(m.get("contacts", []))
+	city.jobs.drops.append_array(m.get("drops", []))
+	if m.has("port"):
+		city.port = m.port
+		# Pieds des grues : des obstacles, sans rien à dessiner (PortView s'en charge).
+		for g: Dictionary in m.port.gantries:
+			for sx in [-7.5, 7.5]:
+				for sy in [-6.0, 6.0]:
+					city.props.append({"type": "crane_leg", "x": g.x + sx, "y": g.y + sy, "w": 3.6, "h": 0.9})
+		for sx in [-3.2, 3.2]:
+			for sy in [-3.2, 3.2]:
+				city.props.append({"type": "crane_leg", "x": m.port.jib.x + sx, "y": m.port.jib.y + sy, "w": 1.9, "h": 0.8})
+	var colors: Array = m.get("stack_colors", ["#b8463a"])
+	for st: Dictionary in m.get("stacks", []):
+		var n: int = st.seed
+		for row in st.heights.size():
+			var line := String(st.heights[row])
+			for col in line.length():
+				var h := line.substr(col, 1).to_int()
+				n += 3
+				if h == 0:
+					continue
+				var list := []
+				for k in h:
+					list.append(colors[(n + k * 5) % colors.size()])
+				city.props.append({"type": "container", "x": snappedf(st.x + col * 6.5, 0.01), "y": snappedf(st.y + row * 2.62, 0.01),
+					"rot": 180 if n % 3 == 0 else 0, "color": list[0], "levels": list})
 
 
 ## Le quartier où se trouve un point ("" hors de la ville).

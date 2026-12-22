@@ -23,6 +23,9 @@ var at_node := {}
 var _by_id := {}
 ## Case de la grille → [[indice de rue, indice de segment], …]
 var _grid := {}
+## Tronçons rangés à plat par case (début, fin, demi-largeur), remplis à la demande : chaussées, puis toutes les voies.
+var _flat_road := {}
+var _flat_any := {}
 
 
 func _init(zone: Dictionary) -> void:
@@ -181,9 +184,28 @@ func nearest(p: Vector2, filter := Callable()) -> Dictionary:
 
 
 ## Sur une chaussée (ou une ruelle, un escalier si any_kind) ? margin élargit la rue.
+## (Question posée des milliers de fois par seconde : les tronçons de chaque case sont rangés à plat.)
 func on_street(p: Vector2, margin := 0.0, any_kind := false) -> bool:
-	var n := nearest(p, Callable() if any_kind else Callable(StreetNet, "is_road"))
-	return not n.is_empty() and n.d < float(streets[n.street].half) + margin
+	var key := _key(floori(p.x / CELL), floori(p.y / CELL))
+	if not _grid.has(key):
+		return false
+	var flat: Dictionary = _flat_any if any_kind else _flat_road
+	if not flat.has(key):
+		var segs := PackedVector2Array()
+		for item: Array in _grid[key]:
+			var st: Dictionary = streets[item[0]]
+			if any_kind or is_road(st):
+				segs.append_array([st.points[item[1]], st.points[item[1] + 1], Vector2(st.half, 0)])
+		flat[key] = segs
+	var list: PackedVector2Array = flat[key]
+	var best := INF
+	var half := 0.0
+	for i in range(0, list.size(), 3):
+		var d := Geometry2D.get_closest_point_to_segment(p, list[i], list[i + 1]).distance_squared_to(p)
+		if d < best:
+			best = d
+			half = list[i + 2].x
+	return best < INF and sqrt(best) < half + margin
 
 
 ## Distance au bord de la rue la plus proche (négative sur la chaussée) ; INF si aucune rue près.

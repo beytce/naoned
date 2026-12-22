@@ -23,6 +23,17 @@ const CONTACTS := {
 		## Mieux payé que Basile : c'est le gang.
 		"pay_bonus": 1.4,
 	},
+	"marius": {
+		"name": "Marius",
+		"kinds": ["pallets"],
+		## Le contremaître du port : du travail honnête, aux heures du port (data/zones/port.gd).
+		"hours": [6, 21],
+		"breaks": [[9.5, 10.25], [12.0, 13.5], [16.25, 17.0]],
+		"closed": "Le port est fermé. On embauche à six heures.",
+		"pause": "C'est la pause. Reviens quand la sirène aura sonné.",
+		"busy": "Les palettes ne vont pas se charger toutes seules. Carrés verts, sous la grue !",
+		"rest": "Tu as bien travaillé. Souffle un peu et repasse me voir.",
+	},
 	"gege": {
 		"name": "Gégé",
 		"kinds": ["order"],
@@ -65,4 +76,17 @@ const ORDER := {
 		"#e8e6e1": "blanche", "#a9acb0": "grise", "#2b2d31": "noire", "#2f4060": "bleu marine",
 		"#9b2f2f": "rouge", "#3f5a48": "vert sapin", "#cbbd9f": "beige", "#6f8296": "bleu-gris",
 	},
+}
+
+## Palettes (étape 21) : prendre un chariot élévateur et porter les palettes du hangar jusqu'aux carrés verts,
+## sous la grue. Payé à la palette, tout de suite ; prime si tout est fait à temps.
+const PALLETS := {
+	"offer": "Prends un chariot. Huit palettes à poser sur les carrés verts, sous la grue. %d € la palette, et %d € de prime si tu finis.",
+	"count": 8, "pay": 15, "bonus": 40, "time": 360.0,
+	## Une palette cassée est retenue sur la paie ; à la troisième, c'est fini.
+	"broken_cost": 10, "broken_max": 3,
+	## Au-delà de cette distance du contremaître, on a quitté le travail.
+	"leave": 150.0,
+	"thanks": ["Beau travail, petit. Tu reviens quand tu veux.", "Tout est à bord. Voilà ta prime.", "Tu conduis mieux que mon beau-frère."],
+	"fired": "Trois palettes en miettes ! Rends-moi ce chariot et va-t'en.",
 }

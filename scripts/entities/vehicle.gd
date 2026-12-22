@@ -100,6 +100,10 @@ static var road_wet := 0.0
 ## Sens réel du déplacement (il rattrape le capot plus lentement sur route mouillée).
 var _travel := Vector2.ZERO
 var spec: Dictionary = SPEC
+## Navette du port (PortLife) : elle suit un trajet tracé d'avance, la conduite ordinaire ne la bouge pas.
+var on_rails := false
+## Fourches du chariot élévateur : 0 au sol … 1 levées.
+var forks := 0.0
 
 
 func _init(def: Dictionary) -> void:
@@ -463,6 +467,9 @@ func drive(delta: float, controls: Dictionary) -> void:
 		if fire >= FIRE_TIME:
 			burnt = true
 			exploded = true
+	if on_rails and not wrecked:
+		impact = maxf(0.0, impact - delta * 3.0)
+		return
 	# À l'arrêt, sans personne : rien à calculer (les voitures garées sont nombreuses).
 	if not driven and speed == 0.0 and impact <= 0.0 and bubble_time <= 0.0 and not _doors_busy() and roll_v == 0.0:
 		accel = 0.0

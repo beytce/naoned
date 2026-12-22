@@ -3,9 +3,10 @@ extends RefCounted
 ## Petits boulots louches : on parle à un contact marqué d'un « ! », il propose un boulot,
 ## payé une fois fait. Un seul boulot à la fois. Aucun affichage ici : le jeu lit l'état.
 ##
-## Trois sortes :
+## Quatre sortes :
 ##   delivery : porter un paquet à un endroit avant la fin du temps ;
 ##   debt     : secouer un débiteur (un coup suffit ; s'il meurt, c'est raté) ;
+##   pallets  : au port, porter des palettes au chariot élévateur (payé à la pièce, honnête) ;
 ##   order    : amener au garage une voiture d'une couleur donnée (bonus sur la vente).
 
 const DATA := preload("res://data/jobs.gd")
@@ -18,6 +19,9 @@ var waits := {}
 var rng := RandomNumberGenerator.new()
 ## Heure de la journée (le jeu la met à jour) : certains contacts ont des horaires.
 var hour := 12.0
+## Le port (PortLife) et le véhicule du joueur, tenus à jour par le jeu : ils servent au boulot des palettes.
+var port: PortLife
+var rider: Vehicle
 
 
 func _init(z: Dictionary) -> void:
@@ -31,12 +35,20 @@ func contact_name(id: String) -> String:
 
 ## Le contact a-t-il un boulot à proposer maintenant ?
 func available(id: String) -> bool:
-	return DATA.CONTACTS.has(id) and active.is_empty() and float(waits.get(id, 0.0)) <= 0.0 and on_duty(id)
+	return DATA.CONTACTS.has(id) and active.is_empty() and float(waits.get(id, 0.0)) <= 0.0 and on_duty(id) and not resting(id)
 
 
 ## Le contact travaille-t-il à cette heure ?
 func on_duty(id: String) -> bool:
 	return DayClock.open_at(hour, DATA.CONTACTS.get(id, {}).get("hours", []))
+
+
+## Le contact est là, mais c'est la pause.
+func resting(id: String) -> bool:
+	for b: Array in DATA.CONTACTS.get(id, {}).get("breaks", []):
+		if hour >= b[0] and hour < b[1]:
+			return true
+	return false
 
 
 ## On parle au contact : renvoie {line, job} (job vide si rien de neuf).
@@ -49,6 +61,8 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 		return {"line": c.busy if active.contact == id else c.rest, "job": {}}
 	if not on_duty(id) and c.get("closed", "") != "":
 		return {"line": c.closed, "job": {}}
+	if resting(id):
+		return {"line": c.pause, "job": {}}
 	if not available(id):
 		return {"line": c.rest, "job": {}}
 	var kinds: Array = c.kinds
@@ -61,10 +75,13 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 			job = _debt(from, spawn_debtor)
 		"order":
 			job = _order()
+		"pallets":
+			job = _pallets(from)
 	if job.is_empty():
 		return {"line": c.rest, "job": {}}
 	job.contact = id
-	job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
+	if kind != "pallets":
+		job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
 	active = job
 	return {"line": job.offer, "job": job}
 
@@ -102,6 +119,57 @@ func _order() -> Dictionary:
 		"pay": int(DATA.ORDER.bonus), "offer": DATA.ORDER.offer % [DATA.ORDER.colors[hex], DATA.ORDER.bonus]}
 
 
+func _pallets(from: Vector2) -> Dictionary:
+	if port == null or port.data.is_empty():
+		return {}
+	port.refill_job_stock()
+	return {"kind": "pallets", "place": "", "time_left": float(DATA.PALLETS.time), "pay": int(DATA.PALLETS.pay), "done": 0, "broken": 0,
+		"total": int(DATA.PALLETS.count), "from": from, "offer": DATA.PALLETS.offer % [DATA.PALLETS.pay, DATA.PALLETS.bonus]}
+
+
+## Une palette est posée sous la grue : payée tout de suite, et la prime avec la dernière.
+func pallet_done() -> Dictionary:
+	if active.get("kind", "") != "pallets":
+		return {}
+	active.done += 1
+	var e := {"kind": "pallet", "pay": int(active.pay), "done": active.done, "total": active.total, "contact": active.contact, "bonus": 0}
+	if active.done >= active.total:
+		e.bonus = int(DATA.PALLETS.bonus)
+		_finish()
+	return e
+
+
+## Une palette est cassée : retenue sur la paie, renvoyé à la troisième.
+func pallet_broken() -> Dictionary:
+	if active.get("kind", "") != "pallets":
+		return {}
+	active.broken += 1
+	if active.broken >= int(DATA.PALLETS.broken_max):
+		return _fail(DATA.PALLETS.fired)
+	return {"kind": "broken", "cost": int(DATA.PALLETS.broken_cost), "left": int(DATA.PALLETS.broken_max) - int(active.broken)}
+
+
+## Où aller pour les palettes : un chariot, la palette suivante, puis un carré vert.
+func _pallet_target() -> Vector2:
+	if port == null:
+		return Vector2.INF
+	if rider != null and not port.fork_of(rider).is_empty():
+		if not port.carried(rider).is_empty():
+			return port.job_slot_goal(rider.pos2)
+		return port.job_pallet_goal(rider.pos2)
+	var best := Vector2.INF
+	var bd := INF
+	for f in port.forklifts:
+		var v: Vehicle = f.v
+		if v.occupied or v.wrecked or not v.driver.is_empty():
+			continue
+		var d: float = v.pos2.distance_to(active.from)
+		if d < bd:
+			bd = d
+			best = v.pos2
+	return best
+
+
 ## Où aller (pour le repère et la mini-carte) ; INF si rien à montrer.
 func target() -> Vector2:
 	if active.is_empty():
@@ -112,6 +180,8 @@ func target() -> Vector2:
 		"debt":
 			var n = active.debtor
 			return n.pos2 if is_instance_valid(n) else Vector2.INF
+		"pallets":
+			return _pallet_target()
 		"order":
 			var g: Dictionary = zone.get("chop_shop", {})
 			return Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0) if not g.is_empty() else Vector2.INF
@@ -141,6 +211,11 @@ func update(delta: float, player_pos: Vector2) -> Array:
 		"delivery":
 			if player_pos.distance_to(active.target) < DATA.DELIVERY.reach:
 				return [_pay()]
+		"pallets":
+			if player_pos.distance_to(active.from) > float(DATA.PALLETS.leave):
+				return [_fail("Tu as quitté le port : Marius donne ta place à un autre.")]
+			if active.time_left <= 0:
+				return [_fail("Fin du service : %d palettes sur %d. Pas de prime." % [active.done, active.total])]
 		"debt":
 			var n = active.debtor
 			if not is_instance_valid(n) or not n.alive:

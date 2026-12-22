@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 7
+const VERSION := 8
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -36,6 +36,11 @@ const STYLES := {
 		"colors": ["#e8e0d0", "#dccfb5", "#eee2c8", "#d3c9b8", "#ebd0a0", "#dcd6c8"],
 		"roofs": ["flat", "gable", "flat"],
 		"roof_colors": ["#7d838c", "#c4774c", "#6c737c", "#8f959c"]},
+	# Port de commerce : entrepôts de brique et de tôle, quelques bureaux.
+	"dock": {"width": [13.0, 22.0], "depth": [11.0, 16.0], "height": [6.5, 9.5],
+		"colors": ["#d3c9b8", "#e2dacc", "#c8714f", "#dccfb5"],
+		"roofs": ["flat", "gable"],
+		"roof_colors": ["#7d838c", "#8f959c", "#6c737c"]},
 	"cours": {"width": [9.0, 12.5], "depth": [9.0, 12.0], "height": [12.5, 16.5],
 		"colors": ["#f3e9d4", "#ecdfc4", "#e8d4b0", "#f6efe0", "#eddcbc", "#f1dfc0"],
 		"roofs": ["mansard", "mansard", "flat", "mansard"],
@@ -504,6 +509,12 @@ func _add_house(c: Vector2, w: float, d: float, rot: float, style: Dictionary, s
 		"roof": roofs[rng.randi() % roofs.size()], "roof_color": roof_colors[rng.randi() % roof_colors.size()],
 		"door": "s", "generated": true, "street": st.id,
 	})
+	# Rues du port : trois bâtiments sur quatre sont des entrepôts ou des ateliers.
+	if st.has("style") and _style_name(st, c) == "dock" and w >= 9.0 and rng.randf() < 0.78:
+		var b: Dictionary = zone.buildings.back()
+		b.use = "workshop" if rng.randf() < 0.45 else "hangar"
+		b.color = USE_COLORS[b.use][rng.randi() % USE_COLORS[b.use].size()]
+		b.roof = "shed" if b.use == "workshop" and w >= 9.0 else "gable"
 
 
 # ———————————————————————— Commerces de rez-de-chaussée ————————————————————————
@@ -515,7 +526,8 @@ const SHOPS := preload("res://data/storefronts.gd")
 ## côté bordure (les passants marchent côté façade). front : milieu de la façade, n : de la rue
 ## vers la maison, dir : le long de la rue.
 func _maybe_shop(b: Dictionary, style: String, front: Vector2, n: Vector2, dir: Vector2, w: float) -> void:
-	if rng.randf() >= float(SHOPS.SHARE.get(style, 0.25)):
+	# Un hangar ou un atelier n'a pas de vitrine.
+	if rng.randf() >= float(SHOPS.SHARE.get(style, 0.25)) or b.has("use"):
 		return
 	var kinds: Array = SHOPS.BY_STYLE.get(style, SHOPS.BY_STYLE.panier)
 	var kind: String = kinds[rng.randi() % kinds.size()]
@@ -712,7 +724,7 @@ static func _on_the_way(poly: PackedVector2Array, ways: Array[PackedVector2Array
 
 func _by_the_quay(p: Vector2) -> bool:
 	var n := net.nearest(p, Callable())
-	if n.is_empty() or _style_name(net.streets[n.street], p) != "port":
+	if n.is_empty() or not _style_name(net.streets[n.street], p) in ["port", "dock"]:
 		return false
 	for k in 8:
 		if terrain.is_wet(p + Vector2.from_angle(k * TAU / 8.0) * 9.0):
@@ -880,7 +892,7 @@ func _sidewalk_extras() -> void:
 				elif roll < 0.5:
 					kind = "recycling"
 					reach = Vector2(4.3, 1.3)
-				elif style in ["biscuit", "port"] and roll < 0.75:
+				elif style in ["biscuit", "port", "dock"] and roll < 0.75:
 					kind = ""
 				var p := net.point_at(index, s) + out * (float(st.half) + 0.12 + reach.y / 2.0)
 				var room := _prop_ok(p, reach.y / 2.0)

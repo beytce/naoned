@@ -12,6 +12,7 @@ const DIR := "res://assets/sounds/"
 const DISTRICT_LAYERS := {
 	"carillon": {"city": 1.0},
 	"quais": {"port": 1.0, "city": 0.55},
+	"port": {"port": 0.8, "docks": 1.0},
 	"biscuit": {"industry": 0.9, "city": 0.45},
 	"plage": {"beach": 1.0, "city": 0.3},
 	"pralines": {"birds": 1.0, "city": 0.35},
@@ -19,7 +20,7 @@ const DISTRICT_LAYERS := {
 ## Couches qui se taisent la nuit (les autres restent).
 const DAY_LAYERS := ["city", "birds", "industry"]
 ## Niveau maximal (dB) de chaque couche d'ambiance.
-const LAYER_DB := {"city": -15.0, "port": -14.0, "beach": -12.0, "birds": -17.0, "industry": -18.0,
+const LAYER_DB := {"city": -15.0, "port": -14.0, "beach": -12.0, "birds": -17.0, "industry": -18.0, "docks": -15.0,
 	"night": -16.0, "indoor": -20.0, "rain": -8.0, "wind": -12.0}
 const STEP_KINDS := ["stone", "asphalt", "grass", "sand", "wood", "tile", "puddle"]
 ## Voitures proches qu'on entend (en plus de la sienne).
@@ -27,6 +28,8 @@ const NEAR_CARS := 4
 const NEAR_RANGE := 42.0
 
 var world: ZoneWorld
+## Le port travaille (1) ou se tait : nuit et pauses (0).
+var port_busy := 1.0
 var zone: Dictionary
 ## Météo, donnée par le jeu : pluie 0…1, vent 0…1, sol mouillé 0…1.
 var rain := 0.0
@@ -117,6 +120,13 @@ func play(file: String, volume_db := -10.0, pitch := 1.0) -> void:
 	_shot.play()
 
 
+## Un bruit venu d'un endroit de la ville (grues du port…) : plus faible avec la distance, muet au loin.
+func play_at(file: String, at: Vector2, volume_db: float, ear: Vector2, reach := 75.0) -> void:
+	var d := at.distance_to(ear)
+	if d < reach:
+		play(file, volume_db - 22.0 * d / reach, _rng.randf_range(0.94, 1.06))
+
+
 static func district_id(map: Dictionary, p: Vector2) -> String:
 	for d in map.get("districts", []):
 		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
@@ -141,6 +151,8 @@ func _ambience(delta: float, at: Vector2, night: float, inside: bool) -> void:
 	var base: Dictionary = DISTRICT_LAYERS.get(district_id(zone, at), {"city": 0.8})
 	for id: String in base:
 		var v: float = base[id]
+		if id == "docks":
+			v *= port_busy
 		if id in DAY_LAYERS:
 			v *= 1.0 - 0.75 * night
 		want[id] = v
@@ -190,7 +202,7 @@ static func engine_of(style: String) -> String:
 			return "engine_sport"
 		"velo":
 			return "bike_freewheel"
-		"trottinette":
+		"trottinette", "chariot":
 			return "engine_whine"
 	return "engine_car"
 

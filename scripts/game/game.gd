@@ -27,6 +27,9 @@ var effects: Effects
 var props: PhysicsProps
 var street: StreetProps
 var _street_view: StreetPropsView
+## Le port de commerce : grues, palettes, chariots, dockers (étape 21).
+var port: PortLife
+var _port_view: PortView
 var birds: Birds
 var _birds_view: BirdsView
 var _skids: SkidMarks
@@ -141,6 +144,11 @@ func _ready() -> void:
 				npcs.seat_restored(it.pos)
 			else:
 				npcs.seat_lost(it.pos)
+	port = PortLife.new(world, npcs, _add_vehicle, _remove_vehicle)
+	add_child(port)
+	jobs.port = port
+	_port_view = PortView.new(port, _decor.decor_material())
+	add_child(_port_view)
 	birds = Birds.new(world)
 	_birds_view = BirdsView.new(birds, world, _decor.decor_material())
 	add_child(_birds_view)
@@ -405,7 +413,7 @@ func _debug_command(args: Array) -> void:
 	for v in vehicles:
 		cars.append({"id": v.id, "kind": v.kind, "x": v.pos2.x, "y": v.pos2.y, "speed": v.speed,
 			"health": v.health, "driver": not v.driver.is_empty()})
-	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle else "",
+	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and player.vehicle.kind != "port" else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
 		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "menu": menu.is_open, "pad": Controls.pad_family, "joy": Input.get_joy_name(0) if Input.get_connected_joypads().size() > 0 else "", "device": Controls.last_device, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
@@ -515,6 +523,12 @@ func _physics_process(delta: float) -> void:
 			npcs.add_driver(_door_spot(ev), ev.driver, ev.pos2, NpcManager.LINES.wreck, false)
 			ev.open_door(0)
 			traffic.release(ev)
+	port.overtime = jobs.active.get("kind", "") == "pallets"
+	port.update(delta, player, vehicles, clock.hour)
+	for s: Dictionary in port.noises:
+		city_audio.play_at(s.sound, s.pos, s.volume, player.pos2)
+	city_audio.port_busy = 1.0 if port.working else 0.0
+	jobs.rider = player.vehicle
 	var move := Controls.move()
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
@@ -557,6 +571,8 @@ func _physics_process(delta: float) -> void:
 		_wreck_told = car
 		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
 	if car:
+		if car.last_hit > PALLET_BREAK and not port.carried(car).is_empty():
+			_break_pallet(car)
 		if car.last_hit > 5.0:
 			sound.play("crash", lerpf(-14.0, -2.0, clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)))
 		car.last_hit = 0.0
@@ -1023,10 +1039,59 @@ func _talk_contact(n: Npc) -> void:
 		hud.toast("Nouveau boulot : %s" % _job_title(), 3.0)
 
 
+## Choc (m/s) au-delà duquel la palette portée tombe des fourches et casse.
+const PALLET_BREAK := 3.4
+
+
+func _break_pallet(v: Vehicle) -> void:
+	var p := port.smash(v)
+	for node in _port_view.wreckage(p.pos):
+		props.add_debris(node, Vector3(v.forward.x, 0, v.forward.y) * 1.5 + Vector3(randf_range(-2, 2), randf_range(1, 3), randf_range(-2, 2)), Vector3.ONE)
+	sound.play("crash", -10.0)
+	var e := jobs.pallet_broken()
+	if e.is_empty():
+		hud.toast("La palette est en miettes.", 2.5)
+	else:
+		_job_event(e)
+
+
+## Au volant d'un chariot élévateur : ce que ferait le bouton d'action ([] : rien, on descend).
+func _fork_context() -> Array:
+	var v := player.vehicle
+	if v == null or port.fork_of(v).is_empty():
+		return []
+	if not port.carried(v).is_empty():
+		if port.job_slot_ahead(v) != "":
+			return ["Poser", "Poser la palette sous la grue"]
+		return ["Poser", "Poser la palette ici"] if port.can_put(v) else ["Poser", "Pas la place de poser la palette"]
+	return ["Lever", "Lever la palette"] if not port.pallet_ahead(v).is_empty() else []
+
+
+func _fork_action() -> void:
+	var v := player.vehicle
+	var f := port.fork_of(v)
+	if port.carried(v).is_empty():
+		v.speed *= 0.3
+		port.lift(f, port.pallet_ahead(v))
+		return
+	var slot := port.job_slot_ahead(v)
+	if slot == "" and not port.can_put(v):
+		hud.toast("Pas la place ici.", 1.5)
+		return
+	v.speed *= 0.2
+	port.put(f, slot)
+	if slot != "":
+		var e := jobs.pallet_done()
+		if not e.is_empty():
+			_job_event(e)
+
+
 func _job_title() -> String:
 	if jobs.active.is_empty():
 		return ""
 	match jobs.active.kind:
+		"pallets":
+			return "palettes %d/%d" % [jobs.active.done, jobs.active.total]
 		"delivery":
 			return "paquet à livrer %s" % jobs.active.place
 		"debt":
@@ -1038,6 +1103,20 @@ func _job_title() -> String:
 
 func _job_event(e: Dictionary) -> void:
 	match e.kind:
+		"pallet":
+			player.money += int(e.pay) + int(e.bonus)
+			sound.play("buy", -8.0)
+			if e.bonus > 0:
+				hud.toast("Tout est à bord : +%d € et %d € de prime" % [e.pay, e.bonus], 3.5)
+				var boss := npcs.contact(e.contact)
+				if boss:
+					boss.say(boss.pick_line(Jobs.DATA.PALLETS.thanks), 4.0, true)
+			else:
+				hud.toast("Palette %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
+			_save()
+		"broken":
+			player.money = maxi(0, player.money - int(e.cost))
+			hud.toast("Palette cassée : −%d €. Encore %d et Marius te renvoie." % [e.cost, e.left], 3.0)
 		"paid":
 			player.money += int(e.pay)
 			sound.play("buy")
@@ -1480,6 +1559,9 @@ func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
 	if player.vehicle:
+		var fork := _fork_context()
+		if not fork.is_empty():
+			return fork
 		if home.in_bay(player.vehicle) and player.vehicle.kind != "home":
 			return ["Garer", "Garer %s au garage" % player.vehicle.label]
 		return ["Descendre", "Descendre " + player.vehicle.of_label()]
@@ -1487,9 +1569,9 @@ func _context() -> Array:
 	if free and free.kind == "rental":
 		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
 	if free:
-		return ["Monter", ("Monter sur " if free.two_wheels else "Monter dans ") + free.label]
+		return ["Monter", ("Monter sur " if free.two_wheels or free.style == "chariot" else "Monter dans ") + free.label]
 	if _nearest_jackable():
-		return ["Voler", "Voler la voiture"]
+		return ["Voler", "Voler le chariot" if _nearest_jackable().style == "chariot" else "Voler la voiture"]
 	if not robbery.active.is_empty():
 		return []
 	var hm := _home_context()
@@ -1520,6 +1602,9 @@ func _do_action() -> void:
 		_sell_car()
 		return
 	if player.vehicle:
+		if not _fork_context().is_empty():
+			_fork_action()
+			return
 		_exit_vehicle()
 		return
 	var v := _nearest_free_vehicle()
@@ -1554,6 +1639,7 @@ func _do_action() -> void:
 		police.crime("carjack", j.pos2, victim)
 		npcs.alarm(j.pos2, 18.0, NpcManager.LINES.witness)
 		traffic.release(j)
+		port.release(j)
 		_enter(j)
 		return
 	if not robbery.active.is_empty():
@@ -1660,6 +1746,7 @@ func _process(delta: float) -> void:
 	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
 	_birds_view.update()
 	_heist_view.update(player.pos2, delta)
+	_port_view.update(delta, player.pos2)
 	var walkers: Array[Vector2] = []
 	for n in npcs.npcs:
 		if n.visible and n.alive and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < ShopDoors.NEAR:
@@ -1680,18 +1767,23 @@ func _process(delta: float) -> void:
 		player.model.animate(player.speed(), delta, fall, 0.0, false, player.tumble)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
-		n.model.position.y = _ground_at(n.pos2) + 0.05 + n.air
+		n.model.position.y = n.ground(world) + 0.05 + n.air
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
 		v.model.sync(v, delta)
-		var g := _ground_at(v.pos2)
+		# Une voiture immobile garde le sol et la pente déjà calculés.
+		if v.pos2.distance_squared_to(v.get_meta("ground_pos", Vector2.INF)) > 0.0009:
+			v.set_meta("ground_pos", v.pos2)
+			v.set_meta("ground_y", _ground_at(v.pos2))
+			v.set_meta("slope", world.terrain.slope(v.pos2) if world.is_curved(v.pos2) else Vector2.ZERO)
+		var g: float = v.get_meta("ground_y")
 		var last_g: float = v.get_meta("ground", g)
 		v.set_meta("ground", g)
 		v.model.kick(g - last_g, v.speed)
 		# Sur une pente, la voiture penche avec la rue (avant/arrière, et un peu de côté).
-		var sl := world.terrain.slope(v.pos2) if world.is_curved(v.pos2) else Vector2.ZERO
+		var sl: Vector2 = v.get_meta("slope")
 		var fwd: Vector2 = v.forward
 		var pitch := atan(sl.dot(fwd))
 		var roll := atan(sl.dot(Vector2(-fwd.y, fwd.x)))
@@ -1886,7 +1978,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind in ["traffic", "police", "rental", "parked"]:
+		if v.kind in ["traffic", "police", "rental", "parked", "port"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
@@ -1900,7 +1992,7 @@ func snapshot() -> Dictionary:
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
 			"wardrobe": player.wardrobe},
-		"driving": player.vehicle.id if player.vehicle else "",
+		"driving": player.vehicle.id if player.vehicle and player.vehicle.kind != "port" else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,

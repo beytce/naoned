@@ -355,12 +355,38 @@ static func _obox(c: Vector2, w: float, h: float, rot: float, tag: String) -> Di
 	return {"kind": "obox", "x": c.x, "y": c.y, "hw": w / 2.0, "hh": h / 2.0, "rot": deg_to_rad(rot), "tag": tag}
 
 
+## Objets du port (étape 21) : largeur et profondeur, ou rayon.
+const PORT_BOXES := {
+	"guard_booth": [2.7, 2.1], "port_office": [6.2, 2.7], "logs": [6.2, 3.5], "steel_coils": [4.2, 1.5], "cable_drum": [1.8, 1.0],
+	"big_bags": [2.1, 1.0], "pallet_pile": [1.25, 1.05], "truck": [13.0, 2.6], "fishing_nets": [2.6, 1.4], "fish_crates": [2.2, 0.6], "jersey": [2.9, 0.62],
+	"container": [6.06, 2.44],
+}
+const PORT_ROUND := {"silo": 3.6, "big_tank": 5.8, "light_mast": 0.7, "big_bollard": 0.42}
+
+
 ## Obstacles d'un objet du décor.
 static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 	var rot: float = p.get("rot", 0)
 	var c := Vector2(p.x, p.y)
 	var out: Array[Dictionary] = []
+	if PORT_BOXES.has(p.type):
+		var size: Array = PORT_BOXES[p.type]
+		out.append(_obox(c, size[0], size[1], rot, "port"))
+		return out
+	if PORT_ROUND.has(p.type):
+		out.append({"kind": "circle", "x": c.x, "y": c.y, "r": PORT_ROUND[p.type], "tag": "port"})
+		return out
 	match p.type:
+		"port_fence":
+			out.append(_obox(c, float(p.get("size", 3.0)), 0.2, rot, "fence"))
+		"crane_leg":
+			out.append(_obox(c, p.w, p.h, rot, "port"))
+		"port_arch":
+			for sx in [-7.0, 7.0]:
+				var q := c + rotate_local(Vector2(sx, 0), rot)
+				out.append({"kind": "circle", "x": q.x, "y": q.y, "r": 0.6, "tag": "pole"})
+		"boom_gate":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.3, "tag": "pole"})
 		"tree":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.45 if float(p.get("size", 1.0)) > 0.85 else 0.3, "tag": "tree"})
 		"pool":
@@ -422,8 +448,6 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_rect_around(c, 1.2, 1.2, rot, "planter"))
 		"hedge":
 			out.append(_rect_around(c, p.get("size", 4.0), 0.8, rot, "hedge"))
-		"container":
-			out.append(_rect_around(c, 6.0, 2.5, rot, "container"))
 		"crates":
 			out.append(_rect_around(c, 1.6, 1.6, rot, "crates"))
 		"palm":
