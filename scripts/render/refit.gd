@@ -1,6 +1,6 @@
 class_name Refit
 extends RefCounted
-## Rues refaites (étape 32, data/refit.gd) : sol pavé, maisons repatinées, toits en vraies tuiles canal,
+## Quartiers refaits (étape 32, data/refit.gd) : sol pavé, maisons repatinées, toits en vraies tuiles canal,
 ## plantes grimpantes, jarres, stores, enseignes, linge et guirlandes. Affichage seulement.
 
 const D := preload("res://data/refit.gd")
@@ -15,46 +15,56 @@ static var _tile: Array = []
 static var _bead: Array = []
 
 
-## Distance de p à l'axe de la rue refaite la plus proche (INF : aucune), et sa portée.
-static func _off(p: Vector2) -> float:
-	var best := INF
-	for s: Dictionary in D.STREETS:
-		var line: Array = s.line
-		for k in line.size() - 1:
-			best = minf(best, Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1]).distance_to(p) - float(s.reach))
-	return best
+## La zone refaite qui contient p ({} : aucune).
+static func area(p: Vector2) -> Dictionary:
+	for a: Dictionary in D.AREAS:
+		if (a.rect as Rect2).has_point(p):
+			return a
+	return {}
 
 
 static func covers(p: Vector2, margin := 0.0) -> bool:
-	return _off(p) <= margin
-
-
-## Assez près de l'axe pour être sur la chaussée ou un trottoir de la rue.
-static func on_street(p: Vector2) -> bool:
-	for s: Dictionary in D.STREETS:
-		if _off(p) + float(s.reach) < 9.5:
+	for a: Dictionary in D.AREAS:
+		if (a.rect as Rect2).grow(margin).has_point(p):
 			return true
 	return false
 
 
-## Cette surface du sol (CityBuilder) fait-elle partie d'une rue refaite ?
-static func paves(sh: Dictionary, net: StreetNet) -> bool:
-	if sh.has("street") or sh.has("streets"):
-		for index: int in sh.get("streets", [sh.get("street", 0)]):
-			var id := String(net.streets[index].id)
-			for s: Dictionary in D.STREETS:
-				if id.begins_with(String(s.street)):
-					return true
-		return false
-	var poly: PackedVector2Array = sh.poly
-	var c := Vector2.ZERO
-	for q in poly:
-		c += q
-	c /= maxf(1.0, poly.size())
-	for s: Dictionary in D.STREETS:
-		if _off(c) + float(s.reach) < 9.0:
-			return true
-	return false
+## Revêtement d'une rue refaite : {kind: "setts" (calade) ou "warm" (enrobé chaud), area}, {} pour les autres.
+static var _roads := {}
+
+
+static func road(index: int, net: StreetNet) -> Dictionary:
+	var st: Dictionary = net.streets[index]
+	var id := String(st.id)
+	if not _roads.has(id):
+		var pts: PackedVector2Array = st.points
+		var a := area(pts[pts.size() / 2]) if not pts.is_empty() else {}
+		var out := {}
+		if not a.is_empty() and not st.get("rural", false):
+			var old: bool = float(st.width) <= float(a.wide) and (a.setts as Array).any(func(s): return s == "*" or id.begins_with(String(s)))
+			out = {"kind": "setts" if old else "warm", "area": a}
+		_roads[id] = out
+	return _roads[id]
+
+
+## Cette surface du sol (CityBuilder) : revêtement et zone de sa rue, comme road().
+static func ground(sh: Dictionary, net: StreetNet) -> Dictionary:
+	if sh.has("street"):
+		return road(sh.street, net)
+	if sh.has("streets"):
+		# Coin de carrefour : pavé seulement si toutes ses rues le sont.
+		var out := {}
+		for index: int in sh.streets:
+			var r := road(index, net)
+			if r.is_empty():
+				return {}
+			if out.is_empty() or r.kind == "warm":
+				out = r
+		return out
+	var c: Vector2 = (sh.box as Rect2).get_center()
+	var a := area(c)
+	return {} if a.is_empty() else {"kind": "warm", "area": a}
 
 
 static func center(b: Dictionary) -> Vector2:
@@ -70,21 +80,27 @@ static func _num(b: Dictionary) -> int:
 	return int(digits) if digits != "" else absi(hash(s))
 
 
-## La maison telle qu'elle est dessinée : la même, repeinte et recoiffée si sa rue est refaite.
+## La maison telle qu'elle est dessinée : la même, repeinte et recoiffée si son quartier est refait.
 static func dress(b: Dictionary) -> Dictionary:
-	if b.has("use") or not covers(center(b)):
+	var a := area(center(b))
+	if a.is_empty():
 		return b
 	var o := b.duplicate()
 	var n := _num(b)
 	var h := absi(hash(String(b.id) + "refonte"))
-	o.color = D.WALLS[(n * 3) % D.WALLS.size()]
+	if b.has("use"):
+		# Ateliers et hangars : même forme, briques et tôles patinées.
+		o.color = a.works[n % a.works.size()]
+		o.roof_color = D.TIN[h % D.TIN.size()]
+		return o
+	o.color = a.walls[(n * 3) % a.walls.size()]
 	o.refit = true
-	if b.roof in ["gable", "hip"] or b.roof == "mansard":
-		o.roof = "gable" if b.roof == "mansard" else b.roof
-	elif b.roof != "spire":
+	if b.roof == "mansard":
+		o.roof = "hip"
+	elif b.roof not in ["gable", "hip", "spire"]:
 		# Plus de dalle nue : un toit de tuiles, ou une terrasse habitée une fois sur quatre.
-		o.roof = "terrace" if h % 4 == 0 and minf(b.w, b.h) > 6.0 else "gable"
-	o.roof_color = D.ROOFS[(n * 2) % D.ROOFS.size()]
+		o.roof = "terrace" if h % 4 == 0 and minf(b.w, b.h) > 6.0 else ("hip" if h % 4 == 1 else "gable")
+	o.roof_color = a.roofs[(n * 2) % a.roofs.size()]
 	return o
 
 
@@ -102,7 +118,7 @@ static func _tile_arrays() -> Array:
 		var n := PackedVector3Array()
 		var c := PackedColorArray()
 		var idx := PackedInt32Array()
-		var seg := 4
+		var seg := 3
 		for e in 2:
 			# Le bout bas est un peu plus large et posé sur la tuile d'en dessous.
 			var r := 0.19 if e == 0 else 0.235
@@ -166,6 +182,12 @@ static func _tint(color: Color, rng: RandomNumberGenerator) -> Color:
 	c = c.srgb_to_linear()
 	var k := rng.randf_range(0.82, 1.14)
 	return Color(c.r * k, c.g * k, c.b * k)
+
+
+## Pente posée sous les tuiles sculptées : sombre (l'ombre entre les tuiles), repérée par sa transparence
+## pour que le shader l'éclaircisse quand les tuiles sont cachées (qualité basse).
+static func under_tiles(color: Color) -> Color:
+	return Color(color.darkened(0.45), 0.5)
 
 
 ## Tuiles d'un toit à deux ou quatre pentes (faîte le long de x, posé à y = 0 aux égouts) :
@@ -263,7 +285,7 @@ static func facade(b: Dictionary, length: float, bays: Array[float], door_bay: i
 			var roll := absi(hash("%s%d%d" % [b.id, f, k])) % 100
 			if f == 0 and look.balcony and k == door_bay:
 				put.call("spill_%d" % (roll % 2), bays[k], level + 0.2, bloom, 1.0, 0.62)
-			elif roll < 34:
+			elif roll < 28:
 				put.call("spill_1", bays[k], level + 0.86, {"flower": Color(D.BLOOMS[roll % D.BLOOMS.size()])}, 0.8, 0.2)
 			elif roll > 72:
 				put.call("window_awning_0", bays[k], level + 2.42, {"paint": Color(D.CLOTHS[(h / 3) % D.CLOTHS.size()])}, 1.0, 0.03)
@@ -273,27 +295,133 @@ static func facade(b: Dictionary, length: float, bays: Array[float], door_bay: i
 			if k != door_bay and absi(hash("%s-%d" % [b.id, k])) % 3 == 0:
 				put.call("window_awning_0", bays[k], y0 + 2.62, {"paint": Color(D.CLOTHS[(h / 9 + k) % D.CLOTHS.size()])}, 1.05, 0.03)
 	else:
-		var sign := String(D.SIGNS.get(String(look.shop.kind), ""))
-		if sign != "":
-			put.call("sign_%s_0" % sign, length - 0.4, y0 + 4.15, {"paint": Color(String(D.AWNINGS.get(String(look.shop.kind), "#8f2f28")))}, 1.15, 0.0)
+		var def: Dictionary = D.SHOPS.get(String(look.shop.kind), {})
+		if def.has("sign"):
+			put.call("sign_%s_0" % def.sign, 0.4, y0 + 4.15, {"paint": Color(String(def.color))}, 1.15, 0.0)
+		if def.has("emblem"):
+			put.call("emblem_%s_0" % def.emblem, length - 0.95, y0 + 3.3, {"paint": Color(String(def.color))}, 1.35, 0.42)
 		for t: float in [0.25, length - 0.25]:
 			put.call("lantern_0", t, y0 + 2.75, {}, 1.1, 0.0)
-			light.call(t, y0 + 2.7, 0.6, "wall")
+			light.call(t, y0 + 2.0, 1.5, "wall")
 
 
-## Chaînes d'angle, corniche et patine de la base : ce qui sort la maison de la boîte.
-static func trim(kit: MeshKit, b: Dictionary, cx: float, cz: float, top: float, color: Color) -> void:
+## Angle d'un objet posé sur une façade d'angle ry (maison tournée de rot) : dans une rue nord-sud, il pivote
+## vers le sud, d'où regarde la caméra ; sinon on n'en verrait que la tranche.
+static func face_viewer(ry: float, rot := 0.0) -> float:
+	var world := wrapf(ry - rot, -PI, PI)
+	return ry - (signf(world) * 0.85 if absf(world) > 0.7 and absf(world) < 2.3 else 0.0)
+
+
+## Une boutique où l'on entre, si elle est dans un quartier refait : murs, enseigne, volets, tuiles ({} sinon).
+static func place(d: Dictionary) -> Dictionary:
+	var a := area(Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0))
+	if a.is_empty():
+		return {}
+	var h := absi(hash(String(d.id)))
+	var out := {"wall": a.walls[h % a.walls.size()], "color": "#6a3a30", "emblem": "", "shutter": a.shutters[h % a.shutters.size()], "roof": a.roofs[h % a.roofs.size()]}
+	out.merge(D.PLACES.get(String(d.id), {}), true)
+	return out
+
+
+## Ce qui habille une boutique où l'on entre : l'objet géant sur le store, jarres et lanternes aux angles,
+## stores et fleurs à l'étage. Tout s'efface avec la façade quand on est dedans.
+static func shop_dress(kit: MeshKit, d: Dictionary, fit: Dictionary, light: Callable) -> void:
+	var side := String(d.door.side)
+	var along: Vector2 = {"s": Vector2(1, 0), "n": Vector2(-1, 0), "e": Vector2(0, -1), "w": Vector2(0, 1)}[side]
+	var out: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[side]
+	var ry: float = {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]
+	var length: float = d.w if side in ["s", "n"] else d.h
+	var mid: Vector2 = Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0) + out * (d.h if side in ["s", "n"] else d.w) / 2.0
+	var h := absi(hash(String(d.id)))
+	var bloom := {"flower": Color(D.BLOOMS[h % D.BLOOMS.size()])}
+	var paint := {"paint": Color(String(fit.color))}
+	var put := func(model: String, t: float, y: float, o: float, colors := {}, k := 1.0) -> void:
+		var q: Vector2 = mid + along * t + out * o
+		PlantKit.place(kit, model, Vector3(q.x, y, q.y), face_viewer(ry) if model.begins_with("emblem_") else ry, Vector3.ONE * k, 1.0, colors, true)
+	var home: bool = d.get("home", false)
+	if String(fit.emblem) != "":
+		# Au bout du store, côté opposé à la porte : on ne cache ni l'enseigne ni l'entrée.
+		var end := 1.0 if float(d.door.at) <= 0.55 else -1.0
+		put.call("emblem_%s_0" % fit.emblem, end * (length / 2.0 - 1.5), d.height - 0.1, 0.5 if side in ["s", "n"] else 1.0, paint, 2.1)
+	for s: float in [-1.0, 1.0]:
+		var t := s * (length / 2.0 - 0.42)
+		put.call("citrus_%d" % (h % 2) if not home else "jar_bush_%d" % (h % 3), t, CURB_H, 0.5, bloom, 0.92)
+		put.call("lantern_0", s * (length / 2.0 - 0.28), CURB_H + 2.2, 0.0, {}, 1.15)
+		var q: Vector2 = mid + along * s * (length / 2.0 - 0.28) + out * 1.5
+		light.call(Vector3(q.x, CURB_H + 2.0, q.y), "wall")
+	var n := maxi(1, floori((length - 1.0) / 2.5))
+	for k in n:
+		var t := -length / 2.0 + 0.5 + (length - 1.0) * (k + 0.5) / n
+		if String(fit.emblem) != "" and absf(t - (1.0 if float(d.door.at) <= 0.55 else -1.0) * (length / 2.0 - 1.5)) < 1.3:
+			continue
+		if (k + h) % 2 == 0:
+			put.call("spill_1", t, d.height + 0.82, 0.2, bloom, 0.8)
+		else:
+			put.call("window_awning_0", t, d.height + 2.38, 0.03, paint)
+	if home:
+		put.call("climb_arch_0", -length / 2.0 + 0.7, CURB_H, 0.0, bloom, 0.95)
+
+
+## Matériel de pêche posé au bord d'un quai (p : bord, into : vers l'eau) : un petit groupe tous les 7 m environ.
+static func quayside(kit: MeshKit, p: Vector2, into: Vector2, y: float) -> void:
+	var h := absi(hash(Vector2i(roundi(p.x * 4.0), roundi(p.y * 4.0))))
+	var along := into.orthogonal()
+	var ry := -along.angle()
+	var put := func(model: String, t: float, back: float, turn := 0.0, k := 1.0) -> void:
+		var q := p + along * t - into * back
+		PlantKit.place(kit, model, Vector3(q.x, y, q.y), ry + turn, Vector3.ONE * k)
+	match h % 7:
+		0:
+			put.call("fishnet_%d" % (h / 7 % 2), 0.0, 0.8, 0.4)
+			put.call("buoys_0", 1.1, 0.75, 1.0)
+		1:
+			put.call("traps_0", 0.0, 0.8, 0.1)
+			put.call("rope_0", 1.0, 0.7, 2.0)
+		2:
+			put.call("catch_0", 0.0, 0.75, 0.1)
+			put.call("catch_0", 0.95, 0.8, -0.2, 0.92)
+		3:
+			put.call("barrel_0", 0.0, 0.7)
+			put.call("barrel_0", 0.72, 0.85, 1.0, 0.95)
+			put.call("fishnet_%d" % (h / 7 % 2), -1.05, 0.8, 1.2, 0.85)
+		4:
+			put.call("traps_1", 0.0, 0.7, 0.3)
+			put.call("buoys_1", 0.85, 0.65)
+		5:
+			put.call("rope_0", 0.0, 0.65, float(h % 6))
+			put.call("anchor_0", 1.1, 0.9, 0.5)
+		_:
+			put.call("fishnet_%d" % (h / 7 % 2), 0.0, 0.8, 2.0)
+			put.call("traps_1", 1.15, 0.75, 0.2)
+
+
+## Lanterne sur potence au bord d'un quai, penchée vers l'eau. Renvoie l'endroit de la lumière.
+static func quay_lantern(kit: MeshKit, p: Vector2, into: Vector2, y: float) -> Vector3:
+	var q := p - into * 0.45
+	var iron := Color("#3a2f33")
+	kit.cylinder(q.x, y, q.y, 0.05, 0.08, 2.75, iron, 7)
+	kit.cylinder(q.x, y, q.y, 0.12, 0.15, 0.22, iron, 8)
+	var h := p + into * 0.25
+	kit.shape(MeshKit.rounded_box(0.05, 0.05, 1.0, 0.0, 1), Vector3((q.x + h.x) / 2.0, y + 2.7, (q.y + h.y) / 2.0), iron, Vector3(0, atan2(into.x, into.y), 0), Vector3(1, 1, 0.8))
+	PlantKit.place(kit, "rope_lamp_0", Vector3(h.x, y + 2.7, h.y), 0.0, Vector3.ONE * 1.3)
+	return Vector3(h.x, y + 1.95, h.y)
+
+
+## Chaînes d'angle en pierre des deux coins de la façade sur rue : ce qui sort la maison de la boîte.
+static func trim(kit: MeshKit, b: Dictionary, side: String, cx: float, cz: float, top: float, color: Color) -> void:
 	var stone := Color("#dcc6a0").lerp(color, 0.25)
 	kit.pattern = P.clay
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
+			if (side == "s" and sz < 0) or (side == "n" and sz > 0) or (side == "e" and sx < 0) or (side == "w" and sx > 0):
+				continue
 			var y := CURB_H + 0.5
 			var k := 0
-			while y < top - 0.55:
+			while y < top - 0.6:
 				var long := k % 2 == 0
-				kit.box(cx + sx * (b.w / 2.0 - (0.26 if long else 0.17)), y, cz + sz * (b.h / 2.0 - (0.17 if long else 0.26)), 0.6 if long else 0.42, 0.33, 0.42 if long else 0.6,
+				kit.box(cx + sx * (b.w / 2.0 - (0.26 if long else 0.17)), y, cz + sz * (b.h / 2.0 - (0.17 if long else 0.26)), 0.6 if long else 0.42, 0.42, 0.42 if long else 0.6,
 					stone.darkened(0.05 * ((k * 7 + int(sx + sz)) % 3)), 0.0)
-				y += 0.38
+				y += 0.48
 				k += 1
 	kit.pattern = P.plain
 
@@ -323,43 +451,44 @@ static func terrace(kit: MeshKit, b: Dictionary, cx: float, cz: float, top: floa
 
 # ———————————————————————— Au-dessus de la rue ————————————————————————
 
-## Guirlandes d'ampoules et linge tendus d'une façade à l'autre, dans le carreau r.
-## base : hauteur du sol en un point ; light(position monde, sorte).
-static func overhead(kit: MeshKit, r: Rect2, base: Callable, wall: Callable, light: Callable) -> void:
-	for s: Dictionary in D.STREETS:
-		var line: Array = s.line
-		var total := 0.0
-		for k in line.size() - 1:
-			total += (line[k] as Vector2).distance_to(line[k + 1])
-		var n := floori(total / 12.0)
-		for i in range(1, n):
-			var d := total * i / n
-			var p := Vector2.ZERO
-			var dir := Vector2.RIGHT
-			for k in line.size() - 1:
-				var a: Vector2 = line[k]
-				var e: Vector2 = line[k + 1]
-				if d <= a.distance_to(e) or k == line.size() - 2:
-					dir = (e - a).normalized()
-					p = a + dir * d
-					break
-				d -= a.distance_to(e)
+## Guirlandes d'ampoules tendues d'une façade à l'autre, dans le carreau r.
+## base : hauteur du sol en un point ; wall(p, direction) : le mur d'en face ; light(position monde, sorte).
+static func overhead(kit: MeshKit, r: Rect2, net: StreetNet, base: Callable, wall: Callable, light: Callable) -> void:
+	for index in net.streets.size():
+		var st: Dictionary = net.streets[index]
+		var gap := 0.0
+		for id: String in D.STRINGS:
+			if String(st.id).begins_with(id):
+				gap = D.STRINGS[id]
+		if gap == 0.0 or road(index, net).is_empty():
+			continue
+		var n := floori(float(st.length) / gap)
+		for i in range(1, n + 1):
+			var d := float(st.length) * (i - 0.5) / n
+			var p := net.point_at(index, d)
 			if not r.has_point(p):
 				continue
-			var across := dir.orthogonal().rotated(0.25 * (1 if i % 2 else -1))
+			var across := net.dir_at(index, d).orthogonal().rotated(0.25 * (1 if i % 2 else -1))
 			var pa: Vector2 = wall.call(p, across)
 			var pb: Vector2 = wall.call(p, -across)
 			if pa == Vector2.INF or pb == Vector2.INF:
 				continue
-			var ya: float = base.call(pa) + 5.7
-			var yb: float = base.call(pb) + 5.7
-			_string(kit, Vector3(pa.x, ya, pa.y), Vector3(pb.x, yb, pb.y), light)
+			_string(kit, Vector3(pa.x, base.call(pa) + 5.7, pa.y), Vector3(pb.x, base.call(pb) + 5.7, pb.y), light)
+
+
+## Guirlandes de réverbère en réverbère autour d'une place.
+static func garland(kit: MeshKit, r: Rect2, posts: Array[Vector2], base: Callable, light: Callable) -> void:
+	for k in posts.size():
+		var a := posts[k]
+		var b := posts[(k + 1) % posts.size()]
+		if r.has_point((a + b) / 2.0) and a.distance_to(b) < 26.0:
+			_string(kit, Vector3(a.x, base.call(a) + 3.75, a.y), Vector3(b.x, base.call(b) + 3.75, b.y), light, false)
 
 
 ## Câble qui pend entre deux mâts posés contre les façades (ils tiennent debout quand une maison
 ## s'abaisse), ampoules de verre miel.
-static func _string(kit: MeshKit, a: Vector3, b: Vector3, light: Callable) -> void:
-	for e: Vector3 in [a, b]:
+static func _string(kit: MeshKit, a: Vector3, b: Vector3, light: Callable, masts := true) -> void:
+	for e: Vector3 in ([a, b] if masts else []):
 		kit.cylinder(e.x, e.y - 5.7, e.z, 0.045, 0.07, 5.85, Color("#3a2f33"), 6)
 		kit.sphere(e.x, e.y + 0.2, e.z, 0.1, Color("#8a6a3a"), 1.0, 6)
 	var length := a.distance_to(b)

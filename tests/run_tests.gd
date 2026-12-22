@@ -978,20 +978,43 @@ func _test_jobs() -> void:
 ## Étape 32 : les rues refaites existent, chaque maison voisine change de teinte, et rien n'est écrit dans la ville.
 func _test_refit() -> void:
 	var net: StreetNet = ZONE.net
-	for d: Dictionary in Refit.D.STREETS:
-		var found := net.streets.filter(func(st): return String(st.id).begins_with(String(d.street)))
-		check(not found.is_empty(), "la rue refaite « %s » existe dans la ville" % d.street)
+	var data := Refit.D
+	for a: Dictionary in data.AREAS:
+		check((a.walls as Array).size() % 3 != 0, "%s : deux maisons voisines n'ont jamais la même couleur" % a.id)
+		for id: String in a.setts:
+			check(id == "*" or net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue pavée « %s » existe dans la ville" % id)
+	for id: String in data.STRINGS:
+		check(net.streets.any(func(st): return String(st.id).begins_with(id)), "la rue à guirlandes « %s » existe" % id)
+	# Les zones refaites tiennent dans le Vieux-Carillon et les Quais (étape 32.B), sans déborder ailleurs.
+	for d: Dictionary in ZoneWorld.districts_of(ZONE):
+		var mid := Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0)
+		check(Refit.covers(mid) == (String(d.id) in ["carillon", "quais"]), "%s : %s" % [d.name, "refait" if Refit.covers(mid) else "pas encore refait"])
+	var kinds := {}
+	for index in net.streets.size():
+		if StreetNet.is_road(net.streets[index]):
+			var kind := String(Refit.road(index, net).get("kind", "ancien"))
+			kinds[kind] = kinds.get(kind, 0) + 1
+	check(kinds.get("setts", 0) > 25 and kinds.get("warm", 0) > 5 and kinds.get("ancien", 0) > 20, "rues : %d pavées, %d en enrobé chaud, %d à refaire" % [kinds.get("setts", 0), kinds.get("warm", 0), kinds.get("ancien", 0)])
 	var done := 0
 	for b: Dictionary in ZONE.buildings:
-		if not Refit.covers(Refit.center(b)) or b.has("use"):
+		if not Refit.covers(Refit.center(b)):
 			continue
 		var before := b.duplicate(true)
 		var o := Refit.dress(b)
 		done += 1
-		if b != before or not o.get("refit", false) or o.w != b.w or o.h != b.h or o.x != b.x or o.y != b.y:
+		if b != before or o.get("refit", false) == b.has("use") or o.w != b.w or o.h != b.h or o.x != b.x or o.y != b.y:
 			check(false, "maison %s : le rendu ne doit ni la déplacer ni modifier les données" % b.id)
-	check(done > 8, "%d maisons repeintes et recoiffées, sans toucher aux données" % done)
-	for name: String in ["climb_arch_0", "jar_bush_0", "window_awning_0", "sign_cup_0"]:
+	check(done > 600, "%d maisons repeintes et recoiffées, sans toucher aux données" % done)
+	# Chaque commerce a son objet géant : on reconnaît ce qu'il vend sans lire l'enseigne.
+	for kind: String in preload("res://data/storefronts.gd").KINDS:
+		check(data.SHOPS.has(kind) and PlantKit.has("emblem_%s_0" % data.SHOPS[kind].emblem), "commerce « %s » : son objet géant existe" % kind)
+	for it: Dictionary in ZONE.interiors:
+		if not Refit.place(it).is_empty():
+			check(data.PLACES.has(it.id), "« %s » a ses couleurs et son enseigne" % it.name)
+	for id: String in data.PLACES:
+		var emblem := String(data.PLACES[id].emblem)
+		check(emblem == "" or PlantKit.has("emblem_%s_0" % emblem), "« %s » : son objet géant existe" % id)
+	for name: String in ["climb_arch_0", "jar_bush_0", "window_awning_0", "sign_cup_0", "fishnet_0", "traps_0", "rope_lamp_0"]:
 		check(PlantKit.has(name), "modèle « %s » présent" % name)
 
 
@@ -3357,7 +3380,12 @@ func _test_house_sink() -> void:
 	b._cut_mat = ShaderMaterial.new()
 	b._number_houses()
 	# La vue basse (étape 32) et l'ancienne, plus plongeante.
-	for view: Array in [[CameraRig.PITCH, 34.1], [CameraRig.HIGH_PITCH, 31.0]]:
+	# side : au milieu de la rue, puis sur le trottoir sud des rues est-ouest des Quais (toits de tuiles, étape 32.B).
+	var walks := [
+		[CameraRig.PITCH, 34.1, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
+		[CameraRig.HIGH_PITCH, 31.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
+		[CameraRig.PITCH, 34.1, ["bd", "quai_", "docks", "levant", "filets"], true]]
+	for view: Array in walks:
 		var pitch: float = view[0]
 		var dist: float = view[1]
 		b.sink.raise_all()
@@ -3365,11 +3393,18 @@ func _test_house_sink() -> void:
 		var after := 0
 		var total := 0
 		for i in w.net.streets.size():
-			if not w.net.streets[i].id in ["loge", "carmes", "sucre", "jasmin", "sacristie"]:
+			var sid := String(w.net.streets[i].id)
+			if not (view[2] as Array).any(func(k: String): return sid.begins_with(k) if view[3] else sid == k):
 				continue
 			var s := 0.0
 			while s < w.net.streets[i].length:
 				var p := w.net.point_at(i, s)
+				if view[3]:
+					var d := w.net.dir_at(i, s)
+					if absf(d.x) < 0.8:
+						s += 0.15
+						continue
+					p += Vector2(-d.y, d.x) * signf(d.x) * (StreetNet.half_at(w.net.streets[i], s) + 1.5)
 				var y := w.base_at(p)
 				var c := Vector3(p.x, y + sin(pitch) * dist, p.y + cos(pitch) * dist)
 				b.sink.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
@@ -3380,7 +3415,7 @@ func _test_house_sink() -> void:
 					after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
 				s += 0.15
 		check(before > total / 10 and after < total * 0.05, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
-		print("    vue %d° : caché %.1f %% → %.1f %%" % [roundi(rad_to_deg(pitch)), 100.0 * before / total, 100.0 * after / total])
+		print("    %s, vue %d° : caché %.1f %% → %.1f %%" % ["trottoir sud des Quais" if view[3] else "rues étroites", roundi(rad_to_deg(pitch)), 100.0 * before / total, 100.0 * after / total])
 	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
 	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)
 	check(tall.is_empty(), "maisons générées : deux étages au plus (%d plus hautes)" % tall.size())

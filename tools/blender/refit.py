@@ -10,6 +10,7 @@ import bpy
 import bmesh
 from mathutils import Vector, Matrix, noise
 import plants
+import emblems
 from plants import Builder, blob, branch, cone, crown, bark_color, foliage_color, lin, mix, scale_col, solid
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "refit_kit.glb"
@@ -53,6 +54,36 @@ def path_point(path, t):
 	return path[-1]
 
 
+def petal(s, xf, out=None):
+	"""Fleur vue de loin : petit octaèdre (8 triangles), assez pour un bouquet. out : on ne garde que les
+	faces tournées de ce côté (l'autre moitié est dans le feuillage)."""
+	bm = bmesh.new()
+	bmesh.ops.create_uvsphere(bm, u_segments=4, v_segments=2, radius=s * 1.12)
+	bm.transform(xf)
+	if out is not None:
+		bm.normal_update()
+		bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.dot(out) < -0.25], context="FACES")
+	return bm
+
+
+def leafy(b, clumps, greens, r, wall=False, bumps=0.34, freq=2.6):
+	"""Touffes de feuillage sans leurs faces cachées : celles qui sont enfouies dans une autre touffe et,
+	contre un mur (wall), celles qui le regardent. Même image, deux fois moins de triangles.
+	clumps : [(matrice, rayon)]."""
+	inv = [(m.inverted(), rad) for m, rad in clumps]
+	for k, (m, rad) in enumerate(clumps):
+		bm = blob(rad, 1, m, r, bumps, 1.0, freq)
+		bm.normal_update()
+		gone = []
+		for f in bm.faces:
+			c = f.calc_center_median()
+			if (wall and f.normal.y > 0.3) or any(j != k and (q @ c).length < rj * 0.84 for j, (q, rj) in enumerate(inv)):
+				gone.append(f)
+		if len(gone) < len(bm.faces):
+			bmesh.ops.delete(bm, geom=gone, context="FACES")
+			b.add(bm, "leaves", foliage_color(greens[0], greens[1], r))
+
+
 def climber(name, seed, path, width, clumps, blooms, greens=GREEN, start=0.25):
 	"""Plante grimpante plaquée au mur : tige ligneuse, coussins de feuilles serrés, bouquets de fleurs
 	posés dessus (matériau « flower » en blanc cassé : la couleur se choisit dans le jeu)."""
@@ -73,8 +104,7 @@ def climber(name, seed, path, width, clumps, blooms, greens=GREEN, start=0.25):
 		c.z = max(0.35, c.z)
 		rad = r.uniform(0.24, 0.4) * (0.8 + 0.3 * w)
 		spots.append((c, rad))
-		b.add(blob(rad, 1, Matrix.Translation(c) @ Matrix.Diagonal((1.15, 0.62, 0.95, 1)), r, 0.34, 1.0, 2.6),
-			"leaves", foliage_color(greens[0], greens[1], r))
+	leafy(b, [(Matrix.Translation(c) @ Matrix.Diagonal((1.15, 0.62, 0.95, 1)), rad) for c, rad in spots], greens, r, True)
 	for k in range(blooms):
 		c, rad = spots[int(r.random() ** 0.8 * len(spots)) % len(spots)]
 		a = r.uniform(0, math.tau)
@@ -87,7 +117,7 @@ def climber(name, seed, path, width, clumps, blooms, greens=GREEN, start=0.25):
 		def shade(co, n, tone=tone):
 			up = max(0.0, min(1.0, n.z * 0.5 + 0.55))
 			return scale_col([1.0, 1.0, 1.0], tone * (0.55 + 0.45 * up))
-		b.add(blob(s, 0, Matrix.Translation(p) @ Matrix.Diagonal((1.1, 0.85, 0.9, 1)), r, 0.45, 1.0, 3.0), "flower", shade)
+		b.add(petal(s, Matrix.Translation(p) @ Matrix.Rotation(r.uniform(0, 3), 4, "Z") @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, "X") @ Matrix.Diagonal((1.1, 0.9, 0.9, 1)), d), "flower", shade)
 	return b.finish()
 
 
@@ -102,15 +132,13 @@ def jar_bush(name, seed, color, blooms, greens=GREEN):
 	b = Builder(name, seed)
 	r = b.rng
 	jar(b, 1.0, color)
-	for k in range(6):
-		a = k * math.tau / 5
-		p = Vector((math.cos(a) * 0.2, math.sin(a) * 0.2, 0.86)) if k < 5 else Vector((0, 0, 1.06))
-		b.add(blob(0.24, 1, Matrix.Translation(p), r, 0.36, 0.9, 2.6), "leaves", foliage_color(greens[0], greens[1], r))
+	spots = [Vector((math.cos(k * math.tau / 5) * 0.2, math.sin(k * math.tau / 5) * 0.2, 0.86)) for k in range(5)] + [Vector((0, 0, 1.06))]
+	leafy(b, [(Matrix.Translation(p) @ Matrix.Diagonal((1, 1, 0.9, 1)), 0.24) for p in spots], greens, r)
 	for k in range(blooms):
 		a = r.uniform(0, math.tau)
 		e = r.uniform(0.0, 1.35)
 		p = Vector((math.cos(a) * math.cos(e) * 0.42, math.sin(a) * math.cos(e) * 0.42, 0.9 + math.sin(e) * 0.4))
-		b.add(blob(r.uniform(0.05, 0.08), 0, Matrix.Translation(p), r, 0.4), "flower", solid(scale_col([1, 1, 1], r.uniform(0.7, 1.0))))
+		b.add(petal(r.uniform(0.05, 0.08), Matrix.Translation(p) @ Matrix.Rotation(r.uniform(0, 3), 4, "Z"), p - Vector((0, 0, 0.9))), "flower", solid(scale_col([1, 1, 1], r.uniform(0.7, 1.0))))
 	return b.finish()
 
 
@@ -122,18 +150,20 @@ def citrus(name, seed, fruit):
 	branch(b, Vector((0, 0, 0.65)), Vector((0.03, 0.02, 1.35)), 0.055, 0.04, bark_color(*BARK))
 	greens = (lin("#254021"), lin("#7d9440"))
 	crown((0, 0, 1.7), 0.62)
+	spots = []
 	for k in range(13):
 		a = k * 2.4
 		z = 1.0 - 2.0 * (k + 0.5) / 13
 		m = math.sqrt(1 - z * z)
 		p = Vector((math.cos(a) * m * 0.32, math.sin(a) * m * 0.32, 1.72 + z * 0.3))
-		b.add(blob(0.26, 1, Matrix.Translation(p), r, 0.36, 0.95, 2.6), "leaves", foliage_color(greens[0], greens[1], r))
+		spots.append((Matrix.Translation(p) @ Matrix.Diagonal((1, 1, 0.95, 1)), 0.26))
+	leafy(b, spots, greens, r)
 	plants.CROWN["r"] = 0.0
 	for k in range(11):
 		a = r.uniform(0, math.tau)
 		e = r.uniform(-0.5, 1.0)
 		p = Vector((math.cos(a) * math.cos(e) * 0.56, math.sin(a) * math.cos(e) * 0.56, 1.72 + math.sin(e) * 0.5))
-		b.add(blob(0.07, 1, Matrix.Translation(p), r, 0.05), "plain", solid(scale_col(lin(fruit), r.uniform(0.85, 1.05))))
+		b.add(blob(0.075, 0, Matrix.Translation(p), r, 0.0), "plain", solid(scale_col(lin(fruit), r.uniform(0.85, 1.05))))
 	return b.finish()
 
 
@@ -148,13 +178,13 @@ def spill(name, seed, blooms):
 		for q in (Vector((x, -0.02, 0.08)), Vector((x, -0.13, z))):
 			rad = r.uniform(0.15, 0.22)
 			spots.append((q, rad))
-			b.add(blob(rad, 1, Matrix.Translation(q) @ Matrix.Diagonal((1.1, 0.8, 1.0, 1)), r, 0.36, 1.0, 2.8), "leaves", foliage_color(GREEN[0], GREEN[1], r))
+	leafy(b, [(Matrix.Translation(q) @ Matrix.Diagonal((1.1, 0.8, 1.0, 1)), rad) for q, rad in spots], GREEN, r, True, 0.36, 2.8)
 	for k in range(blooms):
 		c, rad = r.choice(spots)
 		a = r.uniform(math.pi, math.tau)
 		e = r.uniform(-0.3, 1.0)
 		p = c + Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e) * 0.85, math.sin(e))) * rad * 1.05
-		b.add(blob(r.uniform(0.05, 0.085), 0, Matrix.Translation(p), r, 0.4), "flower", solid(scale_col([1, 1, 1], r.uniform(0.65, 1.0))))
+		b.add(petal(r.uniform(0.05, 0.085), Matrix.Translation(p) @ Matrix.Rotation(r.uniform(0, 3), 4, "Z"), p - c), "flower", solid(scale_col([1, 1, 1], r.uniform(0.65, 1.0))))
 	return b.finish()
 
 
@@ -267,6 +297,7 @@ def main():
 	rope_lamp("rope_lamp_0")
 	cat("cat_0", 71, "#c98444")
 	cat("cat_1", 72, "#5a5058")
+	emblems.build()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

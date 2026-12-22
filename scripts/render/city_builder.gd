@@ -34,6 +34,8 @@ var kit: MeshKit
 var world: ZoneWorld
 var net: StreetNet
 var terrain: Terrain
+## Appelé pour chaque lanterne de quai : (sa lumière, son reflet dans l'eau).
+var lantern := func(_at: Vector3, _water: Vector3) -> void: pass
 var _landuse: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 
@@ -251,7 +253,7 @@ func _setts_ends(index: int) -> void:
 func setts_from(index: int, end: String) -> float:
 	var mixed := false
 	for other: int in net.at_node.get(net.streets[index][end], []):
-		if StreetNet.is_road(net.streets[other]) and not Refit.paves({"street": other}, net):
+		if StreetNet.is_road(net.streets[other]) and Refit.road(other, net).get("kind", "") != "setts":
 			mixed = true
 	if not mixed:
 		return 0.0
@@ -366,7 +368,8 @@ func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.sand]
 	var kind := ground_kind(p)
 	if kind > 0:
-		return [hv + curb, BARE[kind][0], BARE[kind][1]]
+		var fit := Refit.area(p)
+		return [hv + curb, BARE[kind][0] if fit.is_empty() else (BARE[kind][0] as Color).lerp(fit.ground, 0.75), BARE[kind][1]]
 	if (terrain.slope(p).length() if slope < 0.0 else slope) > 0.55:
 		return [hv + curb, LIMESTONE, P.rock]
 	if curb < CURB:
@@ -390,12 +393,17 @@ func _dryness(p: Vector2) -> float:
 
 ## Apparence d'une surface : [couleur, motif, 0 (chaussée) ou 1 (à hauteur de trottoir, voir ZoneWorld.curb_at)].
 func _layer_look(sh: Dictionary) -> Array:
-	# Rues refaites (étape 32) : calade chaude, trottoir de pierre blonde.
-	if String(sh.layer) in ["road", "sidewalk", "curbstone"] and Refit.paves(sh, net) and (sh.layer != "road" or _setts_reach(sh)):
+	# Quartiers refaits (étape 32) : calade ou enrobé chaud, trottoir de pierre blonde, cours et quais dorés.
+	var fit := Refit.ground(sh, net)
+	if not fit.is_empty():
 		match String(sh.layer):
-			"road": return [Refit.D.ROAD, P.setts, 0.0]
-			"curbstone": return [Refit.D.CURB, P.curb, 1.0]
-		return [Refit.D.SIDEWALK, P.sidewalk, 1.0]
+			"road":
+				if fit.kind == "setts" and _setts_reach(sh):
+					return [fit.area.road, P.setts, 0.0]
+				return [Refit.D.MACADAM, P.macadam, 0.0]
+			"curbstone": return [fit.area.curb, P.curb, 1.0]
+			"sidewalk": return [fit.area.sidewalk, P.sidewalk, 1.0]
+			"yard", "concrete": return [fit.area.ground, P.yard, 1.0]
 	match String(sh.layer):
 		"road": return [ROAD, P.asphalt, 0.0]
 		"curbstone": return [CURB_STONE_COLOR, P.curb, 1.0]
@@ -1099,7 +1107,8 @@ func streets(r: Rect2) -> void:
 		var pts: PackedVector2Array = st.points
 		if pts.size() < 2 or not r.has_point(pts[pts.size() / 2]) or not StreetNet.is_road(st):
 			continue
-		if Refit.paves({"street": index}, net):
+		var fit := Refit.road(index, net)
+		if fit.get("kind", "") == "setts":
 			_setts_ends(index)
 			continue
 		if float(st.half) < 2.8:
@@ -1111,7 +1120,7 @@ func streets(r: Rect2) -> void:
 			# Pas de pointillés dans les virages serrés (ils partiraient en biais).
 			var bend := absf(net.dir_at(index, maxf(0.0, s - 1.5)).angle_to(net.dir_at(index, minf(float(st.length), s + 3.0))))
 			if bend < deg_to_rad(14.0):
-				paint(p, d, 1.5, 0.18, C.MARKING)
+				paint(p, d, 1.5, 0.18, C.MARKING if fit.is_empty() else Refit.D.PAINT)
 			s += 3.0
 
 
@@ -1137,6 +1146,8 @@ func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color, pa
 func shores(r: Rect2) -> void:
 	for w in terrain.waters:
 		var poly: PackedVector2Array = w.poly
+		# Pas de 2 m comptés tout autour du bassin (les lanternes gardent leur écart d'un bord à l'autre).
+		var run := 0
 		for e in poly.size():
 			var kind: String = w.kinds[e]
 			if kind == "beach":
@@ -1155,6 +1166,7 @@ func shores(r: Rect2) -> void:
 				var t0 := k * len / steps
 				var t1 := (k + 1) * len / steps
 				var p := a + dir * (t0 + t1) / 2.0
+				run += 1
 				if not r.has_point(p):
 					continue
 				var land := terrain.height(p - into * 1.2)
@@ -1164,10 +1176,14 @@ func shores(r: Rect2) -> void:
 					var top := land + world.curb_at(p)
 					var c := p + into * 0.15
 					_kit_stone(c, t1 - t0 + 0.05, top, -dir.angle())
-					if k % 4 == 1:
+					if k % 4 == 1 and (run % 6 != 0 or not Refit.covers(p)):
 						var q := p - into * 0.45
 						kit.cylinder(q.x, top, q.y, 0.13, 0.17, 0.5, C.METAL, 8)
 						kit.sphere(q.x, top + 0.5, q.y, 0.13, C.METAL, 1, 8)
+					elif k % 4 == 3 and run % 6 != 0 and Refit.covers(p) and not world.blocked(p - into * 0.8, 0.9):
+						Refit.quayside(kit, p, into, top)
+					elif run % 6 == 0 and Refit.covers(p) and not world.blocked(p - into * 0.5, 0.2):
+						lantern.call(Refit.quay_lantern(kit, p, into, top), Vector3(p.x + into.x * 1.3, Terrain.WATER + 0.14, p.y + into.y * 1.3 + 1.6))
 				else:
 					for n in 2:
 						var rp := a + dir * (t0 + _rng.randf() * (t1 - t0)) + into * _rng.randf_range(0.2, 2.2)

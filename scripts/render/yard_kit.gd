@@ -26,6 +26,8 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 	var ry := -(b - a).angle()
 	var h: float = w.h
 	var roll := absi(hash(Vector2(roundf(a.x / 12.0), roundf(a.y / 12.0))))
+	# Quartier refait (étape 32) : murs de la couleur des maisons, chaperon de tuiles.
+	var fit := Refit.area(a)
 	for k in n:
 		var p := a.lerp(b, (k + 0.5) / n)
 		var p0 := world.base_at(a.lerp(b, float(k) / n))
@@ -50,11 +52,13 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 				var stone := kind == "stone"
 				var list: Array = WALL_COLORS.get(style, WALL_COLORS.panier)
 				var col := Color("#d9ccb0") if stone else Color(list[roll % list.size()])
+				if not fit.is_empty():
+					col = Color("#cbb48c") if stone else Color(String(fit.walls[roll % fit.walls.size()])).lerp(Color("#d8b98c"), 0.35)
 				kit.pattern = P.stone if stone else (P.brick if col == Color("#b8684a") else P.plaster)
 				kit.box(p.x, lo - 0.3, p.y, step + 0.02, h + 0.3 + CURB + hi - lo, 0.26, col, 0.0, ry)
 				# Chaperon : tuiles sur les murs d'enduit, pierre plate sur les murets.
 				kit.pattern = P.plain
-				kit.box(p.x, hi + CURB + h, p.y, step + 0.03, 0.09, 0.42, Color("#e6dac2") if stone or style in ["port", "biscuit"] else Color("#bd6340"), 0.0, ry)
+				kit.box(p.x, hi + CURB + h, p.y, step + 0.03, 0.09, 0.42, Color("#e6dac2") if stone or (fit.is_empty() and style in ["port", "biscuit"]) else Color("#bd6340" if fit.is_empty() else "#a85a40"), 0.0, ry)
 				kit.pattern = P.plain
 	kit.ground = 0.0
 

@@ -14,6 +14,8 @@ uniform float night = 0.0;
 uniform vec3 warm : source_color = vec3(1.0, 0.72, 0.38);
 // Météo (étape 18) : sol mouillé 0…1, pluie qui tombe 0…1, vent 0…1, couleur du ciel (reflets).
 uniform float wetness = 0.0;
+// Qualité basse : les tuiles sculptées sont cachées, la pente du dessous reprend leur couleur.
+uniform float bare_roofs = 0.0;
 uniform float rain = 0.0;
 uniform float wind = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
@@ -156,56 +158,6 @@ vec3 grout(vec3 c, float m) {
 	return mix(c * vec3(0.55, 0.52, 0.5), MOSS * 1.3, m * 0.6);
 }
 
-// Bitume : usure des roues, crasse du caniveau, rustines, fissures, taches d'huile.
-void ground_road(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
-	float s = at.x;
-	float lat = at.y;
-	vec4 mid = tex(g.yx, 0.19, px);
-	vec4 fine = tex(g, 0.9, px);
-	// Loin des carrefours seulement : traces de roues, taches d'huile, rustines (sens de la rue).
-	float lane = smoothstep(4.0, 9.0, at.z);
-	float half_w = abs(lat) + near * 4.0;
-	c *= 0.84 + 0.34 * big.r;
-	c *= mix(vec3(0.97, 0.98, 1.03), vec3(1.06, 1.01, 0.94), big.g);
-	c *= 0.93 + 0.16 * mid.g;
-	// Gravillons clairs et sombres pris dans le bitume.
-	c *= 1.0 + 0.5 * (fine.a - 0.5);
-	h += 0.01 * fine.a + 0.022 * mid.r;
-	float lc = abs(lat) - half_w * 0.5;
-	if (near < 0.99) {
-		float wheel = exp(-pow((abs(lc) - 0.78) / 0.24, 2.0)) * lane;
-		c *= 1.0 - 0.16 * wheel * (0.5 + mid.g);
-		h -= 0.02 * wheel;
-	}
-	float drip = exp(-pow(lc / 0.3, 2.0)) * lane * blot(tex(vec2(s, lat), 0.13, px).g, 0.62, 0.08);
-	c *= 1.0 - 0.28 * drip;
-	// Rustines : rectangles de bitume refait, plus sombre et bordé de goudron.
-	vec2 cell = vec2(floor(s / 9.0), sign(lat));
-	float rh = hash(cell + 3.7);
-	if (lane > 0.5 && rh < 0.36) {
-		vec2 size = vec2(1.6 + 3.8 * hash(cell + 9.1), 1.0 + 1.0 * hash(cell + 5.3));
-		vec2 o = vec2((cell.x + 0.5) * 9.0 + 2.4 * (hash(cell + 1.9) - 0.5), sign(lat) * (0.5 + size.y * 0.5 + 0.7 * hash(cell + 7.7)));
-		vec2 q = abs(vec2(s, lat) - o) - size * 0.5 + 0.12 + 0.05 * (fine.r - 0.5);
-		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.12;
-		float inside = 1.0 - smoothstep(-0.01, 0.02 + px, d);
-		float seam = 1.0 - smoothstep(0.03, 0.07 + px, abs(d));
-		c = mix(c, c * (rh < 0.2 ? 0.7 : 1.2) * (0.95 + 0.1 * fine.r), inside);
-		c = mix(c, TAR, seam * 0.6);
-		h += 0.025 * inside + 0.012 * seam;
-	}
-	// Fissures en réseau, par endroits.
-	float crack = 1.0 - smoothstep(0.02, 0.09 + px * 1.2, tex(g + 0.4 * mid.rg, 0.05, px).b);
-	crack *= blot(big.g + 0.2 * (mid.r - 0.5), 0.66, 0.06);
-	c = mix(c, TAR, crack * 0.6);
-	h -= 0.03 * crack;
-	// Caniveau : poussière claire, puis crasse contre la bordure.
-	float edge = near * 4.0;
-	float dust = 1.0 - smoothstep(0.25, 1.1 + 0.8 * mid.g, edge);
-	c = mix(c, vec3(0.3, 0.26, 0.2) * (0.8 + 0.4 * fine.g), dust * 0.38);
-	c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.32 + 0.2 * mid.r, edge));
-	rough = 0.8 + 0.15 * fine.a;
-}
-
 // Trottoir : dalles posées dans le sens de la rue, chacune sa teinte, son inclinaison ; certaines
 // remplacées, fendues ; crasse et mousse au pied des murs.
 void ground_sidewalk(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
@@ -268,6 +220,65 @@ vec3 setts(vec2 p, vec2 size, vec3 base, float moss, float px, float seed, inout
 	h += 0.06 * smoothstep(0.0, 0.13, d) + 0.035 * (k2 - 0.5) * on;
 	vec3 st = base * stone_tint(k) * (0.8 + 0.34 * k2) * (0.92 + 0.1 * smoothstep(0.02, 0.12, d));
 	return mix(grout(base, moss), st, on);
+}
+
+// Bitume : usure des roues, crasse du caniveau, rustines, fissures, taches d'huile.
+// soft : 0 bitume de ville, 1 enrobé chaud des quartiers refaits (usure peinte, peu de fissures).
+void ground_road(vec2 g, float px, vec4 big, float soft, inout vec3 c, inout float h, inout float rough) {
+	float s = at.x;
+	float lat = at.y;
+	vec4 mid = tex(g.yx, 0.19, px);
+	vec4 fine = tex(g, 0.9, px);
+	// Loin des carrefours seulement : traces de roues, taches d'huile, rustines (sens de la rue).
+	float lane = smoothstep(4.0, 9.0, at.z);
+	float half_w = abs(lat) + near * 4.0;
+	c *= 0.84 + 0.34 * big.r;
+	c *= mix(mix(vec3(0.97, 0.98, 1.03), vec3(1.0, 0.97, 0.97), soft), vec3(1.06, 1.01, 0.94), big.g);
+	c *= 0.93 + 0.16 * mid.g;
+	// Coups de brosse larges, comme une route peinte à la main.
+	c *= 1.0 + soft * 0.22 * (tex(vec2(s * 0.35, lat), 0.21, px).r - 0.5);
+	// Gravillons clairs et sombres pris dans le bitume.
+	c *= 1.0 + 0.5 * (fine.a - 0.5);
+	h += 0.01 * fine.a + 0.022 * mid.r;
+	float lc = abs(lat) - half_w * 0.5;
+	if (near < 0.99) {
+		float wheel = exp(-pow((abs(lc) - 0.78) / 0.24, 2.0)) * lane;
+		c *= 1.0 - 0.16 * wheel * (0.5 + mid.g);
+		h -= 0.02 * wheel;
+	}
+	float drip = exp(-pow(lc / 0.3, 2.0)) * lane * blot(tex(vec2(s, lat), 0.13, px).g, 0.62, 0.08);
+	c *= 1.0 - 0.28 * drip;
+	// Rustines : rectangles de bitume refait, plus sombre et bordé de goudron.
+	vec2 cell = vec2(floor(s / 9.0), sign(lat));
+	float rh = hash(cell + 3.7);
+	if (lane > 0.5 && rh < 0.36) {
+		vec2 size = vec2(1.6 + 3.8 * hash(cell + 9.1), 1.0 + 1.0 * hash(cell + 5.3));
+		vec2 o = vec2((cell.x + 0.5) * 9.0 + 2.4 * (hash(cell + 1.9) - 0.5), sign(lat) * (0.5 + size.y * 0.5 + 0.7 * hash(cell + 7.7)));
+		vec2 q = abs(vec2(s, lat) - o) - size * 0.5 + 0.12 + 0.05 * (fine.r - 0.5);
+		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.12;
+		float inside = 1.0 - smoothstep(-0.01, 0.02 + px, d);
+		float seam = 1.0 - smoothstep(0.03, 0.07 + px, abs(d));
+		c = mix(c, c * mix(rh < 0.2 ? 0.7 : 1.2, rh < 0.2 ? 0.86 : 1.1, soft) * (0.95 + 0.1 * fine.r), inside);
+		c = mix(c, TAR, seam * mix(0.6, 0.22, soft));
+		h += 0.025 * inside + 0.012 * seam;
+	}
+	// Fissures en réseau, par endroits.
+	float crack = 1.0 - smoothstep(0.02, 0.09 + px * 1.2, tex(g + 0.4 * mid.rg, 0.05, px).b);
+	crack *= blot(big.g + 0.2 * (mid.r - 0.5), 0.66, 0.06);
+	c = mix(c, TAR, crack * mix(0.6, 0.18, soft));
+	h -= 0.03 * crack;
+	// Caniveau : poussière claire, puis crasse contre la bordure.
+	float edge = near * 4.0;
+	float dust = 1.0 - smoothstep(0.25, 1.1 + 0.8 * mid.g, edge);
+	c = mix(c, vec3(0.3, 0.26, 0.2) * (0.8 + 0.4 * fine.g), dust * 0.38);
+	c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.32 + 0.2 * mid.r, edge));
+	if (soft > 0.5 && edge < 0.62 && at.z > 0.4) {
+		// Caniveau pavé, comme dans les rues anciennes.
+		h = 0.0;
+		c = setts(vec2(s, edge + 0.02), vec2(0.5, 0.31), vec3(0.4, 0.31, 0.22), 0.2 * mid.r, px, 5.0, h);
+		c *= 0.8 + 0.3 * smoothstep(0.0, 0.5, edge);
+	}
+	rough = 0.8 + 0.15 * fine.a;
 }
 
 // Ruelle : calade de pavés en travers de la rue, rigole centrale, mousse le long des murs.
@@ -637,12 +648,12 @@ void fragment() {
 	float n = noise(g * 1.3) * 0.5 + noise(g * 4.0) * 0.3 + noise(g * 11.0) * 0.2;
 	// Taille d'un pixel au sol : les détails trop fins pour l'écran s'effacent (pas de fourmillement).
 	float px = clamp(length(fwidth(g)) * 0.7, 0.002, 1.0);
-	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || p == 33;
+	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || p == 33 || p == 34;
 	bool soil = detailed && wnrm.y > 0.3;
 	float hh = 0.0;
 	if (soil) {
 		vec4 big = tex(g, 0.031, px);
-		if (p == 3) { ground_road(g, px, big, c, hh, rough); }
+		if (p == 3 || p == 34) { ground_road(g, px, big, p == 34 ? 1.0 : 0.0, c, hh, rough); }
 		else if (p == 4) { ground_grass(g, px, big, c, hh, rough); }
 		else if (p == 11) { ground_sidewalk(g, px, big, c, hh, rough); }
 		else if (p == 12) { ground_curb(g, px, c, hh); }
@@ -689,6 +700,7 @@ void fragment() {
 			f = fract(row * 2.0);
 			h = hash(vec2(floor(row * 2.0), floor(u * 1.3 + 0.5 * mod(floor(row * 2.0), 2.0))));
 		}
+		if (near < 0.75) { c *= mix(1.0, 3.4, bare_roofs); }
 		c *= (0.72 + 0.34 * round_t) * (0.86 + 0.14 * smoothstep(0.0, 0.25, f)) * (0.86 + 0.26 * h);
 		c = mix(c, c * vec3(1.1, 1.22, 1.3), step(0.8, hash(vec2(floor(u), floor(row) + 9.0))) * 0.5);
 	} else if (p == 6) {
@@ -780,7 +792,7 @@ void fragment() {
 	// (elles reflètent le ciel), la pluie y dessine des ronds ; les murs se marbrent un peu.
 	float puddle = 0.0;
 	if (wetness > 0.001) {
-		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || (p >= 11 && p != 17 && p != 22 && p != 23 && p < 29));
+		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || (p >= 11 && p != 17 && p != 22 && p != 23 && p < 29) || p == 31 || p == 33 || p == 34);
 		if (ground || p == 5) {
 			// La peinture au sol reste lisible sous la pluie.
 			c *= mix(1.0, p == 24 ? 0.85 : 0.62, wetness);

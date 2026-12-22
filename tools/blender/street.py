@@ -452,7 +452,7 @@ def bus_shelter():
 		z0, z1 = arch(t0), arch(t1)
 		bm = rbox(-1.62, 1.62, -(t1 - t0) / 2 - 0.012, (t1 - t0) / 2 + 0.012, -0.022, 0.022, 0.012, 1)
 		bm.transform(Matrix.Translation((0, (t0 + t1) / 2, (z0 + z1) / 2)) @ Matrix.Rotation(math.atan2(z1 - z0, t1 - t0), 4, "X"))
-		b.add(bm, "plain", solid(CREAM if k % 2 == 0 else scale_col(CREAM, 0.93)))
+		b.add(bm, "plain", solid(lin("#c9ab78") if k % 2 == 0 else lin("#b8955f")))
 	b.add(rbox(-1.66, 1.66, -0.68, -0.6, 2.28, 2.42, 0.03, 2), "metal", solid(LAGOON))
 	b.add(rbox(-1.66, 1.66, 0.48, 0.55, 2.28, 2.4, 0.03, 2), "metal", solid(LAGOON))
 	for x in (-1.64, 1.64):

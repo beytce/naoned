@@ -3306,10 +3306,8 @@ func _on_quality(level: int) -> void:
 
 func _set_quality(level: int) -> void:
 	_quality = level
-	# Qualité basse : on retire l'herbe en touffes (beaucoup de petits triangles).
-	_decor.grass_visible = level > 0
-	for g in _decor.grass_meshes:
-		g.visible = level > 0
+	# Qualité basse : on retire l'herbe en touffes et les tuiles sculptées (beaucoup de petits triangles).
+	_decor.set_fine_detail(level > 0)
 	# En qualité basse, le rendu moderne garde ses couleurs (sans flou) : elles ne coûtent presque rien.
 	_tilt.visible = level > 0 or modern
 	_lanterns.set_count([0, 14, 26][level] if modern else 0)

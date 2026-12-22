@@ -10,6 +10,7 @@ const KINDS := {
 	"wall": [Color("#ff9d45"), 1.5, 5.5],
 	"shop": [Color("#ffb868"), 1.9, 7.5],
 	"bulbs": [Color("#ffb45e"), 1.5, 7.0],
+	"quay": [Color("#ffb055"), 3.0, 10.0],
 	"shelter": [Color("#ffd9a0"), 1.3, 5.5],
 }
 const REACH := 62.0

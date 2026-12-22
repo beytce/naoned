@@ -42,6 +42,8 @@ void fragment() {
 	vec3 c = deep * (1.0 + broad * 0.16);
 	c = mix(c, deep * 1.5 + vec3(0.05), crest * 0.5 * strength * far);
 	c *= 1.0 - hollow * 0.09 * strength * far;
+	// La nuit, un bleu d'encre un peu gris ; le jour, un soupçon de vert.
+	c = mix(c * vec3(1.0, 1.05, 0.9), vec3(dot(c, vec3(0.3, 0.45, 0.25))) * vec3(0.55, 0.85, 1.3), night * 0.7);
 	// Scintillements de soleil : de petits points clairs qui s'allument et s'éteignent (jamais la nuit).
 	vec2 sg = p * 2.5;
 	float spot = 1.0 - smoothstep(0.08, 0.16, length(fract(sg) - 0.5));
