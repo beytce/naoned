@@ -15,6 +15,19 @@ const ALLEY := Color("#dfcbab")
 const YARD := Color("#d6c7ac")
 const QUAY_FLOOR := Color("#ddcaa8")
 const SEABED := Color("#3a8f9c")
+## Teintes des sols détaillés : pierre moins jaune et un peu plus sombre que sur l'interface, pour
+## que les joints, les dalles et le relief se lisent au soleil.
+const ROAD := Color("#74767c")
+const SLAB := Color("#cfc5b2")
+const CALADE := Color("#c6b69b")
+const PLAZA_STONE := Color("#d3c4a8")
+const STAIR := Color("#cfc0a4")
+const CONCRETE := Color("#b9b1a2")
+const QUAY_STONE := Color("#c8b696")
+const DECK := Color("#a8774a")
+const BEACH := Color("#e8d6ae")
+const LAWN := Color("#6da742")
+const DRY_LAWN := Color("#a9a552")
 const ROCKS := [Color("#a9a094"), Color("#9a9286"), Color("#b4ab9e"), Color("#8f8a82")]
 
 var kit: MeshKit
@@ -105,14 +118,22 @@ var _shapes: Array[Dictionary] = []
 var _shape_grid := {}
 
 
-func _add_shape(poly: PackedVector2Array, layer: String, color := Color.TRANSPARENT) -> void:
+## info : de quoi repérer un point sur la surface (rue et tronçon, ou centre du coin de trottoir).
+func _add_shape(poly: PackedVector2Array, layer: String, color := Color.TRANSPARENT, info := {}) -> void:
 	if poly.size() < 3:
 		return
+	# Toujours le même sens de parcours : la découpe s'en sert pour reconnaître les trous
+	# (une place dessinée dans l'autre sens disparaissait sous l'herbe).
+	if Geometry2D.is_polygon_clockwise(poly):
+		poly = poly.duplicate()
+		poly.reverse()
 	var box := Rect2(poly[0], Vector2.ZERO)
 	for q in poly:
 		box = box.expand(q)
 	var index := _shapes.size()
-	_shapes.append({"poly": poly, "layer": layer, "box": box, "color": color, "rank": LAYERS.find(layer), "id": index})
+	var sh := {"poly": poly, "layer": layer, "box": box, "color": color, "rank": LAYERS.find(layer), "id": index}
+	sh.merge(info)
+	_shapes.append(sh)
 	for gx in range(floori(box.position.x / SHAPE_CELL), floori(box.end.x / SHAPE_CELL) + 1):
 		for gy in range(floori(box.position.y / SHAPE_CELL), floori(box.end.y / SHAPE_CELL) + 1):
 			var key := Vector2i(gx, gy)
@@ -146,21 +167,22 @@ func _build_shapes() -> void:
 		var k0 := 0
 		while k0 < pts.size() - 1:
 			var k1 := mini(k0 + chunk, pts.size() - 1)
+			var on := {"street": index, "k0": k0, "k1": k1}
 			if road:
-				_add_shape(ribbon.call(k0, k1, half), "road")
+				_add_shape(ribbon.call(k0, k1, half), "road", Color.TRANSPARENT, on)
 				if st.rural:
 					# Route de campagne : un bas-côté de gravier ; dans le village, des pavés.
-					_add_shape(ribbon.call(k0, k1, half + (1.3 if st.build else 0.6)), "alley" if st.build else "shoulder")
+					_add_shape(ribbon.call(k0, k1, half + (1.3 if st.build else 0.6)), "alley" if st.build else "shoulder", Color.TRANSPARENT, on)
 					k0 = k1
 					continue
-				_add_shape(ribbon.call(k0, k1, half + CURBSTONE), "curbstone")
-				_add_shape(ribbon.call(k0, k1, half + StreetNet.SIDEWALK), "sidewalk")
+				_add_shape(ribbon.call(k0, k1, half + CURBSTONE), "curbstone", Color.TRANSPARENT, on)
+				_add_shape(ribbon.call(k0, k1, half + StreetNet.SIDEWALK), "sidewalk", Color.TRANSPARENT, on)
 			elif st.kind == "track":
 				# Chemin de terre : deux ornières et l'herbe au milieu.
 				_add_shape(ribbon.call(k0, k1, half * 0.2), "verge")
 				_add_shape(ribbon.call(k0, k1, half), "track")
 			else:
-				_add_shape(ribbon.call(k0, k1, half), "stairs" if st.kind == "stairs" else "alley")
+				_add_shape(ribbon.call(k0, k1, half), "stairs" if st.kind == "stairs" else "alley", Color.TRANSPARENT, on)
 			k0 = k1
 	for k in _corners:
 		_add_shape(k.fan, "road")
@@ -171,15 +193,19 @@ func _build_shapes() -> void:
 		var band := PackedVector2Array(arc)
 		for m in range(arc.size() - 1, -1, -1):
 			band.append(k.o + (arc[m] - k.o).normalized() * maxf(0.05, float(k.r) - CURBSTONE))
-		_add_shape(band, "curbstone")
+		var turn := {"o": k.o, "r": float(k.r)}
+		_add_shape(band, "curbstone", Color.TRANSPARENT, turn)
 		# Trottoir du coin, entre l'arc et son centre.
 		var walk := PackedVector2Array(arc)
 		for m in range(arc.size() - 1, -1, -1):
 			walk.append(k.o + (arc[m] - k.o).normalized() * maxf(0.2, float(k.r) - StreetNet.SIDEWALK))
-		_add_shape(walk, "sidewalk")
+		_add_shape(walk, "sidewalk", Color.TRANSPARENT, turn)
 	for l in _landuse:
 		var layer: String = l.kind if l.kind in LAYERS else "quay"
-		_add_shape(l.poly, layer, Color(l.color) if l.color != "" else Color.TRANSPARENT)
+		var box := Rect2(l.poly[0], Vector2.ZERO)
+		for q: Vector2 in l.poly:
+			box = box.expand(q)
+		_add_shape(l.poly, layer, Color(l.color) if l.color != "" else Color.TRANSPARENT, {"c": box.get_center(), "size": box.size / 2.0})
 	# Parcelles du cœur des pâtés (BlockFill) : terrasses, pelouses, potagers, cours.
 	for l: Dictionary in world.zone.get("lots", []):
 		var poly := PackedVector2Array()
@@ -259,17 +285,17 @@ func ground_kind(p: Vector2) -> int:
 ## au-delà, garrigue plus sèche en montant ; rochers dans les pentes fortes ; sable puis fond marin sous l'eau.
 func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 	if hv < Terrain.WET:
-		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
+		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.sand]
 	var kind := ground_kind(p)
 	if kind > 0:
 		return [hv + curb, BARE[kind][0], BARE[kind][1]]
 	if (terrain.slope(p).length() if slope < 0.0 else slope) > 0.55:
-		return [hv + curb, LIMESTONE, P.stone]
+		return [hv + curb, LIMESTONE, P.rock]
 	if curb < CURB:
 		# Garrigue : herbe rase, tantôt verte, tantôt dorée, terre claire sur les hauteurs.
 		var dry := _dryness(p)
 		return [hv + curb, Color("#93a356").lerp(Color("#c9b57a"), dry).lerp(Color("#d8c493"), clampf((hv - 16.0) / 30.0, 0.0, 0.7)), P.grass]
-	return [hv + curb, C.GRASS.lerp(Color("#bcb26a"), clampf(0.35 + hv / 30.0, 0.0, 0.8)), P.grass]
+	return [hv + curb, LAWN.lerp(DRY_LAWN, clampf(hv / 18.0, 0.0, 1.0) * 0.6), P.grass]
 
 
 var _dry_noise: FastNoiseLite
@@ -287,22 +313,22 @@ func _dryness(p: Vector2) -> float:
 ## Apparence d'une surface : [couleur, motif, 0 (chaussée) ou 1 (à hauteur de trottoir, voir ZoneWorld.curb_at)].
 func _layer_look(sh: Dictionary) -> Array:
 	match String(sh.layer):
-		"road": return [C.ASPHALT, P.asphalt, 0.0]
-		"curbstone": return [CURB_STONE_COLOR, P.stone, 1.0]
-		"sidewalk": return [C.SIDEWALK, P.paving, 1.0]
-		"alley": return [ALLEY, P.cobble, 1.0]
-		"stairs": return [C.STONE, P.steps, 1.0]
-		"plaza": return [C.PLAZA, P.cobble, 1.0]
-		"sand": return [C.SAND, P.plain, 1.0]
-		"yard": return [YARD, P.paving, 1.0]
-		"grass": return [C.GRASS, P.grass, 1.0]
-		"boardwalk": return [C.WOOD, P.wood, 1.0]
+		"road": return [ROAD, P.asphalt, 0.0]
+		"curbstone": return [CURB_STONE_COLOR, P.curb, 1.0]
+		"sidewalk": return [SLAB, P.sidewalk, 1.0]
+		"alley": return [CALADE, P.alley, 1.0]
+		"stairs": return [STAIR, P.stairs, 1.0]
+		"plaza": return [PLAZA_STONE, P.plaza, 1.0]
+		"sand": return [BEACH, P.sand, 1.0]
+		"yard": return [CONCRETE, P.yard, 1.0]
+		"grass": return [LAWN, P.grass, 1.0]
+		"boardwalk": return [DECK, P.planks, 1.0]
 		"tiles": return [Color("#d99b74"), P.terracotta, 1.0]
 		"gravel": return [Color("#e6d8b8"), P.gravel, 1.0]
 		"veg": return [Color("#8a6444"), P.soil, 1.0]
-		"concrete": return [Color("#bdb7ab"), P.slab, 1.0]
+		"concrete": return [Color("#bdb7ab"), P.yard, 1.0]
 		"tarmac": return [Color("#8f908e"), P.asphalt, 1.0]
-		"lawn": return [Color("#6fa348"), P.grass, 1.0]
+		"lawn": return [LAWN, P.grass, 1.0]
 		"shoulder": return [Color("#cdbb93"), P.gravel, 1.0]
 		"track": return [Color("#cfae7c"), P.gravel, 1.0]
 		"verge": return [Color("#a3a856"), P.grass, 1.0]
@@ -318,8 +344,137 @@ func _layer_look(sh: Dictionary) -> Array:
 		"crop_olive": return [Color("#b9ab6a"), P.grass, 1.0]
 		"crop_fruit": return [Color("#93a95a"), P.grass, 1.0]
 		"crop_salad", "crop_veg": return [Color("#94693f"), P.soil, 1.0]
-		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.plain, 1.0]
-	return [QUAY_FLOOR, P.stone, 1.0]
+		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.court, 1.0]
+	return [QUAY_STONE, P.quay, 1.0]
+
+
+# ———————————————————————— Repères des sols ————————————————————————
+# Le shader dessine les dalles dans le sens de la rue, les traces de roues dans les voies, la
+# crasse au pied des murs : il lui faut, en chaque sommet, où l'on est sur la surface.
+
+## Repères du point q sur la surface sh, selon le motif :
+##   chaussée : (le long, en travers depuis le milieu, mètres jusqu'au bout de rue le plus proche) ;
+##   trottoir, bordure : (le long, mètres depuis la chaussée, 0) ; ruelle, escalier : (le long,
+##   en travers, demi-largeur) ; place, terrain de sport : (x, y depuis le centre, rayon) ;
+##   ailleurs : (0, hauteur, 0).
+func _coords(sh: Dictionary, q: Vector2, y: float) -> Vector3:
+	if sh.has("street"):
+		var st: Dictionary = net.streets[sh.street]
+		var pts: PackedVector2Array = st.points
+		var best := INF
+		var s := 0.0
+		var lat := 0.0
+		for k in range(int(sh.k0), int(sh.k1)):
+			var a := pts[k]
+			var ab := pts[k + 1] - a
+			var l := maxf(ab.length(), 1e-6)
+			var t := clampf((q - a).dot(ab) / (l * l), 0.0, 1.0)
+			var d := (a + ab * t).distance_squared_to(q)
+			if d < best:
+				best = d
+				s = st.cum[k] + t * l
+				lat = sqrt(d) * signf(ab.cross(q - a))
+		match String(sh.layer):
+			"road": return Vector3(s, lat, minf(s, float(st.length) - s))
+			"curbstone", "sidewalk": return Vector3(s, absf(lat) - float(st.half), 0.0)
+		return Vector3(s, lat, st.half)
+	if sh.has("o"):
+		var v := q - (sh.o as Vector2)
+		return Vector3(v.angle() * float(sh.r), float(sh.r) - v.length(), 0.0)
+	if sh.layer == "road":
+		# Pan coupé d'un carrefour : du bitume sans voies.
+		return Vector3(q.x, q.y, 0.0)
+	if sh.has("c") and sh.layer in ["plaza", "court"]:
+		var v := q - (sh.c as Vector2)
+		return Vector3(v.x, v.y, sh.size.x)
+	return Vector3(0.0, y, 0.0)
+
+
+## Distance au mur le plus proche (0 : contre le mur, 1 : à plus de 2,5 m), pour la crasse et la mousse.
+func _wall_near(q: Vector2) -> float:
+	var key := Vector2i(roundi(q.x * 64.0), roundi(q.y * 64.0))
+	var hit = _wall_cache.get(key)
+	if hit != null:
+		return hit
+	var best := 2.5
+	for w: Array in _walls_of(Vector2i(floori(q.x / SHAPE_CELL), floori(q.y / SHAPE_CELL))):
+		var p: Vector2 = q if w[1] == 0.0 else (q - w[2]).rotated(-w[1])
+		var r: Rect2 = w[0]
+		best = minf(best, p.distance_to(p.clamp(r.position, r.end)))
+	best /= 2.5
+	_wall_cache[key] = best
+	return best
+
+
+var _wall_cache := {}
+var _wall_lists := {}
+
+
+## Murs à moins de 2,5 m d'une case de 4 m : [rectangle, angle, centre] (cherchés une fois par case).
+func _walls_of(key: Vector2i) -> Array:
+	var hit = _wall_lists.get(key)
+	if hit != null:
+		return hit
+	var out := []
+	var mid := (Vector2(key) + Vector2(0.5, 0.5)) * SHAPE_CELL
+	var reach := SHAPE_CELL * 0.71 + 2.5
+	for c: Dictionary in world.colliders_near(mid, reach):
+		if (c.tag != "building" and c.tag != "wall") or ZoneWorld.push_out(mid, reach, c) == Vector2.ZERO:
+			continue
+		if c.kind == "obox":
+			out.append([Rect2(-c.hw, -c.hh, c.hw * 2.0, c.hh * 2.0), float(c.rot), Vector2(c.x, c.y)])
+		elif c.kind == "rect":
+			out.append([Rect2(c.x, c.y, c.w, c.h), 0.0, Vector2.ZERO])
+	_wall_lists[key] = out
+	return out
+
+
+## Distance au bord de la chaussée (0 : contre la bordure, 1 : à 4 m ou plus). Aux carrefours, la rue
+## la plus « profonde » compte : pas de crasse au milieu du croisement.
+func _curb_near(sh: Dictionary, q: Vector2, at: Vector3) -> float:
+	var depth := 0.0
+	if sh.has("street"):
+		var half: float = net.streets[sh.street].half
+		depth = half - absf(at.y)
+		if at.z > half + 8.0:
+			return clampf(depth / 4.0, 0.0, 1.0)
+	if depth >= 4.0:
+		return 1.0
+	for seg: Array in _roads_of(Vector2i(floori(q.x / SHAPE_CELL), floori(q.y / SHAPE_CELL))):
+		depth = maxf(depth, seg[2] - Geometry2D.get_closest_point_to_segment(q, seg[0], seg[1]).distance_to(q))
+	return clampf(depth / 4.0, 0.0, 1.0)
+
+
+var _road_lists := {}
+
+
+## Milieux de chaussée qui couvrent une case de 4 m : [début, fin, demi-largeur], par
+## tronçons de 3 m (les courbes sont douces : la corde suffit), cherchés une fois par case.
+func _roads_of(key: Vector2i) -> Array:
+	var hit = _road_lists.get(key)
+	if hit != null:
+		return hit
+	var out := []
+	var mid := (Vector2(key) + Vector2(0.5, 0.5)) * SHAPE_CELL
+	var reach := SHAPE_CELL * 0.71
+	var spans := {}
+	for item: Array in net._grid.get(Vector2i(floori(mid.x / StreetNet.CELL), floori(mid.y / StreetNet.CELL)), []):
+		var st: Dictionary = net.streets[item[0]]
+		var i: int = item[1]
+		if not StreetNet.is_road(st):
+			continue
+		if Geometry2D.get_closest_point_to_segment(mid, st.points[i], st.points[i + 1]).distance_to(mid) > float(st.half) + reach:
+			continue
+		if not spans.has(item[0]):
+			spans[item[0]] = {}
+		# Tronçons de 3 m : trois fois moins de segments à mesurer.
+		spans[item[0]][i / 3] = true
+	for index: int in spans:
+		var pts: PackedVector2Array = net.streets[index].points
+		for k: int in spans[index]:
+			out.append([pts[k * 3], pts[mini(k * 3 + 3, pts.size() - 1)], float(net.streets[index].half)])
+	_road_lists[key] = out
+	return out
 
 
 ## Taille (en cases) des blocs de sol posés d'un coup quand une seule surface les couvre.
@@ -406,6 +561,7 @@ func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
 	var nrm := PackedVector3Array()
 	var col := PackedColorArray()
 	var pat := PackedFloat32Array()
+	var at := PackedVector3Array()
 	for j in nj + 1:
 		for i in w:
 			var q := o + Vector2(i0 + i, j0 + j) * st
@@ -415,16 +571,20 @@ func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
 			if look.is_empty():
 				var g := _ground_look(q, hv, vx[2], vx[3])
 				pos.append(Vector3(q.x, g[0], q.y))
-				col.append(g[1])
+				col.append(Color(g[1], _wall_near(q)))
 				pat.append(g[2])
+				at.append(Vector3(0.0, g[0], 0.0))
 			else:
-				pos.append(Vector3(q.x, hv + float(look[2]) * float(vx[3]), q.y))
-				col.append(look[0])
+				var y := hv + float(look[2]) * float(vx[3])
+				pos.append(Vector3(q.x, y, q.y))
+				at.append(_coords(sh, q, y))
+				col.append(Color(look[0], _curb_near(sh, q, at[at.size() - 1]) if sh.layer == "road" else _wall_near(q)))
 				pat.append(look[1])
 	var verts := PackedVector3Array()
 	var vn := PackedVector3Array()
 	var vc := PackedColorArray()
 	var vp := PackedFloat32Array()
+	var va := PackedVector3Array()
 	for j in nj:
 		for i in ni:
 			var a := j * w + i
@@ -434,7 +594,8 @@ func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
 				vn.append(nrm[k])
 				vc.append(col[k])
 				vp.append(pat[a])
-	kit.add_triangles(verts, vn, vc, vp)
+				va.append(at[k])
+	kit.add_triangles(verts, vn, vc, vp, PackedFloat32Array(), va)
 
 
 ## Découpe une case du terrain entre les surfaces et dessine chaque morceau.
@@ -610,6 +771,8 @@ func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
 	ys.resize(count)
 	cols.resize(count)
 	nrm.resize(count)
+	var at := PackedVector3Array()
+	at.resize(count)
 	var pat := 0
 	for k in count:
 		var vx: Array = _vertex(poly[k])
@@ -618,18 +781,21 @@ func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
 		if look.is_empty():
 			var g := _ground_look(poly[k], hv, vx[2], vx[3])
 			ys[k] = g[0]
-			cols[k] = g[1]
+			cols[k] = Color(g[1], _wall_near(poly[k]))
+			at[k] = Vector3(0.0, g[0], 0.0)
 			if k == 0:
 				pat = g[2]
 		else:
 			ys[k] = hv + float(look[2]) * float(vx[3])
-			cols[k] = look[0]
+			at[k] = _coords(sh, poly[k], ys[k])
+			cols[k] = Color(look[0], _curb_near(sh, poly[k], at[k]) if sh.layer == "road" else _wall_near(poly[k]))
 	if not look.is_empty():
 		pat = look[1]
 	var verts := PackedVector3Array()
 	var vn := PackedVector3Array()
 	var vc := PackedColorArray()
 	var vp := PackedFloat32Array()
+	var va := PackedVector3Array()
 	for t in range(0, idx.size(), 3):
 		var i0 := idx[t]
 		var i1 := idx[t + 1]
@@ -647,7 +813,8 @@ func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
 			vn.append(nrm[k])
 			vc.append(cols[k])
 			vp.append(pat)
-	kit.add_triangles(verts, vn, vc, vp)
+			va.append(at[k])
+	kit.add_triangles(verts, vn, vc, vp, PackedFloat32Array(), va)
 	if not sh.is_empty() and sh.layer == "road":
 		_curbs(poly)
 
@@ -870,7 +1037,7 @@ func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color) ->
 	for c: Vector2 in q:
 		v.append(Vector3(c.x, terrain.height(c) + 0.012, c.y))
 	var sl := terrain.slope(p)
-	_quad(v[0], v[1], v[2], v[3], Vector3(-sl.x, 1.0, -sl.y).normalized(), color, P.plain)
+	_quad(v[0], v[1], v[2], v[3], Vector3(-sl.x, 1.0, -sl.y).normalized(), color, P.marking)
 
 
 # ———————————————————————— Le rivage ————————————————————————
