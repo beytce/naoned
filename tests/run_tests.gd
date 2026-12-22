@@ -1526,7 +1526,9 @@ func _test_station_and_clothes() -> void:
 	# Étape 21 : pareil pour la tenue de l'étape 20 ; une tenue achetée depuis garde ses habits, avec le nouveau visage.
 	var was20 := {"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527", "hair_style": "short", "hair_base": "short", "backpack": "#f0805c",
 		"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff", "footwear": "sneaker", "iris": "#6b8f3a"}
-	check(SaveManager._look(was20) == Player.LOOK, "tenue de l'étape 20 → héros adulte")
+	var same := SaveManager._look(was20)
+	check(same.head == "h" and same.beard == "stubble" and same.skin == Player.LOOK.skin and same.coat == Player.LOOK.coat and same.outfit == "jacket" and same.under_pattern == "stripe", "tenue de l'étape 20 → même tenue, visage d'adulte")
+	check(SaveManager._look({"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", "hair_style": "short", "hair_base": "short", "shoes": "#6a4a32", "skin": "#dba47c"}) == Player.LOOK, "premier héros de l'étape 21 → le nouveau")
 	was20.outfit = "suit"
 	var suited := SaveManager._look(was20)
 	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage")

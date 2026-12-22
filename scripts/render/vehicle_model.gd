@@ -419,7 +419,7 @@ func set_driver(look: Dictionary) -> void:
 	var size := CharacterModel.SCALE * float(look.get("scale", 1.0)) / scale.x
 	if not two and float(_rig.get("roof", 0.0)) > 0.0:
 		# La tête reste sous le toit.
-		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP - CharacterModel.HIP.y))
+		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" else 0.0) - CharacterModel.HIP.y))
 	elif not two:
 		# Décapotable : un peu plus petit, à la mesure du pare-brise.
 		size *= 0.86

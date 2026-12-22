@@ -155,16 +155,21 @@ const LOOK_CHOICES := {"legs": ["pants", "cuff", "wide", "shorts"], "footwear": 
 	"glasses": ["round", "square", "shades"], "under_pattern": ["stripe"]}
 ## Tenue de départ d'avant l'étape 20 : qui la portait encore reçoit la nouvelle.
 const OLD_LOOK := {"shirt": "#5ec4b6", "pants": "#4b5a86", "hair_style": "short", "backpack": "#ff8f7a"}
-## Celle de l'étape 20 (blouson lagon), remplacée par le héros adulte de l'étape 21.
-const OLD_LOOK_20 := {"outfit": "jacket", "coat": "#2fae9f", "pants": "#4668a6", "hair_style": "short", "backpack": "#f0805c", "shoes": "#d2473a"}
+## Celle du premier essai de l'étape 21 (débardeur, proportions réalistes), abandonnée à la demande du porteur.
+const OLD_LOOK_21 := {"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", "hair_style": "short", "shoes": "#6a4a32"}
 ## Traits qu'on ne choisit pas en jeu : ceux des anciens héros laissent la place aux nouveaux.
-const OLD_TRAITS := {"skin": ["#f0bd94", "#f6c8a4"], "hair": ["#7a4527", "#5a3a2a"], "iris": ["#6b8f3a"]}
+const OLD_TRAITS := {"skin": ["#f0bd94", "#f6c8a4", "#dba47c"], "hair": ["#7a4527", "#5a3a2a", "#5a3c28"], "iris": ["#6b8f3a"]}
 
 
 static func _look(raw) -> Dictionary:
 	var out: Dictionary = Player.LOOK.duplicate(true)
 	if not raw is Dictionary or (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k])) \
-			or OLD_LOOK_20.keys().all(func(k): return raw.get(k) == OLD_LOOK_20[k]):
+			or OLD_LOOK_21.keys().all(func(k): return raw.get(k) == OLD_LOOK_21[k]):
+		# Le masque ne se perd pas en route.
+		if raw is Dictionary and raw.get("mask") in LOOK_MASKS:
+			out.mask = raw.mask
+			if raw.get("mask_color") is String and Color.html_is_valid(raw.mask_color):
+				out.mask_color = raw.mask_color
 		return out
 	# Une tenue enregistrée remplace celle de départ (blouson compris) ; le visage reste.
 	for k in ["outfit", "legs", "footwear"]:

@@ -10,15 +10,13 @@ const FIGURE_SHADER := preload("res://scripts/render/figure.gdshader")
 const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
 
 ## Matières du shader (voir figure.gdshader) selon le nom donné dans Blender.
-const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny": 3, "metal": 5, "gold": 5, "button": 3, "eye": 9, "iris": 9, "eyewhite": 9, "stubble": 12, "ink": 0, "fade": 1,
+const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny": 3, "metal": 5, "gold": 5, "button": 3, "eye": 9, "iris": 9, "stubble": 12, "fade": 1,
 	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "hat": 0}
 ## Couleurs fixes ; les autres viennent de l'apparence.
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
-	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "eyewhite": "#f4f0e8", "ink": "#2c3a4a"}
+	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
-## Regards d'adulte (blanc de l'œil, paupière) à la place des yeux ronds.
-const EYES_ALIAS := {"open": "adult", "lash": "adultlash", "half": "adulthalf"}
 const HAIR_ALIAS := {"short": "crop"}
 const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot"]
 const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "overalls", "apron", "uniform", "vest", "tank"]
@@ -26,19 +24,12 @@ const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "o
 const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
 	"coat": ["thick", "coat", "cloth2"], "suit": ["long", "suit", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
 	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
-## Repères du squelette (proportions d'adulte : voir FIT dans tools/blender/figures.py).
-const HIP := Vector3(0, 0.53, 0.06)
-const SHOULDER := Vector3(0, 0.8, 0.134)
-const HEAD_Y := 0.965
-const UPPER := 0.155
-const FORE := 0.185
-const THIGH := 0.25
-const SHIN := 0.28
+const HIP := Vector3(0, 0.36, 0.082)
+const SHOULDER := Vector3(0, 0.752, 0.178)
+const HEAD_Y := 1.1
 ## Sommet du crâne (coiffure comprise), debout.
-const HEAD_TOP := 1.1
-const HAND := Vector3(0.02, -0.184, 0.0)
-## Objets tenus : à l'échelle de la main.
-const HELD := 0.72
+const HEAD_TOP := 1.45
+const HAND := Vector3(0.03, -0.178, 0.0)
 
 var pivot := Node3D.new()
 var body := Node3D.new()
@@ -116,7 +107,7 @@ func _init(look: Dictionary, xray := false) -> void:
 	var shoes := Color(look.get("shoes", "#3a3238"))
 	var colors := {"skin": skin, "hair": hair, "brow": hair.darkened(0.25) if hair.v < 0.75 else hair.darkened(0.08), "cloth": shirt, "cloth2": coat, "pants": pants, "shoe": shoes,
 		"under": Color(look.get("under", "#f1e8d6")), "tie": Color(look.get("tie", "#b8433f")), "iris": Color(look.get("iris", "#7a4a26")),
-		"lips": Color(look.get("lips", "#c2474f")), "line": skin.darkened(0.42), "stubble": skin.lerp(hair.darkened(0.25), 0.4), "fade": hair.lerp(skin.darkened(0.3), 0.22), "belt2": coat.darkened(0.22), "apron": Color(look.get("apron", "#f0e8d8")),
+		"lips": Color(look.get("lips", "#c2474f")), "line": skin.darkened(0.42), "stubble": skin.lerp(hair, 0.24), "fade": hair.lerp(skin.darkened(0.3), 0.22), "belt2": coat.darkened(0.22), "apron": Color(look.get("apron", "#f0e8d8")),
 		"button": shirt.darkened(0.45) if shirt.v > 0.55 else Color("#e9dfc8"), "strap": coat, "frame": Color(look.get("frame", "#2b2530")),
 		"hat": Color(look.get("hat", "#e8c98a")), "band": Color(look.get("band", "#b8433f")), "rib": shirt.darkened(0.12)}
 	var kinds := {}
@@ -151,7 +142,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		body.add_child(leg)
 		_mesh(leg, [thigh], colors, kinds)
 		var low: Node3D = t[1]
-		low.position = Vector3(0.003, -THIGH, 0)
+		low.position = Vector3(0.004, -0.17, 0)
 		leg.add_child(low)
 		_mesh(low, [shin, "shoe_" + footwear], colors, kinds)
 
@@ -162,9 +153,6 @@ func _init(look: Dictionary, xray := false) -> void:
 			var tint := Color(look[k])
 			_mesh(body, ["%s_%s" % [k, shape]], {"cloth": tint, "strap": tint.darkened(0.35), "metal": Color("#d9b65a"), "leather": Color("#6b4426")}, {})
 
-	if look.get("chain", false):
-		_mesh(body, ["chain_" + ("h" if shape == "h" else "m")], {"metal": Color("#cfd2d6")}, {})
-
 	# — Bras —
 	var sl: Array = SLEEVES[outfit]
 	var sleeve: Color = coat if sl[2] == "cloth2" else shirt
@@ -174,33 +162,24 @@ func _init(look: Dictionary, xray := false) -> void:
 	var arm_kinds := kinds.duplicate()
 	if outfit == "jacket":
 		arm_kinds.erase("cloth")
-	_spread = {"b": 0.16, "f": 0.02, "h": 0.17}.get(shape, 0.08)
+	_spread = {"b": 0.2, "f": -0.05}.get(shape, 0.06)
 	if outfit in ["coat", "hoodie", "jacket", "vest"]:
 		_spread += 0.05
 	for t: Array in [[arm_l, fore_l, -1.0, "l"], [arm_r, fore_r, 1.0, "r"]]:
 		var arm: Node3D = t[0]
-		arm.position = SHOULDER * Vector3(1, 1, t[2] * ({"b": 1.06, "f": 0.9, "h": 1.12}.get(shape, 1.0)))
+		arm.position = SHOULDER * Vector3(1, 1, t[2] * (1.06 if shape == "b" else (0.9 if shape == "f" else 1.0)))
 		body.add_child(arm)
-		var up: String = sl[0]
-		var lowp: String = look.get("sleeves", sl[1])
-		if shape == "h":
-			# Bras musclés sous les manches courtes.
-			up = {"bare": "buff", "short": "shortbuff"}.get(up, up)
-			lowp = {"bare": "buff"}.get(lowp, lowp)
-		var ink: bool = look.get("tattoo", false) and t[3] == "l"
-		_mesh(arm, ["upper_%s_%s" % [up, t[3]]] + (["ink_upper_l"] if ink and up == "buff" else []), arm_colors, arm_kinds)
+		_mesh(arm, ["upper_%s_%s" % [sl[0], t[3]]], arm_colors, arm_kinds)
 		var low: Node3D = t[1]
-		low.position = Vector3(0, -UPPER, 0.013 * t[2])
+		low.position = Vector3(0, -0.15, 0.018 * t[2])
 		arm.add_child(low)
-		_mesh(low, ["fore_%s_%s" % [lowp, t[3]]] + (["ink_fore_l"] if ink and lowp == "buff" else [])
-			+ (["wrist_watch_l"] if look.get("watch", false) and t[3] == "l" and lowp in ["buff", "bare", "rolled"] else []), arm_colors, arm_kinds)
+		_mesh(low, ["fore_%s_%s" % [look.get("sleeves", sl[1]), t[3]]], arm_colors, arm_kinds)
 
 	# — Tête —
 	head.position = Vector3(0, HEAD_Y, 0)
 	body.add_child(head)
 	var h: String = look.get("head", "a")
-	var gaze: String = look.get("eyes", "open")
-	var face := ["head_" + h, "eyes_%s_%s" % [EYES_ALIAS.get(gaze, gaze), h], "brows_%s_%s" % [look.get("brows", "soft"), h], "mouth_%s_%s" % [look.get("mouth", "smile"), h]]
+	var face := ["head_" + h, "eyes_%s_%s" % [look.get("eyes", "open"), h], "brows_%s_%s" % [look.get("brows", "soft"), h], "mouth_%s_%s" % [look.get("mouth", "smile"), h]]
 	if String(look.get("beard", "")) != "":
 		face.append("beard_%s_%s" % [look.beard, h])
 	var g: Variant = look.get("glasses", false)
@@ -255,8 +234,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		_mesh(_mask, ["mask_" + mask], {"cloth": mc, "trim": mc.lightened(0.3), "gold": Color("#d8b45a")}, {"cloth": 8 if mask == "balaclava" else 0})
 	if look.get("phone", false):
 		_phone = Node3D.new()
-		_phone.scale = Vector3.ONE * HELD
-		_phone.position = Vector3(0.0, 0.045, 0)
+		_phone.position = Vector3(0.0, 0.12, 0)
 		fore_r.add_child(_phone)
 		_mesh(_phone, ["phone_0"], {"case": Color("#2f2a3a"), "screen": Color("#8fd6ff")}, {})
 	var build: float = look.get("build", 1.0)
@@ -270,8 +248,7 @@ func _init(look: Dictionary, xray := false) -> void:
 func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
 	if on and _umbrella == null:
 		_umbrella = Node3D.new()
-		_umbrella.scale = Vector3.ONE * HELD
-		_umbrella.position = Vector3(0.03, 0.24, -0.03)
+		_umbrella.position = Vector3(-0.06, 0.06, -0.05)
 		body.add_child(_umbrella)
 		_mesh(_umbrella, ["umbrella_0"], {"cloth": color, "strap": Color("#2b2833")}, {})
 	if _umbrella:
@@ -403,7 +380,6 @@ func set_weapon(id: String) -> void:
 		_held.queue_free()
 	_held = Node3D.new()
 	_held.position = HAND
-	_held.scale = Vector3.ONE * HELD
 	fore_r.add_child(_held)
 	if PlantKit.has("weapon_" + id):
 		var tint := {}
@@ -460,13 +436,13 @@ func _ride() -> void:
 	for i in 2:
 		var leg: Node3D = [leg_l, leg_r][i]
 		var shin: Node3D = [shin_l, shin_r][i]
-		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), THIGH, SHIN - 0.03)
+		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), 0.17, 0.185)
 		leg.rotation = Vector3(0, 0, a.x + a.y)
 		shin.rotation = Vector3(0, 0, -a.y - a.z)
 	for i in 2:
 		var arm: Node3D = [arm_l, arm_r][i]
 		var fore: Node3D = [fore_l, fore_r][i]
-		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), UPPER, FORE)
+		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), 0.15, 0.178)
 		arm.rotation = Vector3(0, 0, a.x - a.y)
 		fore.rotation = Vector3(0, 0, a.y + a.z)
 
@@ -538,8 +514,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		for t: Array in [[arm_l, fore_l], [arm_r, fore_r]]:
 			(t[0] as Node3D).rotation.z = lerpf((t[0] as Node3D).rotation.z, 0.42, sit)
 			(t[1] as Node3D).rotation.z = lerpf((t[1] as Node3D).rotation.z, 0.75, sit)
-		# Les hanches descendent à la hauteur de l'assise.
-		pivot.position.y -= sit * 0.2
+		pivot.position.y += sit * 0.05
 		pivot.position.x = -sit * 0.1
 	if driving:
 		for t: Array in [[leg_l, shin_l], [leg_r, shin_r]]:

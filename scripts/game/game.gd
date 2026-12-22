@@ -1771,7 +1771,7 @@ func _process(delta: float) -> void:
 	for n in npcs.npcs:
 		if n.bubble_text == "":
 			continue
-		var h := (0.7 if n.fall > 0.5 else 1.2) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
+		var h := (1.0 if n.fall > 0.5 else 1.75) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
 		hud.bubble(camera, n.position + Vector3(0, h, 0), n.bubble_text, n.bubble_text.ends_with("!"))
 	if car and _horn_bubble > 0:
 		hud.bubble(camera, car.position + Vector3(0, 2.6, 0), "Tuut tuut !", true)

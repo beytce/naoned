@@ -58,8 +58,8 @@ HEADS = {
 	"b": {"jaw": (0.03, -0.12, 0.218, 0.248, 0.155), "chin": (0.175, -0.2, 0.075), "cheek": (0.14, 0.14, -0.13, 0.085), "nose": "big", "ear": 1.12},
 	"c": {"jaw": (0.035, -0.13, 0.2, 0.198, 0.17), "chin": (0.165, -0.255, 0.05), "cheek": (0.165, 0.105, -0.075, 0.06), "nose": "long", "ear": 1.05},
 	"d": {"jaw": (0.03, -0.095, 0.222, 0.265, 0.15), "chin": (0.17, -0.19, 0.045), "cheek": (0.15, 0.14, -0.105, 0.105), "nose": "button", "ear": 0.9},
-	# Le héros : mâchoire carrée, pommettes hautes, joues creuses.
-	"h": {"jaw": (0.035, -0.135, 0.205, 0.208, 0.165), "chin": (0.178, -0.248, 0.066), "cheek": (0.165, 0.142, -0.05, 0.062), "nose": "strong", "ear": 1.0},
+	# Le héros : visage d'adulte, ovale et doux — plus long, joues moins rondes, menton dessiné.
+	"h": {"jaw": (0.04, -0.14, 0.198, 0.182, 0.165), "chin": (0.17, -0.262, 0.05), "cheek": (0.165, 0.108, -0.07, 0.064), "nose": "grown", "ear": 1.0},
 	"e": {"jaw": (0.03, -0.11, 0.212, 0.24, 0.15), "chin": (0.18, -0.225, 0.05), "cheek": (0.125, 0.15, -0.155, 0.082), "nose": "droop", "ear": 1.2},
 }
 
@@ -67,8 +67,8 @@ HEADS = {
 def nose(kind):
 	if kind == "straight":
 		return union(cone((0.236, 0, -0.012), (0.286, 0, -0.06), 0.03, 0.036), mirror(sphere((0.27, 0.03, -0.069), 0.021)), k=0.03)
-	if kind == "strong":
-		return union(cone((0.238, 0, 0.03), (0.312, 0, -0.07), 0.024, 0.031), mirror(sphere((0.276, 0.031, -0.078), 0.022)), k=0.028)
+	if kind == "grown":
+		return union(cone((0.238, 0, 0.012), (0.3, 0, -0.064), 0.026, 0.033), mirror(sphere((0.274, 0.03, -0.073), 0.021)), k=0.03)
 	if kind == "big":
 		return union(cone((0.232, 0, 0.0), (0.32, 0, -0.058), 0.036, 0.053), mirror(sphere((0.275, 0.043, -0.07), 0.028)), k=0.03)
 	if kind == "long":
@@ -97,11 +97,6 @@ def face_volume(kind, ears=True, nose_on=True):
 	# Orbites à peine creusées, arcade sourcilière.
 	f = cut(f, mirror(ellipsoid((0.31, EYE_Y, EYE_Z), (0.052, 0.07, 0.075))), 0.05)
 	f = union(f, mirror(ellipsoid((0.215, 0.095, 0.085), (0.035, 0.085, 0.022))), k=0.06)
-	if kind == "h":
-		# Arcade marquée, joues creusées, angle de la mâchoire.
-		f = union(f, mirror(ellipsoid((0.235, 0.085, 0.066), (0.034, 0.085, 0.02))), k=0.04)
-		f = cut(f, mirror(ellipsoid((0.2, 0.235, -0.15), (0.075, 0.045, 0.07))), 0.06)
-		f = union(f, mirror(sphere((0.03, 0.175, -0.215), 0.045)), k=0.06)
 	if kind == "e":
 		# Poches sous les yeux, bajoues.
 		f = union(f, mirror(ellipsoid((0.232, 0.1, -0.075), (0.02, 0.04, 0.014))), k=0.03)
@@ -159,23 +154,11 @@ def features(kind, f, smooth):
 				out.append(("eye", stroke(smooth, [(s * (y - 0.036), z + 0.022), (s * (y - 0.012), z + 0.075 * squint), (s * (y + 0.03), z + 0.062 * squint), (s * (y + 0.06), z + 0.038)], 0.0085, 0.006, 0.004, 12, 4, (0.3, 0.12))))
 				out.append(("eye", stroke(smooth, [(s * (y + 0.032), z + 0.02), (s * (y + 0.048), z + 0.02), (s * (y + 0.06), z + 0.016)], 0.006, 0.004, 0.003, 6, 4, (0.6, 0.1))))
 		return out
-	# Regard d'adulte : blanc de l'œil, iris, paupière qui coupe le haut.
-	def adult(open_=1.0, lash=0.0):
-		out = []
-		almond = lambda a: 1.0 - 0.16 * np.abs(np.sin(2 * a))
-		for s in (1, -1):
-			out.append(("eye", dab(smooth, s * y, z + 0.003, 0.055, 0.036 * open_, 0.004, 0.0008, seg=22, shape=almond, tilt=-s * 4)))
-			out.append(("eyewhite", dab(smooth, s * y, z - 0.002, 0.049, 0.029 * open_, 0.0035, 0.0036, seg=22, shape=almond, tilt=-s * 4)))
-			out.append(("iris", dab(smooth, s * y, z + 0.001, 0.027, 0.0265 * min(1, open_ + 0.1), 0.0025, 0.0066, seg=16, rings=2)))
-			out.append(("eye", dab(smooth, s * y, z + 0.002, 0.0145, 0.0155, 0.0015, 0.0088, seg=12, rings=2)))
-			out.append(("glint", dab(smooth, s * y + 0.009, z + 0.011, 0.007, 0.0075, 0.001, 0.0102, seg=8, rings=1)))
-			lid = [(s * (y - 0.053), z - 0.002), (s * (y - 0.018), z + 0.033 * open_), (s * (y + 0.022), z + 0.032 * open_), (s * (y + 0.06), z + 0.001 + lash)]
-			out.append(("eye", stroke(smooth, lid, 0.0085 + lash * 0.3, 0.006, 0.0065, 14, 4, (0.35, 0.3))))
-		return out
-	put("eyes_adult_" + kind, adult(), ao=False)
-	put("eyes_adultlash_" + kind, adult(1.06, 0.012), ao=False)
-	put("eyes_adulthalf_" + kind, adult(0.76), ao=False)
 	put("eyes_open_" + kind, eye(), ao=False)
+	if kind == "h":
+		# Regard posé : les mêmes yeux de figurine, plus petits, sous une paupière.
+		lids = pair(lambda s: stroke(smooth, [(y - 0.04, z + 0.02), (y - 0.012, z + 0.042), (y + 0.022, z + 0.04), (y + 0.05, z + 0.016)], 0.0095, 0.007, 0.004, 14, 5, (0.4, 0.25)))
+		put("eyes_grown_h", eye(0.03, 0.045) + [("eye", m) for m in lids], ao=False)
 	put("eyes_lash_" + kind, eye(0.035, 0.057, True, True), ao=False)
 	# Œil mi-clos : une paupière de peau couvre le haut.
 	lid = [("skin", dab(smooth, s * y, z + 0.034, 0.042, 0.032, 0.014, 0.004, seg=18, tilt=-s * 6)) for s in (1, -1)]
@@ -190,7 +173,7 @@ def features(kind, f, smooth):
 		"soft": ([(y - 0.045, bz - 0.006), (y - 0.01, bz + 0.016), (y + 0.055, bz - 0.006)], 0.0135, 0.012, (0.75, 0.2)),
 		"thick": ([(y - 0.056, bz - 0.01), (y - 0.01, bz + 0.012), (y + 0.068, bz + 0.002)], 0.0215, 0.02, (0.85, 0.35)),
 		"stern": ([(y - 0.062, bz - 0.03), (y - 0.005, bz + 0.002), (y + 0.068, bz + 0.022)], 0.021, 0.02, (0.9, 0.3)),
-		"hard": ([(y - 0.056, bz - 0.022), (y - 0.005, bz - 0.006), (y + 0.066, bz - 0.004)], 0.017, 0.016, (0.85, 0.3)),
+		"grown": ([(y - 0.052, bz - 0.022), (y - 0.005, bz - 0.004), (y + 0.064, bz - 0.01)], 0.0175, 0.016, (0.85, 0.3)),
 		"thin": ([(y - 0.045, bz + 0.004), (y, bz + 0.03), (y + 0.056, bz)], 0.008, 0.007, (0.6, 0.15)),
 		"worried": ([(y - 0.05, bz + 0.018), (y, bz + 0.012), (y + 0.06, bz - 0.022)], 0.0135, 0.012, (0.7, 0.2)),
 		"bushy": ([(y - 0.06, bz - 0.016), (y - 0.005, bz + 0.014), (y + 0.08, bz - 0.03)], 0.027, 0.028, (0.7, 0.3)),
@@ -198,7 +181,7 @@ def features(kind, f, smooth):
 	for name, (pts, w, t, tp) in shapes.items():
 		put("brows_%s_%s" % (name, kind), [("brow", m) for m in pair(lambda s: stroke(smooth, pts, w, t, 0.001, 12, 7, tp))], ao=False)
 	# — Bouches — (un trait net, commissures marquées ; rides du sourire chez les anciens)
-	nz = {"straight": -0.1, "big": -0.112, "long": -0.108, "button": -0.092, "droop": -0.132, "strong": -0.118}[HEADS[kind]["nose"]]
+	nz = {"straight": -0.1, "big": -0.112, "long": -0.108, "button": -0.092, "droop": -0.132, "grown": -0.112}[HEADS[kind]["nose"]]
 	mz = nz - 0.042
 	lines = []
 	if old:
@@ -246,12 +229,13 @@ def features(kind, f, smooth):
 		return union(bump(g, lambda p: 0.004 * np.sin(np.arctan2(p[..., 1], p[..., 0] + 0.02) * 34 + 6 * p[..., 2])), thick, k=0.012)
 	m = sculpt(beard(0.022, 0.03), (-0.1, -0.33, -0.42), (0.38, 0.33, 0.06), 0.0105, 1500)
 	put("beard_full_" + kind, [("hair", m)], [])
-	# Barbe de trois jours : à fleur de peau, plus sombre que la peau.
-	low_ = lambda p: edge(p) + 0.012 + 0.2 * np.clip(np.abs(p[..., 1]) - 0.1, 0, 1)
-	st = both(both(grow(base, 0.0032), low_, 0.002), front(-0.02), 0.004)
-	lip_up = both(grow(base, 0.0032), lambda p: np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.026, np.abs(p[..., 1]) - 0.105), 0.006)
-	st = cut(union(st, lip_up), ellipsoid((0.27, 0, mz - 0.002), (0.12, 0.054, 0.016)), 0.006)
-	put("beard_stubble_" + kind, [("stubble", sculpt(st, (-0.1, -0.33, -0.36), (0.38, 0.33, 0.06), 0.0095, 1500, lambda p: np.clip(-np.minimum(np.maximum(low_(p), -0.025 - p[..., 0]), np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.03, np.abs(p[..., 1]) - 0.11)) / 0.05, 0, 1)))], [])
+	# Barbe de trois jours : (le héros) à fleur de peau, plus sombre que la peau.
+	if kind == "h":
+		low_ = lambda p: edge(p) + 0.012 + 0.2 * np.clip(np.abs(p[..., 1]) - 0.1, 0, 1)
+		st = both(both(grow(base, 0.0032), low_, 0.002), front(-0.02), 0.004)
+		lip_up = both(grow(base, 0.0032), lambda p: np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.026, np.abs(p[..., 1]) - 0.105), 0.006)
+		st = cut(union(st, lip_up), ellipsoid((0.27, 0, mz - 0.002), (0.12, 0.054, 0.016)), 0.006)
+		put("beard_stubble_" + kind, [("stubble", sculpt(st, (-0.1, -0.33, -0.36), (0.38, 0.33, 0.06), 0.0095, 1500, lambda p: np.clip(-np.minimum(np.maximum(low_(p), -0.025 - p[..., 0]), np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.03, np.abs(p[..., 1]) - 0.11)) / 0.05, 0, 1)))], [])
 	m = sculpt(beard(0.045, 0.13), (-0.1, -0.36, -0.52), (0.4, 0.36, 0.06), 0.0115, 1500)
 	put("beard_long_" + kind, [("hair", m)], [])
 	goat = union(ellipsoid((0.215, 0, mz - 0.075), (0.05, 0.058, 0.045)), lock([(0.22, 0, mz - 0.07), (0.245, 0, mz - 0.12), (0.225, 0, mz - 0.16)], 0.036, tip=0.25), k=0.02)
@@ -330,6 +314,10 @@ def hair_crop():
 			L.append(lock([sph(az - 6, el0 + 20, 1.03), sph(az, el0 + 6, 1.17 + r_.uniform(0, 0.04)), sph(az + tilt, el1, 1.13 + r_.uniform(0, 0.05))], 0.05, n=8, tip=0.14))
 	for az in range(76, 290, 20):
 		L.append(lock([sph(az, 84, 1.03), sph(az, 60, 1.12), sph(az + 8, 26, 1.03)], 0.054, n=8, tip=0.2))
+	# Nuque et côtés : mèches courtes couchées vers le bas.
+	for row, (el, end, step) in enumerate(((34, -4, 19), (6, -27, 21))):
+		for az in range(100 + row * 9, 262, step):
+			L.append(lock([sph(az, el, 1.0), sph(az + 2, (el + end) / 2, 1.055), sph(az + 5, end, 1.0)], 0.056, n=8, tip=0.22))
 	return strands(union(*L, k=0.007), 0.0018, 44)
 
 
@@ -493,7 +481,7 @@ STYLES = {"tousled": hair_tousled, "crop": hair_crop, "side": hair_side, "quiff"
 def hairs(names):
 	for name in names:
 		fn = STYLES[name]
-		pieces = [("hair", hair_mesh(fn(), {"tousled": 3400, "curly": 3400, "crop": 3000, "buzz": 700, "bald": 1500, "long": 2700, "wavy": 2900, "braids": 2700, "ponytail": 2700}.get(name, 2500)))]
+		pieces = [("hair", hair_mesh(fn(), {"tousled": 3400, "curly": 3400, "crop": 3600, "buzz": 700, "bald": 1500, "long": 2700, "wavy": 2900, "braids": 2700, "ponytail": 2700}.get(name, 2500)))]
 		if name == "crop":
 			pieces.append(("fade", hair_mesh(fade(), 900)))
 		if name == "ponytail":
@@ -651,8 +639,6 @@ def masks():
 # ————————————————————— Corps et vêtements —————————————————————
 
 BODIES = {
-	# Athlétique : épaules larges, torse épais, taille étroite.
-	"h": [(0.29, 0.10, 0.138, 0.0), (0.37, 0.124, 0.152, 0.0), (0.49, 0.118, 0.136, 0.004), (0.61, 0.136, 0.166, 0.008), (0.71, 0.15, 0.202, 0.004), (0.79, 0.118, 0.165, -0.006), (0.85, 0.082, 0.094, -0.01), (0.9, 0.066, 0.07, -0.01)],
 	"m": [(0.29, 0.10, 0.135, 0.0), (0.37, 0.132, 0.166, 0.0), (0.49, 0.13, 0.155, 0.006), (0.61, 0.134, 0.165, 0.008), (0.71, 0.128, 0.168, 0.004), (0.79, 0.105, 0.138, -0.004), (0.85, 0.07, 0.084, -0.008), (0.9, 0.055, 0.06, -0.01)],
 	"b": [(0.29, 0.11, 0.15, 0.0), (0.37, 0.168, 0.198, 0.018), (0.49, 0.2, 0.216, 0.04), (0.61, 0.172, 0.2, 0.026), (0.71, 0.14, 0.18, 0.006), (0.79, 0.11, 0.142, -0.004), (0.85, 0.075, 0.088, -0.008), (0.9, 0.06, 0.066, -0.01)],
 	"f": [(0.29, 0.10, 0.138, 0.0), (0.37, 0.13, 0.168, -0.002), (0.49, 0.1, 0.122, 0.0), (0.61, 0.12, 0.142, 0.01), (0.69, 0.12, 0.146, 0.012), (0.78, 0.09, 0.12, -0.002), (0.85, 0.06, 0.07, -0.008), (0.9, 0.05, 0.053, -0.01)],
@@ -666,10 +652,6 @@ def torsos(kinds):
 		body = profile(BODIES[bk], 2.2)
 		arms = mirror(cone((0, 0.12, 0.76), (0.0, SH_Y + 0.004, SH_Z - 0.012), 0.066, 0.05))
 		chest = union(body, arms, k=0.05)
-		if bk == "h":
-			# Pectoraux, trapèzes.
-			chest = union(chest, mirror(ellipsoid((0.105, 0.078, 0.685), (0.05, 0.078, 0.055))), k=0.035)
-			chest = union(chest, mirror(cone((-0.02, 0.05, 0.85), (-0.015, 0.14, 0.79), 0.04, 0.04)), k=0.04)
 		S = lambda f, tris=900, step=0.0105, mask=None, lo=BLO, hi=BHI: sculpt(f, lo, hi, step, tris, mask)
 		folds = lambda a=0.004, s=0: (lambda p: a * noise3(p * V(0.6, 0.6, 1.5), 26, s) * np.clip(1.3 - np.abs(p[..., 2] - 0.45) * 4, 0.15, 1))
 		def wear(t0, hem, flare=0.0, top=0.862, z0=0.6, base=chest, k=0.022):
@@ -781,7 +763,7 @@ def torsos(kinds):
 			z = p[..., 2]
 			k = np.clip((0.5 - z) / 0.3, 0, 1.2)
 			a = np.arctan2(p[..., 1], p[..., 0])
-			r0 = {"m": 0.14, "b": 0.2, "f": 0.112, "h": 0.14}[bk]
+			r0 = {"m": 0.14, "b": 0.2, "f": 0.112}[bk]
 			R = r0 + (0.275 - r0 * 0.25) * (1 - (1 - np.clip(k, 0, 1)) ** 1.7) * 0.86 + 0.017 * k * np.sin(a * 10)
 			return np.maximum((np.sqrt((p[..., 0] * 1.06) ** 2 + p[..., 1] ** 2) - R) * 0.72, np.maximum(0.205 - z, z - 0.5)) - 0.006
 		skirt_c = cut(skirt, lambda p: skirt(p + V(0, 0, 0.022)) + 0.016 if True else 0, 0.004)
@@ -833,10 +815,6 @@ def limbs():
 		"thick": [("cloth", A(bump(cone((0, 0.004, 0.0), (0, -0.02, -0.15), 0.072, 0.067), wr(0.006)), 520))],
 		"bare": [("skin", A(cone((0, 0.004, 0.0), (0.0, -0.018, -0.15), 0.056, 0.044), 320))],
 	}
-	# Bras musclé : deltoïde, biceps, triceps.
-	buff = union(ellipsoid((0, 0.0, -0.012), (0.066, 0.062, 0.062)), cone((0, -0.004, -0.03), (0.0, -0.018, -0.15), 0.052, 0.043), ellipsoid((0.02, -0.012, -0.085), (0.04, 0.042, 0.055)), ellipsoid((-0.022, -0.01, -0.075), (0.036, 0.04, 0.055)), k=0.022)
-	uppers["buff"] = [("skin", A(buff, 520))]
-	uppers["shortbuff"] = [("cloth", A(bump(union(ellipsoid((0, 0.0, -0.012), (0.074, 0.07, 0.066)), cone((0, 0.006, 0.0), (0, -0.018, -0.088), 0.07, 0.071), k=0.02), wr(0.002)), 460)), ("skin", A(buff, 420))]
 	# Avant-bras : le coude en (0,0,0).
 	W = (0.026, 0.004, -0.115)
 	def hand(p0=(0.03, 0.006, -0.158)):
@@ -865,8 +843,6 @@ def limbs():
 			("button", sculpt(sphere((-0.02, -0.012, -0.088), 0.009), (-0.05, -0.04, -0.12), (0.01, 0.02, -0.06), 0.006, 50)), fist],
 		"coat": [("cloth", A(bump(end(0, 0.066, 0.054, -0.1), wr(0.005)), 420)), ("cloth", A(both(cone((0.018, 0.003, -0.075), (0.026, 0.004, -0.12), 0.061, 0.06), lambda p: np.abs(p[..., 2] + 0.09) - 0.02, 0.012), 260)), fist],
 	}
-	power = union(cone((0, 0, 0), W, 0.044, 0.032), ellipsoid((0.004, -0.004, -0.035), (0.05, 0.048, 0.05)), k=0.02)
-	fores["buff"] = [("skin", A(power, 380)), fist]
 	# Manches retroussées : bourrelet sous le coude.
 	fores["rolled"] = [("skin", A(bare, 300)), ("cloth", A(union(torus((0.006, 0.001, -0.03), 0.042, 0.017, (-0.2, 0, 1)), torus((0.003, 0.0, -0.012), 0.044, 0.018, (-0.2, 0, 1)), k=0.004), 360)), fist]
 	def both_sides(prefix, name, pieces, around=()):
@@ -874,15 +850,6 @@ def limbs():
 		PARTS["%s_%s_l" % (prefix, name)] = [(m, x.mirrored()) for m, x in PARTS["%s_%s_r" % (prefix, name)]]
 	for k, v in uppers.items():
 		both_sides("upper", k, v)
-	# Accessoires du bras gauche : montre, tatouages (bandes et lame sur le biceps, ancre sur l'avant-bras).
-	strap_ = cone((0.0205, 0.003, -0.093), (0.0235, 0.004, -0.107), 0.0395, 0.038)
-	both_sides("wrist", "watch", [("leather", A(strap_, 220)), ("metal", sculpt(ellipsoid((0.022, -0.036, -0.1), (0.022, 0.012, 0.022)), (-0.02, -0.07, -0.14), (0.07, 0.0, -0.06), 0.006, 110)), ("glint", sculpt(ellipsoid((0.022, -0.045, -0.1), (0.015, 0.005, 0.015)), (-0.01, -0.06, -0.13), (0.05, -0.03, -0.07), 0.005, 50))])
-	skinband = lambda f, z, h: both(shell(f, -0.004, 0.0018), lambda p: np.abs(p[..., 2] - z + 0.15 * p[..., 0]) - h, 0.001)
-	zig = lambda p: np.maximum(buff(p) - 0.0018, np.abs(p[..., 2] + 0.082 + 0.01 * np.abs(((np.arctan2(p[..., 1], p[..., 0]) * 9 / math.pi) % 2) - 1) * 2) - 0.0065)
-	both_sides("ink", "upper", [("ink", A(cut(zig, grow(buff, -0.006)), 700, step=0.006)), ("ink", A(skinband(buff, -0.112, 0.0035), 420, step=0.006)), ("ink", A(skinband(buff, -0.056, 0.0035), 420, step=0.006))])
-	anchor = lambda p: np.minimum.reduce([np.maximum(np.abs(p[..., 0] - 0.012) - 0.0035, np.abs(p[..., 2] + 0.05) - 0.024), np.maximum(np.abs(p[..., 2] + 0.034) - 0.003, np.abs(p[..., 0] - 0.012) - 0.013),
-		np.maximum(np.abs(np.hypot(p[..., 0] - 0.012, p[..., 2] + 0.056) - 0.019) - 0.0035, p[..., 2] + 0.058), np.abs(np.hypot(p[..., 0] - 0.012, p[..., 2] + 0.02) - 0.006) - 0.0025])
-	both_sides("ink", "fore", [("ink", A(both(both(shell(power, -0.004, 0.0018), anchor, 0.0005), lambda p: p[..., 1] + 0.01), 600, step=0.0045))])
 	for k, v in fores.items():
 		both_sides("fore", k, [(m, Mesh(x.v, x.f, x.n, x.mask)) for m, x in v])
 	# Jambes : hanche en (0,0,0), genou à -0,17 ; sol à -0,19 sous le genou.
@@ -999,58 +966,6 @@ def bags_for(bk):
 		("strap", tube(ring_, 0.013, 7, True))], dist=0.12)
 
 
-def chain():
-	"""Chaînette et sa plaque, sur la peau."""
-	for bk in ("h", "m"):
-		body = profile(BODIES[bk], 2.2)
-		if bk == "h":
-			body = union(body, mirror(ellipsoid((0.105, 0.078, 0.685), (0.05, 0.078, 0.055))), k=0.035)
-		pts = []
-		for a in np.linspace(0, 2 * math.pi, 22, endpoint=False):
-			z = 0.872 - 0.105 * ((1 + math.cos(a)) / 2) ** 2.5
-			d = V(math.cos(a), math.sin(a), 0)
-			r = 0.03
-			for _ in range(60):
-				r += max(-0.01, min(0.02, -float(body((V(0, 0, z) + d * r)[None])[0]) * 0.9))
-			pts.append(V(0, 0, z) + d * (r + 0.009))
-		put("chain_" + bk, [("metal", tube(np.array(pts), 0.0055, 5, True)), ("metal", sculpt(ellipsoid(tuple(pts[0] + V(0.004, 0, -0.018)), (0.006, 0.013, 0.021)), pts[0] - 0.05, pts[0] + 0.05, 0.006, 90))], ao=False)
-
-
-# ————————————————————— Proportions d'adulte —————————————————————
-
-# Les pièces sont sculptées à la taille d'une figurine, puis chacune est ramenée aux proportions d'un
-# adulte (cinq têtes de haut) : tête plus petite et plus étroite, longues jambes, buste ramassé.
-# (hauteurs d'origine → hauteurs finales ; largeurs selon la hauteur). Repères : CharacterModel.
-FIT = {
-	"head": ([(-1, -0.41), (1, 0.41)], [(0, 0.355)], [(0, 0.345)]),
-	"torso": ([(0, 0), (0.36, 0.53), (0.6, 0.685), (0.752, 0.8), (0.862, 0.868), (0.9, 0.892), (1.1, 0.99)], [(0.29, 0.4), (0.34, 0.52), (0.4, 0.74), (0.5, 0.72), (0.75, 0.74), (0.9, 0.68)], [(0.3, 0.72), (0.5, 0.7), (0.75, 0.76), (0.9, 0.7)]),
-	"upper": ([(-0.3, -0.31), (-0.15, -0.155), (0, 0), (0.12, 0.1)], [(0, 0.74)], [(0, 0.74)]),
-	"fore": ([(-0.3, -0.262), (-0.115, -0.145), (0, 0), (0.1, 0.08)], [(-0.15, 0.66), (-0.1, 0.72)], [(-0.15, 0.66), (-0.1, 0.72)]),
-	"thigh": ([(-0.3, -0.44), (-0.17, -0.25), (0, 0), (0.12, 0.1)], [(-0.17, 0.8), (-0.03, 0.96), (0, 0.98)], [(-0.17, 0.76), (0, 0.76)]),
-	"shin": ([(-0.19, -0.28), (-0.135, -0.24), (0, 0), (0.1, 0.1)], [(-0.135, 0.82), (0, 0.8)], [(-0.135, 0.8), (0, 0.76)]),
-	"shoe": ([(-0.19, -0.28), (0.0, -0.128)], [(-0.14, 0.88), (-0.1, 0.76)], [(-0.14, 0.76), (-0.1, 0.7)]),
-}
-FIT_OF = {"head": "head", "eyes": "head", "brows": "head", "mouth": "head", "beard": "head", "hair": "head", "glasses": "head", "mask": "head", "torso": "torso", "backpack": "torso",
-	"bag": "torso", "chain": "torso", "upper": "upper", "fore": "fore", "wrist": "fore", "thigh": "thigh", "shin": "shin", "shoe": "shoe"}
-
-
-def fit(name, pieces):
-	kind = FIT_OF[name.split("_")[0]] if not name.startswith("ink") else name.split("_")[1]
-	zs, xs, ys = FIT[kind]
-	za, zb = zip(*zs)
-	out = []
-	for mat, m in pieces:
-		z = m.v[:, 2]
-		sx, sy = np.interp(z, *zip(*xs)), np.interp(z, *zip(*ys))
-		slope = (np.interp(z + 0.004, za, zb) - np.interp(z - 0.004, za, zb)) / 0.008
-		v = np.stack([m.v[:, 0] * sx, m.v[:, 1] * sy, np.interp(z, za, zb)], -1)
-		n = m.n / np.stack([sx, sy, np.maximum(slope, 0.2)], -1)
-		q = Mesh(v, m.f, n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9), m.mask)
-		q.ao = m.ao
-		out.append((mat, q))
-	return out
-
-
 # ————————————————————— Fabrication —————————————————————
 
 def _head_a():
@@ -1065,7 +980,7 @@ def job(arg):
 	PARTS.clear()
 	_head_a()
 	{"heads": lambda: heads(keys), "hairs": lambda: hairs(keys), "torsos": lambda: torsos(keys), "hats": hats, "limbs": limbs,
-		"misc": lambda: (glasses(), masks(), bags(), chain())}[name]()
+		"misc": lambda: (glasses(), masks(), bags())}[name]()
 	return PARTS
 
 
@@ -1079,7 +994,7 @@ def main():
 			parts.update(r)
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	for name in sorted(parts):
-		export(name, fit(name, parts[name]))
+		export(name, parts[name])
 	import accessories
 	accessories.build()
 	save(OUT)
