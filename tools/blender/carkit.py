@@ -15,6 +15,7 @@ import math
 import numpy as np
 import pyfqmr
 from scipy.ndimage import map_coordinates, spline_filter
+from scipy.spatial import cKDTree
 
 from clay import (V, Mesh, both, box, cone, cut, ellipsoid, gradient, grid_mesh, grow, length, mirror, normals,
 	occlude, sculpt, shell, tube, union)
@@ -386,6 +387,8 @@ def thick(m, t, lining=None, inner=220):
 				z.setMesh(q.v, q.f)
 				z.simplify_mesh(target_count=inner, aggressiveness=5, preserve_border=False, verbose=False)
 				a, b, _ = z.getMesh()
+				# L'allègement peut jeter un point hors de la caisse : chacun revient sur la doublure d'origine.
+				a = q.v[cKDTree(q.v).query(a)[1]]
 				q = _pack(a, normals(a, b), b)
 			q.mask = np.ones(len(q.v))
 			out.append(q)
@@ -636,7 +639,10 @@ class Car:
 		elif flat.axes == (0, 1):
 			p, pair = self.at_top(c[:, 0], c[:, 1]), False
 		else:
-			p, pair = self.at_end(c[:, 0], c[:, 1], 1 if where(V(5, 0, 1)[None])[0] < 0 else -1), False
+			s = 1 if where(V(5, 0, 1)[None])[0] < 0 else -1
+			p, pair = self.at_end(c[:, 0], c[:, 1], s), False
+			# Un point qui rate la caisse (coin trop haut) traverse tout : on le retire.
+			p = p[(p[:, 0] * s > 0.15) & (np.abs(self.body(p)) < 0.03)]
 		m = tube(self.out(p, -0.03), 0.018, 3, True)
 		m.thin = True
 		(self.pair if pair else self.add)("line", m)
