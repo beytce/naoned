@@ -7,6 +7,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	load("res://scripts/game/game.gd").skip_creator = true
 	var game: Node = load("res://scenes/main.tscn").instantiate() if ResourceLoader.exists("res://scenes/main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
 	root.add_child(game)
 	for i in 30:

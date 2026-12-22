@@ -5,11 +5,12 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 13
+const VERSION := 14
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const CLOTHES := preload("res://data/clothes.gd")
+const SALON := preload("res://data/salon.gd")
 const DEFAULT_PATH := "user://save.json"
 
 var path: String
@@ -71,7 +72,7 @@ static func parse(text: String) -> Dictionary:
 		"map_moved": map_moved,
 		"saved_at": float(data.get("saved_at", 0)),
 		"zone": data.zone,
-		"player": _player(p),
+		"player": _player(p, version),
 		"driving": driving,
 		"vehicles": vehicles,
 		# Version 4 : caisses braquées encore vides (id du commerce → secondes restantes).
@@ -146,9 +147,11 @@ static func _impound(raw) -> Dictionary:
 
 ## Apparence du joueur (version 10) : seulement des clés connues, des couleurs valides.
 const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag", "mask_color",
-	"cap", "band", "under", "iris"]
+	"cap", "band", "under", "iris", "beard_color"]
+## Sac à dos des tenues de départ d'avant : retiré (demande du porteur) ; un sac acheté reste.
+const OLD_BAGS := ["#f0805c", "#ff8f7a"]
 const LOOK_MASKS := ["balaclava", "bandana", "carnival"]
-const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat", "scarf"]
+const LOOK_HATS := ["cap", "beret", "beanie", "sunhat", "scarf"]
 const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit", "shirt", "jacket", "vest", "overalls", "tank"]
 ## Choix parmi une liste (étape 20) : coupe du pantalon, chaussures, lunettes, motif du maillot.
 const LOOK_CHOICES := {"legs": ["pants", "cuff", "wide", "shorts"], "footwear": ["sneaker", "dress", "boot", "sandal", "flat"],
@@ -161,10 +164,10 @@ const OLD_LOOK_21 := {"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", 
 const OLD_TRAITS := {"skin": ["#f0bd94", "#f6c8a4", "#dba47c"], "hair": ["#7a4527", "#5a3a2a", "#5a3c28"], "iris": ["#6b8f3a"]}
 
 
-static func _look(raw) -> Dictionary:
+static func _look(raw, version := 13) -> Dictionary:
 	var out: Dictionary = Player.LOOK.duplicate(true)
-	if not raw is Dictionary or (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k])) \
-			or OLD_LOOK_21.keys().all(func(k): return raw.get(k) == OLD_LOOK_21[k]):
+	if not raw is Dictionary or version < 14 and (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k]) \
+			or OLD_LOOK_21.keys().all(func(k): return raw.get(k) == OLD_LOOK_21[k])):
 		# Le masque ne se perd pas en route.
 		if raw is Dictionary and raw.get("mask") in LOOK_MASKS:
 			out.mask = raw.mask
@@ -175,15 +178,16 @@ static func _look(raw) -> Dictionary:
 	for k in ["outfit", "legs", "footwear"]:
 		out.erase(k)
 	for k in LOOK_COLORS:
-		if raw.get(k) is String and raw[k] in OLD_TRAITS.get(k, []):
+		if version < 14 and raw.get(k) is String and (raw[k] in OLD_TRAITS.get(k, []) or (k == "backpack" and raw[k] in OLD_BAGS)):
 			continue
 		if raw.get(k) is String and Color.html_is_valid(raw[k]):
 			out[k] = raw[k]
 		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag", "mask_color", "cap", "band"]:
 			out.erase(k)
-	if raw.get("hair_style") in LOOK_STYLES:
+	var cuts := SALON.ids("hair")
+	if raw.get("hair_style") in LOOK_HATS or raw.get("hair_style") in cuts:
 		out.hair_style = raw.hair_style
-	if raw.get("hair_base") in LOOK_STYLES:
+	if raw.get("hair_base") in cuts:
 		out.hair_base = raw.hair_base
 	if raw.get("outfit") in LOOK_OUTFITS:
 		out.outfit = raw.outfit
@@ -192,6 +196,15 @@ static func _look(raw) -> Dictionary:
 	for k: String in LOOK_CHOICES:
 		if raw.get(k) in LOOK_CHOICES[k]:
 			out[k] = raw[k]
+	# Version 14 : le visage se choisit, la barbe se rase.
+	if version >= 14:
+		for k: String in ["head", "eyes", "brows", "mouth", "body", "beard"]:
+			if raw.get(k) in SALON.ids(k):
+				out[k] = raw[k]
+		if not raw.has("beard"):
+			out.erase("beard")
+		if raw.get("hat_hair") == "long":
+			out.hat_hair = "long"
 	if raw.get("mask") in LOOK_MASKS:
 		out.mask = raw.mask
 		if not out.has("mask_color"):
@@ -214,7 +227,7 @@ static func _waits(raw, top: float) -> Dictionary:
 
 
 ## Le joueur, avec des valeurs par défaut pour ce que les anciennes versions ne savaient pas.
-static func _player(p: Dictionary) -> Dictionary:
+static func _player(p: Dictionary, version: int) -> Dictionary:
 	var weapons: Array = ["fists"]
 	if p.get("weapons") is Array:
 		for w in p.weapons:
@@ -231,14 +244,15 @@ static func _player(p: Dictionary) -> Dictionary:
 		"money": maxi(0, int(p.money)) if _nums(p, ["money"]) else RULES.START_MONEY,
 		"health": clampf(float(p.health), 1.0, RULES.PLAYER_HEALTH) if _nums(p, ["health"]) else RULES.PLAYER_HEALTH,
 		"weapons": weapons, "ammo": ammo, "weapon": weapon,
-		"look": _look(p.get("look")),
+		"look": _look(p.get("look"), version),
 		# Version 11 : butin à revendre, outils du receleur, masque mis.
 		"loot": _loot(p.get("loot")),
 		"gold_piles": clampi(int(p.gold_piles), 0, 50) if _nums(p, ["gold_piles"]) else 0,
 		"tools": (p.tools as Array).filter(func(t): return t is String and RULES.TOOLS.has(t)) if p.get("tools") is Array else [],
 		"mask_on": p.get("mask_on") == true,
 		# Version 13 : vêtements achetés (garde-robe du studio) : [rayon, modèle, couleur].
-		"wardrobe": _wardrobe(p.get("wardrobe")),
+		# Version 14 : elle suit le joueur partout ; les parties d'avant reçoivent les affaires de départ.
+		"wardrobe": _wardrobe((Player.STARTER if version < 14 else []) + (p.wardrobe if p.get("wardrobe") is Array else [])),
 	}
 
 

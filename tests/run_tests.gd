@@ -78,6 +78,7 @@ const TESTS := [
 	["real_scale", ""],
 	["street_life", ""],
 	["station_and_clothes", ""],
+	["salon_and_face", ""],
 	["gamepads", ""],
 	["car_damage", ""],
 	["street_props", ""],
@@ -1532,7 +1533,7 @@ func _test_station_and_clothes() -> void:
 	check(SaveManager._look({"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", "hair_style": "short", "hair_base": "short", "shoes": "#6a4a32", "skin": "#dba47c"}) == Player.LOOK, "premier héros de l'étape 21 → le nouveau")
 	was20.outfit = "suit"
 	var suited := SaveManager._look(was20)
-	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage")
+	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and not suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage, sans le sac à dos de départ")
 	var kept := was.duplicate()
 	kept.merge({"outfit": "suit", "shirt": "#2e2f35", "tie": "#8a2f3a", "glasses": true}, true)
 	var worn := SaveManager._look(kept)
@@ -1542,6 +1543,84 @@ func _test_station_and_clothes() -> void:
 	for s: Dictionary in CLOTHES.SECTIONS:
 		check(CLOTHES.current(again, s.id) == CLOTHES.current(fresh, s.id), "nouveaux vêtements relus : " + s.name)
 	check(ShopMenu.reclaim_price("pistol") == roundi(400 * 0.3), "racheter une arme coûte 30 % de son prix")
+
+
+## Étape 23 : coiffeur, choix du visage, se changer n'importe où.
+func _test_salon_and_face() -> void:
+	const SALON := preload("res://data/salon.gd")
+	const CLOTHES := preload("res://data/clothes.gd")
+	check(not Player.LOOK.has("backpack"), "le héros part sans sac à dos")
+	var w := ZoneWorld.new(ZONE)
+	var it: Dictionary = {}
+	for i: Dictionary in w.interiors:
+		if i.def.get("shop", "") == "salon":
+			it = i
+	check(not it.is_empty() and w.blocked(Vector2(it.def.furniture[3].x + 0.4, it.def.furniture[3].y + 0.5), 0.1), "un coiffeur dans la ville, avec ses fauteuils")
+	# Chaque choix s'applique, se relit, survit à la sauvegarde, et sa pièce existe dans les modèles.
+	var bad := []
+	for s: Dictionary in SALON.HAIR_SECTIONS + SALON.FACE_SECTIONS:
+		for m in s.models.size():
+			var look := SALON.apply(Player.LOOK, s.id, m)
+			var back := SaveManager._look(JSON.parse_string(JSON.stringify(look)), 14)
+			if SALON.current(look, s.id)[0] != m or SALON.current(back, s.id)[0] != m:
+				bad.append("%s %s" % [s.id, s.models[m][0]])
+	for h: String in SALON.ids("head"):
+		for k: String in ["eyes", "brows", "mouth", "beard"]:
+			for id: String in SALON.ids(k):
+				if id != "" and not PlantKit.has("%s_%s_%s" % [k, id, h]):
+					bad.append("pièce %s_%s_%s" % [k, id, h])
+	for id: String in SALON.ids("hair"):
+		if not PlantKit.has("hair_" + String(CharacterModel.HAIR_ALIAS.get(id, id))):
+			bad.append("coupe " + id)
+	check(bad.is_empty(), "visages et coupes : tout s'applique, se sauvegarde et existe %s" % str(bad))
+	# Sous un chapeau : la coupe change, le chapeau reste.
+	var hatted := SALON.apply(CLOTHES.apply(Player.LOOK, "hat", 1, 3), "hair", SALON.ids("hair").find("long"))
+	check(hatted.hair_style == "cap" and hatted.hair_base == "long" and hatted.hat_hair == "long" and SALON.bareheaded(hatted).hair_style == "long", "coiffeur : le chapeau est rendu en sortant")
+	check(CLOTHES.apply(hatted, "hat", 0, 0).hair_style == "long", "tête nue : la nouvelle coupe")
+	# Le menu : payant chez le coiffeur, gratuit pour le visage et la garde-robe.
+	var player := Player.new()
+	root.add_child(player)
+	player.money = 40
+	player.keep_worn()
+	check(player.wardrobe.has(["top", 6, 12]) and player.wardrobe.has(["pants", 1, 8]) and player.wardrobe.has(["shoes", 0, 6]), "la tenue de départ est dans la garde-robe")
+	var menu := ClothesMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.open_salon("Salon", player)
+	menu._step("hair", 1)
+	check(menu.result().hair_base == "short" and menu.trial().hair_base == "buzz", "coupe essayée, pas encore payée")
+	menu._buy("hair")
+	check(menu.result().hair_base == "buzz" and menu._money == 25, "coupe payée")
+	menu._step("dye", 1)
+	menu._buy("dye")
+	check(menu._money == 25 and menu.result().hair == Player.LOOK.hair, "pas assez d'argent : pas de couleur")
+	menu.close()
+	menu.open_face(player)
+	menu._step("head", 1)
+	check(menu.result().head == "a" and menu.face_mode and not menu._pick.has("hair"), "le visage se change sans payer ; la coupe reste au coiffeur")
+	menu.close()
+	menu.open_face(player, true)
+	menu._shuffle()
+	check(menu._pick.has("hair") and menu._pick.has("beard"), "nouvelle partie : cheveux et barbe au choix aussi")
+	menu.close()
+	menu.open("Ta tenue", player, player.wardrobe)
+	for i in menu.choices("top").size():
+		menu._step("top", 1)
+	check(str(menu.result()) == str(player.look), "faire le tour de ses vêtements rend la même tenue")
+	menu._step("top", 1)
+	check(menu.result().outfit != "jacket" and menu.result().legs == "cuff", "un autre haut, même pantalon")
+	menu.queue_free()
+	player.queue_free()
+	# Costume : son pantalon assorti n'est pas un article gagné.
+	check(CLOTHES.worn(CLOTHES.apply(Player.LOOK, "top", 4, 4), "pants").is_empty(), "le pantalon du costume ne compte pas à part")
+	# Sauvegarde : anciennes parties.
+	var old := SaveManager.parse(JSON.stringify({"version": 13, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0, "look": Player.LOOK.merged({"backpack": "#f0805c"}), "wardrobe": [["hat", 2, 1]]}}))
+	check(not old.player.look.has("backpack") and old.player.wardrobe.has(["hat", 2, 1]) and old.player.wardrobe.has(["top", 0, 0]), "partie d'avant : sac de départ retiré, quelques vêtements offerts")
+	var bought := SaveManager._look(Player.LOOK.merged({"backpack": "#2e2f35"}), 13)
+	check(bought.has("backpack"), "un sac acheté reste")
+	var shaved := SaveManager._look(SALON.apply(Player.LOOK, "beard", 0), 14)
+	check(not shaved.has("beard"), "rasé, il le reste")
 
 
 ## Manettes : famille reconnue, noms des boutons, « A » à droite chez Nintendo.
@@ -2285,7 +2364,7 @@ func _test_home() -> void:
 	v13.home = {"owned": true, "stash": {"weapons": {"pistol": 7, "bazooka": 1}, "loot": {"cash": 50}, "gold_piles": 0}}
 	var parsed := SaveManager.parse(JSON.stringify(v13))
 	check(parsed.home.owned and parsed.home.stash.weapons == {"pistol": 7} and parsed.home.stash.loot.cash == 50, "la sauvegarde relit le studio (et ignore une arme inconnue)")
-	check(parsed.player.wardrobe == [["top", 1, 2]], "la garde-robe se relit (articles inconnus ignorés)")
+	check(parsed.player.wardrobe == Player.STARTER, "la garde-robe se relit (articles inconnus ignorés)")
 	check(parsed.vehicles.size() == 1 and parsed.vehicles[0].kind == "home", "la voiture du garage se relit")
 	var v12 := base.duplicate(true)
 	v12.version = 12

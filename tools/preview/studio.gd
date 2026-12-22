@@ -57,6 +57,35 @@ func _run() -> void:
 				one.hair_style = ["short", "tousled", "side", "quiff", "buzz"][i]
 				_person(one, Vector3(-2.8 + i * 1.4, 0, 0), 80.0)
 			_look(Vector3(0, 2.4, 8.2), Vector3(0, 1.2, 0))
+		"cuts":
+			# Toutes les coupes du coiffeur (étape 23).
+			var cuts: Array = preload("res://data/salon.gd").ids("hair")
+			for i in cuts.size():
+				var one := Player.LOOK.duplicate()
+				one.hair_style = cuts[i]
+				_person(one, Vector3(-4.8 + (i % 9) * 1.2, 1.9 if i < 9 else 0.0, 0), 65.0)
+			_look(Vector3(0, 4.2, 27.0), Vector3(0, 1.85, 0))
+			cam.fov = 21.0
+		"newcuts":
+			# Quelques coupes de près, de trois quarts et de profil arrière.
+			var list: Array = args[3].split(",") if args.size() > 3 else ["afro", "mohawk", "locks", "slick"]
+			for i in list.size() * 2:
+				var one := Player.LOOK.duplicate()
+				one.hair_style = list[i / 2]
+				_person(one, Vector3(-3.7 + i * 1.05, 0, 0), 60.0 if i % 2 == 0 else -40.0)
+			_look(Vector3(0, 2.6, 11.0), Vector3(0, 1.35, 0))
+		"heads":
+			# Les six visages : yeux posés et barbe de trois jours, puis d'autres traits.
+			var kinds := ["h", "a", "b", "c", "d", "e"]
+			for i in 12:
+				var one := Player.LOOK.duplicate()
+				one.head = kinds[i % 6]
+				if i >= 6:
+					one.merge({"eyes": ["open", "lash", "half", "happy", "lash", "grown"][i % 6], "mouth": ["smile", "lips", "flat", "grin", "frown", "smile"][i % 6],
+						"beard": ["", "", "full", "goatee", "", "long"][i % 6], "skin": ["#7d4e33", "#f0c8a6", "#c98d62", "#a96f47", "#5f3a28", "#efbf9a"][i % 6]}, true)
+				_person(one, Vector3(-3.0 + (i % 6) * 1.2, 1.9 if i < 6 else 0.0, 0), 80.0)
+			_look(Vector3(0, 4.0, 19.0), Vector3(0, 1.85, 0))
+			cam.fov = 21.0
 		"crowd":
 			for r in 2:
 				for i in 7:

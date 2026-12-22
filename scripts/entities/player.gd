@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Le joueur à pied. Quand il conduit, c'est le véhicule qui bouge et le joueur suit.
 
 const RULES := preload("res://data/rules.gd")
+const CLOTHES := preload("res://data/clothes.gd")
 const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
 
 const LAYER := 2
@@ -13,10 +14,13 @@ const RUN := 6.8
 ## Blouson turquoise sur marinière, jean retroussé, baskets rouges ; un visage d'adulte (barbe de trois jours).
 const LOOK := {
 	"skin": "#e9b48b", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#63402a",
-	"hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#f0805c",
+	"hair_style": "short", "hair_base": "short", "scale": 1.0,
 	"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff",
 	"head": "h", "eyes": "grown", "iris": "#5f7f94", "brows": "grown", "mouth": "smirk", "beard": "stubble",
 }
+## Quelques affaires pour commencer : tee-shirt blanc, sweat gris, pantalon noir, bermuda beige,
+## baskets blanches, casquette marine.
+const STARTER := [["top", 0, 0], ["top", 1, 2], ["pants", 0, 1], ["pants", 3, 3], ["shoes", 0, 1], ["hat", 1, 3]]
 ## Apparence actuelle (le magasin de vêtements la change ; sauvegardée).
 var look: Dictionary = LOOK.duplicate(true)
 
@@ -64,8 +68,8 @@ var gold_piles := 0
 var tools: Array = []
 ## Masque sur le visage (il faut en avoir un : look.mask).
 var mask_on := false
-## Vêtements achetés (garde-robe du studio, étape 19) : [rayon, modèle, couleur].
-var wardrobe: Array = []
+## Vêtements possédés : [rayon, modèle, couleur] ; on en change quand on veut (étape 23).
+var wardrobe: Array = STARTER.duplicate(true)
 
 var alive: bool:
 	get: return down_time < 0
@@ -165,6 +169,14 @@ func _init() -> void:
 	model = CharacterModel.new(look, true)
 	model.set_mask(false)
 	add_child(model)
+
+
+## Ce qu'on porte fait partie de la garde-robe : on ne le perd pas en se changeant.
+func keep_worn() -> void:
+	for s: Dictionary in CLOTHES.SECTIONS:
+		var it := CLOTHES.worn(look, s.id)
+		if not it.is_empty() and not wardrobe.has(it):
+			wardrobe.append(it)
 
 
 ## Change de tenue : le modèle est refait (même position, même arme).

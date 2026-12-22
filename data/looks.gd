@@ -19,6 +19,9 @@ const NAMED := {
 	# — Vieux-Carillon —
 	"Monsieur Nougat": {"skin": "#efbf9a", "shirt": "#e58f9f", "pants": "#6a5a7a", "hair": "#e9e3da", "hair_style": "bald", "head": "d", "eyes": "happy",
 		"brows": "bushy", "mouth": "grin", "beard": "moustache", "body": "b", "outfit": "apron", "apron": "#f3ead6", "scale": 1.0},
+	"Monsieur Bigoudi": {"skin": "#c98d62", "shirt": "#f1ece0", "pants": "#33363f", "hair": "#d9688f", "hair_style": "quiff", "head": "c", "eyes": "open",
+		"brows": "thin", "mouth": "smile", "beard": "moustache", "beard_color": "#2a2020", "body": "m", "outfit": "vest", "coat": "#7a56a8", "legs": "pants",
+		"footwear": "dress", "shoes": "#26222c", "glasses": "round", "scale": 1.0},
 	"Madame Poivre": {"skin": "#cf9a73", "shirt": "#5a5580", "pants": "#4a4458", "hair": "#cfcad6", "hair_style": "bun", "head": "c", "eyes": "half",
 		"brows": "stern", "mouth": "flat", "body": "f", "outfit": "vest", "coat": "#6a6f45", "legs": "pants", "footwear": "boot", "shoes": "#4a3426", "glasses": "square", "scale": 1.05},
 	"Gégé": {"skin": "#b87a50", "shirt": "#e8e0cf", "pants": "#3f66a8", "hair": "#2b2228", "hair_style": "beret", "cap": "#33415f", "head": "b", "eyes": "open",
@@ -107,9 +110,9 @@ static func random(r: RandomNumberGenerator) -> Dictionary:
 		if fem:
 			look.hat_hair = "long"
 	elif fem:
-		look.hair_style = _pick(r, ["bun", "bun", "bob", "curly"] if old else ["bun", "long", "wavy", "bob", "ponytail", "ponytail", "braids", "curly"])
+		look.hair_style = _pick(r, ["bun", "bun", "bob", "curly"] if old else ["bun", "long", "wavy", "bob", "ponytail", "ponytail", "braids", "curly", "afro", "locks"])
 	else:
-		look.hair_style = _pick(r, ["bald", "bald", "side", "buzz"] if old else ["tousled", "side", "quiff", "curly", "buzz", "side", "tousled", "bald"])
+		look.hair_style = _pick(r, ["bald", "bald", "side", "buzz"] if old else ["tousled", "side", "quiff", "curly", "buzz", "side", "slick", "bald", "afro", "locks"])
 	# — Tenue —
 	look.outfit = _pick(r, ["dress", "dress", "tee", "coat", "hoodie", "shirt", "jacket"] if fem else ["tee", "tee", "shirt", "shirt", "coat", "hoodie", "suit", "jacket", "vest", "overalls"] + ([] if old else ["tank"]))
 	look.coat = _pick(r, COATS)

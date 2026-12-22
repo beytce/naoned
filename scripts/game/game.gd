@@ -35,6 +35,8 @@ var _shake := 0.0
 var _fire_told: Vehicle = null
 var shop: ShopMenu
 var clothes: ClothesMenu
+## Essais et photos : pas d'écran de création au début d'une partie neuve.
+static var skip_creator := false
 ## La consigne du commissariat : armes confisquées rachetables {weapons, ammo, time}, {} si vide.
 var impound := {}
 ## Tenue changée pendant cette visite au magasin (pour semer la police en sortant).
@@ -180,6 +182,12 @@ func _ready() -> void:
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
 	menu.quality_chosen.connect(_on_quality)
+	menu.outfit_requested.connect(func():
+		_close_menu()
+		_open_wardrobe("Ta tenue"))
+	menu.face_requested.connect(func():
+		_close_menu()
+		_open_face(false))
 	shop = ShopMenu.new()
 	add_child(shop)
 	shop.closed.connect(_close_shop)
@@ -194,7 +202,7 @@ func _ready() -> void:
 	clothes.preview.connect(func(l: Dictionary):
 		player.set_look(l)
 		# Dans la cabine, on voit le masque sur le visage.
-		player.model.set_mask(l.has("mask")))
+		player.model.set_mask(l.has("mask") and not clothes.face_mode))
 	clothes.bought.connect(_bought_clothes)
 	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
@@ -215,6 +223,8 @@ func _ready() -> void:
 	parked.update(0.0, player.pos2, vehicles, true)
 	camera.snap(player.pos2)
 	camera.current = true
+	if restored.is_empty() and not skip_creator and DisplayServer.get_name() != "headless":
+		_open_face(true)
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
@@ -389,6 +399,19 @@ func _debug_command(args: Array) -> void:
 		"wear":
 			# « wear top 2 3 » : enfile un vêtement (essais).
 			player.set_look(preload("res://data/clothes.gd").apply(player.look, parts[1], int(parts[2]), int(parts[3])))
+		# « salon » : devant le coiffeur ; « salon menu » ; « tenue » ; « visage [neuf] » (essais).
+		"salon":
+			for n in npcs.npcs:
+				if String(n.get_meta("shop", "")) == "salon":
+					player.pos2 = n.pos2 + Vector2(0, 1.7)
+					if parts.size() > 1:
+						_open_shop(n)
+		"tenue":
+			_open_wardrobe("Ta tenue")
+		"visage":
+			_open_face(parts.size() > 1)
+		"cclose":
+			clothes.closed.emit()
 		"cstep":
 			if parts[2] == "c":
 				clothes._tint(parts[1])
@@ -531,6 +554,8 @@ func _physics_process(delta: float) -> void:
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
+	if Controls.just("outfit") and _busted < 0:
+		_open_wardrobe("Ta tenue")
 	police.masked = player.mask_on
 	var horn := false
 	if Controls.just("horn") and player.driven:
@@ -1251,14 +1276,45 @@ func _open_shop(keeper: Npc) -> void:
 				return
 			shop.open("Consigne du commissariat", player, "impound", impound)
 		"clothes":
-			_new_outfit = false
+			player.keep_worn()
 			clothes.open(keeper.get_meta("shop_name"), player)
-			# Rien par-dessus le menu : on veut voir le personnage essayer.
-			hud.set_help("")
-			hud.set_prompt("")
+			_fitting()
+			return
+		"salon":
+			clothes.open_salon(keeper.get_meta("shop_name"), player)
+			_fitting()
+			return
 		_:
 			shop.open(keeper.get_meta("shop_name"), player)
 	get_tree().paused = true
+
+
+## Le menu d'essayage est ouvert : jeu en pause, rien par-dessus (on veut voir le personnage).
+func _fitting() -> void:
+	_new_outfit = false
+	hud.set_help("")
+	hud.set_prompt("")
+	get_tree().paused = true
+
+
+## Se changer n'importe où, avec les vêtements qu'on possède (étape 23). La police n'est pas trompée :
+## seuls un achat ou un passage chez le coiffeur font perdre une étoile.
+func _open_wardrobe(title: String) -> void:
+	if not player.alive or player.stun_time > 0 or menu.is_open or shop.is_open or clothes.is_open:
+		return
+	if player.driven and absf(player.driven.speed) > 0.5:
+		hud.toast("Arrête-toi d'abord pour te changer.", 2.0)
+		return
+	player.keep_worn()
+	clothes.open(title, player, player.wardrobe)
+	_fitting()
+
+
+func _open_face(create: bool) -> void:
+	if not player.alive or player.stun_time > 0:
+		return
+	clothes.open_face(player, create)
+	_fitting()
 
 
 ## Racheter une arme confisquée (30 % du prix, munitions rendues).
@@ -1282,10 +1338,6 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 	for item: Array in clothes.bought_items:
 		if not player.wardrobe.has(item):
 			player.wardrobe.append(item.duplicate())
-		# Ce qu'on portait va dans l'armoire, on ne le perd pas.
-		var worn := [item[0]] + CLOTHES.current(player.look, item[0])
-		if CLOTHES.price(item[0], worn[1]) > 0 and not player.wardrobe.has(worn):
-			player.wardrobe.append(worn)
 	player.money -= price
 	player.set_look(look)
 	_new_outfit = true
@@ -1298,14 +1350,14 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 func _close_clothes() -> void:
 	clothes.close()
 	var had_mask := player.has_mask()
-	player.set_look(clothes.owned)
+	player.set_look(clothes.result())
 	player.set_mask(player.mask_on)
 	if player.has_mask() and not had_mask:
 		hud.toast("Masque dans la poche : %s pour le mettre ou l'enlever." % ("M" if Controls.last_device != "gamepad" else Controls.pad("horn")), 4.0)
 	get_tree().paused = false
 	if _new_outfit and police.stars > 0 and not police.seen:
 		police.drop_star()
-		hud.toast("Nouvelle tenue : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
+		hud.toast("Nouvelle allure : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
 	_new_outfit = false
 	_save()
 
@@ -1374,11 +1426,7 @@ func _home_action() -> void:
 		"bed":
 			_sleep()
 		"wardrobe":
-			_new_outfit = false
-			clothes.open("Ton armoire", player, player.wardrobe)
-			hud.set_help("")
-			hud.set_prompt("")
-			get_tree().paused = true
+			_open_wardrobe("Ton armoire")
 		"safe":
 			shop.open("Coffre-fort", player, "safe", home.stash)
 			get_tree().paused = true
@@ -1556,6 +1604,7 @@ func _context() -> Array:
 			match String(n.get_meta("shop")):
 				"impound": return ["Consigne", "Consigne : reprendre tes armes"]
 				"clothes": return ["Essayer", "Essayer des vêtements"]
+				"salon": return ["Coiffeur", "S'asseoir dans le fauteuil (coupe, couleur, barbe)"]
 			return ["Acheter", "Acheter chez " + n.person_name]
 		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
 		return ["Parler", "Parler à " + n.person_name if named else "Parler"]
@@ -2049,11 +2098,11 @@ func _update_help() -> void:
 			hud.set_help("")
 		"gamepad":
 			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
-				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"),
+			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque · %s : tenue\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
+				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"), p.call("outfit"),
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
 		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque · V : tenue\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -2099,7 +2148,7 @@ func _auto_quality(delta: float) -> void:
 # ————————————————————————— Menu et sauvegarde —————————————————————————
 
 func _open_menu() -> void:
-	if shop.is_open:
+	if shop.is_open or clothes.is_open:
 		return
 	menu.open()
 	get_tree().paused = true

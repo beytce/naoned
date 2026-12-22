@@ -6,6 +6,8 @@ extends CanvasLayer
 signal resumed
 signal open_requested
 signal restart_confirmed
+signal outfit_requested
+signal face_requested
 signal quality_chosen(level: int) # -1 = automatique, 0 basse, 1 moyenne, 2 haute
 
 const C := preload("res://scripts/render/palette.gd")
@@ -43,6 +45,12 @@ func _ready() -> void:
 	_resume = _button("Reprendre", C.TEAL, Color.WHITE)
 	_resume.pressed.connect(func(): resumed.emit())
 	box.add_child(_resume)
+	var wear := _button("Changer de tenue", Color.WHITE, C.INK)
+	wear.pressed.connect(func(): outfit_requested.emit())
+	box.add_child(wear)
+	var face := _button("Changer de visage", Color.WHITE, C.INK)
+	face.pressed.connect(func(): face_requested.emit())
+	box.add_child(face)
 	var q := OptionButton.new()
 	for item in ["Qualité : automatique", "Qualité : haute", "Qualité : moyenne", "Qualité : basse"]:
 		q.add_item(item)

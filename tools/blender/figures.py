@@ -155,10 +155,9 @@ def features(kind, f, smooth):
 				out.append(("eye", stroke(smooth, [(s * (y + 0.032), z + 0.02), (s * (y + 0.048), z + 0.02), (s * (y + 0.06), z + 0.016)], 0.006, 0.004, 0.003, 6, 4, (0.6, 0.1))))
 		return out
 	put("eyes_open_" + kind, eye(), ao=False)
-	if kind == "h":
-		# Regard posé : les mêmes yeux de figurine, plus petits, sous une paupière.
-		lids = pair(lambda s: stroke(smooth, [(y - 0.04, z + 0.02), (y - 0.012, z + 0.042), (y + 0.022, z + 0.04), (y + 0.05, z + 0.016)], 0.0095, 0.007, 0.004, 14, 5, (0.4, 0.25)))
-		put("eyes_grown_h", eye(0.03, 0.045) + [("eye", m) for m in lids], ao=False)
+	# Regard posé : les mêmes yeux de figurine, plus petits, sous une paupière.
+	lids = pair(lambda s: stroke(smooth, [(y - 0.04, z + 0.02), (y - 0.012, z + 0.042), (y + 0.022, z + 0.04), (y + 0.05, z + 0.016)], 0.0095, 0.007, 0.004, 14, 5, (0.4, 0.25)))
+	put("eyes_grown_" + kind, eye(0.03, 0.045) + [("eye", m) for m in lids], ao=False)
 	put("eyes_lash_" + kind, eye(0.035, 0.057, True, True), ao=False)
 	# Œil mi-clos : une paupière de peau couvre le haut.
 	lid = [("skin", dab(smooth, s * y, z + 0.034, 0.042, 0.032, 0.014, 0.004, seg=18, tilt=-s * 6)) for s in (1, -1)]
@@ -229,13 +228,12 @@ def features(kind, f, smooth):
 		return union(bump(g, lambda p: 0.004 * np.sin(np.arctan2(p[..., 1], p[..., 0] + 0.02) * 34 + 6 * p[..., 2])), thick, k=0.012)
 	m = sculpt(beard(0.022, 0.03), (-0.1, -0.33, -0.42), (0.38, 0.33, 0.06), 0.0105, 1500)
 	put("beard_full_" + kind, [("hair", m)], [])
-	# Barbe de trois jours : (le héros) à fleur de peau, plus sombre que la peau.
-	if kind == "h":
-		low_ = lambda p: edge(p) + 0.012 + 0.2 * np.clip(np.abs(p[..., 1]) - 0.1, 0, 1)
-		st = both(both(grow(base, 0.0032), low_, 0.002), front(-0.02), 0.004)
-		lip_up = both(grow(base, 0.0032), lambda p: np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.026, np.abs(p[..., 1]) - 0.105), 0.006)
-		st = cut(union(st, lip_up), ellipsoid((0.27, 0, mz - 0.002), (0.12, 0.054, 0.016)), 0.006)
-		put("beard_stubble_" + kind, [("stubble", sculpt(st, (-0.1, -0.33, -0.36), (0.38, 0.33, 0.06), 0.0095, 1500, lambda p: np.clip(-np.minimum(np.maximum(low_(p), -0.025 - p[..., 0]), np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.03, np.abs(p[..., 1]) - 0.11)) / 0.05, 0, 1)))], [])
+	# Barbe de trois jours : à fleur de peau, plus sombre que la peau.
+	low_ = lambda p: edge(p) + 0.012 + 0.2 * np.clip(np.abs(p[..., 1]) - 0.1, 0, 1)
+	st = both(both(grow(base, 0.0032), low_, 0.002), front(-0.02), 0.004)
+	lip_up = both(grow(base, 0.0032), lambda p: np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.026, np.abs(p[..., 1]) - 0.105), 0.006)
+	st = cut(union(st, lip_up), ellipsoid((0.27, 0, mz - 0.002), (0.12, 0.054, 0.016)), 0.006)
+	put("beard_stubble_" + kind, [("stubble", sculpt(st, (-0.1, -0.33, -0.36), (0.38, 0.33, 0.06), 0.0095, 1500, lambda p: np.clip(-np.minimum(np.maximum(low_(p), -0.025 - p[..., 0]), np.maximum(np.abs(p[..., 2] - (nz + mz) / 2 - 0.004) - 0.03, np.abs(p[..., 1]) - 0.11)) / 0.05, 0, 1)))], [])
 	m = sculpt(beard(0.045, 0.13), (-0.1, -0.36, -0.52), (0.4, 0.36, 0.06), 0.0115, 1500)
 	put("beard_long_" + kind, [("hair", m)], [])
 	goat = union(ellipsoid((0.215, 0, mz - 0.075), (0.05, 0.058, 0.045)), lock([(0.22, 0, mz - 0.07), (0.245, 0, mz - 0.12), (0.225, 0, mz - 0.16)], 0.036, tip=0.25), k=0.02)
@@ -458,6 +456,60 @@ def hair_braids():
 	return strands(union(scalp(0.026), *L, k=0.01), 0.002, 44)
 
 
+def hair_afro():
+	"""Afro : une grosse boule bien ronde, au grain serré."""
+	ball = both(ellipsoid((-0.045, 0, 0.12), (0.35, 0.365, 0.335)), hairline(0.165, 0.0, -0.19), 0.06)
+	# De tout petits frisons : une boucle ronde par point, serrées sur la boule.
+	n = 420
+	L = []
+	for i in range(n):
+		z = 1 - 2 * (i + 0.5) / n
+		a = i * 2.399963
+		q = math.sqrt(1 - z * z)
+		c = (-0.045 + 0.35 * q * math.cos(a), 0.365 * q * math.sin(a), 0.12 + 0.335 * z)
+		az = abs(math.degrees(math.atan2(c[1], c[0] + 0.012)))
+		if c[2] < np.interp(az, [0, 35, 64, 78, 96, 112, 180], [0.2, 0.19, 0.1, 0.02, 0.02, -0.15, -0.15]):
+			continue
+		L.append(sphere(c, 0.034))
+	return union(scalp(0.024), ball, *L, k=0.01)
+
+
+def hair_mohawk():
+	"""Crête : côtés ras, un éventail de mèches dressées du front à la nuque."""
+	L = []
+	for i, el in enumerate((44, 57, 70, 83, 96, 110, 124, 139, 154, 168)):
+		h = 1.44 + 0.3 * math.sin(math.pi * (i + 1.2) / 11)
+		L.append(lock([sph(0, el, 0.98), sph(0, el - 1, 1.2), sph(0, el + 5, h)], 0.074, n=9, tip=0.1, root=0.95))
+	return strands(union(hair_buzz(), *L, k=0.008), 0.0015, 30)
+
+
+def hair_locks():
+	"""Locks : cordes épaisses, raie au milieu, jusqu'aux épaules."""
+	L = []
+	r_ = rnd(12)
+	for ring, (el, n, end) in enumerate(((66, 9, -0.2), (40, 14, -0.3), (16, 13, -0.36))):
+		for i in range(n):
+			az = -180 + 360 * (i + 0.5 * (ring % 2)) / n
+			front_ = abs(az) < 58
+			if front_ and ring > 0:
+				continue
+			# Celles du front partent sur le côté pour dégager le visage.
+			a2 = az if not front_ else math.copysign(74, az if az else 1)
+			x0, y0, _ = sph(a2, 0, 1.17 + 0.03 * (2 - ring) + r_.uniform(-0.02, 0.02))
+			zb = end + r_.uniform(-0.04, 0.03) + (0.06 if abs(a2) < 90 else 0)
+			L.append(lock([sph(az, el, 1.02), sph((az + a2) / 2, el * 0.7 + 6, 1.23), (x0, y0, 0.0), (x0 * 0.98, y0 * 0.98, zb * 0.55), (x0 * 0.9, y0 * 0.92, zb)], 0.036, n=13, tip=0.6, root=0.9, peak=0.5))
+	return bump(union(scalp(0.024), *L, k=0.004), lambda p: 0.003 * np.sin(p[..., 2] * 150 + 5 * np.arctan2(p[..., 1], p[..., 0])))
+
+
+def hair_slick():
+	"""Cheveux longs dessus, plaqués en arrière, côtés dégradés."""
+	L = []
+	for az in (-54, -36, -18, 0, 18, 36, 54):
+		L.append(lock([sph(az, 41 - abs(az) * 0.16, 0.99), sph(az, 56, 1.24), sph(az * 1.3, 82, 1.22), sph(180 - az * 0.9, 50, 1.2), sph(180 - az * 0.9, 2, 1.13), sph(180 - az * 0.9, -36, 1.05), sph(180 - az * 0.9, -46, 1.22)], 0.058, n=16, tip=0.16))
+	sides = bump(both(grow(CRANIUM, 0.012), hairline(0.215, 0.0, -0.15), 0.006), lambda p: 0.0012 * noise3(p, 190))
+	return strands(union(sides, *L, k=0.007), 0.003, 40)
+
+
 def under_hat(style="short"):
 	"""Ce qui dépasse d'un chapeau : tempes, nuque, petite frange."""
 	L = []
@@ -475,13 +527,14 @@ def under_hat(style="short"):
 
 
 STYLES = {"tousled": hair_tousled, "crop": hair_crop, "side": hair_side, "quiff": hair_quiff, "curly": hair_curly, "buzz": hair_buzz, "bald": hair_bald,
-	"bun": hair_bun, "ponytail": hair_ponytail, "long": hair_long, "wavy": lambda: hair_long(0.035, -0.4), "bob": hair_bob, "braids": hair_braids}
+	"bun": hair_bun, "ponytail": hair_ponytail, "long": hair_long, "wavy": lambda: hair_long(0.035, -0.4), "bob": hair_bob, "braids": hair_braids,
+	"afro": hair_afro, "mohawk": hair_mohawk, "locks": hair_locks, "slick": hair_slick}
 
 
 def hairs(names):
 	for name in names:
 		fn = STYLES[name]
-		pieces = [("hair", hair_mesh(fn(), {"tousled": 3400, "curly": 3400, "crop": 3600, "buzz": 700, "bald": 1500, "long": 2700, "wavy": 2900, "braids": 2700, "ponytail": 2700}.get(name, 2500)))]
+		pieces = [("hair", hair_mesh(fn(), {"afro": 4200, "mohawk": 3000, "locks": 3800, "tousled": 3400, "curly": 3400, "crop": 3600, "buzz": 700, "bald": 1500, "long": 2700, "wavy": 2900, "braids": 2700, "ponytail": 2700}.get(name, 2500)))]
 		if name == "crop":
 			pieces.append(("fade", hair_mesh(fade(), 900)))
 		if name == "ponytail":

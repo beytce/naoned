@@ -988,6 +988,88 @@ def garage_door():
 	return b.finish()
 
 
+def barber_station():
+	"""Poste de coiffage : grand miroir encadré, tablette, flacons et peigne. Devant : Blender -y."""
+	b = Builder("barber_station_0", 90, smooth_angle=0.7)
+	wood = lin("#8a5a3a")
+	b.add(rbox(-0.72, 0.72, -0.18, 0.2, 0.78, 0.86, 0.03, 2), "wood", solid(wood))
+	b.add(rbox(-0.66, 0.66, -0.12, 0.2, 0.18, 0.78, 0.03, 1), "plain", ao(lin("#efe6d8"), 0.1, 0.8, 0.8))
+	for x in (-0.33, 0.33):
+		b.add(rbox(x - 0.28, x + 0.28, -0.15, -0.12, 0.26, 0.7, 0.015, 1), "plain", solid(lin("#e3d6c2")))
+		b.add(blob(0.028, 1, Matrix.Translation((x, -0.17, 0.62)), random.Random(3), 0.0), "metal", solid(lin("#c9a54f")))
+	b.add(rbox(-0.6, 0.6, 0.12, 0.2, 0.98, 2.16, 0.06, 2), "metal", solid(lin("#c9a54f")))
+	b.add(rbox(-0.53, 0.53, 0.1, 0.13, 1.05, 2.09, 0.04, 1), "plain", solid(lin("#b9d9e2")))
+	# Deux reflets en biais.
+	for x, w in ((-0.18, 0.12), (0.06, 0.05)):
+		b.add(plate([(x, 1.2), (x + w, 1.2), (x + w + 0.3, 1.95), (x + 0.3, 1.95)], 0.094, 0.1), "plain", solid(lin("#e6f4f6")))
+	for x in (-0.66, 0.66):
+		for z in (1.2, 1.57, 1.94):
+			b.add(blob(0.05, 1, Matrix.Translation((x, 0.1, z)), random.Random(4), 0.0), "lamp", solid(lin("#fff0c8")))
+	for x, r_, h, c in ((-0.5, 0.045, 0.2, "#4f9a8a"), (-0.38, 0.04, 0.26, "#d9688f"), (-0.27, 0.05, 0.15, "#e8c45a"), (0.42, 0.045, 0.22, "#5b86b8"), (0.54, 0.04, 0.16, "#f3efe6")):
+		b.add(cyl(r_, r_, h, 0.86, 10, x, 0.02), "plain", solid(lin(c)))
+		b.add(cyl(r_ * 0.5, r_ * 0.4, 0.05, 0.86 + h, 8, x, 0.02), "metal", solid(DARK))
+	b.add(rbox(0.0, 0.22, -0.1, -0.05, 0.86, 0.875, 0.004, 1), "plain", solid(DARK))
+	return b.finish()
+
+
+def barber_chair():
+	"""Fauteuil de barbier : pied chromé, assise et dossier rembourrés (« paint »), appuie-tête, repose-pieds."""
+	b = Builder("barber_chair_0", 91, smooth_angle=0.9)
+	steel = lin("#cfd2d6")
+	b.add(cyl(0.3, 0.26, 0.05, 0.0, 20), "metal", solid(steel))
+	b.add(cyl(0.07, 0.07, 0.36, 0.05, 12), "metal", solid(steel))
+	b.add(rbox(-0.29, 0.29, -0.3, 0.26, 0.4, 0.46, 0.02, 1), "metal", solid(steel))
+	b.add(rbox(-0.28, 0.28, -0.31, 0.24, 0.45, 0.6, 0.07, 3), "paint", solid(W))
+	b.add(rbox(-0.27, 0.27, 0.18, 0.34, 0.56, 1.16, 0.07, 3), "paint", solid(W))
+	b.add(rbox(-0.14, 0.14, 0.2, 0.33, 1.2, 1.38, 0.05, 3), "paint", solid(W))
+	b.add(tube((0, 0.27, 1.1), (0, 0.27, 1.25), 0.025, 6), "metal", solid(steel))
+	for x in (-0.34, 0.34):
+		b.add(rbox(x - 0.05, x + 0.05, -0.24, 0.26, 0.74, 0.81, 0.03, 2), "plain", solid(DARK))
+		b.add(tube((x, -0.16, 0.44), (x, -0.16, 0.75), 0.022, 6), "metal", solid(steel))
+		b.add(tube((x, 0.2, 0.44), (x, 0.2, 0.75), 0.022, 6), "metal", solid(steel))
+	for x in (-0.16, 0.16):
+		b.add(tube((x, -0.28, 0.42), (x, -0.46, 0.17), 0.018, 6), "metal", solid(steel))
+	b.add(rbox(-0.22, 0.22, -0.54, -0.4, 0.14, 0.18, 0.015, 1), "metal", solid(steel))
+	return b.finish()
+
+
+def hair_basin():
+	"""Bac à shampooing : fauteuil noir, cuvette blanche et douchette, contre le mur."""
+	b = Builder("hair_basin_0", 92, smooth_angle=0.9)
+	b.add(rbox(-0.3, 0.3, -0.7, 0.1, 0.12, 0.52, 0.08, 3), "plain", ao(lin("#3a3d44"), 0.0, 0.5, 0.8))
+	b.add(rbox(-0.29, 0.29, 0.0, 0.16, 0.45, 0.95, 0.07, 3), "plain", solid(lin("#3a3d44")))
+	b.add(rbox(-0.24, 0.24, 0.24, 0.6, 0.0, 0.8, 0.05, 2), "plain", ao(lin("#efece6"), 0, 0.8, 0.8))
+	b.add(rbox(-0.34, 0.34, 0.12, 0.62, 0.8, 1.0, 0.09, 3), "plain", solid(lin("#f6f3ec")))
+	b.add(rbox(-0.25, 0.25, 0.2, 0.52, 0.985, 1.005, 0.008, 1), "plain", solid(lin("#a9c9d2")))
+	b.add(tube((0.2, 0.55, 1.0), (0.2, 0.5, 1.2), 0.02, 6), "metal", solid(lin("#cfd2d6")))
+	b.add(tube((0.2, 0.5, 1.2), (0.08, 0.38, 1.16), 0.018, 6), "metal", solid(lin("#cfd2d6")))
+	return b.finish()
+
+
+def barber_pole():
+	"""Enseigne de barbier : cylindre rayé bleu, blanc, rouge en spirale, deux coupelles dorées. Mur : Blender +y."""
+	b = Builder("barber_pole_0", 93, smooth_angle=0.9)
+	gold_ = lin("#c9a54f")
+	stripes = [lin("#c2303a"), lin("#f6f3ec"), lin("#2f5fa8"), lin("#f6f3ec")]
+	for k in range(4):
+		bm = bmesh.new()
+		rows = []
+		for i in range(25):
+			a0 = k * math.pi / 2 + i * 0.26
+			rows.append([bm.verts.new((math.cos(a0 + q * math.pi / 8) * 0.095, math.sin(a0 + q * math.pi / 8) * 0.095, 0.08 + i * 0.03)) for q in range(5)])
+		for i in range(24):
+			for q in range(4):
+				bm.faces.new((rows[i][q], rows[i][q + 1], rows[i + 1][q + 1], rows[i + 1][q]))
+		b.add(bm, "plain", solid(stripes[k]))
+	for z in (0.03, 0.8):
+		b.add(cyl(0.12, 0.12, 0.07, z, 18), "metal", solid(gold_))
+	b.add(blob(0.09, 2, Matrix.Translation((0, 0, 0.92)), random.Random(5), 0.0), "metal", solid(gold_))
+	b.add(blob(0.05, 1, Matrix.Translation((0, 0, 0.0)), random.Random(6), 0.0), "metal", solid(gold_))
+	for z in (0.12, 0.76):
+		b.add(rbox(-0.03, 0.03, 0.05, 0.24, z - 0.02, z + 0.02, 0.008, 1), "metal", solid(gold_))
+	return b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	desk()
@@ -1034,6 +1116,10 @@ def main():
 	sofa()
 	rug()
 	garage_door()
+	barber_station()
+	barber_chair()
+	hair_basin()
+	barber_pole()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")
 	for o in bpy.data.objects:

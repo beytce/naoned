@@ -141,6 +141,19 @@ static func current(look: Dictionary, section_id: String) -> Array:
 	return [m, c]
 
 
+## L'article porté dans un rayon, [rayon, modèle, couleur] ; [] si rien, ou si ce n'est pas un article
+## du magasin (le pantalon d'un costume, par exemple).
+static func worn(look: Dictionary, section_id: String) -> Array:
+	var now := current(look, section_id)
+	if price(section_id, now[0]) == 0:
+		return []
+	var again := apply(look, section_id, now[0], now[1])
+	for k in again:
+		if k != "tie" and not (section_id == "top" and k == "pants") and not k in ["legs", "footwear"] and str(again[k]) != str(look.get(k, "")):
+			return []
+	return [section_id, now[0], now[1]]
+
+
 ## Prix d'un article (0 : rien à payer, comme « tête nue »).
 static func price(section_id: String, m: int) -> int:
 	return int(section(section_id).models[m][2])
