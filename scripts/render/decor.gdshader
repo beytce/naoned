@@ -11,7 +11,7 @@ shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx;
 
 uniform float night = 0.0;
-uniform vec3 warm : source_color = vec3(1.0, 0.84, 0.55);
+uniform vec3 warm : source_color = vec3(1.0, 0.72, 0.38);
 // Météo (étape 18) : sol mouillé 0…1, pluie qui tombe 0…1, vent 0…1, couleur du ciel (reflets).
 uniform float wetness = 0.0;
 uniform float rain = 0.0;
@@ -289,6 +289,32 @@ void ground_alley(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout
 	c *= 1.0 - 0.38 * pow(wall, 3.0);
 	c = mix(c, MOSS * 1.4, blot(mid.g + 0.6 * wall * wall, 1.08, 0.1) * 0.5);
 	rough = 0.62 + 0.2 * mid.a;
+}
+
+// Calade chaude des rues refaites (étape 32) : rangs de pavés en travers, légèrement cintrés, deux
+// bandes de roulement polies plus claires, caniveaux de pierres longues, terre et mousse au bord.
+void ground_setts(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.23, px);
+	vec4 fine = tex(g, 0.9, px);
+	float edge = near * 4.0;
+	vec3 base = c;
+	float moss = blot(mid.r + 0.55 * (1.0 - smoothstep(0.2, 1.6, edge)), 0.92, 0.14);
+	if (edge < 0.55 && at.z > 0.4) {
+		c = setts(vec2(at.x, edge + 0.05), vec2(0.66, 0.3), base * vec3(1.12, 1.08, 1.02), moss * 0.7, px, 5.0, h);
+		h -= 0.05 * (1.0 - edge / 0.55);
+		c *= 0.88;
+	} else {
+		float bow = at.y * at.y * 0.035;
+		c = setts(vec2(at.y, at.x + bow), vec2(0.44, 0.31), base, moss, px, 3.0, h);
+	}
+	// Passage des roues : pavés polis, plus clairs ; milieu et bords plus sombres.
+	float lane = exp(-pow((abs(at.y) - 1.9) / 1.1, 2.0));
+	c *= mix(0.88, 1.12, lane);
+	c *= 0.8 + 0.4 * big.r;
+	c *= mix(vec3(1.05, 0.98, 0.9), vec3(0.96, 0.98, 1.04), big.g);
+	c *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.5, edge));
+	c *= 0.94 + 0.12 * fine.a;
+	rough = 0.72 + 0.2 * mid.a - 0.1 * lane;
 }
 
 // Escalier : nez de marche clairs et usés au milieu, pierres jointées, crasse au fond des marches.
@@ -611,7 +637,7 @@ void fragment() {
 	float n = noise(g * 1.3) * 0.5 + noise(g * 4.0) * 0.3 + noise(g * 11.0) * 0.2;
 	// Taille d'un pixel au sol : les détails trop fins pour l'écran s'effacent (pas de fourmillement).
 	float px = clamp(length(fwidth(g)) * 0.7, 0.002, 1.0);
-	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24);
+	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || p == 33;
 	bool soil = detailed && wnrm.y > 0.3;
 	float hh = 0.0;
 	if (soil) {
@@ -632,6 +658,8 @@ void fragment() {
 		else if (p == 22) { ground_tiles(g, px, c, hh, rough); }
 		else if (p == 23) { ground_parquet(g, px, c, hh, rough); }
 		else if (p == 24) { ground_marking(g, px, c, hh, rough); }
+		else if (p == 31) { ground_setts(g, px, big, c, hh, rough); }
+		else if (p == 33) { c = setts(g, vec2(0.42, 0.3), c, 0.0, px, 11.0, hh); c *= 0.9 + 0.2 * big.r; }
 	} else if (p == 1) {
 		// Dalles de trottoir (75 cm), joints plus sombres, chaque dalle un peu différente.
 		vec2 t = g / 0.75;
@@ -688,7 +716,10 @@ void fragment() {
 		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 1.4);
 		c *= mix(1.12, 0.66, smoothstep(0.18, 0.62, d)) * (0.86 + 0.24 * l);
 		c *= mix(0.82, 1.06, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
-		rough = 0.5;
+		// Verts de garrigue : olivier et romarin, jamais fluo (étape 32).
+		float leaf = dot(c, vec3(0.3, 0.55, 0.15));
+		c = mix(vec3(leaf), c, 0.8) * vec3(0.9, 0.84, 0.72);
+		rough = 0.75;
 	} else if (p == 25) {
 		// Gravier stabilisé : grain fin, quelques cailloux clairs.
 		float g1 = hash(floor(g * 14.0));
@@ -714,6 +745,10 @@ void fragment() {
 		float a = abs(wnrm.x) > abs(wnrm.z) ? wpos.z : wpos.x;
 		c *= 0.86 + 0.16 * smoothstep(-0.6, 0.6, sin(a * 18.0));
 		c *= 0.96 + 0.06 * noise(vec2(wpos.x + wpos.z, wpos.y) * 0.8);
+	} else if (p == 32) {
+		// Terre cuite, pierre sculptée : pâte mate, un peu marbrée.
+		c *= 0.88 + 0.2 * noise(vec2(wpos.x + wpos.z, wpos.y + wpos.z) * 2.6) + 0.06 * (hash(floor(wpos.xz * 24.0 + wpos.y * 9.0)) - 0.5);
+		rough = 0.9;
 	} else if (p == 30) {
 		// Brique : assises de 12 cm, joints clairs.
 		vec2 t = vec2(wpos.x + wpos.z, wpos.y) / vec2(0.5, 0.17);
@@ -792,7 +827,7 @@ void fragment() {
 	SPECULAR = 0.5;
 	// Liseré clair sur les bords (effet figurine), lumières du soir.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = warm * night * (detailed ? 0.0 : glowf) * 1.6 + c * rim * 0.12;
+	EMISSION = warm * night * (detailed ? 0.0 : glowf) * 1.2 + c * rim * 0.12;
 	// Reflet du ciel dans les flaques et sur le sol mouillé (sans réflexion réelle : un voile du ciel).
 	if (wetness > 0.001 && up > 0.5 && p != 17 && p != 22 && p != 23) {
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);

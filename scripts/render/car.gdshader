@@ -1,4 +1,4 @@
-// Véhicules : jouet moulé et verni. Une seule matière pour toute la voiture ; chaque sommet dit ce
+// Véhicules : figurine sculptée et peinte, satinée mais jamais vernie (étape 32). Une seule matière pour toute la voiture ; chaque sommet dit ce
 // qu'il est (UV2.x : peinture, chrome, caoutchouc, phare…), sa couleur (COLOR) et son ombre (UV.y).
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back;
@@ -62,9 +62,11 @@ void fragment() {
 			// Dessous de la tôle : garniture intérieure mate.
 			c = mix(vec3(0.075, 0.07, 0.068), c, 0.18);
 		} else {
-			rough = 0.16;
-			c *= 0.88;
-			gloss = 1.15;
+			rough = 0.5;
+			// Teintes profondes : le blanc devient crème, les couleurs vives se patinent.
+			float grey = dot(c, vec3(0.3, 0.55, 0.15));
+			c = mix(vec3(grey), c, 0.88) * vec3(0.86, 0.79, 0.68);
+			gloss = 0.3;
 			if (is(RIBBED)) {
 				// Tôle ondulée : nervures en relief dans la lumière.
 				float s = (abs(lnormal.y) > 0.6 ? local.z : local.y) * 62.8;
@@ -75,8 +77,8 @@ void fragment() {
 			}
 		}
 	} else if (is(CHROME)) {
-		rough = 0.12;
-		gloss = 3.0;
+		rough = 0.34;
+		gloss = 1.5;
 	} else if (is(RUBBER)) {
 		rough = 0.85;
 	} else if (is(TRIM)) {
@@ -130,7 +132,7 @@ void fragment() {
 		EMISSION = env * f * gloss * (0.3 + 0.7 * o);
 	}
 	if (night > 0.0 && (is(LIGHT_FRONT) || is(LIGHT_REAR))) {
-		EMISSION += c * night * (is(LIGHT_FRONT) ? 2.4 : 1.6);
+		EMISSION += c * night * (is(LIGHT_FRONT) ? 2.0 : 1.5);
 	}
 }
 
@@ -142,6 +144,6 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap / PI;
 	vec3 h = normalize(VIEW + LIGHT);
 	float g = exp2(10.0 * (1.0 - ROUGHNESS) + 1.0);
-	float k = is(CHROME) ? 2.2 : ((is(PAINT) || is(RIBBED)) && mask < 0.5 ? 1.3 : (ROUGHNESS < 0.4 ? 0.9 : 0.12));
+	float k = is(CHROME) ? 1.0 : ((is(PAINT) || is(RIBBED)) && mask < 0.5 ? 0.35 : (ROUGHNESS < 0.4 ? 0.9 : 0.12));
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * pow(clamp(dot(NORMAL, h), 0.0, 1.0), g) * k * smoothstep(-0.05, 0.2, ndl) / PI;
 }

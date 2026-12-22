@@ -132,6 +132,11 @@ var _areas: Array[Dictionary] = []
 ## Bâtiments par case de 64 m.
 var _blocks := {}
 const COUNTRY := Color("#b7bb7c")
+## Teintes de la carte (étape 32) : parchemin, rues claires, mer profonde.
+const LAND := Color("#c9ad80")
+const STREET := Color("#ecd9b4")
+const LANE := Color("#dcc395")
+const SEA := Color("#3d7f8e")
 const CROP_COLORS := {"crop_vine": Color("#9da358"), "crop_lavender": Color("#9a86c4"), "crop_wheat": Color("#dcbb62"), "crop_sunflower": Color("#e3c04a"),
 	"crop_plough": Color("#a67f5a"), "crop_stubble": Color("#dfca8c"), "crop_meadow": Color("#98b765"), "crop_olive": Color("#a9b07c"),
 	"crop_fruit": Color("#96b468"), "crop_salad": Color("#8fae62"), "crop_veg": Color("#8aa65e"), "farmyard": Color("#d9c9a6"), "gravel": Color("#e2d6ba")}
@@ -168,14 +173,18 @@ func _draw_curved(view: Rect2) -> void:
 			"court": Color(l.get("color", C.COURT.to_html()))}.get(String(l.kind), CROP_COLORS.get(String(l.kind), C.STONE))
 		draw_colored_polygon(_poly(pts), col)
 	for w in terrain.waters:
-		draw_colored_polygon(_poly(w.poly), C.WATER)
+		draw_colored_polygon(_poly(w.poly), SEA)
 	var k := _scale()
 	for road in [false, true]:
 		for st in net.streets:
 			if StreetNet.is_road(st) != road or not _box(st.id, st.points).intersects(view):
 				continue
-			var col := C.ASPHALT if road else (C.STONE if st.kind == "stairs" else (Color("#d8bd8c") if st.kind == "track" else Color("#f1dfcf")))
+			var col := STREET if road else (Color("#bfa27a") if st.kind == "stairs" else LANE)
 			draw_polyline(_poly(st.points), col, float(st.width) * k, true)
+
+
+func _house(b: Dictionary) -> Color:
+	return Color("#a5694a").lerp(Color(b.color), 0.28)
 
 
 func _rect(x: float, y: float, w: float, h: float) -> Rect2:
@@ -184,12 +193,12 @@ func _rect(x: float, y: float, w: float, h: float) -> Rect2:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), C.WATER)
+	draw_rect(Rect2(Vector2.ZERO, size), SEA)
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
 		if d.get("inset", false):
 			continue
-		draw_rect(_rect(d.x, d.y, d.w, d.h), COUNTRY if d.get("rural", false) else C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
+		draw_rect(_rect(d.x, d.y, d.w, d.h), COUNTRY if d.get("rural", false) else LAND if int(d.get("format", 1)) == 2 else STREET)
 	# Le fond tourne avec la vue : le canevas pivote autour du centre (le joueur).
 	var yaw := _yaw()
 	draw_set_transform(size / 2.0 - (size / 2.0).rotated(yaw), yaw, Vector2.ONE)
@@ -198,7 +207,7 @@ func _draw() -> void:
 	for g in zone.ground:
 		var col: Color = C.SIDEWALK
 		match g.kind:
-			"water": col = C.WATER
+			"water": col = SEA
 			"plaza": col = C.PLAZA
 			"sand": col = C.SAND
 			"grass": col = C.GRASS
@@ -219,9 +228,9 @@ func _draw() -> void:
 		if not view.has_point(Vector2(b.x, b.y)):
 			continue
 		if b.has("rot"):
-			draw_colored_polygon(_poly(CityGen.building_poly(b)), Color(b.color).darkened(0.08))
+			draw_colored_polygon(_poly(CityGen.building_poly(b)), _house(b))
 		else:
-			draw_rect(_rect(b.x, b.y, b.w, b.h), Color(b.color).darkened(0.08))
+			draw_rect(_rect(b.x, b.y, b.w, b.h), _house(b))
 	for it in zone.interiors:
 		draw_rect(_rect(it.x, it.y, it.w, it.h), Color(it.roof_color))
 	var g2: Dictionary = zone.get("chop_shop", {})
@@ -232,7 +241,7 @@ func _draw() -> void:
 	if route.size() >= 2:
 		var line := _poly(route)
 		draw_polyline(line, Color.WHITE, 6.0 if big else 4.5, true)
-		draw_polyline(line, Color("#8a5cf0"), 3.5 if big else 2.6, true)
+		draw_polyline(line, Color("#b8452f"), 3.5 if big else 2.6, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	for p in state.get("places", []):
@@ -262,13 +271,15 @@ func _draw() -> void:
 	if target != Vector2.INF:
 		var c := _pt(target)
 		var inner := Rect2(Vector2(10, 10), size - Vector2(20, 20))
-		if inner.has_point(c):
+		if inner.has_point(c) and (big or c.distance_to(size / 2.0) < size.x / 2.0 - 12.0):
 			draw_arc(c, 6.0 + 3.0 * absf(sin(_t * 3.0)), 0, TAU, 24, Color("#ffcf5a"), 3.0, true)
 			draw_circle(c, 3.5, Color("#ffcf5a"))
 		else:
 			var mid := size / 2.0
 			var dir := (c - mid).normalized()
 			var edge := mid + dir * minf(absf((mid.x - 9) / dir.x) if dir.x != 0 else INF, absf((mid.y - 9) / dir.y) if dir.y != 0 else INF)
+			if not big:
+				edge = mid + dir * (size.x / 2.0 - 14.0)
 			var side := Vector2(-dir.y, dir.x)
 			draw_colored_polygon(PackedVector2Array([edge + dir * 7, edge - dir * 5 + side * 6, edge - dir * 5 - side * 6]), Color("#ffcf5a"))
 
@@ -277,7 +288,7 @@ func _draw() -> void:
 	if wp != Vector2.INF:
 		var c := _pt(wp)
 		draw_line(c, c + Vector2(0, -14), C.INK, 2.0)
-		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -14), c + Vector2(11, -10), c + Vector2(0, -6)]), Color("#8a5cf0"))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -14), c + Vector2(11, -10), c + Vector2(0, -6)]), Color("#b8452f"))
 		draw_circle(c, 2.5, C.INK)
 	# Le joueur : une flèche dans le sens où il regarde (ou roule).
 	var me := _pt(state.get("player", _center()))
@@ -295,9 +306,8 @@ func _draw() -> void:
 			draw_line(cu + d * 7.0, cu + d * 16.0, C.INK, 2.0)
 	if big:
 		return
-	# Cadre
-	draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(C.INK, 0.55), false, 2.0)
-	var north := size / 2.0 + Vector2(0, -(size.y / 2.0 - 9.0)).rotated(yaw)
+	# Le nord, au bord du cadran (le cercle de bois est dessiné par l'interface).
+	var north := size / 2.0 + Vector2(0, -(size.y / 2.0 - 13.0)).rotated(yaw)
 	_badge(north, "N", C.PAPER, 6.5, C.INK)
 
 

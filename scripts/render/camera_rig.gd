@@ -2,8 +2,10 @@ class_name CameraRig
 extends Camera3D
 ## Caméra qui suit le joueur, vue du dessus inclinée, avec un peu d'avance dans la direction du mouvement.
 
-## Vue plus proche et un peu plus plongeante (étape 20) : figurines lisibles, décor tout proche.
-const PITCH := deg_to_rad(57.0)
+## Vue basse (étape 32) : on voit les façades, leurs plantes et le bout de la rue.
+const PITCH := deg_to_rad(47.0)
+## L'ancienne vue, plus plongeante et plus proche (menu Options).
+const HIGH_PITCH := deg_to_rad(57.0)
 
 var focus := Vector2.ZERO
 var _dist := 31.0
@@ -110,12 +112,15 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	_lead = _lead.lerp(vel * lead, 1.0 - exp(-3.0 * delta))
 	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
 	var wanted: float = {"car": 42.0 + vel.length() * 0.6, "inside": 24.0, "hall": 36.0, "crane": 58.0, "boat": 50.0 + vel.length() * 0.7}.get(mode, 31.0)
+	var low := Settings.view == "low"
+	if low and mode in ["foot", "car", "boat"]:
+		wanted *= 1.1
 	if portrait:
 		wanted *= 1.55
 	wanted *= zoom
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
 	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
-	_pitch = lerpf(_pitch, deg_to_rad({"inside": 74.0, "hall": 66.0}.get(mode, rad_to_deg(PITCH))), 1.0 - exp(-3.0 * delta))
+	_pitch = lerpf(_pitch, deg_to_rad({"inside": 74.0, "hall": 66.0}.get(mode, rad_to_deg(PITCH if low else HIGH_PITCH))), 1.0 - exp(-3.0 * delta))
 	# Secousse lissée (bruit de sinus plutôt qu'un saut au hasard à chaque image).
 	var s := shake * 0.35
 	var o := Vector2(sin(_t * 31.0) + sin(_t * 17.3), cos(_t * 27.0) + sin(_t * 13.1)) * 0.5 * s

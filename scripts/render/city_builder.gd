@@ -131,7 +131,7 @@ func _add_shape(poly: PackedVector2Array, layer: String, color := Color.TRANSPAR
 	for q in poly:
 		box = box.expand(q)
 	var index := _shapes.size()
-	var sh := {"poly": poly, "layer": layer, "box": box, "color": color, "rank": LAYERS.find(layer), "id": index}
+	var sh := {"poly": poly, "layer": layer, "box": box, "color": color, "rank": float(LAYERS.find(layer)), "id": index}
 	sh.merge(info)
 	_shapes.append(sh)
 	for gx in range(floori(box.position.x / SHAPE_CELL), floori(box.end.x / SHAPE_CELL) + 1):
@@ -190,7 +190,7 @@ func _build_shapes() -> void:
 				_add_shape(ribbon.call(k0, k1, 0.0), "stairs" if st.kind == "stairs" else "alley", Color.TRANSPARENT, on)
 			k0 = k1
 	for k in _corners:
-		_add_shape(k.fan, "road")
+		_add_shape(k.fan, "road", Color.TRANSPARENT, {"streets": k.streets})
 		var arc: PackedVector2Array = k.arc
 		if arc.is_empty() or k.rural:
 			continue
@@ -217,6 +217,45 @@ func _build_shapes() -> void:
 		for p in l.poly:
 			poly.append(Vector2(p[0], p[1]))
 		_add_shape(poly, l.kind)
+
+
+## Une rue refaite (étape 32) garde l'asphalte au carrefour avec une rue ordinaire : la calade s'arrête net,
+## en travers, là où les coins arrondis commencent.
+func _setts_reach(sh: Dictionary) -> bool:
+	if not sh.has("street"):
+		return true
+	var st: Dictionary = net.streets[sh.street]
+	return float(st.cum[sh.k0]) >= setts_from(sh.street, "a") - 0.01 \
+		and float(st.cum[sh.k1]) <= float(st.length) - setts_from(sh.street, "b") + 0.01
+
+
+## Seuil en pierre claire là où la calade rejoint l'asphalte.
+func _setts_ends(index: int) -> void:
+	var st: Dictionary = net.streets[index]
+	var n: int = st.points.size() - 1
+	var first := INF
+	var last := 0.0
+	for k in range(0, n, 4):
+		var k1 := mini(k + 4, n)
+		if _setts_reach({"street": index, "k0": k, "k1": k1}):
+			first = minf(first, st.cum[k])
+			last = maxf(last, st.cum[k1])
+	for t: Array in [[first, setts_from(index, "a"), 0.25], [last, setts_from(index, "b"), -0.25]]:
+		if first == INF or t[1] == 0.0:
+			continue
+		var s: float = t[0] + t[2]
+		paint(net.point_at(index, s), StreetNet.left_of(net.dir_at(index, s)), StreetNet.half_at(st, s) * 2.0 - 0.1, 0.5, Refit.D.INLAY, P.inlay)
+
+
+## Distance entre le carrefour et le début de la calade (0 : les rues voisines sont refaites aussi).
+func setts_from(index: int, end: String) -> float:
+	var mixed := false
+	for other: int in net.at_node.get(net.streets[index][end], []):
+		if StreetNet.is_road(net.streets[other]) and not Refit.paves({"street": other}, net):
+			mixed = true
+	if not mixed:
+		return 0.0
+	return maxf(_trims.get("%d|%s|1" % [index, end], 0.0), _trims.get("%d|%s|-1" % [index, end], 0.0))
 
 
 ## Travers d'une rue à l'un de ses bouts : celui de la rue, ou la moyenne avec la rue de même sorte qui
@@ -262,7 +301,7 @@ func _bucket(key: Vector2i) -> Array:
 		var list: Array = []
 		for index: int in _shape_grid.get(key, []):
 			list.append(_shapes[index])
-		list.sort_custom(func(x, y): return x.rank < y.rank)
+		list.sort_custom(func(x, y): return x.rank < y.rank or (x.rank == y.rank and x.id < y.id))
 		_sorted_cache[key] = list
 	return _sorted_cache[key]
 
@@ -287,7 +326,7 @@ func _shapes_near(r: Rect2) -> Array:
 				seen[id] = true
 				if (sh.box as Rect2).intersects(r, true):
 					out.append(sh)
-	out.sort_custom(func(x, y): return x.rank < y.rank)
+	out.sort_custom(func(x, y): return x.rank < y.rank or (x.rank == y.rank and x.id < y.id))
 	return out
 
 
@@ -351,6 +390,12 @@ func _dryness(p: Vector2) -> float:
 
 ## Apparence d'une surface : [couleur, motif, 0 (chaussée) ou 1 (à hauteur de trottoir, voir ZoneWorld.curb_at)].
 func _layer_look(sh: Dictionary) -> Array:
+	# Rues refaites (étape 32) : calade chaude, trottoir de pierre blonde.
+	if String(sh.layer) in ["road", "sidewalk", "curbstone"] and Refit.paves(sh, net) and (sh.layer != "road" or _setts_reach(sh)):
+		match String(sh.layer):
+			"road": return [Refit.D.ROAD, P.setts, 0.0]
+			"curbstone": return [Refit.D.CURB, P.curb, 1.0]
+		return [Refit.D.SIDEWALK, P.sidewalk, 1.0]
 	match String(sh.layer):
 		"road": return [ROAD, P.asphalt, 0.0]
 		"curbstone": return [CURB_STONE_COLOR, P.curb, 1.0]
@@ -1030,7 +1075,7 @@ func _build_corners() -> void:
 			var box := Rect2(c, Vector2.ZERO)
 			for q in fan:
 				box = box.expand(q)
-			_corners.append({"rural": net.streets[ai.index].rural or net.streets[aj.index].rural, "node": id, "fan": fan, "arc": arc, "o": o, "r": r, "box": box})
+			_corners.append({"streets": [ai.index, aj.index], "rural": net.streets[ai.index].rural or net.streets[aj.index].rural, "node": id, "fan": fan, "arc": arc, "o": o, "r": r, "box": box})
 
 
 ## Côté (1 : à gauche du sens de la rue, -1 : à droite) d'une normale n au bout d'une rue.
@@ -1054,6 +1099,9 @@ func streets(r: Rect2) -> void:
 		var pts: PackedVector2Array = st.points
 		if pts.size() < 2 or not r.has_point(pts[pts.size() / 2]) or not StreetNet.is_road(st):
 			continue
+		if Refit.paves({"street": index}, net):
+			_setts_ends(index)
+			continue
 		if float(st.half) < 2.8:
 			continue
 		var s := 5.0
@@ -1068,7 +1116,7 @@ func streets(r: Rect2) -> void:
 
 
 ## Peinture au sol : rectangle (long × large) centré en p, dans le sens d, collé au relief.
-func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color) -> void:
+func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color, pattern := P.marking) -> void:
 	var l := StreetNet.left_of(d) * width / 2.0
 	var sl := terrain.slope(p)
 	var n := Vector3(-sl.x, 1.0, -sl.y).normalized()
@@ -1080,7 +1128,7 @@ func paint(p: Vector2, d: Vector2, length: float, width: float, color: Color) ->
 		var v: Array[Vector3] = []
 		for c: Vector2 in [a + l, b + l, b - l, a - l]:
 			v.append(Vector3(c.x, terrain.height(c) + 0.045, c.y))
-		_quad(v[0], v[1], v[2], v[3], n, color, P.marking)
+		_quad(v[0], v[1], v[2], v[3], n, color, pattern)
 
 
 # ———————————————————————— Le rivage ————————————————————————

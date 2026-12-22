@@ -23,6 +23,12 @@ static var run_mode := "hold"
 static var slot := 1
 ## Qualité choisie (-1 = automatique).
 static var quality := -1
+## Flou maquette : 0 (aucun) … 1 (normal) … 1,5 (fort).
+static var blur := 1.0
+## Vue : « low » (plus basse, étape 32) ou « high » (l'ancienne, plus plongeante).
+static var view := "low"
+## Compteur d'images par seconde à l'écran.
+static var show_fps := false
 static var _loaded := false
 ## Au prochain lancement de la scène : "" = écran titre, "play" = directement en jeu,
 ## "create" = création du personnage (nouvelle partie). Pas sauvegardé.
@@ -43,6 +49,9 @@ static func load_settings() -> void:
 	run_mode = "toggle" if String(cf.get_value("controls", "run_mode", run_mode)) == "toggle" else "hold"
 	text_scale = clampf(float(cf.get_value("display", "text_scale", text_scale)), 1.0, 1.4)
 	quality = clampi(int(cf.get_value("display", "quality", quality)), -1, 2)
+	blur = clampf(float(cf.get_value("display", "blur", blur)), 0.0, 1.5)
+	view = "high" if String(cf.get_value("camera", "view", view)) == "high" else "low"
+	show_fps = bool(cf.get_value("display", "show_fps", show_fps))
 	slot = clampi(int(cf.get_value("game", "slot", slot)), 1, 3)
 
 
@@ -57,6 +66,9 @@ static func save_settings() -> void:
 	cf.set_value("controls", "run_mode", run_mode)
 	cf.set_value("display", "text_scale", text_scale)
 	cf.set_value("display", "quality", quality)
+	cf.set_value("display", "blur", blur)
+	cf.set_value("camera", "view", view)
+	cf.set_value("display", "show_fps", show_fps)
 	cf.set_value("game", "slot", slot)
 	cf.save(PATH)
 

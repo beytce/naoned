@@ -37,6 +37,8 @@ var _image: Image
 # Le choix en cours.
 var _near: Array[int] = []
 var _samples: Array[Vector3] = []
+var _ahead := Vector2.ZERO
+var _ahead_y := 0.0
 var _todo := 0
 var _found := {}
 
@@ -133,6 +135,9 @@ func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, 
 			_found[i] = 0
 	# Le joueur d'abord (z : hauteur visée), puis les points de sa rue qu'il a en vue.
 	_samples = [Vector3(p.x, y + 0.35, p.y)]
+	# Et là où il sera dans une demi-seconde : la maison finit de descendre avant qu'il passe derrière.
+	_ahead = p + vel * 0.55
+	_ahead_y = float(height.call(_ahead)) + 0.35
 	if view[0] <= 0.0:
 		return
 	var middle := p + (vel * 0.7).limit_length(view[0] * 0.7)
@@ -215,7 +220,9 @@ func _judge(i: int, cam: Vector3) -> void:
 		if hides(h, s, cam):
 			out = 1
 			break
-	if out == 1 and hides(h, _samples[0], cam, 1):
+	var next := Vector3(_ahead.x, _ahead_y, _ahead.y)
+	var shift := Vector3(_ahead.x - _samples[0].x, 0.0, _ahead.y - _samples[0].z)
+	if hides(h, _samples[0], cam, 1) or hides(h, next, cam + shift, 1):
 		out = 2
 	_found[i] = out
 
@@ -240,7 +247,7 @@ func _animate(delta: float, speed: float) -> void:
 				_want[i] = _found[i]
 				_hold[i] = HOLD
 		var was := level[i]
-		level[i] = move_toward(was, float(_want[i]), delta * speed)
+		level[i] = move_toward(was, float(_want[i]), delta * speed * (1.7 if _want[i] == 2 else 1.0))
 		if level[i] != was:
 			changed = true
 			_store(i)

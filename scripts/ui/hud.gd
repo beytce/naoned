@@ -1,8 +1,15 @@
 class_name Hud
 extends CanvasLayer
 ## Interface à l'écran : messages, aide contextuelle, bulles de dialogue, aide des commandes.
+## Discrète (étape 32) : petites plaques sombres et chaudes, chaque chose ne se montre que quand elle sert
+## (la santé quand on est blessé ou recherché, l'arme quand on en tient une, l'heure sans cadre).
 
 const C := preload("res://scripts/render/palette.gd")
+## Plaque de l'interface de jeu : bois presque noir, texte crème, touches d'ocre et de terre cuite.
+const PLATE := Color("#2a2029")
+const CREAM := Color("#f6e8cf")
+const OCHRE := Color("#e9b45a")
+const CLAY := Color("#d2664a")
 
 var _toast: PanelContainer
 var _toast_label: Label
@@ -71,7 +78,6 @@ class WantedStars extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_style_box(Hud.round_box(Color(Hud.C.PAPER, 0.94), 20), Rect2(Vector2.ZERO, size))
 		for i in 5:
 			var c := Vector2(20 + i * 30, size.y / 2)
 			var pts := PackedVector2Array()
@@ -80,9 +86,9 @@ class WantedStars extends Control:
 				var a := -PI / 2 + k * PI / 5
 				pts.append(c + Vector2(cos(a), sin(a)) * r)
 			var on := i < stars
-			draw_colored_polygon(pts, Color("#ffcf5a") if on else Color("#e6dcef"))
+			draw_colored_polygon(pts, Hud.OCHRE if on else Color(Hud.PLATE, 0.45))
 			pts.append(pts[0])
-			draw_polyline(pts, Color(Hud.C.INK, 0.85 if on else 0.25), 1.6, true)
+			draw_polyline(pts, Color(Hud.PLATE, 0.95 if on else 0.5), 2.0, true)
 
 
 func _init() -> void:
@@ -100,13 +106,13 @@ func _ready() -> void:
 	_bubbles.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_bubbles)
 
-	_toast = pill(C.PAPER)
-	_toast_label = _label(_toast, 19, C.INK)
+	_toast = plate(0.86)
+	_toast_label = _label(_toast, 17, CREAM)
 	root.add_child(_toast)
 	_toast.modulate.a = 0
 
-	_prompt = pill(C.INK)
-	_prompt_label = _label(_prompt, 17, C.PAPER)
+	_prompt = plate(0.88)
+	_prompt_label = _label(_prompt, 16, CREAM)
 	root.add_child(_prompt)
 	_prompt.visible = false
 
@@ -120,7 +126,7 @@ func _ready() -> void:
 uniform float amount = 0.0;
 void fragment() {
 	float d = length(UV - 0.5) * 1.6;
-	COLOR = vec4(0.85, 0.2, 0.3, smoothstep(0.45, 1.0, d) * amount);
+	COLOR = vec4(0.62, 0.1, 0.1, smoothstep(0.55, 1.15, d) * amount * 0.8);
 }"""
 	_hurt.material = vignette
 	root.add_child(_hurt)
@@ -131,39 +137,39 @@ void fragment() {
 	root.add_child(_blackout)
 
 	# Santé, argent, arme : en haut à gauche.
-	_stats = pill(Color(C.PAPER, 0.94))
+	_stats = plate(0.62)
 	_stats.position = Vector2(14, 14)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_stats.add_child(row)
 	_health = ProgressBar.new()
 	_health.show_percentage = false
-	_health.custom_minimum_size = Vector2(84, 14)
+	_health.custom_minimum_size = Vector2(76, 8)
 	_health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("#eadff0")
-	bg.set_corner_radius_all(7)
+	bg.bg_color = Color(CREAM, 0.18)
+	bg.set_corner_radius_all(4)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#ff7a8a")
-	fill.set_corner_radius_all(7)
+	fill.bg_color = CLAY
+	fill.set_corner_radius_all(4)
 	_health.add_theme_stylebox_override("background", bg)
 	_health.add_theme_stylebox_override("fill", fill)
 	row.add_child(_health)
-	_money = _label(row, 16, C.INK)
-	_weapon = _label(row, 15, Color(C.INK, 0.75))
+	_money = _label(row, 15, CREAM)
+	_weapon = _label(row, 14, Color(OCHRE, 0.95))
 	root.add_child(_stats)
 
 	# État de la voiture conduite, sous la ligne précédente.
-	_status = pill(C.PAPER)
-	_status_label = _label(_status, 15, C.INK)
-	_status.position = Vector2(14, 62)
+	_status = plate(0.62)
+	_status_label = _label(_status, 14, CREAM)
+	_status.position = Vector2(14, 52)
 	_status.visible = false
 	root.add_child(_status)
 
 	_help = Label.new()
 	_help.add_theme_font_size_override("font_size", 13)
-	_help.add_theme_color_override("font_color", C.INK)
-	var help_box := pill(Color(C.PAPER, 0.85), 12)
+	_help.add_theme_color_override("font_color", Color(CREAM, 0.92))
+	var help_box := plate(0.55)
 	help_box.add_child(_help)
 	help_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	help_box.position = Vector2(14, -14)
@@ -172,10 +178,12 @@ void fragment() {
 	_help.set_meta("box", help_box)
 
 	menu_button = Button.new()
+	# Au doigt ou à la souris seulement : à la manette et au clavier, une touche ouvre le menu.
+	menu_button.visible = false
 	# Icône « trois barres » dessinée (la police n'a pas le caractère ☰).
 	for i in 3:
 		var bar := ColorRect.new()
-		bar.color = C.INK
+		bar.color = CREAM
 		bar.size = Vector2(20, 3)
 		bar.position = Vector2(13, 15 + i * 7)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -184,15 +192,19 @@ void fragment() {
 	menu_button.add_theme_font_size_override("font_size", 24)
 	menu_button.add_theme_color_override("font_color", C.INK)
 	for state in ["normal", "hover", "pressed"]:
-		menu_button.add_theme_stylebox_override(state, round_box(C.PAPER, 23))
+		menu_button.add_theme_stylebox_override(state, flat_box(Color(PLATE, 0.7), 23))
 	menu_button.custom_minimum_size = Vector2(46, 46)
 	menu_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	menu_button.position = Vector2(-58, 12)
 	root.add_child(menu_button)
 
 	# L'heure, sous le bouton du menu.
-	_clock = pill(Color(C.PAPER, 0.94))
-	_clock_label = _label(_clock, 15, C.INK)
+	_clock = PanelContainer.new()
+	_clock.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_clock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_label = _label(_clock, 15, CREAM)
+	_clock_label.add_theme_color_override("font_outline_color", Color(PLATE, 0.75))
+	_clock_label.add_theme_constant_override("outline_size", 5)
 	_clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_clock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_clock.position = Vector2(-12, 66)
@@ -204,8 +216,8 @@ void fragment() {
 	_feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_feed_box)
 
-	_objective = pill(Color("#8a5cf0", 0.92), 14)
-	var ol := _label(_objective, 15, Color.WHITE)
+	_objective = plate(0.72)
+	var ol := _label(_objective, 14, OCHRE)
 	_objective.set_meta("label", ol)
 	_objective.visible = false
 	root.add_child(_objective)
@@ -227,11 +239,51 @@ void fragment() {
 	root.add_child(_wanted)
 
 
-## Place la mini-carte en bas de l'écran, au milieu (entre le joystick et les boutons).
+## Mini-carte ronde en bas à gauche, dans son cercle de bois.
 func add_minimap(m: Control) -> void:
-	minimap = m
-	_root.add_child(m)
-	_root.move_child(m, 1)
+	var dial := Control.new()
+	dial.name = "Cadran"
+	dial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dial.size = m.size
+	dial.modulate.a = 0.94
+	var disc := Control.new()
+	disc.size = m.size
+	disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	disc.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	disc.draw.connect(func() -> void: disc.draw_circle(m.size / 2.0, m.size.x / 2.0 - 3.0, Color.WHITE))
+	disc.add_child(m)
+	var ring := Control.new()
+	ring.size = m.size
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.draw.connect(func() -> void:
+		var c := m.size / 2.0
+		ring.draw_arc(c, c.x - 3.0, 0, TAU, 72, PLATE, 5.0, true)
+		ring.draw_arc(c, c.x - 1.4, 0, TAU, 72, Color("#a8784c"), 1.8, true))
+	dial.add_child(disc)
+	dial.add_child(ring)
+	minimap = dial
+	_root.add_child(dial)
+	_root.move_child(dial, 1)
+
+
+## Plaque discrète de l'interface de jeu (étape 32).
+static func plate(alpha := 0.7, radius := 11) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", flat_box(Color(PLATE, alpha), radius))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+
+static func flat_box(color: Color, radius := 11, pad := 6) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = pad + 6
+	s.content_margin_right = pad + 6
+	s.content_margin_top = pad - 1
+	s.content_margin_bottom = pad - 1
+	s.anti_aliasing_size = 1.0
+	return s
 
 
 static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:
@@ -281,8 +333,8 @@ func toast(text: String, seconds := 2.5) -> void:
 
 ## Ajoute une ligne au fil des messages (4 au plus, chacune 5 s).
 func notify(text: String, color := Color(0, 0, 0, 0)) -> void:
-	var box := pill(Color(C.PAPER, 0.9), 12)
-	var l := _label(box, 13, C.INK if color.a == 0.0 else color)
+	var box := plate(0.62)
+	var l := _label(box, 13, CREAM if color.a == 0.0 else color.lightened(0.35))
 	l.text = text
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 220
@@ -326,7 +378,7 @@ func set_status(text: String, alert := false) -> void:
 	if _status_label.text != text:
 		_status_label.text = text
 		_status.reset_size()
-	_status_label.add_theme_color_override("font_color", Color("#d4475a") if alert else C.INK)
+	_status_label.add_theme_color_override("font_color", Color("#ff9a7a") if alert else CREAM)
 
 
 ## Santé (0 → 100), argent, arme tenue (et munitions).
@@ -342,6 +394,8 @@ func set_stats(health: float, money: int, weapon: String) -> void:
 		_money.text = m
 	if _weapon.text != weapon:
 		_weapon.text = weapon
+	_weapon.visible = weapon != "Poings"
+	_health.visible = health < 99.5 or _wanted.stars > 0
 	_stats.reset_size()
 
 
@@ -356,10 +410,11 @@ func set_clock(text: String, night: bool) -> void:
 	var t := ("Nuit · " if night else "") + text
 	if _clock_label.text != t:
 		_clock_label.text = t
-		_clock.add_theme_stylebox_override("panel", round_box(Color("#3d4a73", 0.94) if night else Color(C.PAPER, 0.94), 30))
-		_clock_label.add_theme_color_override("font_color", C.PAPER if night else C.INK)
+		_clock_label.add_theme_color_override("font_color", Color("#c9d3f5") if night else CREAM)
 		_clock.reset_size()
-	_clock.position.x = _root.size.x - 12 - _clock.size.x
+	_clock.position = Vector2(_root.size.x - 16 - _clock.size.x, 66.0 if menu_button.visible else 14.0)
+	_wanted.position.x = _root.size.x - _wanted.size.x - (70.0 if menu_button.visible else _clock.size.x + 26.0)
+	_wanted.position.y = 15.0 if menu_button.visible else 4.0
 
 
 func set_objective(text: String) -> void:
@@ -392,15 +447,15 @@ func _draw_pointer() -> void:
 	var tip := mid + d * k
 	var side := Vector2(-d.y, d.x)
 	var tri := PackedVector2Array([tip + d * 16.0, tip - d * 6.0 + side * 13.0, tip - d * 6.0 - side * 13.0])
-	_pointer.draw_colored_polygon(tri, Color("#8a5cf0"))
+	_pointer.draw_colored_polygon(tri, OCHRE)
 	tri.append(tri[0])
-	_pointer.draw_polyline(tri, Color.WHITE, 2.5, true)
+	_pointer.draw_polyline(tri, PLATE, 2.5, true)
 	var font := _pointer.get_theme_default_font()
 	var txt := "%d m" % roundi(_pointer_dist)
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 	var at := tip - d * 26.0 - Vector2(w.x / 2.0, -5.0)
-	_pointer.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color.WHITE)
-	_pointer.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, C.INK)
+	_pointer.draw_string_outline(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color(PLATE, 0.85))
+	_pointer.draw_string(font, at, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
 
 
 ## « +320 € » en vert (ou « −40 € » en rouge) qui monte sous l'argent et s'efface.
@@ -408,8 +463,8 @@ func _gain(amount: int) -> void:
 	var l := Label.new()
 	l.text = ("+%d €" if amount > 0 else "−%d €") % absi(amount)
 	l.add_theme_font_size_override("font_size", 20 if absi(amount) >= 100 else 16)
-	l.add_theme_color_override("font_color", Color("#3e9f62") if amount > 0 else Color("#d4475a"))
-	l.add_theme_color_override("font_outline_color", Color.WHITE)
+	l.add_theme_color_override("font_color", Color("#9fd38a") if amount > 0 else Color("#ff9a7a"))
+	l.add_theme_color_override("font_outline_color", Color(PLATE, 0.85))
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(l)
@@ -423,6 +478,23 @@ func flash_hurt() -> void:
 ## Fondu au blanc (1) ou retour à l'image (0).
 func blackout(on: bool) -> void:
 	_blackout_target = 1.0 if on else 0.0
+
+
+## Compteur d'images par seconde (menu Options), en haut au milieu ; vide : caché.
+func set_fps(text: String) -> void:
+	if _fps == null:
+		if text == "":
+			return
+		_fps = plate(0.6)
+		_fps.set_meta("label", _label(_fps, 13, CREAM))
+		_root.add_child(_fps)
+	_fps.visible = text != ""
+	(_fps.get_meta("label") as Label).text = text
+	_fps.reset_size()
+	_fps.position = Vector2(_root.size.x - 16 - _fps.size.x, _root.size.y - 14 - _fps.size.y)
+
+
+var _fps: PanelContainer
 
 
 func set_help(text: String) -> void:
@@ -518,7 +590,7 @@ func bubble(camera: Camera3D, world_pos: Vector3, text: String, shout: bool) -> 
 		label.update_minimum_size()
 		b.reset_size()
 	if not _bubble_styles.has(shout):
-		_bubble_styles[shout] = round_box(Color("#fff1a8") if shout else C.PAPER, 16, 8)
+		_bubble_styles[shout] = flat_box(Color("#f3cf82", 0.95) if shout else Color(CREAM, 0.94), 13, 6)
 	b.add_theme_stylebox_override("panel", _bubble_styles[shout])
 	b.visible = true
 	# Recalcul à chaque image : une bulle neuve n'a sa vraie hauteur qu'une fois sa largeur connue.

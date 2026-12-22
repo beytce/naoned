@@ -83,6 +83,7 @@ const GROUPS := [
 	["Garage clandestin", "chop_shop"],
 	["Petits boulots", "jobs"],
 	["Mini-carte", "minimap"],
+	["Rues refaites (rendu)", "refit"],
 	["Jour et nuit", "daynight"],
 	["Les Quais", "quais"],
 	["Véhicules et libre-service", "rides"],
@@ -972,6 +973,26 @@ func _test_jobs() -> void:
 	var old := SaveManager.parse(JSON.stringify({"version": 5, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}, "garage_wait": 10.0}))
 	check(old.jobs_wait.is_empty() and old.garage_wait == 10.0, "une partie de l'étape précédente se relit")
+
+
+## Étape 32 : les rues refaites existent, chaque maison voisine change de teinte, et rien n'est écrit dans la ville.
+func _test_refit() -> void:
+	var net: StreetNet = ZONE.net
+	for d: Dictionary in Refit.D.STREETS:
+		var found := net.streets.filter(func(st): return String(st.id).begins_with(String(d.street)))
+		check(not found.is_empty(), "la rue refaite « %s » existe dans la ville" % d.street)
+	var done := 0
+	for b: Dictionary in ZONE.buildings:
+		if not Refit.covers(Refit.center(b)) or b.has("use"):
+			continue
+		var before := b.duplicate(true)
+		var o := Refit.dress(b)
+		done += 1
+		if b != before or not o.get("refit", false) or o.w != b.w or o.h != b.h or o.x != b.x or o.y != b.y:
+			check(false, "maison %s : le rendu ne doit ni la déplacer ni modifier les données" % b.id)
+	check(done > 8, "%d maisons repeintes et recoiffées, sans toucher aux données" % done)
+	for name: String in ["climb_arch_0", "jar_bush_0", "window_awning_0", "sign_cup_0"]:
+		check(PlantKit.has(name), "modèle « %s » présent" % name)
 
 
 func _test_minimap() -> void:
@@ -3335,25 +3356,31 @@ func _test_house_sink() -> void:
 	b._decor_mat = ShaderMaterial.new()
 	b._cut_mat = ShaderMaterial.new()
 	b._number_houses()
-	var before := 0
-	var after := 0
-	var total := 0
-	for i in w.net.streets.size():
-		if not w.net.streets[i].id in ["loge", "carmes", "sucre", "jasmin", "sacristie"]:
-			continue
-		var s := 0.0
-		while s < w.net.streets[i].length:
-			var p := w.net.point_at(i, s)
-			var y := w.base_at(p)
-			var c := Vector3(p.x, y + 32.4, p.y + 23.5)
-			b.sink.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
-			if s > 6.0:
-				total += 1
-				var body := Vector3(p.x, y + 1.0, p.y)
-				before += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c)) else 0
-				after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
-			s += 0.15
-	check(before > total / 10 and after < total * 0.05, "joueur caché par une maison : %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [100 * before / total, 100.0 * after / total])
+	# La vue basse (étape 32) et l'ancienne, plus plongeante.
+	for view: Array in [[CameraRig.PITCH, 34.1], [CameraRig.HIGH_PITCH, 31.0]]:
+		var pitch: float = view[0]
+		var dist: float = view[1]
+		b.sink.raise_all()
+		var before := 0
+		var after := 0
+		var total := 0
+		for i in w.net.streets.size():
+			if not w.net.streets[i].id in ["loge", "carmes", "sucre", "jasmin", "sacristie"]:
+				continue
+			var s := 0.0
+			while s < w.net.streets[i].length:
+				var p := w.net.point_at(i, s)
+				var y := w.base_at(p)
+				var c := Vector3(p.x, y + sin(pitch) * dist, p.y + cos(pitch) * dist)
+				b.sink.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
+				if s > 6.0:
+					total += 1
+					var body := Vector3(p.x, y + 1.0, p.y)
+					before += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c)) else 0
+					after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
+				s += 0.15
+		check(before > total / 10 and after < total * 0.05, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
+		print("    vue %d° : caché %.1f %% → %.1f %%" % [roundi(rad_to_deg(pitch)), 100.0 * before / total, 100.0 * after / total])
 	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
 	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)
 	check(tall.is_empty(), "maisons générées : deux étages au plus (%d plus hautes)" % tall.size())

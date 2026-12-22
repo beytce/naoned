@@ -1,52 +1,59 @@
-// Effet maquette : flou marqué autour du point de mise au point (le joueur) (comme une photo de
-// maquette prise de près), couleurs vives et chaudes, contraste doux, léger vignettage.
+// Photo de maquette (étape 32) : net au centre, flou doux vers le haut, le bas et les côtés, puis
+// étalonnage chaud et profond (ombres prune, lumières miel) et vignettage léger.
+// Le flou suit le point de mise au point (le joueur) : lui et ce qui l'entoure restent nets.
 shader_type canvas_item;
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-uniform float strength = 1.0;
-// Point de mise au point à l'écran (le joueur), 0…1 (étape 20) : la zone nette le suit.
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+// Force du flou choisie dans les options (0 : aucun).
+uniform float blur = 1.0;
+// Point de mise au point à l'écran (le joueur), 0…1 : la zone nette le suit.
 uniform vec2 focus = vec2(0.5, 0.54);
+// 0 le jour … 1 la nuit : les couleurs se calment, le contraste aussi.
+uniform float night = 0.0;
 
-const vec2 TAPS[12] = vec2[](
-	vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
-	vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
-	vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598)
+const vec2 TAPS[16] = vec2[](
+	vec2(0.177, 0.177), vec2(-0.424, 0.106), vec2(0.351, -0.429), vec2(0.057, 0.659),
+	vec2(-0.541, -0.516), vec2(0.810, 0.177), vec2(-0.615, 0.644), vec2(0.103, -0.962),
+	vec2(-0.25, 0.0), vec2(0.0, -0.32), vec2(0.45, 0.42), vec2(-0.92, 0.05),
+	vec2(0.62, -0.62), vec2(-0.2, -0.75), vec2(0.45, 0.85), vec2(-0.75, -0.3)
 );
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	vec3 col = texture(screen_tex, uv).rgb;
-	// Mise au point sur le joueur : net autour de lui (bande un peu ovale), de plus en plus flou
-	// vers le haut (le lointain) et vers le bas ; les points lumineux pèsent plus (bokeh rond).
+	vec3 col = textureLod(screen_tex, uv, 0.0).rgb;
 	float dy = uv.y - focus.y;
-	float dx = (uv.x - focus.x) * 0.35;
-	float d = length(vec2(dx, dy < 0.0 ? -dy * 1.2 : dy));
-	float band = smoothstep(0.1, 0.4, d) * strength;
+	float dx = abs(uv.x - focus.x);
+	float tall = smoothstep(0.24, 0.6, dy < 0.0 ? -dy : dy * 1.15);
+	float side = smoothstep(0.3, 0.6, dx) * 0.75;
+	// Le joueur et ce qui l'entoure restent parfaitement nets.
+	float band = clamp(length(vec2(tall, side)), 0.0, 1.0) * blur;
 	if (band > 0.01) {
-		// Rayon du flou proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
-		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * band * 7.0 / 720.0;
-		vec3 sum = col;
-		float wsum = 1.0;
-		for (int i = 0; i < 12; i++) {
-			vec3 a = texture(screen_tex, uv + TAPS[i] * texel).rgb;
-			vec3 b = texture(screen_tex, uv - TAPS[i].yx * texel * 0.55).rgb;
-			float wa = 1.0 + 2.5 * smoothstep(0.75, 1.0, dot(a, vec3(0.33)));
-			float wb = 1.0 + 2.5 * smoothstep(0.75, 1.0, dot(b, vec3(0.33)));
-			sum += a * wa + b * wb;
-			wsum += wa + wb;
+		// Rayon proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
+		float radius = band * 8.5 / 720.0;
+		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * radius;
+		// Chaque prise lit une image déjà réduite : flou lisse, sans grain, en seize lectures.
+		float lod = max(0.0, log2(radius / SCREEN_PIXEL_SIZE.y * 0.42));
+		vec3 sum = vec3(0.0);
+		float wsum = 0.0;
+		for (int i = 0; i < 16; i++) {
+			vec3 a = textureLod(screen_tex, uv + TAPS[i] * texel, lod).rgb;
+			// Les points lumineux pèsent plus (ronds de lumière).
+			float w = 1.0 + 3.0 * smoothstep(0.7, 1.0, dot(a, vec3(0.33)));
+			sum += a * w;
+			wsum += w;
 		}
-		col = sum / wsum;
+		col = mix(col, sum / wsum, smoothstep(0.0, 0.12, band));
 	}
-	// Étalonnage : couleurs vives, contraste en S doux, ombres un peu bleutées, lumières chaudes.
 	col = clamp(col, 0.0, 1.0);
-	col = mix(col, col * col * (3.0 - 2.0 * col), 0.22 * strength);
+	// Étalonnage : contraste doux, ombres tirées vers le prune, hautes lumières vers le miel.
+	col = mix(col, col * col * (3.0 - 2.0 * col), mix(0.5, 0.2, night));
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	col += (vec3(-0.01, 0.0, 0.02) * (1.0 - l) + vec3(0.016, 0.008, -0.01) * l) * strength;
-	// Saturation plus forte sur les couleurs ternes (vibrance) que sur les couleurs déjà vives.
+	vec3 low = mix(vec3(0.022, -0.004, 0.034), vec3(0.0, 0.004, 0.024), night);
+	col += low * pow(1.0 - l, 2.0) + vec3(0.02, 0.01, -0.018) * l * (1.0 - night * 0.6);
+	// Les teintes ternes gagnent un peu, celles qui crient sont calmées.
 	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-	// … et les teintes déjà très vives (tuiles, pelouses, façades ocre au soleil) sont calmées.
-	col = mix(vec3(l), col, 1.0 + (0.1 - 0.34 * sat * sat) * strength);
-	float vig = smoothstep(1.15, 0.35, length(uv - 0.5));
-	col *= mix(0.9, 1.0, vig);
+	col = mix(vec3(l), col, 1.06 - 0.26 * sat * sat);
+	float vig = smoothstep(1.05, 0.32, length((uv - 0.5) * vec2(1.0, 0.9)));
+	col *= mix(vec3(0.72, 0.68, 0.76), vec3(1.0), vig);
 	COLOR = vec4(col, 1.0);
 }

@@ -44,6 +44,11 @@ func _ready() -> void:
 	_items.append(MenuKit.picker("Vitesse de la caméra", [["lente", 0.6], ["normale", 1.0], ["rapide", 1.4], ["très rapide", 1.9]],
 		[0.6, 1.0, 1.4, 1.9].find(Settings.cam_speed) if [0.6, 1.0, 1.4, 1.9].has(Settings.cam_speed) else 1,
 		func(v: float) -> void: Settings.cam_speed = v))
+	_items.append(MenuKit.picker("Vue", [["basse, sur les façades", "low"], ["plongeante (l'ancienne)", "high"]], 0 if Settings.view == "low" else 1,
+		func(v: String) -> void: Settings.view = v))
+	_items.append(MenuKit.picker("Flou maquette", [["aucun", 0.0], ["léger", 0.5], ["normal", 1.0], ["fort", 1.5]],
+		[0.0, 0.5, 1.0, 1.5].find(Settings.blur) if [0.0, 0.5, 1.0, 1.5].has(Settings.blur) else 2,
+		func(v: float) -> void: Settings.blur = v))
 	_items.append(MenuKit.picker("Caméra inversée", on_off, 0 if Settings.cam_invert else 1,
 		func(v: bool) -> void: Settings.cam_invert = v))
 	_items.append(MenuKit.picker("Caméra derrière la voiture", on_off, 0 if Settings.cam_follow_car else 1,
@@ -63,6 +68,8 @@ func _ready() -> void:
 		[-1, 2, 1, 0].find(Settings.quality), func(v: int) -> void:
 			Settings.quality = v
 			quality_chosen.emit(v)))
+	_items.append(MenuKit.picker("Images par seconde", [["cachées", false], ["affichées", true]], 1 if Settings.show_fps else 0,
+		func(v: bool) -> void: Settings.show_fps = v))
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 6)
 	for it in _items:

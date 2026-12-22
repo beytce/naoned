@@ -67,6 +67,11 @@ void fragment() {
 	}
 	// Teintes un peu approfondies : la lumière enveloppante éclaircit tout.
 	vec3 c = mix(COLOR.rgb, COLOR.rgb * COLOR.rgb, 0.3);
+	if (kind < 0.5 || kind > 5.5) {
+		// Tissus teints : jamais criards, jamais blanc pur (étape 32).
+		float grey = dot(c, vec3(0.3, 0.55, 0.15));
+		c = mix(vec3(grey), c, 0.86) * vec3(0.95, 0.9, 0.82);
+	}
 	float rough = 0.72;
 	float spec = 0.3;
 	if (is(SKIN)) {
@@ -84,12 +89,12 @@ void fragment() {
 		}
 		rough = 0.65;
 	} else if (is(HAIR)) {
-		rough = 0.42;
-		spec = 0.5;
+		rough = 0.66;
+		spec = 0.22;
 		c *= 0.92 + 0.16 * smoothstep(-0.3, 0.4, local.y);
 	} else if (is(SHINY)) {
-		rough = 0.24;
-		spec = 0.7;
+		rough = 0.4;
+		spec = 0.4;
 	} else if (is(METAL)) {
 		rough = 0.22;
 		spec = 1.0;
@@ -131,6 +136,8 @@ void fragment() {
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float above = smoothstep(-0.3, 0.7, up.y);
 	EMISSION = sky * fres * above * (0.05 + 0.16 * spec) * o;
+	// Une figurine se lit toujours, même dans l'ombre du soir : un fond chaud et un contour de lumière.
+	EMISSION += c * vec3(0.17, 0.13, 0.11) + vec3(1.0, 0.74, 0.5) * fres * 0.13;
 	if (is(SKIN)) {
 		// La peau garde un fond chaud, même à l'ombre.
 		EMISSION += c * vec3(0.13, 0.06, 0.035) * max(sky.r, sky.b);

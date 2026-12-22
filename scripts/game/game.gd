@@ -94,6 +94,10 @@ var _minimap: Minimap
 var parked: ParkedCars
 var clock := DayClock.new()
 var _sky: SkyLight
+## Rendu moderne (Forward+) : vraies lanternes, flou de profondeur, ombres de contact. Faux dans le navigateur.
+var modern := false
+var _lanterns: NightLights
+var _dust: DustMotes
 ## Météo (étape 18) : logique et affichage de la pluie.
 var weather := Weather.new()
 var _weather_view: WeatherView
@@ -145,7 +149,11 @@ func _ready() -> void:
 	world.build_physics(self)
 	_sky = SkyLight.new(_env, _sun)
 	_sky.glow_materials = _decor.glow_materials
-	_sky.remember_base()
+	add_child(_sky.fill)
+	_lanterns = NightLights.new()
+	add_child(_lanterns)
+	_dust = DustMotes.new()
+	add_child(_dust)
 	_weather_view = WeatherView.new()
 	add_child(_weather_view)
 
@@ -216,6 +224,8 @@ func _ready() -> void:
 	_shop_doors = ShopDoors.new(world, heists.order)
 	add_child(_shop_doors)
 	street.on_bend = func(it: Dictionary) -> void:
+		if it.kind == "lamp":
+			NightLights.forget(_decor.near_lamps(), it.pos)
 		if it.kind == "traffic_light":
 			_decor.tilt_signal(it.prop, it.tilt)
 	camera = CameraRig.new()
@@ -721,33 +731,36 @@ func _setup_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#f4eefb")
 	env.ambient_light_energy = 0.74
-	# Rendu filmique : hautes lumières douces, halo sur ce qui brille (soleil, réverbères, fenêtres).
+	# Rendu filmique : hautes lumières douces, halo sur ce qui brille (soleil, lanternes, fenêtres).
+	modern = RenderingServer.get_current_rendering_method() == "forward_plus"
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
-	env.tonemap_white = 4.0
+	env.tonemap_white = 5.0 if modern else 4.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.0
+	env.glow_bloom = 0.0 if modern else 0.03
+	env.glow_hdr_threshold = 1.05
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
-	env.fog_light_color = Color("#d9ecf6")
-	env.fog_density = 0.0012
+	if modern:
+		# Ombres de contact dans tous les creux : c'est ce qui donne le poids d'une vraie maquette.
+		env.ssao_enabled = true
+		env.ssao_radius = 1.6
+		env.ssao_intensity = 2.6
+		env.ssao_power = 1.5
+		env.ssao_light_affect = 0.15
+		env.fog_sun_scatter = 0.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	_sun = DirectionalLight3D.new()
-	_sun.light_color = Color("#fff0dc")
-	_sun.light_energy = 0.5
 	_sun.shadow_enabled = true
-	_sun.shadow_bias = 0.04
-	_sun.shadow_normal_bias = 2.0
+	_sun.shadow_bias = 0.08
+	_sun.shadow_normal_bias = 2.6
 	_sun.shadow_blur = 1.5
+	_sun.light_angular_distance = 0.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 90.0
-	# Soleil du sud-ouest, haut dans le ciel : les ombres tombent vers le nord-est, derrière les objets.
-	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(-20), 0)
+	_sun.directional_shadow_max_distance = 95.0
+	_sun.rotation = Vector3(deg_to_rad(-45), deg_to_rad(-20), 0)
 	add_child(_sun)
 
 
@@ -3132,6 +3145,10 @@ func _process(delta: float) -> void:
 			camera.ease_yaw(CameraRig.yaw_behind(car.heading), clampf(car.speed / 12.0, 0.3, 1.6), delta)
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
+	_lanterns.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.lit, _decor.near_lamps(), delta)
+	_dust.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.moment, 1.0 - weather.clouds, _interior == null and _quality > 0)
+	_focus_lens()
+	_count_fps(delta)
 	if _tilt.visible:
 		# Le flou maquette garde le joueur net, où qu'il soit à l'écran.
 		var vs := get_viewport().get_visible_rect().size
@@ -3157,6 +3174,7 @@ func _process(delta: float) -> void:
 	_update_help(delta)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
+		n.model.set_shadow(n.pos2.distance_squared_to(player.pos2) < 27.0 * 27.0)
 		if n.bubble_text == "":
 			continue
 		var h := (1.0 if n.fall > 0.5 else 1.75) * float(n.look.get("scale", 1.0)) * CharacterModel.SCALE + 0.25
@@ -3219,8 +3237,6 @@ func _process(delta: float) -> void:
 	_auto_quality(delta)
 
 
-var _help_key := ""
-var _help_left := 0.0
 
 
 ## Aide courte (étape 20) : seulement les commandes utiles dans la situation (à pied, en voiture),
@@ -3232,33 +3248,52 @@ func _update_help(delta := 0.0) -> void:
 	if special != "":
 		# Grues, bateaux, tracteur : leurs commandes restent affichées tant qu'on s'en sert.
 		hud.set_help(special)
-		_help_key = ""
 		return
 	if player.riding:
 		hud.set_help("")
-		_help_key = ""
 		return
+	hud.menu_button.visible = Controls.last_device == "touch"
+	# Une ligne courte, une seule fois à pied et une fois au volant ; tout le reste est dans le menu pause.
 	var mode := "car" if player.vehicle else "foot"
-	var key: String = Controls.last_device + ":" + mode
-	if key != _help_key:
-		_help_key = key
-		_help_left = 14.0
-	_help_left -= delta
-	if Controls.last_device == "touch" or _help_left <= 0.0:
+	if not _help_seen.has(mode):
+		_help_seen[mode] = 9.0
+	_help_seen[mode] = maxf(0.0, _help_seen[mode] - delta)
+	var pad: bool = Controls.last_device == "gamepad"
+	if Controls.last_device == "touch" or _help_seen[mode] <= 0.0:
 		hud.set_help("")
-		return
-	if Controls.last_device == "gamepad":
-		var p := func(k: String) -> String: return Controls.pad(k)
-		if mode == "car":
-			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s tirer par la fenêtre · %s sortir" % [
-				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("driveby"), p.call("action")])
-		else:
-			hud.set_help("%s action · %s frapper / tirer · %s viser (+ %s : roulade) · %s courir\n%s / %s arme (%s maintenu : roue) · Stick droit : vue · %s carte · %s téléphone · %s menu" % [
-				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("map"), p.call("phone"), p.call("menu")])
 	elif mode == "car":
-		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · F : tirer par la fenêtre · E : sortir")
+		hud.set_help("%s sortir   ·   %s toutes les commandes" % [Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
 	else:
-		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Ctrl : roulade\nTab : arme (maintenu : roue) · V : carte · T : téléphone · O : tenue · J / L : vue · Échap : menu")
+		hud.set_help("%s courir   ·   %s action   ·   %s toutes les commandes" % [Controls.pad("run") if pad else "Maj", Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
+
+
+## Secondes d'aide restantes, à pied et au volant.
+var _help_seen := {}
+
+
+# ————————————————————————— Mise au point —————————————————————————
+
+## Flou maquette réglé dans les options (coupé en qualité basse) et couleurs selon l'heure.
+func _focus_lens() -> void:
+	var mat := _tilt.material as ShaderMaterial
+	# Recherché, le flou s'allège : on doit voir venir les agents et les voitures.
+	_lens = move_toward(_lens, 0.45 if police.stars > 0 else 1.0, get_process_delta_time())
+	mat.set_shader_parameter("blur", Settings.blur * _lens if _quality > 0 else 0.0)
+	mat.set_shader_parameter("night", smoothstep(2.0, 3.0, _sky.moment))
+
+
+var _lens := 1.0
+var _fps_wait := 0.0
+
+
+## Compteur demandé dans les options : images par seconde, triangles et appels de dessin.
+func _count_fps(delta: float) -> void:
+	_fps_wait -= delta
+	if _fps_wait > 0.0:
+		return
+	_fps_wait = 0.5
+	hud.set_fps("" if not Settings.show_fps else "%d images/s · %.1f M triangles · %d appels · qualité %d" % [Engine.get_frames_per_second(),
+		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1e6, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), _quality])
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -3275,10 +3310,13 @@ func _set_quality(level: int) -> void:
 	_decor.grass_visible = level > 0
 	for g in _decor.grass_meshes:
 		g.visible = level > 0
-	_tilt.visible = level > 0
-	(_tilt.material as ShaderMaterial).set_shader_parameter("strength", 1.0 if level == 2 else 0.75)
+	# En qualité basse, le rendu moderne garde ses couleurs (sans flou) : elles ne coûtent presque rien.
+	_tilt.visible = level > 0 or modern
+	_lanterns.set_count([0, 14, 26][level] if modern else 0)
+	_decor.soften_pools(0.0 if modern and level > 0 else 1.0)
 	# Pas de rendu en résolution réduite : en mode Compatibility il délave les couleurs.
-	RenderingServer.directional_shadow_atlas_set_size(2048 if level == 2 else 1024, true)
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][level] if modern else (2048 if level == 2 else 1024), true)
+	_env.ssao_enabled = modern and level > 0
 	_sun.shadow_blur = 1.5 if level > 0 else 0.5
 	_env.glow_enabled = level > 0
 

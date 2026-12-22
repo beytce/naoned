@@ -15,6 +15,8 @@ const C := preload("res://scripts/render/palette.gd")
 
 var _panel: PanelContainer
 var _confirm: PanelContainer
+## Liste des commandes, avec les boutons de la manette branchée.
+var _keys: PanelContainer
 var _resume: Button
 var _no: Button
 var is_open := false
@@ -41,7 +43,7 @@ func _ready() -> void:
 	_panel = _card()
 	center.add_child(_panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 7)
 	box.custom_minimum_size.x = 300
 	_panel.add_child(box)
 	box.add_child(_title("Pause"))
@@ -60,16 +62,22 @@ func _ready() -> void:
 	var restart := _button("Recommencer cette partie", Color.WHITE, C.INK)
 	restart.pressed.connect(_ask_confirm)
 	box.add_child(restart)
+	var commands := _button("Commandes", Color.WHITE, C.INK)
+	commands.pressed.connect(_show_keys)
+	box.add_child(commands)
 	var title := _button("Écran titre", Color.WHITE, C.INK)
 	title.pressed.connect(func(): title_requested.emit())
 	box.add_child(title)
-	MenuKit.chain([_resume, opts, restart, title])
+	MenuKit.chain([_resume, wear, face, opts, restart, commands, title])
 	var note := Label.new()
 	note.text = "La partie se sauvegarde toute seule."
 	note.add_theme_font_size_override("font_size", 13)
 	note.add_theme_color_override("font_color", Color(C.INK, 0.7))
 	box.add_child(note)
 
+	_keys = _card()
+	_keys.visible = false
+	center.add_child(_keys)
 	_confirm = _card()
 	_confirm.visible = false
 	center.add_child(_confirm)
@@ -114,7 +122,7 @@ func _title(text: String) -> Label:
 func _button(text: String, bg: Color, fg: Color) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size.y = 46
+	b.custom_minimum_size.y = 42
 	_style(b, bg, fg)
 	return b
 
@@ -137,6 +145,7 @@ func open() -> void:
 	visible = true
 	_panel.visible = true
 	_confirm.visible = false
+	_keys.visible = false
 	_resume.grab_focus()
 
 
@@ -151,8 +160,56 @@ func _ask_confirm() -> void:
 	_no.grab_focus()
 
 
+## Les commandes à pied et au volant (elles ne restent plus affichées pendant le jeu).
+func _show_keys() -> void:
+	for c in _keys.get_children():
+		c.queue_free()
+	var p := func(k: String) -> String: return Controls.pad(k)
+	var foot := [["Marcher", "ZQSD"], ["Courir", "Maj"], ["Action", "E"], ["Frapper, tirer", "Espace"], ["Viser", "C"], ["Roulade", "Ctrl"],
+		["Changer d'arme (maintenu : roue)", "Tab"], ["Tourner la vue", "J / L"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
+	var car := [["Accélérer, freiner", "Z / S"], ["Frein à main", "Espace"], ["Klaxon", "H"], ["Tirer par la fenêtre", "F"], ["Sortir", "E"]]
+	if Controls.last_device == "gamepad":
+		foot = [["Marcher", "Stick gauche"], ["Courir", p.call("run")], ["Action", p.call("action")], ["Frapper, tirer", p.call("attack")], ["Viser", p.call("lt")],
+			["Roulade", "%s + %s" % [p.call("lt"), p.call("run")]], ["Changer d'arme (%s maintenu : roue)" % p.call("rb"), "%s / %s" % [p.call("lb"), p.call("rb")]],
+			["Tourner la vue", "Stick droit"], ["Carte", p.call("map")], ["Téléphone", p.call("phone")]]
+		car = [["Accélérer, freiner", "%s / %s" % [p.call("rt"), p.call("lt")]], ["Frein à main", p.call("handbrake")], ["Klaxon", p.call("horn")],
+			["Tirer par la fenêtre", p.call("driveby")], ["Sortir", p.call("action")]]
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	_keys.add_child(box)
+	box.add_child(MenuKit.title("Commandes", 26))
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 34)
+	box.add_child(cols)
+	for part: Array in [["À pied", foot], ["Au volant", car]]:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 16)
+		grid.add_theme_constant_override("v_separation", 5)
+		var col := VBoxContainer.new()
+		var head := MenuKit.note(part[0], 15)
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		col.add_child(head)
+		col.add_child(grid)
+		cols.add_child(col)
+		for row: Array in part[1]:
+			for k in 2:
+				var l := Label.new()
+				l.text = row[k]
+				l.add_theme_font_size_override("font_size", 14)
+				l.add_theme_color_override("font_color", C.INK if k == 1 else Color(C.INK, 0.72))
+				grid.add_child(l)
+	var back := _button("Retour", C.TEAL, Color.WHITE)
+	back.pressed.connect(_close_confirm)
+	box.add_child(back)
+	_panel.visible = false
+	_keys.visible = true
+	back.grab_focus()
+
+
 func _close_confirm() -> void:
 	_confirm.visible = false
+	_keys.visible = false
 	_panel.visible = true
 	_resume.grab_focus()
 
@@ -169,7 +226,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if is_open and event.is_action_pressed("ui_cancel"):
-		if _confirm.visible:
+		if _confirm.visible or _keys.visible:
 			_close_confirm()
 		else:
 			resumed.emit()

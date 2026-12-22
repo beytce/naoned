@@ -112,6 +112,7 @@ func set_boat(def: Dictionary) -> void:
 func _build_boat(style: String) -> void:
 	_boat = BOATS[style]
 	_hull = MeshInstance3D.new()
+	_hull.lod_bias = 0.6
 	_hull.material_override = boat_material
 	body.add_child(_hull)
 	var spec := preload("res://data/vehicles.gd").spec(style)
@@ -207,6 +208,7 @@ func sync_cargo(cargo: Array) -> void:
 			spots = spots + [Vector3(x - 0.7 * (k / 6), (0.98 if _style == "chalutier" else 1.28) + 0.42 * ((k / 3) % 2), -0.7 + 0.7 * (k % 3))]
 	for k in mini(cargo.size(), spots.size()):
 		var mi := MeshInstance3D.new()
+		mi.lod_bias = 0.6
 		mi.mesh = _kit_mesh("crate_" + String(cargo[k].good), {})
 		mi.material_override = boat_material
 		mi.position = spots[k]
@@ -362,6 +364,7 @@ func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, own
 		if mesh == null:
 			continue
 		var mi := MeshInstance3D.new()
+		mi.lod_bias = 0.6
 		mi.mesh = mesh
 		mi.position = pos
 		match group:

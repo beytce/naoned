@@ -10,6 +10,10 @@ const C := preload("res://scripts/render/palette.gd")
 var _kit := MeshKit.new()
 ## Halo au sol sous chaque réverbère, la nuit.
 var _pools: Array = []
+## Points lumineux [position, sorte, …] de ce qui est construit en permanence (boutiques) ; ceux des
+## carreaux sont dans t.lamps. Lus par NightLights.
+var _fixed_lamps: Array = []
+var _lamps: Array = _fixed_lamps
 ## Matériaux qui brillent la nuit (lus par render/sky_light.gd).
 var glow_materials: Array[ShaderMaterial] = []
 var _rng := RandomNumberGenerator.new()
@@ -183,7 +187,8 @@ var _tree_cells := {}
 
 
 func _number_houses() -> void:
-	for b: Dictionary in _world.zone.buildings:
+	for raw: Dictionary in _world.zone.buildings:
+		var b := Refit.dress(raw)
 		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
 		var curved := _world.is_curved(c)
 		var base := _door_lift(b, c) if curved else 0.0
@@ -298,7 +303,7 @@ func _tile(key: Vector2i) -> Dictionary:
 	if not _tiles.has(key):
 		_tiles[key] = {"key": key, "rect": Rect2(Vector2(key) * TILE, Vector2(TILE, TILE)), "pieces": [], "roads": [],
 			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null, "multi": {}, "rural": {},
-			"steps": [], "step": 0, "kit": null, "grass_kit": null, "pools": []}
+			"steps": [], "step": 0, "kit": null, "grass_kit": null, "pools": [], "lamps": []}
 	return _tiles[key]
 
 
@@ -449,8 +454,27 @@ func _start(t: Dictionary) -> void:
 	t.kit = MeshKit.new()
 	t.grass_kit = MeshKit.new()
 	t.pools = []
+	t.lamps = []
 	t.step = 0
 	t.steps = _plan(t)
+
+
+## Un point lumineux, donné dans le repère de l'objet en cours de construction.
+func _light(at: Vector3, kind: String) -> void:
+	_lamps.append([_kit.frame * at, kind])
+
+
+## Tous les points lumineux des carreaux construits.
+func near_lamps() -> Array:
+	var out := [_fixed_lamps]
+	for key: Vector2i in _built:
+		out.append(_tiles[key].lamps)
+	return out
+
+
+## Taches peintes sous les réverbères : pleines sans vraies lumières, à peine visibles avec.
+func soften_pools(k: float) -> void:
+	_pool_mat.set_shader_parameter("strength", k)
 
 
 ## Une étape de construction du carreau en cours.
@@ -461,10 +485,12 @@ func _step() -> void:
 	_into = t.node
 	_kit = t.grass_kit if job[0] == "grass" else t.kit
 	_pools = t.pools
+	_lamps = t.lamps
 	_rng.seed = hash(Vector3i(t.key.x, t.key.y, t.step))
 	(job[1] as Callable).call()
 	_unlift()
 	_into = root
+	_lamps = _fixed_lamps
 	if t.step >= t.steps.size():
 		_finish(t)
 		_current = {}
@@ -507,6 +533,8 @@ func _plan(t: Dictionary) -> Array:
 			jobs.append(["", func() -> void: _board(pr, near)])
 		if _world.terrain.active():
 			jobs.append(["streets", func() -> void: _covers(pr)])
+			if Refit.covers(pr.get_center(), pr.size.length() / 2.0):
+				jobs.append(["overhead", func() -> void: _strings(pr)])
 			jobs.append(["grass", func() -> void: _fallen_leaves(t.props)])
 	jobs.append(["marks", func() -> void:
 		for r in t.roads:
@@ -556,6 +584,20 @@ func _plan(t: Dictionary) -> Array:
 				_station(st)
 				_unlift()])
 	return jobs
+
+
+## Guirlandes d'ampoules tendues entre les façades d'une rue refaite.
+func _strings(r: Rect2) -> void:
+	# Mur le plus proche depuis p dans la direction d (à 13 m au plus).
+	var wall := func(p: Vector2, d: Vector2) -> Vector2:
+		for k in range(4, 27):
+			var q := p + d * k * 0.5
+			for c in _world.colliders_near(q, 0.1):
+				if c.tag == "building" and ZoneWorld.push_out(q, 0.05, c) != Vector2.ZERO:
+					return p + d * (k * 0.5 - 0.35)
+		return Vector2.INF
+	Refit.overhead(_kit, r, _world.base_at, wall,
+		func(at: Vector3, kind: String) -> void: _lamps.append([at, kind]))
 
 
 ## Végétation spontanée d'un morceau : touffes d'herbe, fleurs et buissons dans les jardins et sur les talus.
@@ -809,7 +851,8 @@ func _build_far(t: Dictionary) -> void:
 					vc.append(col[k])
 					vp.append(pat[a])
 		_kit.add_triangles(verts, vn, vc, vp, PackedFloat32Array(), va)
-	for b: Dictionary in t.buildings:
+	for raw: Dictionary in t.buildings:
+		var b := Refit.dress(raw)
 		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
 		var rot := deg_to_rad(float(b.get("rot", 0.0))) if _world.is_curved(c) else 0.0
 		var lo := _world.base_at(c)
@@ -981,7 +1024,10 @@ func _crossing_draped(city: CityBuilder, pair: Array) -> void:
 		var p := a + dir * d
 		var under := city.layer_at(p)
 		if not under.is_empty() and under.layer == "road":
-			city.paint(p, along, 2.4, 0.4, C.MARKING)
+			if Refit.on_street(p):
+				city.paint(p, along, 2.4, 0.42, Refit.D.INLAY, P.inlay)
+			else:
+				city.paint(p, along, 2.4, 0.4, C.MARKING)
 		d += 0.75
 
 
@@ -1220,6 +1266,8 @@ func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 		elif k == door_bay:
 			put.call("door_1" if look.wide_door else "door_0", t, y0, paint)
 			put.call("lantern_0", t + (0.95 if look.wide_door else 0.8), y0 + 2.5, {}, true)
+			var lq: Vector2 = place.call(t + 0.9, 0.55)[0]
+			_light(Vector3(lq.x, y0 + 2.5, lq.y), "wall")
 		else:
 			put.call("window_0", t, y0 + 1.0, paint, _rng.randf() < 0.6)
 			if shutters:
@@ -1247,6 +1295,13 @@ func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 					put.call("ac_0", t, level + 0.05)
 	if door and not look.shop.is_empty():
 		_shop_ground(b, side, length, bays[door_bay], look)
+	if door and look.has("refit"):
+		var dress := func(model: String, t: float, y: float, colors := {}, scale := 1.0, out := 0.0) -> void:
+			var at: Array = place.call(t, out)
+			PlantKit.place(_kit, model, Vector3(at[0].x, y, at[0].y), at[1], Vector3.ONE * scale, 1.0, colors, true)
+		Refit.facade(b, length, bays, door_bay, look, dress, func(t: float, y: float, out: float, kind: String) -> void:
+			var q: Vector2 = place.call(t, out)[0]
+			_light(Vector3(q.x, y, q.y), kind))
 	# Gouttières aux deux angles de la façade sur rue.
 	if door:
 		for t in [0.12, length - 0.12]:
@@ -1262,7 +1317,7 @@ const SHOPS := preload("res://data/storefronts.gd")
 ## nom, grandes vitrines éclairées le soir, porte vitrée, store rayé, enseigne en drapeau.
 func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, look: Dictionary) -> void:
 	var def: Dictionary = SHOPS.KINDS.get(String(look.shop.kind), SHOPS.KINDS.epicerie)
-	var color := Color(def.color)
+	var color := Color(String(Refit.D.AWNINGS.get(String(look.shop.kind), def.color))) if look.has("refit") else Color(def.color)
 	var frame := color.darkened(0.3)
 	var horizontal := side == "s" or side == "n"
 	var out_dir: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[side]
@@ -1296,6 +1351,8 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 	var pk := 0.0
 	while pk < length:
 		_pools.append(at.call(minf(length / 2.0, 2.0) + pk, 2.0))
+		var lit: Vector2 = at.call(minf(length / 2.0, 2.0) + pk, 1.5)
+		_light(Vector3(lit.x, CURB + 2.0, lit.y), "shop")
 		pk += 5.0
 	# Porte vitrée dans son encadrement.
 	_kit.glow = 1.0
@@ -1305,7 +1362,7 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 		slab.call(t_door + sx * dw / 2.0, 0.05, CURB, 0.1, 2.4, 0.1, frame, 0.02)
 	slab.call(t_door, 0.05, CURB + 2.35, dw + 0.1, 0.1, 0.1, frame, 0.02)
 	# Store en toile rayée, au-dessus des vitrines.
-	if def.get("awning", false):
+	if def.get("awning", false) or look.has("refit"):
 		var stripes := maxi(2, floori((length - 0.6) / 0.5))
 		var sw := (length - 0.6) / stripes
 		var tilt := Vector3(out_dir.y * 0.3, 0, -out_dir.x * 0.3)
@@ -1318,7 +1375,7 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 			_kit.box(e.x, top - 1.36, e.y, sw if horizontal else 0.04, 0.22, 0.04 if horizontal else sw, col, 0.0)
 	# Enseigne en drapeau : croix verte de la pharmacie, losange rouge du tabac.
 	var flag := String(def.get("flag", ""))
-	if flag != "":
+	if flag != "" and not look.has("refit"):
 		var q: Vector2 = at.call(0.5, 0.45)
 		var y := top + 0.35
 		_kit.box(q.x, y - 0.03, q.y, 0.06 if horizontal else 0.5, 0.06, 0.5 if horizontal else 0.06, Color("#3a3a3a"))
@@ -1349,7 +1406,8 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
 ## de pierre jusqu'au point le plus bas du terrain.
-func _place_building(b: Dictionary) -> void:
+func _place_building(raw: Dictionary) -> void:
+	var b := Refit.dress(raw)
 	var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
 	_bc = c
 	_brot = 0.0
@@ -1401,6 +1459,15 @@ func _building(b: Dictionary) -> void:
 		"flowers": 16 if style in ["panier", "plage", "pralines", "village"] else 5,
 		"shop": b.get("shop", {}),
 	}
+	var refit: bool = b.get("refit", false)
+	if refit:
+		roof_color = Color(b.roof_color)
+		look.shutters = true
+		look.balcony = h % 4 != 1
+		look.flowers = 0
+		look.shutter_color = Color(Refit.D.SHUTTERS[(h / 7) % Refit.D.SHUTTERS.size()])
+		look.door_color = Color(Refit.D.DOORS[(h / 3) % Refit.D.DOORS.size()])
+		look.refit = true
 	if b.has("use"):
 		YardKit.work_building(_kit, b, top, _blind)
 		return
@@ -1423,6 +1490,8 @@ func _building(b: Dictionary) -> void:
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				_kit.box(cx + sx * (b.w / 2.0 - 0.2), CURB + 0.55, cz + sz * (b.h / 2.0 - 0.2), 0.5, top - 1.1, 0.5, band)
+	if refit:
+		Refit.trim(_kit, b, cx, cz, top, color)
 	for side in ["n", "s", "e", "w"]:
 		_facade(b, side, b.get("door", "") == side, look)
 	var over := 0.35
@@ -1439,13 +1508,15 @@ func _building(b: Dictionary) -> void:
 			var base := top - drop
 			_genoise(cx, cz, b.w, b.h, top, along_x, roof_color)
 			_kit.pattern = P.roof
-			_kit.shape(MeshKit.gable_arrays(length, (half + over) * 2, rise, false), Vector3(cx, base, cz), roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			_kit.shape(MeshKit.gable_arrays(length, (half + over) * 2, rise, false), Vector3(cx, base, cz), roof_color.darkened(0.45) if refit else roof_color, Vector3(0, 0.0 if along_x else PI / 2, 0))
+			if refit:
+				Refit.tiles(_kit, Transform3D(Basis(Vector3.UP, 0.0 if along_x else PI / 2), Vector3(cx, base, cz)), length, (half + over) * 2, rise, roof_color, false, _bid)
 			# Pignons : le mur monte en triangle sous le toit.
 			_kit.pattern = P.plaster
 			_kit.shape(MeshKit.gable_ends(length - over * 2, half * 2, rise - drop - 0.02), Vector3(cx, top, cz), color, Vector3(0, 0.0 if along_x else PI / 2, 0))
 			_kit.pattern = P.plain
 			var cs := Vector2((b.w * 0.28) if along_x else 0.0, 0.0 if along_x else b.h * 0.28) * (1.0 if h % 2 == 0 else -1.0)
-			PlantKit.place(_kit, "chimney_0", Vector3(cx + cs.x, base + rise * 0.55, cz + cs.y), 0.0 if along_x else PI / 2)
+			PlantKit.place(_kit, "chimney_0", Vector3(cx + cs.x, base + rise * 0.55, cz + cs.y), 0.0 if along_x else PI / 2, Vector3.ONE, 1.0, Refit.chimney(color) if refit else {})
 			YardKit.pitched_extras(_kit, b, base, rise, half, over, along_x)
 		"mansard":
 			YardKit.mansard(_kit, b, top, _blind)
@@ -1462,9 +1533,15 @@ func _building(b: Dictionary) -> void:
 			_genoise(cx, cz, b.w, b.h, top, true, roof_color)
 			_genoise(cx, cz, b.w, b.h, top, false, roof_color)
 			_kit.pattern = P.roof
-			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, rise), Vector3(cx, top - drop, cz), roof_color)
+			_kit.shape(MeshKit.hip_arrays(b.w + over * 2, b.h + over * 2, rise), Vector3(cx, top - drop, cz), roof_color.darkened(0.45) if refit else roof_color)
+			if refit:
+				var wide: bool = b.w >= b.h
+				Refit.tiles(_kit, Transform3D(Basis(Vector3.UP, 0.0 if wide else PI / 2), Vector3(cx, top - drop, cz)),
+					maxf(b.w, b.h) + over * 2, minf(b.w, b.h) + over * 2, rise, roof_color, true, _bid)
 			_kit.pattern = P.plain
-			PlantKit.place(_kit, "chimney_0", Vector3(cx + b.w * 0.2, top - drop + rise * 0.45, cz - b.h * 0.12), 0.0)
+			PlantKit.place(_kit, "chimney_0", Vector3(cx + b.w * 0.2, top - drop + rise * 0.45, cz - b.h * 0.12), 0.0, Vector3.ONE, 1.0, Refit.chimney(color) if refit else {})
+		"terrace":
+			Refit.terrace(_kit, b, cx, cz, top, color)
 		_:
 			# Toit-terrasse : acrotère avec couvertine de pierre, sol gravillonné, quelques équipements.
 			var gravel := Color("#a19d95")
@@ -1578,6 +1655,7 @@ func _prop(p: Dictionary) -> void:
 			if not loose_props:
 				PlantKit.place(_kit, "lamp_0", Vector3(px, CURB, pz), ry)
 			_pools.append(Vector2(px, pz))
+			_light(Vector3(px, CURB + 3.4, pz), "lamp")
 		"bench":
 			PlantKit.place(_kit, "bench_0", Vector3(px, CURB, pz), ry)
 		"traffic_light":
@@ -1612,6 +1690,7 @@ func _prop(p: Dictionary) -> void:
 		"bus_shelter":
 			PlantKit.place(_kit, "bus_shelter_0", Vector3(px, CURB, pz), ry)
 			_pools.append(Vector2(px, pz))
+			_light(Vector3(px, CURB + 2.1, pz), "shelter")
 		"bus_pole":
 			if not loose_props:
 				PlantKit.place(_kit, "bus_pole_0", Vector3(px, CURB, pz), ry)

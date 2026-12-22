@@ -5,7 +5,7 @@ extends Node3D
 ## seul maillage, avec une seule matière (figure.gdshader) : peu d'appels de dessin par personne.
 
 ## Taille réelle (1,75 m environ) ; tête un peu grosse, façon figurine.
-const SCALE := 1.73
+const SCALE := 1.86
 const FIGURE_SHADER := preload("res://scripts/render/figure.gdshader")
 const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
 
@@ -26,9 +26,11 @@ const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled",
 	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
 const HIP := Vector3(0, 0.36, 0.082)
 const SHOULDER := Vector3(0, 0.752, 0.178)
-const HEAD_Y := 1.1
+const HEAD_Y := 1.055
+## Tête à environ un tiers de la figurine (étape 32) : mignon, mais adulte.
+const HEAD_SIZE := 0.8
 ## Sommet du crâne (coiffure comprise), debout.
-const HEAD_TOP := 1.45
+const HEAD_TOP := 1.345
 const HAND := Vector3(0.03, -0.178, 0.0)
 ## Ce qui se tient canon vers l'avant.
 const GUNS := ["pistol", "shotgun", "taser", "revolver", "smg", "sniper", "pepper"]
@@ -243,7 +245,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		pose = "check"
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
-	head.scale = Vector3(1.0 / build, 1, 1.0 / build)
+	head.scale = Vector3(1.0 / build, 1, 1.0 / build) * HEAD_SIZE
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
 	# Ombre de contact douce sous la figurine (posée au sol, ne suit pas le corps qui tombe).
 	shadow = BlobShadow.make(Vector2(0.62, 0.56) * build, 0.45)
@@ -349,6 +351,8 @@ func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary) 
 	var mi := MeshInstance3D.new()
 	mi.mesh = _merged[key]
 	mi.material_override = _material()
+	# Une figurine fait quelques dizaines de pixels : version allégée dès que l'écart ne se voit plus.
+	mi.lod_bias = 0.45
 	parent.add_child(mi)
 	return mi
 
@@ -426,6 +430,22 @@ func _material() -> ShaderMaterial:
 func set_xray(on: bool) -> void:
 	_xray = on
 	_dress(self, _material())
+
+
+## Ombre portée du soleil : seulement pour les figurines proches (les autres gardent leur ombre de contact).
+func set_shadow(on: bool) -> void:
+	if on == _casts:
+		return
+	_casts = on
+	var todo: Array[Node] = [body]
+	while not todo.is_empty():
+		var n: Node = todo.pop_back()
+		todo.append_array(n.get_children())
+		if n is MeshInstance3D and n != shadow:
+			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+var _casts := true
 
 
 ## Couleur du ciel dans les reflets (jour, soir, nuit).

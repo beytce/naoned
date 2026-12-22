@@ -71,9 +71,9 @@ const SPAWN_AWAY := 40.0
 const BODY_TIME := 4.0
 const FADE_TIME := 2.0
 
-## Uniforme des agents (la casquette prend la couleur de la chemise).
+## Uniforme des agents : bleu nuit, casquette crème à visière sombre — on les reconnaît de loin, même la nuit.
 const POLICE_LOOK := {
-	"shirt": "#7fa3cf", "pants": "#2b3a5c", "hair_style": "police", "cap": "#2f4170", "outfit": "uniform", "shoes": "#22242c",
+	"shirt": "#34508c", "pants": "#26355a", "hair_style": "police", "cap": "#f2ead6", "outfit": "uniform", "shoes": "#22242c",
 }
 
 var world: ZoneWorld

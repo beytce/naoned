@@ -1,88 +1,104 @@
 class_name SkyLight
 extends RefCounted
-## La lumière suit l'heure, façon cinéma : soleil franc et chaud, ombres froides et bleutées,
-## heure dorée longue le matin et le soir (le soleil descend, les ombres s'allongent),
-## nuit bleu nuit assez claire pour jouer. Réverbères et fenêtres s'allument.
+## La lumière suit l'heure, façon maquette photographiée (étape 32) : soleil chaud et rasant, ombres
+## bleu-violet jamais grises, heure dorée longue le soir, crépuscule prune, nuit bleu nuit où les
+## lanternes éclairent vraiment (NightLights).
+## Quatre moments : 0 plein jour, 1 heure dorée, 2 crépuscule, 3 nuit ; entre deux, on mélange.
 
-## Teintes : jour, heure dorée / crépuscule, nuit.
-const SKY := [Color("#a8d3ee"), Color("#f0b080"), Color("#1d2440")]
-const AMBIENT := [Color("#bfd0e6"), Color("#d8c2b8"), Color("#7c86a8")]
-const AMBIENT_ENERGY := [0.58, 0.56, 0.52]
-const SUN := [Color("#fff0d2"), Color("#ffc491"), Color("#b4c0e0")]
-const SUN_ENERGY := [0.92, 0.78, 0.16]
-const FOG := [Color("#cfe3ee"), Color("#ecc4a0"), Color("#263048")]
+const SKY := [Color("#9cc4de"), Color("#e79a63"), Color("#7a5a8e"), Color("#141c3a")]
+## Ce qui éclaire les ombres : le ciel (bleu-violet), et par-dessous le rebond du sol chaud (fill).
+const AMBIENT := [Color("#a4acdc"), Color("#847fd6"), Color("#6c68bd"), Color("#5566b4")]
+const AMBIENT_ENERGY := [0.5, 0.5, 0.54, 0.7]
+const SUN := [Color("#ffe0ae"), Color("#ffb069"), Color("#ff7a4a"), Color("#8fa6e8")]
+const SUN_ENERGY := [1.35, 1.55, 0.6, 0.24]
+const FILL := [Color("#ffcf9c"), Color("#ff9d6a"), Color("#d98aa0"), Color("#5a6cc0")]
+const FILL_ENERGY := [0.2, 0.2, 0.14, 0.07]
+const FOG := [Color("#d9d3c4"), Color("#e9a578"), Color("#7d6196"), Color("#1d2748")]
+const FOG_DENSITY := [0.0011, 0.0017, 0.0020, 0.0018]
+const EXPOSURE := [0.9, 0.88, 0.98, 1.15]
 
 var env: Environment
 var sun: DirectionalLight3D
+## Rebond chaud, sans ombre, face au soleil (créé ici, à ajouter à la scène).
+var fill := DirectionalLight3D.new()
 ## Matériaux du décor qui brillent la nuit (paramètre de shader « night »).
 var glow_materials: Array[ShaderMaterial] = []
+## Lanternes et vitrines allumées : 0…1.
+var lit := 0.0
+## Moment de la journée (0…3) après le dernier apply().
+var moment := 0.0
 
 
 func _init(e: Environment, s: DirectionalLight3D) -> void:
 	env = e
 	sun = s
+	fill.shadow_enabled = false
+	fill.light_specular = 0.0
+	fill.name = "Rebond"
 
 
-static func _blend(list: Array, dark: float) -> Variant:
-	# 0 → jour, 0.5 → heure dorée, 1 → nuit.
-	if dark <= 0.5:
-		return lerp(list[0], list[1], dark * 2.0)
-	return lerp(list[1], list[2], (dark - 0.5) * 2.0)
+static func _blend(list: Array, m: float) -> Variant:
+	var i := clampi(floori(m), 0, list.size() - 2)
+	return lerp(list[i], list[i + 1], clampf(m - i, 0.0, 1.0))
+
+
+## Moment de la journée : la lumière dore dès le milieu de l'après-midi, le crépuscule suit l'obscurité.
+static func moment_at(dark: float, hour: float) -> float:
+	var golden := smoothstep(14.5, 18.6, hour) if hour > 12.0 else 0.85 * (1.0 - smoothstep(7.5, 10.0, hour))
+	if dark <= 0.0:
+		return golden
+	return maxf(golden, 1.0) + (dark * 2.0 if dark <= 1.0 else 2.0)
 
 
 ## hour : heure de la journée (le soleil se déplace d'est en ouest).
 func apply(dark: float, hour := 13.0) -> void:
-	# L'heure dorée dure aussi un peu en début et fin de journée, avant le crépuscule.
-	var golden := smoothstep(15.5, 19.5, hour) * 0.6 + (1.0 - smoothstep(6.5, 9.5, hour)) * 0.5
-	var warmth := maxf(dark, golden)
-	if dark >= 0.5:
-		warmth = dark
-	env.background_color = _blend(SKY, warmth)
-	env.ambient_light_color = _blend(AMBIENT, warmth)
-	env.ambient_light_energy = _blend(AMBIENT_ENERGY, warmth)
-	env.fog_light_color = _blend(FOG, warmth)
-	sun.light_color = _blend(SUN, warmth)
-	sun.light_energy = _blend(SUN_ENERGY, dark)
-	# Course du soleil : bas à l'est le matin, haut à midi, bas à l'ouest le soir.
-	# Le soleil est au sud, comme en vrai : façades au sud (face à la caméra) en pleine lumière,
-	# ombres vers le nord.
+	var m := moment_at(dark, hour)
+	moment = m
+	env.background_color = _blend(SKY, m)
+	env.ambient_light_color = _blend(AMBIENT, m)
+	env.ambient_light_energy = _blend(AMBIENT_ENERGY, m)
+	env.fog_light_color = _blend(FOG, m)
+	env.fog_density = _blend(FOG_DENSITY, m)
+	env.tonemap_exposure = _blend(EXPOSURE, m)
+	sun.light_color = _blend(SUN, m)
+	sun.light_energy = _blend(SUN_ENERGY, m)
+	fill.light_color = _blend(FILL, m)
+	fill.light_energy = _blend(FILL_ENERGY, m)
+	# Course du soleil : bas à l'est le matin, plus haut à midi, bas à l'ouest le soir, toujours au sud
+	# (façades face à la caméra en pleine lumière). Jamais très haut : les ombres restent longues.
 	var t := clampf((hour - 6.0) / 15.0, 0.0, 1.0)
-	var elevation := lerpf(16.0, 62.0, sin(t * PI))
-	var azimuth := lerpf(62.0, -62.0, t)
-	if dark >= 0.99:
-		elevation = 55.0
-		azimuth = 25.0
+	var elevation := lerpf(20.0, 50.0, sin(t * PI))
+	var azimuth := lerpf(64.0, -64.0, t)
+	if m >= 2.0:
+		# La lune prend le relais, de l'autre côté.
+		var k := smoothstep(2.0, 3.0, m)
+		elevation = lerpf(elevation, 52.0, k)
+		azimuth = lerpf(azimuth, 38.0, k)
 	sun.rotation = Vector3(deg_to_rad(-elevation), deg_to_rad(azimuth), 0)
-	env.glow_intensity = lerpf(0.35, 0.9, dark)
-	# Les lumières s'allument pendant le crépuscule.
-	var lit := smoothstep(0.3, 0.8, dark)
-	for m in glow_materials:
-		m.set_shader_parameter("night", lit)
+	fill.rotation = Vector3(deg_to_rad(-28.0), deg_to_rad(azimuth * -0.6), 0)
+	sun.shadow_opacity = 1.0
+	env.glow_intensity = lerpf(0.35, 0.8, smoothstep(0.6, 2.4, m))
+	# Les lanternes s'allument dès la fin de l'heure dorée.
+	lit = smoothstep(0.75, 1.7, m)
+	for g in glow_materials:
+		g.set_shader_parameter("night", lit)
 
 
 ## Météo par-dessus l'heure (à appeler après apply) : ciel couvert gris, soleil voilé, brume,
 ## sol mouillé et vent pour le shader du décor ; flash : éclair (0…1).
 func weather(clouds: float, rain: float, wet: float, wind: float, flash := 0.0) -> void:
-	var grey := Color("#8d96a3")
-	var k := clouds * 0.8
+	var grey := Color("#8b8a9c")
+	var k := clouds * 0.8 * (1.0 - 0.6 * smoothstep(2.0, 3.0, moment))
 	env.background_color = env.background_color.lerp(grey.darkened(0.25 * rain), k)
-	env.ambient_light_color = env.ambient_light_color.lerp(Color("#a9b3c2"), k * 0.8)
+	env.ambient_light_color = env.ambient_light_color.lerp(Color("#a5a6c0"), k * 0.7)
 	env.fog_light_color = env.fog_light_color.lerp(grey, k)
-	env.fog_density = _base_fog * (1.0 + 2.5 * rain)
+	env.fog_density *= 1.0 + 1.5 * rain
 	sun.light_energy *= 1.0 - 0.72 * clouds
-	sun.shadow_opacity = 1.0 - 0.65 * clouds
-	env.ambient_light_energy = env.ambient_light_energy * (1.0 + 0.25 * clouds) + flash * 2.5
+	sun.shadow_opacity = 1.0 - 0.6 * clouds
+	env.ambient_light_energy = env.ambient_light_energy * (1.0 + 0.35 * clouds) + flash * 2.5
 	var tint: Color = env.background_color
 	for m in glow_materials:
 		m.set_shader_parameter("wetness", wet)
 		m.set_shader_parameter("rain", rain)
 		m.set_shader_parameter("wind", wind)
 		m.set_shader_parameter("sky_tint", tint)
-
-
-var _base_fog := -1.0
-
-
-## Mémorise la brume de départ, que la météo épaissit.
-func remember_base() -> void:
-	_base_fog = env.fog_density
