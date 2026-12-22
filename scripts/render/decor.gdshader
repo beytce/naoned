@@ -19,13 +19,18 @@ uniform float wind = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 
 #ifdef CUTAWAY
-// Trouée vers le joueur : les bâtiments entre la caméra et lui s'effacent en pointillé.
+// Trouée vers le joueur : le feuillage entre la caméra et lui s'efface en pointillé (les maisons s'abaissent).
 uniform vec3 cut_focus = vec3(0.0);
 uniform vec3 cut_cam = vec3(0.0, 50.0, 0.0);
 uniform float cut_radius = 0.0;
 #endif
 // Trame des sols (tools/make_ground_noise.gd) : r, g = taches douces, b = fissures, a = grain.
 uniform sampler2D ground_tex : repeat_enable, filter_linear_mipmap;
+
+// Maisons qui s'abaissent (HouseSink) : deux cases par maison — (sol, haut des murs, niveau), (centre x, z).
+uniform sampler2D houses : filter_nearest, repeat_disable, hint_default_black;
+const float LOW = 3.5;
+const float FLAT = 0.5;
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -36,6 +41,28 @@ varying vec3 at;
 varying float near;
 
 void vertex() {
+	int house = int(round(abs(CUSTOM0.x)));
+	if (house > 0) {
+		ivec2 cell = ivec2((house % 64) * 2, house / 64);
+		vec4 hs = texelFetch(houses, cell, 0);
+		if (CUSTOM0.x < 0.0) {
+			// Linge et guirlandes tendus vers cette maison : décrochés dès qu'elle bouge.
+			if (hs.z > 0.03) { VERTEX.y = hs.x - 6.0; }
+		} else if (hs.z > 0.001) {
+			// t0 : début du toit ; e : où il se pose. Entre les deux, les étages sont repliés.
+			float t0 = hs.y - 0.4;
+			float e1 = min(t0, hs.x + LOW);
+			float e = hs.z <= 1.0 ? mix(t0, e1, hs.z) : mix(e1, hs.x + FLAT, hs.z - 1.0);
+			if (VERTEX.y >= t0) {
+				VERTEX.y = e + (VERTEX.y - t0) * (hs.z <= 1.0 ? 1.0 : mix(1.0, 0.25, hs.z - 1.0));
+			} else if (VERTEX.y > e) {
+				// Balcons, volets, corniches repliés : rentrés dans la maison, sous le toit.
+				vec2 c = texelFetch(houses, cell + ivec2(1, 0), 0).xy;
+				VERTEX.y = e - 0.02;
+				VERTEX.xz = mix(VERTEX.xz, c, 0.25);
+			}
+		}
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	pat = UV.x;
@@ -557,7 +584,7 @@ vec3 bump(vec3 n, vec3 v, float h) {
 
 void fragment() {
 #ifdef CUTAWAY
-	if (!IN_SHADOW_PASS && cut_radius > 0.05 && wpos.y > cut_focus.y + 1.3) {
+	if (!IN_SHADOW_PASS && cut_radius > 0.05 && int(pat + 0.5) == 8 && wpos.y > cut_focus.y + 1.3) {
 		vec3 ax = cut_focus - cut_cam;
 		float len = length(ax);
 		ax /= len;

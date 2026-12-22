@@ -26,6 +26,10 @@ var frame := Transform3D.IDENTITY
 ## Hauteur du sol sous ce qui est ajouté ensuite (l'ombre au pied des murs part de là).
 var ground := 0.0
 var _uv2s := PackedVector2Array()
+## Maison à laquelle appartient ce qui est ajouté ensuite (HouseSink.number ; 0 : aucune) : elle s'abaisse
+## d'un bloc quand elle cache la rue. Négatif : tendu vers cette maison, caché dès qu'elle bouge.
+var house := 0
+var _houses := PackedFloat32Array()
 
 static var _cache := {}
 
@@ -47,6 +51,7 @@ func add_arrays(arrays: Array, xf: Transform3D, color: Color) -> void:
 		_colors.append(lin)
 		_uvs.append(Vector2(pattern, glow))
 		_uv2s.append(Vector2(ground, 0))
+		_houses.append(house)
 	if idx == null or (idx as PackedInt32Array).is_empty():
 		for i in v.size():
 			_indices.append(base + i)
@@ -87,6 +92,10 @@ func add_vertex_colored(arrays: Array, xf: Transform3D, tint := 1.0, paint := Co
 	_uvs.append_array(uv)
 	uv.fill(Vector2(g, 0))
 	_uv2s.append_array(uv)
+	var hs := PackedFloat32Array()
+	hs.resize(count)
+	hs.fill(house)
+	_houses.append_array(hs)
 	if idx == null or (idx as PackedInt32Array).is_empty():
 		for i in count:
 			_indices.append(base + i)
@@ -132,6 +141,7 @@ func add_triangles(verts: PackedVector3Array, normals: PackedVector3Array, color
 		else:
 			_uvs.append(Vector2(pat, coords[i].x))
 			_uv2s.append(Vector2(coords[i].y, coords[i].z))
+		_houses.append(house)
 		_indices.append(base + i)
 
 
@@ -153,9 +163,10 @@ func build() -> ArrayMesh:
 	arrays[Mesh.ARRAY_COLOR] = _colors
 	arrays[Mesh.ARRAY_TEX_UV] = _uvs
 	arrays[Mesh.ARRAY_TEX_UV2] = _uv2s
+	arrays[Mesh.ARRAY_CUSTOM0] = _houses
 	arrays[Mesh.ARRAY_INDEX] = _indices
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return mesh
 
 

@@ -105,6 +105,7 @@ func build() -> Node3D:
 	_pool_mat.shader = POOL_SHADER
 	glow_materials.append(_pool_mat)
 	_city = CityBuilder.new(_world)
+	_number_houses()
 	# Les morceaux de quartier de chaque carreau.
 	for d: Dictionary in ZoneWorld.districts_of(z):
 		var dr := Rect2(d.x, d.y, d.w, d.h)
@@ -171,6 +172,49 @@ func build() -> Node3D:
 		_open_sea()
 	_signal_lights()
 	return root
+
+
+# ———————————————————————— Maisons qui s'abaissent ————————————————————————
+
+## Qui s'abaisse pour laisser voir la rue du joueur (voir HouseSink).
+var sink := HouseSink.new()
+## Case de 32 m → arbres (x, z du tronc, hauteur du sol, taille).
+var _tree_cells := {}
+
+
+func _number_houses() -> void:
+	for b: Dictionary in _world.zone.buildings:
+		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+		var curved := _world.is_curved(c)
+		var base := _door_lift(b, c) if curved else 0.0
+		var roof: float = {"gable": 2.4, "hip": 2.6, "mansard": 2.7, "shed": 2.0, "spire": 6.0}.get(String(b.roof), 0.6)
+		var rot := deg_to_rad(float(b.get("rot", 0.0))) if curved else 0.0
+		var ridge := Vector2.INF
+		if b.roof == "hip":
+			ridge = Vector2.ZERO
+		elif b.roof == "gable":
+			# Comme dans _building : faîtage parallèle à la rue.
+			var side := String(b.get("door", ""))
+			ridge = (Vector2.RIGHT if side in ["s", "n"] or (side == "" and b.w >= b.h) else Vector2.DOWN).rotated(rot)
+		sink.add(String(b.id), c, rot, Vector2(b.w, b.h), base, base + float(storeys(b)[1]), roof, -1, ridge)
+	for i in _world.interiors.size():
+		var d: Dictionary = _world.interiors[i].def
+		var y := _world.base_at(_world.interiors[i].door_outside)
+		sink.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
+	sink.ready()
+	_decor_mat.set_shader_parameter("houses", sink.texture)
+	_cut_mat.set_shader_parameter("houses", sink.texture)
+	for p: Dictionary in _world.zone.props:
+		if p.type in ["tree", "palm"]:
+			var q := Vector2(p.x, p.y)
+			(_tree_cells.get_or_add(Vector2i(floori(q.x / 32.0), floori(q.y / 32.0)), []) as Array).append([q, _world.base_at(q), float(p.get("size", 1.0))])
+
+
+## Hauteur du sol devant la porte d'une maison tournée le long de sa rue : elle y est posée.
+func _door_lift(b: Dictionary, c: Vector2) -> float:
+	var off: Vector2 = {"s": Vector2(0, b.h / 2.0 + 0.6), "n": Vector2(0, -b.h / 2.0 - 0.6),
+		"e": Vector2(b.w / 2.0 + 0.6, 0), "w": Vector2(-b.w / 2.0 - 0.6, 0)}.get(String(b.get("door", "s")), Vector2.ZERO)
+	return _world.base_at(c + off.rotated(deg_to_rad(float(b.get("rot", 0.0)))))
 
 
 # ———————————————————————— Feux tricolores ————————————————————————
@@ -326,13 +370,14 @@ var _cut_check := 0
 var _hidden := false
 
 
-## La maison qui cache le joueur à la caméra s'efface autour de lui. p : joueur, y : hauteur du sol,
-## back : direction (au sol) du joueur vers la caméra, tan_pitch : pente du regard.
-func update_cutaway(p: Vector2, y: float, cam: Vector3, mode: String, delta: float) -> void:
+## Ce qui cache le joueur à la caméra : les maisons s'abaissent (sink), le feuillage s'efface autour de
+## lui. p : joueur, y : hauteur du sol, vel : sa vitesse au sol.
+func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: String, delta: float) -> void:
+	sink.update(p, y, vel, cam, mode, _in_street, _world.base_at, delta)
 	_cut_check -= 1
 	if _cut_check <= 0:
 		_cut_check = 6
-		_hidden = mode not in ["inside", "hall"] and _covered(p, y + 0.9, cam)
+		_hidden = mode not in ["inside", "hall"] and _under_tree(p, y + 0.9, cam)
 	_cut = move_toward(_cut, 1.0 if _hidden else 0.0, delta * 4.0)
 	_cut_mat.set_shader_parameter("cut_focus", Vector3(p.x, y + 0.9, p.y))
 	_cut_mat.set_shader_parameter("cut_cam", cam)
@@ -350,24 +395,23 @@ func update_cutaway(p: Vector2, y: float, cam: Vector3, mode: String, delta: flo
 				mesh.material_override = want
 
 
-## Une maison coupe-t-elle la ligne du joueur (hauteur y) à la caméra ?
-func _covered(p: Vector2, y: float, cam: Vector3) -> bool:
+func _in_street(p: Vector2) -> bool:
+	return _world.net != null and _world.net.on_street(p, 1.0, true)
+
+
+## Un feuillage coupe-t-il la ligne du joueur (hauteur y) à la caméra ?
+func _under_tree(p: Vector2, y: float, cam: Vector3) -> bool:
 	var to := Vector2(cam.x, cam.z) - p
-	var flat := to.length()
-	if flat < 0.1:
-		return false
-	var rise := (cam.y - y) / flat
-	var d := 0.8
-	while d < 18.0 and d < flat:
-		var q := p + to / flat * d
-		var h := y + rise * d
-		for b: Dictionary in _tile(Vector2i(floori(q.x / TILE), floori(q.y / TILE))).buildings:
-			var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
-			var l := (q - c).rotated(-deg_to_rad(float(b.get("rot", 0.0))))
-			if absf(l.x) < b.w / 2.0 + 0.3 and absf(l.y) < b.h / 2.0 + 0.3 \
-					and h < _world.base_at(c) + float(storeys(b)[1]) + (0.6 if b.roof == "flat" else 2.2):
-				return true
-		d += 1.2
+	var rise := (cam.y - y) / maxf(0.1, to.length())
+	var dir := to.normalized()
+	for x in range(floori((p.x - 8.0) / 32.0), floori((p.x + 8.0) / 32.0) + 1):
+		for yy in range(floori((p.y - 8.0) / 32.0), floori((p.y + 8.0) / 32.0) + 1):
+			for t: Array in _tree_cells.get(Vector2i(x, yy), []):
+				var r: Vector2 = t[0] - p
+				var along := r.dot(dir)
+				var k: float = t[2]
+				if along > -1.5 * k and along < 8.0 and absf(r.cross(dir)) < 2.6 * k and y + rise * (along - 2.0 * k) < t[1] + 7.5 * k:
+					return true
 	return false
 
 
@@ -478,7 +522,9 @@ func _plan(t: Dictionary) -> Array:
 	for bd: Dictionary in t.buildings:
 		jobs.append(["building", func() -> void:
 			_style = _style_at(Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
-			_place_building(bd)])
+			_kit.house = sink.number(String(bd.id))
+			_place_building(bd)
+			_kit.house = 0])
 	for k in range(0, t.walls.size(), 12):
 		var row: Array = t.walls.slice(k, k + 12)
 		jobs.append(["walls", func() -> void:
@@ -490,7 +536,10 @@ func _plan(t: Dictionary) -> Array:
 			for p: Dictionary in batch:
 				_style = _style_at(Vector2(p.x, p.y))
 				_lift(Vector2(p.x, p.y), _float_height(p))
+				# Linge et guirlandes tendus d'un mur à l'autre : repliés avec la maison.
+				_kit.house = -sink.nearest(Vector2(p.x, p.y), 4.0) if p.type == "overhead" else 0
 				_prop(p)
+				_kit.house = 0
 				_unlift()])
 	if not t.rural.is_empty():
 		jobs.append_array(RuralKit.jobs(t, _world))
@@ -763,6 +812,7 @@ func _build_far(t: Dictionary) -> void:
 				lo = minf(lo, _world.base_at(q))
 		var top: float = storeys(b)[1]
 		var wall := Color(b.color)
+		_kit.house = sink.number(String(b.id))
 		_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, 0, c.y))
 		_kit.ground = lo
 		_kit.box(0, lo - 0.3, 0, b.w, top + 0.3 + (_world.base_at(c) - lo), b.h, wall.darkened(0.05))
@@ -778,6 +828,7 @@ func _build_far(t: Dictionary) -> void:
 			_kit.box(0, ry0 + 2.3, 0, b.w - 1.7, 0.3, b.h - 1.7, Color("#98a2a8"))
 		else:
 			_kit.box(0, ry0, 0, b.w, 0.5, b.h, Color(b.roof_color))
+	_kit.house = 0
 	_unlift()
 	for p: Dictionary in t.props:
 		if p.type in ["container", "silo", "big_tank", "trawler", "tug", "truck"]:
@@ -1287,6 +1338,7 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 	var lp: Vector2 = at.call(length / 2.0, 0.16)
 	label.transform = _kit.frame * Transform3D(Basis(Vector3.UP, {"s": 0.0, "n": PI, "e": PI / 2, "w": -PI / 2}[side]), Vector3(lp.x, top - 0.41, lp.y))
 	_into.add_child(label)
+	sink.add_label(_kit.house, label)
 
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
@@ -1300,9 +1352,7 @@ func _place_building(b: Dictionary) -> void:
 		return
 	var rot := deg_to_rad(float(b.get("rot", 0.0)))
 	_brot = rot
-	var off: Vector2 = {"s": Vector2(0, b.h / 2.0 + 0.6), "n": Vector2(0, -b.h / 2.0 - 0.6),
-		"e": Vector2(b.w / 2.0 + 0.6, 0), "w": Vector2(-b.w / 2.0 - 0.6, 0)}.get(String(b.get("door", "s")), Vector2.ZERO)
-	var lift := _world.base_at(c + off.rotated(rot))
+	var lift := _door_lift(b, c)
 	var lo := lift
 	for p in CityGen.building_poly(b):
 		lo = minf(lo, _world.base_at(p))

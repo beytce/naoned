@@ -1964,8 +1964,11 @@ func _process(delta: float) -> void:
 		v.model.position.z = side
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
-	for iv in _decor.interiors:
-		var target := 0.0 if _interior != null and _interior == iv.interior else 1.0
+	# Ils s'effacent aussi quand la boutique cache la rue du joueur (les maisons, elles, s'abaissent).
+	for k in _decor.interiors.size():
+		var iv: Dictionary = _decor.interiors[k]
+		var aside: bool = _interior != iv.interior and _decor.sink.shop_hides(k)
+		var target := 0.0 if aside or (_interior != null and _interior == iv.interior) else 1.0
 		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
 		for m: StandardMaterial3D in iv.mats:
 			m.albedo_color.a = iv.opacity
@@ -1976,7 +1979,7 @@ func _process(delta: float) -> void:
 		# Murs qui cachent la salle à la caméra : presque transparents quand on est dedans.
 		var back := -camera.forward2()
 		for w: Dictionary in iv.walls:
-			var wt := 0.12 if target == 0.0 and (w.out as Vector2).dot(back) > 0.3 else 1.0
+			var wt := 0.12 if target == 0.0 and (aside or (w.out as Vector2).dot(back) > 0.3) else 1.0
 			w.opacity = lerpf(w.opacity, wt, minf(1.0, delta * 8))
 			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
 
@@ -2016,7 +2019,7 @@ func _process(delta: float) -> void:
 		if Controls.just("cam_reset"):
 			camera.recenter()
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
-	_decor.update_cutaway(eye, eye_h, camera.position, mode, delta)
+	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()

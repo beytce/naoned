@@ -96,6 +96,7 @@ const GROUPS := [
 	["La campagne", "country"],
 	["La ferme", "farm"],
 	["Truffes", "truffles"],
+	["Maisons qui s'abaissent", "house_sink"],
 ]
 
 
@@ -3113,3 +3114,66 @@ func _test_truffles() -> void:
 	check(old.player.truffles == 0 and old.truffles_dug == [] and old.player.money == 77, "une partie d'avant la campagne se relit")
 	npcs.free()
 	player.free()
+
+
+## Les maisons qui cachent la rue du joueur s'abaissent, et remontent derrière lui.
+func _test_house_sink() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var sink := HouseSink.new()
+	# Une maison de trois niveaux au sud du joueur (la caméra est au sud, en hauteur).
+	sink.add("m", Vector2(0, 8), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
+	sink.add("loin", Vector2(0, -12), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
+	sink.add("shop:0", Vector2(40, 8), 0.0, Vector2(10, 9), 0.0, 6.0, 2.0, 0)
+	sink.ready()
+	var cam := func(p: Vector2) -> Vector3: return Vector3(p.x, 32.4, p.y + 23.5)
+	var street := func(_p: Vector2) -> bool: return true
+	var flat := func(_p: Vector2) -> float: return 0.0
+	var at := func(p: Vector2, seconds: float) -> void:
+		for i in int(seconds * 60):
+			sink.update(p, 0.0, Vector2.ZERO, cam.call(p), "foot", street, flat, 1.0 / 60)
+	at.call(Vector2(0, 0), 1.0)
+	check(is_equal_approx(sink.level[0], 1.0), "devant la rue : la maison descend au rez-de-chaussée (%.2f)" % sink.level[0])
+	check(sink.level[1] == 0.0, "la maison d'en face ne bouge pas")
+	at.call(Vector2(0, 3.2), 1.0)
+	check(is_equal_approx(sink.level[0], 2.0), "collé derrière son mur : elle descend au soubassement (%.2f)" % sink.level[0])
+	at.call(Vector2(0, 12.9), 0.4)
+	check(sink.level[0] > 0.9, "elle attend un peu avant de remonter")
+	at.call(Vector2(-200, 0), 3.0)
+	check(sink.level[0] == 0.0, "on est loin : elle est remontée")
+	at.call(Vector2(40, 0), 1.0)
+	check(sink.shop_hides(0) and not sink.shop_hides(1), "une boutique qui cache la rue s'ouvre")
+	check(sink.number("m") == 1 and sink.number("inconnue") == 0, "chaque maison a son numéro")
+	var kit := MeshKit.new()
+	kit.box(0, 0, 0, 1, 1, 1, Color.WHITE)
+	kit.house = 7
+	kit.box(0, 0, 0, 1, 1, 1, Color.WHITE)
+	var ids: PackedFloat32Array = kit.build().surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0]
+	check(ids[0] == 0.0 and ids[ids.size() - 1] == 7.0, "le numéro est dans le maillage")
+
+	# Dans la vraie ville : en marchant dans des rues étroites, on ne perd presque jamais le joueur de vue.
+	var b := WorldBuilder.new(w)
+	b._decor_mat = ShaderMaterial.new()
+	b._cut_mat = ShaderMaterial.new()
+	b._number_houses()
+	var before := 0
+	var after := 0
+	var total := 0
+	for i in w.net.streets.size():
+		if not w.net.streets[i].id in ["loge", "carmes", "sucre", "jasmin", "sacristie"]:
+			continue
+		var s := 0.0
+		while s < w.net.streets[i].length:
+			var p := w.net.point_at(i, s)
+			var y := w.base_at(p)
+			var c := Vector3(p.x, y + 32.4, p.y + 23.5)
+			b.sink.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
+			if s > 6.0:
+				total += 1
+				var body := Vector3(p.x, y + 1.0, p.y)
+				before += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c)) else 0
+				after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
+			s += 0.15
+	check(before > total / 10 and after < total * 0.05, "joueur caché par une maison : %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [100 * before / total, 100.0 * after / total])
+	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
+	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)
+	check(tall.is_empty(), "maisons générées : deux étages au plus (%d plus hautes)" % tall.size())
