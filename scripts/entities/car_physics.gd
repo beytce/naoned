@@ -73,6 +73,10 @@ var _ay := 0.0
 var _look := 0
 
 
+## Demi-tour au pas (rad/s) quand le stick montre où aller.
+const PIVOT := 2.7
+
+
 func _init(v: Vehicle) -> void:
 	car = v
 	h = HANDLING.of(v.style)
@@ -114,6 +118,11 @@ func step(delta: float, controls: Dictionary, top: float) -> void:
 		var dt := delta / SUBSTEPS
 		for i in SUBSTEPS:
 			_forces(dt, _gas, handbrake, top)
+		var pivot: float = float(controls.get("pivot", 0.0)) * PIVOT * (1.0 - smoothstep(4.0, 9.5, vel.length())) * delta
+		if pivot != 0.0 and not handbrake:
+			# Au pas, elle pivote vers la direction du stick (PointDrive) : demi-tour court, sans manœuvre.
+			car.heading = wrapf(car.heading + pivot, -PI, PI)
+			vel = vel.rotated(pivot)
 		_tyre_marks(delta, handbrake)
 		if delta > 0.0:
 			var a := (vel - before) / delta

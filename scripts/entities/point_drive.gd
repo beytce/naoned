@@ -4,10 +4,11 @@ extends RefCounted
 ## l'écran et le véhicule s'y dirige de lui-même. Cette classe ne fait que tourner le volant et doser les
 ## pédales : la physique (poids, glisse, pluie) reste celle du véhicule.
 ##
-## Derrière soi : on freine, puis on fait demi-tour en marche arrière et avant, comme un vrai conducteur.
+## Au pas, le véhicule pivote presque sur place vers la direction montrée (« pivot ») : un demi-tour prend
+## moins de deux secondes et tient dans la rue. Coincé contre un mur, il recule un peu tout seul.
 ## Gâchettes : R2 accélère à fond, L2 freine puis recule (le stick montre alors où va l'arrière).
 
-## Demi-tour : on recule tant que le but est à plus de BEHIND, et jusqu'à ce qu'il soit à moins de READY.
+## Derrière soi (on freine d'abord), et à peu près en face.
 const BEHIND := deg_to_rad(118.0)
 const READY := deg_to_rad(72.0)
 ## La voiture suit la rue quand le stick la montre à peu près (moins de FOLLOW).
@@ -20,7 +21,7 @@ var _stuck := 0.0
 
 ## stick : direction voulue sur la carte (longueur 0…1). pedals : gâchettes (-1 frein … 1 accélérateur).
 ## heading, speed : du véhicule. road : direction de la rue sous lui (Vector2.ZERO : hors d'une rue).
-## tight : tourne court (deux-roues). Rend {throttle, steer}.
+## tight : tourne court (deux-roues). Rend {throttle, steer, pivot}.
 func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: float, road := Vector2.ZERO, tight := false) -> Dictionary:
 	var push := clampf(stick.length(), 0.0, 1.0)
 	if push < 0.15:
@@ -44,7 +45,7 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 		if turn < READY and _stuck_free() or _back_time > 2.2:
 			_backing = false
 			_stuck = 0.0
-	elif not tight and absf(speed) < 3.5 and turn > BEHIND or _stuck > 0.9 and turn > 0.15:
+	elif _stuck > 0.9 and turn > 0.15:
 		_backing = true
 		_back_time = 0.0
 	if _backing:
@@ -56,11 +57,14 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 		# Virage serré : on lève le pied, et on freine si l'on arrive bien trop vite.
 		var room := clampf(1.25 - (turn - 0.45) * 1.1, 0.15, 1.0)
 		gas *= room
-		if turn > BEHIND and speed > 3.5 and not tight:
+		if turn > READY and absf(speed) < 5.0:
+			# Il tourne court : juste assez de gaz pour rouler au pas.
+			gas = clampf((3.6 - speed) * 0.5, 0.0, 0.7)
+		elif turn > BEHIND and not tight:
 			gas = -1.0
 		elif turn > 0.8 and speed > 13.0:
 			gas = -0.5
-	return {"throttle": gas, "steer": clampf(off * 2.4, -1.0, 1.0)}
+	return {"throttle": gas, "steer": clampf(off * 2.4, -1.0, 1.0), "pivot": clampf(off * 1.6, -1.0, 1.0) * smoothstep(0.12, 0.6, turn) * push}
 
 
 func _stuck_free() -> bool:

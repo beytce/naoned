@@ -111,6 +111,7 @@ func drive(delta: float, controls: Dictionary) -> void:
 	# Le safran ne mord que si l'eau file (ou si l'hélice pousse).
 	var bite: float = clampf(absf(speed) / 4.0 + absf(throttle) * 0.3, 0.0, 1.0) * (1.0 - absf(speed) / spec.max_speed * 0.3)
 	heading = wrapf(heading + steer * spec.turn_rate * bite * (signf(speed) if absf(speed) > 0.4 else 1.0) * delta, -PI, PI)
+	heading = wrapf(heading + float(controls.get("pivot", 0.0)) * 0.9 * (1.0 - smoothstep(2.0, 6.0, absf(speed))) * delta, -PI, PI)
 	rotation.y = -heading
 	# Il dérape sur l'eau : le mouvement rattrape l'étrave avec du retard.
 	drift = drift.lerp(forward * speed, minf(1.0, delta * float(spec.get("keel", 1.6))))

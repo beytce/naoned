@@ -564,6 +564,7 @@ func _debug_command(args: Array) -> void:
 		"dive":
 			player.toggle_dive()
 		"where":
+			print("joueur caméra %s focus %s fov %.1f cap %.0f allure %.1f" % [camera.position, camera.focus, camera.fov, rad_to_deg(player.vehicle.heading) if player.vehicle else 0.0, player.vehicle.speed if player.vehicle else 0.0])
 			print("joueur %s sol %.2f mer %.2f nage %s plonge %s vitesse %.1f" % [player.pos2, _ground_at(player.pos2), player.sea, player.swimming, player.diving, player.speed()])
 		"push":
 			# Commande d'essai : « push x y » tient le stick dans une direction de l'écran, « push 0 0 » le lâche.

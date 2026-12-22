@@ -576,6 +576,8 @@ func drive(delta: float, controls: Dictionary) -> void:
 	var grip: float = clampf(absf(speed) / 3.5, 0, 1) * (1.0 - absf(speed) / spec.max_speed * 0.35)
 	var boost := 1.6 if handbrake and driven else 1.0
 	heading = wrapf(heading + steer * spec.turn_rate * grip * signf(speed) * boost * delta, -PI, PI)
+	# Le stick montre où aller (PointDrive) : au pas, il pivote vers cette direction.
+	heading = wrapf(heading + float(controls.get("pivot", 0.0)) * CarPhysics.PIVOT * (1.0 - smoothstep(3.0, 7.0, absf(speed))) * delta, -PI, PI)
 	var target_slip := steer * 0.35 if handbrake and driven and absf(speed) > 4 else 0.0
 	slip += (target_slip - slip) * minf(1.0, delta * 6.0)
 	rotation.y = -heading

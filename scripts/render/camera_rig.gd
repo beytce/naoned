@@ -96,6 +96,9 @@ func snap(p: Vector2) -> void:
 
 ## mode : une clé de FAR_BY_MODE. vel : vitesse au sol (pour regarder un peu devant, en véhicule seulement).
 func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: float, height := 0.0) -> void:
+	if not target.is_finite():
+		# Un véhicule tout juste créé n'a pas encore de position à l'écran.
+		return
 	_height = lerpf(_height, height, 1.0 - exp(-5.0 * delta))
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
