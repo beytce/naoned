@@ -120,27 +120,36 @@ func project_ahead(lane: int, p: Vector2, s0: float, span: float) -> Dictionary:
 	# Premier segment qui contient s0 (recherche par dichotomie).
 	var lo := _segment(cum, s0)
 	var best := INF
-	var out := {}
+	var bi := -1
+	var bt := 0.0
 	var covered := 0.0
+	var reach := span + (s0 - float(cum[lo]))
 	var i := lo
 	var steps := 0
-	while covered <= span + (s0 - float(cum[lo])) and steps < n:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % n]
+	var a: Vector2 = pts[i]
+	while covered <= reach and steps < n:
+		var k := i + 1 if i + 1 < n else 0
+		var b: Vector2 = pts[k]
 		var ab := b - a
-		var seg := ab.length()
-		if seg > 1e-6:
-			var t := clampf((p - a).dot(ab) / (seg * seg), 0.0, 1.0)
-			var c := a + ab * t
-			var d := p.distance_squared_to(c)
+		var len2 := ab.length_squared()
+		if len2 > 1e-10:
+			var t := clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+			var d := p.distance_squared_to(a + ab * t)
 			if d < best:
 				best = d
-				var dir := ab / seg
-				out = {"s": float(cum[i]) + seg * t, "lat": (p - c).dot(_right(dir)), "dir": dir}
-		covered += seg
-		i = (i + 1) % n
+				bi = i
+				bt = t
+			covered += sqrt(len2)
+		a = b
+		i = k
 		steps += 1
-	return out
+	if bi < 0:
+		return {}
+	a = pts[bi]
+	var ab: Vector2 = pts[(bi + 1) % n] - a
+	var seg := ab.length()
+	var dir := ab / seg
+	return {"s": float(cum[bi]) + seg * bt, "lat": (p - a - ab * bt).dot(_right(dir)), "dir": dir}
 
 
 ## Point de la voie à la distance s (la boucle se referme).

@@ -52,7 +52,8 @@ func stops_on(lanes: TrafficLanes) -> Array:
 			for arm: Dictionary in signals[si].arms:
 				var p := Vector2(arm.stop[0], arm.stop[1])
 				var q := lanes.project(li, p)
-				if q.is_empty() or absf(q.lat) > 4.0:
+				# (L'écart en travers ne suffit pas : au-delà d'un coin, un feu d'un autre carrefour peut être dans l'axe.)
+				if q.is_empty() or absf(q.lat) > 4.0 or lanes.point_at(li, q.s).distance_to(p) > 4.5:
 					continue
 				if lanes.dir_at(li, q.s).dot(Vector2(arm.dir[0], arm.dir[1])) < 0.75:
 					continue

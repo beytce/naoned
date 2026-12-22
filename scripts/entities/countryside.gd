@@ -197,11 +197,7 @@ func _work(delta: float, player_pos: Vector2, hour: float) -> void:
 func _hire(i: int, at: Vector2) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 900 + i
-	var look := Npc.random_look(rng)
-	look.outfit = "tee"
-	look.hair_style = ["sunhat", "sunhat", "cap", "bun"][i % 4]
-	for k in ["backpack", "bag", "phone", "glasses"]:
-		look.erase(k)
+	var look := Npc.LOOKS.worker(rng, ["tee", "overalls", "shirt"][i % 3], ["sunhat", "sunhat", "cap", "scarf"][i % 4])
 	var n := npcs.add_worker(at, look, "Cueilleuse" if i % 2 else "Cueilleur")
 	n.set_meta("talk_lines", DATA.PICKER_LINES)
 	_pickers[i] = {"n": n, "k": 0.0, "dir": 1, "t": 2.0 + i % 3}

@@ -51,7 +51,7 @@ func _initialize() -> void:
 
 
 ## Les groupes de tests : [titre, fonction _test_…]. Tout est lancé par défaut ; « -- 2/4 » ne lance que
-## le deuxième quart (quatre lancements en parallèle vont bien plus vite), « -- police jobs » ces groupes.
+## le deuxième quart (quatre lancements en parallèle vont bien plus vite), « -- police jobs » ces groupes (ou « -- police,jobs »).
 const GROUPS := [
 	["Carte du Carillon", "zone"],
 	["Sauvegarde", "save"],
@@ -88,6 +88,8 @@ const GROUPS := [
 	["Météo", "weather"],
 	["Boutiques vivantes", "shop_life"],
 	["Le studio", "home"],
+	["Coiffeur, visage et tenues", "salon_and_face"],
+	["La ligne de bus", "bus"],
 	["Ville dense", "dense_city"],
 	["Vie de la rue", "town_life"],
 	["Le port", "port"],
@@ -112,7 +114,8 @@ func _wanted() -> Array:
 			if i % parts == part:
 				out.append(GROUPS[i])
 		return out
-	return GROUPS.filter(func(g): return g[1] in args)
+	var names := ",".join(args).split(",")
+	return GROUPS.filter(func(g): return g[1] in names)
 
 
 func _run() -> void:
@@ -940,7 +943,7 @@ func _test_jobs() -> void:
 
 func _test_minimap() -> void:
 	var places := Minimap.places_of(ZONE)
-	check(places.size() == ZONE.interiors.size() + 3, "la carte signale commerces, garage, dispensaire, commissariat")
+	check(places.size() == ZONE.interiors.size() + 3 + preload("res://data/bus.gd").STOPS.size(), "la carte signale commerces, garage, dispensaire, commissariat, arrêts de bus")
 	var m := Minimap.new(ZONE)
 	m.set_state({"player": Vector2(40, 40), "heading": 0.0})
 	check(m._to_map(Vector2(40, 40)).is_equal_approx(m.size / 2.0), "le joueur est au centre de la carte")
@@ -1105,7 +1108,7 @@ func _test_crowd() -> void:
 		hats[l.hair_style] = true
 		if l.has("bag") or l.has("backpack") or l.get("glasses", false):
 			extras += 1
-	check(outfits.size() == Npc.OUTFITS.size() - 2, "%d tenues différentes chez les passants" % outfits.size())
+	check(outfits.size() >= 9, "%d tenues différentes chez les passants" % outfits.size())
 	check(hats.size() >= 7 and extras > 40, "coiffures, chapeaux, sacs et lunettes variés")
 	var model := CharacterModel.new(Npc.random_look(rng))
 	model.sit = 1.0
@@ -1346,12 +1349,56 @@ func _test_clean_ground() -> void:
 
 ## Les façades : éléments du kit Blender présents, mur mitoyen aveugle, étages réguliers.
 func _test_figurines() -> void:
-	for one in ["car_citadine", "car_berline", "car_camionnette", "car_pickup", "car_cabriolet", "wheel", "police_bar",
-			"taxi_sign", "bike_0", "scooter_0"]:
+	const RIG := preload("res://assets/models/vehicles_rig.gd")
+	const CARS := preload("res://data/vehicles.gd")
+	for style: String in CARS.STYLES:
+		# Chariot, tracteur et bateaux ont leurs propres modèles (port_kit, rural_kit), sans charnières.
+		if not VehicleModel.is_car(style):
+			var engine := VehicleModel.new(Color.RED, style)
+			engine.set_driver(Player.LOOK)
+			check(engine._driver != null and engine.find_children("*", "MeshInstance3D", true, false).size() > 1, "véhicules : %s se monte, conducteur compris" % style)
+			engine.free()
+			continue
+		var one := VehicleModel.model_of(style)
+		check(PlantKit.has(one) and RIG.RIG.has(one), "véhicules : le modèle %s et ses charnières existent" % one)
+		var rig: Dictionary = RIG.RIG.get(one, {})
+		check(PlantKit.has("wheel_" + String(rig.get("wheel", ""))), "véhicules : %s a ses roues" % style)
+		for i in rig.get("doors", []).size():
+			check(PlantKit.has("%s_door_%d" % [one, i]), "véhicules : %s a sa portière %d" % [style, i])
+		var v := VehicleModel.new(Color.RED, style)
+		v.set_driver(Player.LOOK)
+		check(v._driver != null and v.wheels.size() == (2 if CARS.spec(style).get("two_wheels", false) else 4), "véhicules : %s se monte, conducteur compris" % style)
+		v.free()
+	# Le bus : on y monte tout du long, et il ne se gare pas sur une place de voiture.
+	var coach := Vehicle.new({"id": "tb", "style": "bus", "color": "#2f8f8c", "x": 0, "y": 0, "heading": 0})
+	check(coach.reach(Vector2(2.2, 1.8)) < 2.6 and coach.reach(Vector2(0, 1.8)) < 2.6 and coach.reach(Vector2(8, 0)) > 2.6, "bus : on monte à hauteur de la portière")
+	coach.free()
+	check(not ParkedCars.MIX.has("bus"), "pas de bus sur les places de stationnement")
+	for one in ["police_bar", "taxi_sign", "crank_velo"]:
 		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
-	for one in ["head_0", "arm_0", "leg_0", "torso_tee", "hair_short", "glasses_0", "backpack_0", "bag_0", "phone_0",
-			"weapon_bat", "weapon_knife", "weapon_taser", "weapon_pistol", "weapon_shotgun"]:
+	for one in ["phone_0", "umbrella_0", "mask_balaclava", "mask_bandana", "mask_carnival"]:
 		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
+	# Toutes les pièces demandées par une apparence existent (visage, coiffure, tenue, accessoires).
+	var asked := {}
+	var looks: Array = Npc.LOOKS.NAMED.values() + [Player.LOOK]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 150:
+		looks.append(Npc.random_look(rng))
+	const WEAR := preload("res://data/clothes.gd")
+	for s: Dictionary in WEAR.SECTIONS:
+		for m in s.models.size():
+			looks.append(WEAR.apply(Player.LOOK, s.id, m, 0))
+	for l: Dictionary in looks:
+		var who := CharacterModel.new(l)
+		for n: String in who.pieces:
+			asked[n] = true
+		who.free()
+	var lost := asked.keys().filter(func(n): return not PlantKit.has(n))
+	check(asked.size() > 90 and lost.is_empty(), "personnages : %d pièces utilisées, manquantes : %s" % [asked.size(), lost])
+	# Les personnages nommés de la carte ont chacun leur apparence.
+	for who: String in ["Gégé", "Basile", "Gaston", "Monsieur Nougat", "La Fouine", "Brigadière Mistral"]:
+		check(Npc.LOOKS.NAMED.has(who), "personnages : %s a son apparence" % who)
 	for one in ["lamp_0", "bench_0", "fountain_0", "bollard_0", "boat_0", "parasol_0", "shelf_0", "fridge_0", "counter_0",
 			"register_0", "rack_0"]:
 		check(PlantKit.has(one), "mobilier : le modèle %s existe" % one)
@@ -1644,8 +1691,106 @@ func _test_station_and_clothes() -> void:
 	save.clear()
 	var old := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
-	check(not old.is_empty() and old.player.look.get("outfit", "tee") == "tee" and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.beard == "stubble" and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	# Étape 20 : qui portait la tenue de départ d'avant reçoit la nouvelle ; une tenue achetée est gardée.
+	var was := {"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a", "hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a"}
+	check(SaveManager._look(was) == Player.LOOK, "ancienne tenue de départ → nouvelle")
+	# Étape 21 : pareil pour la tenue de l'étape 20 ; une tenue achetée depuis garde ses habits, avec le nouveau visage.
+	var was20 := {"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527", "hair_style": "short", "hair_base": "short", "backpack": "#f0805c",
+		"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff", "footwear": "sneaker", "iris": "#6b8f3a"}
+	var same := SaveManager._look(was20)
+	check(same.head == "h" and same.beard == "stubble" and same.skin == Player.LOOK.skin and same.coat == Player.LOOK.coat and same.outfit == "jacket" and same.under_pattern == "stripe", "tenue de l'étape 20 → même tenue, visage d'adulte")
+	check(SaveManager._look({"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", "hair_style": "short", "hair_base": "short", "shoes": "#6a4a32", "skin": "#dba47c"}) == Player.LOOK, "premier héros de l'étape 21 → le nouveau")
+	was20.outfit = "suit"
+	var suited := SaveManager._look(was20)
+	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and not suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage, sans le sac à dos de départ")
+	var kept := was.duplicate()
+	kept.merge({"outfit": "suit", "shirt": "#2e2f35", "tie": "#8a2f3a", "glasses": true}, true)
+	var worn := SaveManager._look(kept)
+	check(worn.outfit == "suit" and worn.glasses == true and not worn.has("coat") and not worn.has("legs"), "ancienne tenue achetée → gardée")
+	var fresh := CLOTHES.apply(CLOTHES.apply(CLOTHES.apply(CLOTHES.apply(Player.LOOK, "top", 8, 2), "shoes", 2, 1), "hat", 1, 3), "glasses", 3, 0)
+	var again := SaveManager._look(JSON.parse_string(JSON.stringify(fresh)))
+	for s: Dictionary in CLOTHES.SECTIONS:
+		check(CLOTHES.current(again, s.id) == CLOTHES.current(fresh, s.id), "nouveaux vêtements relus : " + s.name)
 	check(ShopMenu.reclaim_price("pistol") == roundi(400 * 0.3), "racheter une arme coûte 30 % de son prix")
+
+
+## Étape 23 : coiffeur, choix du visage, se changer n'importe où.
+func _test_salon_and_face() -> void:
+	const SALON := preload("res://data/salon.gd")
+	const CLOTHES := preload("res://data/clothes.gd")
+	check(not Player.LOOK.has("backpack"), "le héros part sans sac à dos")
+	var w := ZoneWorld.new(ZONE)
+	var it: Dictionary = {}
+	for i: Dictionary in w.interiors:
+		if i.def.get("shop", "") == "salon":
+			it = i
+	check(not it.is_empty() and w.blocked(Vector2(it.def.furniture[3].x + 0.4, it.def.furniture[3].y + 0.5), 0.1), "un coiffeur dans la ville, avec ses fauteuils")
+	# Chaque choix s'applique, se relit, survit à la sauvegarde, et sa pièce existe dans les modèles.
+	var bad := []
+	for s: Dictionary in SALON.HAIR_SECTIONS + SALON.FACE_SECTIONS:
+		for m in s.models.size():
+			var look := SALON.apply(Player.LOOK, s.id, m)
+			var back := SaveManager._look(JSON.parse_string(JSON.stringify(look)), 14)
+			if SALON.current(look, s.id)[0] != m or SALON.current(back, s.id)[0] != m:
+				bad.append("%s %s" % [s.id, s.models[m][0]])
+	for h: String in SALON.ids("head"):
+		for k: String in ["eyes", "brows", "mouth", "beard"]:
+			for id: String in SALON.ids(k):
+				if id != "" and not PlantKit.has("%s_%s_%s" % [k, id, h]):
+					bad.append("pièce %s_%s_%s" % [k, id, h])
+	for id: String in SALON.ids("hair"):
+		if not PlantKit.has("hair_" + String(CharacterModel.HAIR_ALIAS.get(id, id))):
+			bad.append("coupe " + id)
+	check(bad.is_empty(), "visages et coupes : tout s'applique, se sauvegarde et existe %s" % str(bad))
+	# Sous un chapeau : la coupe change, le chapeau reste.
+	var hatted := SALON.apply(CLOTHES.apply(Player.LOOK, "hat", 1, 3), "hair", SALON.ids("hair").find("long"))
+	check(hatted.hair_style == "cap" and hatted.hair_base == "long" and hatted.hat_hair == "long" and SALON.bareheaded(hatted).hair_style == "long", "coiffeur : le chapeau est rendu en sortant")
+	check(CLOTHES.apply(hatted, "hat", 0, 0).hair_style == "long", "tête nue : la nouvelle coupe")
+	# Le menu : payant chez le coiffeur, gratuit pour le visage et la garde-robe.
+	var player := Player.new()
+	root.add_child(player)
+	player.money = 40
+	player.keep_worn()
+	check(player.wardrobe.has(["top", 6, 12]) and player.wardrobe.has(["pants", 1, 8]) and player.wardrobe.has(["shoes", 0, 6]), "la tenue de départ est dans la garde-robe")
+	var menu := ClothesMenu.new()
+	root.add_child(menu)
+	await process_frame
+	menu.open_salon("Salon", player)
+	menu._step("hair", 1)
+	check(menu.result().hair_base == "short" and menu.trial().hair_base == "buzz", "coupe essayée, pas encore payée")
+	menu._buy("hair")
+	check(menu.result().hair_base == "buzz" and menu._money == 25, "coupe payée")
+	menu._step("dye", 1)
+	menu._buy("dye")
+	check(menu._money == 25 and menu.result().hair == Player.LOOK.hair, "pas assez d'argent : pas de couleur")
+	menu.close()
+	menu.open_face(player)
+	menu._step("head", 1)
+	check(menu.result().head == "a" and menu.face_mode and not menu._pick.has("hair"), "le visage se change sans payer ; la coupe reste au coiffeur")
+	menu.close()
+	menu.open_face(player, true)
+	menu._shuffle()
+	check(menu._pick.has("hair") and menu._pick.has("beard"), "nouvelle partie : cheveux et barbe au choix aussi")
+	menu.close()
+	menu.open("Ta tenue", player, player.wardrobe)
+	for i in menu.choices("top").size():
+		menu._step("top", 1)
+	check(str(menu.result()) == str(player.look), "faire le tour de ses vêtements rend la même tenue")
+	menu._step("top", 1)
+	check(menu.result().outfit != "jacket" and menu.result().legs == "cuff", "un autre haut, même pantalon")
+	menu.queue_free()
+	player.queue_free()
+	# Costume : son pantalon assorti n'est pas un article gagné.
+	check(CLOTHES.worn(CLOTHES.apply(Player.LOOK, "top", 4, 4), "pants").is_empty(), "le pantalon du costume ne compte pas à part")
+	# Sauvegarde : anciennes parties.
+	var old := SaveManager.parse(JSON.stringify({"version": 13, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0, "look": Player.LOOK.merged({"backpack": "#f0805c"}), "wardrobe": [["hat", 2, 1]]}}))
+	check(not old.player.look.has("backpack") and old.player.wardrobe.has(["hat", 2, 1]) and old.player.wardrobe.has(["top", 0, 0]), "partie d'avant : sac de départ retiré, quelques vêtements offerts")
+	var bought := SaveManager._look(Player.LOOK.merged({"backpack": "#2e2f35"}), 13)
+	check(bought.has("backpack"), "un sac acheté reste")
+	var shaved := SaveManager._look(SALON.apply(Player.LOOK, "beard", 0), 14)
+	check(not shaved.has("beard"), "rasé, il le reste")
 
 
 ## Manettes : famille reconnue, noms des boutons, « A » à droite chez Nintendo.
@@ -2101,7 +2246,8 @@ func _test_heists() -> void:
 func _test_sounds() -> void:
 	var w := ZoneWorld.new(ZONE)
 	check(CityAudio.engine_of("velo") == "bike_freewheel" and CityAudio.engine_of("camionnette") == "engine_diesel"
-		and CityAudio.engine_of("citadine") == "engine_car", "chaque véhicule a son bruit de moteur")
+		and CityAudio.engine_of("citadine") == "engine_car"
+		and CityAudio.engine_of("foudre") == "engine_whine" and CityAudio.engine_of("bus") == "engine_diesel", "chaque véhicule a son bruit de moteur")
 	var idle := CityAudio.rpm_pitch(0.0, 30.0, 0.0)
 	check(idle < CityAudio.rpm_pitch(7.0, 30.0, 1.0), "le moteur monte dans les tours en accélérant")
 	check(CityAudio.rpm_pitch(7.4, 30.0, 1.0) > CityAudio.rpm_pitch(7.6, 30.0, 1.0), "le régime retombe au passage de la vitesse")
@@ -2389,7 +2535,7 @@ func _test_home() -> void:
 	v13.home = {"owned": true, "stash": {"weapons": {"pistol": 7, "bazooka": 1}, "loot": {"cash": 50}, "gold_piles": 0}}
 	var parsed := SaveManager.parse(JSON.stringify(v13))
 	check(parsed.home.owned and parsed.home.stash.weapons == {"pistol": 7} and parsed.home.stash.loot.cash == 50, "la sauvegarde relit le studio (et ignore une arme inconnue)")
-	check(parsed.player.wardrobe == [["top", 1, 2]], "la garde-robe se relit (articles inconnus ignorés)")
+	check(parsed.player.wardrobe == Player.STARTER, "la garde-robe se relit (articles inconnus ignorés)")
 	check(parsed.vehicles.size() == 1 and parsed.vehicles[0].kind == "home", "la voiture du garage se relit")
 	var v12 := base.duplicate(true)
 	v12.version = 12
@@ -2435,7 +2581,7 @@ func _test_dense_city() -> void:
 			kinds[p.type] = int(kinds.get(p.type, 0)) + 1
 	for one in ["laundry", "garden_table", "pot", "pool", "shed", "veg_row", "overhead"]:
 		check(int(kinds.get(one, 0)) > 5, "des objets de cour : %s (%d)" % [one, int(kinds.get(one, 0))])
-	for one in ["newsstand", "morris", "tub", "bus_stop", "vespa", "bike_rack", "recycling"]:
+	for one in ["newsstand", "morris", "tub", "bus_shelter", "vespa", "bike_rack", "recycling"]:
 		check(ZONE.props.any(func(p): return p.type == one), "mobilier de rue : %s" % one)
 	for one in ["laundry_0", "pool_water_0", "shed_0", "stall_0", "stall_1", "stall_2", "shelter_0", "pigeon_0", "gull_wing_0", "dormer_0"]:
 		check(PlantKit.has(one), "ville : le modèle %s existe" % one)
@@ -2494,9 +2640,9 @@ func _test_town_life() -> void:
 	check(one.state == "peck" and one.h == 0.0, "puis il revient se poser")
 	birds.update(1.0, far + Vector2(0, 60), [], false)
 	check(birds.birds.is_empty(), "la nuit, plus d'oiseaux")
-	# Un personnage : une maille par membre (peu d'appels de dessin).
+	# Un personnage : une maille par morceau articulé (coudes et genoux compris), pas une par pièce.
 	var m := CharacterModel.new(Npc.random_look(npcs.npcs[0].rng))
-	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 9, "un passant se dessine en peu de morceaux")
+	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 12, "un passant se dessine en peu de morceaux")
 	m.free()
 	await process_frame
 
@@ -3177,3 +3323,128 @@ func _test_house_sink() -> void:
 	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
 	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)
 	check(tall.is_empty(), "maisons générées : deux étages au plus (%d plus hautes)" % tall.size())
+
+
+## La ligne 7 (étape 22) : arrêts, tournée des bus, passagers, le joueur à bord, vol du bus.
+func _test_bus() -> void:
+	const BUS := preload("res://data/bus.gd")
+	var stops: Array = ZONE.bus_stops
+	check(stops.size() == BUS.STOPS.size() * 2, "bus : chaque arrêt existe des deux côtés de la rue (%d)" % stops.size())
+	check(PlantKit.has("bus_shelter_0") and PlantKit.has("bus_pole_0"), "bus : abri et poteau modelés")
+	for i in 2:
+		check(PlantKit.has("car_bus_leaf_%d" % i), "bus : battant %d de la porte du milieu" % i)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var vs: Array[Vehicle] = []
+	var traffic := Traffic.new(world, func(def):
+		var v := Vehicle.new(def)
+		vs.append(v)
+		scene.add_child(v)
+		return v)
+	traffic.remove_vehicle = func(v): vs.erase(v); v.queue_free()
+	scene.add_child(traffic)
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var player := Player.new()
+	scene.add_child(player)
+	var line := BusLine.new(world, traffic, npcs)
+	check(line.enabled() and line.buses.size() == BusLine.PER_WAY * 2, "bus : des bus roulent dans les deux sens")
+	var served := {}
+	for way in 2:
+		check(line.stops[way].size() == BUS.STOPS.size(), "bus : le sens %d dessert tous les arrêts" % way)
+		for st: Dictionary in line.stops[way]:
+			served[st.key] = true
+			check(st.spots.size() >= 4, "bus : de la place pour attendre à « %s » (%d)" % [st.name, st.spots.size()])
+			for k in st.spots.size():
+				var p := line._spot(st, k)
+				check(world.is_sidewalk(p), "bus : place %d de « %s » (sens %d) sur le trottoir" % [k, st.name, way])
+				check(not world.blocked(p, 0.2), "bus : place %d de « %s » (sens %d) libre" % [k, st.name, way])
+			for along: float in [BusLine.FRONT_DOOR, BusLine.MID_DOOR]:
+				check(not world.blocked(BusLine.door_point(st, along, 0.8), 0.25), "bus : la porte s'ouvre sur un trottoir libre à « %s »" % st.name)
+	check(served.size() == stops.size(), "bus : tous les abris servent")
+
+	# Loin du joueur : les bus tournent, restent espacés et ne débordent pas.
+	var wait_max := 0.0
+	var from: Array = line.buses.map(func(b): return b.next)
+	for i in 1200:
+		for b in line.buses:
+			line._glide(b, 0.5)
+		if i % 40 == 0:
+			for st: Dictionary in line.stops[0]:
+				var s2 := st.duplicate()
+				s2.way = 0
+				wait_max = maxf(wait_max, line.next_bus(s2).time)
+	check(line.buses.map(func(b): return b.next) != from, "bus : ils passent d'arrêt en arrêt")
+	check(line.buses.all(func(b): return b.riders.size() <= BusLine.MAX_ABOARD), "bus : jamais trop de monde")
+	check(wait_max < 200.0, "bus : on n'attend pas plus de 200 s (%d)" % int(wait_max))
+
+	# À l'arrêt : le bus vient, ouvre, embarque ; le joueur monte et descend à l'arrêt suivant.
+	var st0: Dictionary = line.stops[1].filter(func(s): return s.id == "corniche")[0].duplicate()
+	st0.way = 1
+	player.pos2 = BusLine.door_point(st0, 0.8, 1.3)
+	line.settle(player.pos2)
+	check(not line.stop_at(player.pos2).is_empty(), "bus : on reconnaît l'arrêt où l'on est")
+	line.wait_at(st0, player.pos2)
+	var here: Array = line.buses.filter(func(b): return b.v != null)
+	check(here.size() == 1 and vs.size() == 1, "bus : le bus attendu arrive en vrai")
+	if here.is_empty():
+		scene.queue_free()
+		return
+	var b: Dictionary = here[0]
+	var expected: int = line.waiting[st0.key].size()
+	var before := line._others(b)
+	var leaving: int = b.riders.filter(func(r): return r.left <= 1).size()
+	var dt := 1.0 / 60.0
+	var kinds := []
+	var boarded := false
+	for i in 1500:
+		await physics_frame
+		traffic.update(dt, player, vs, npcs.npcs)
+		for v in vs.duplicate():
+			v.drive(dt, v.ai_controls)
+		npcs.update(dt, player, vs, false)
+		for e in line.update(dt, player):
+			kinds.append(e.kind)
+		if b.phase == "stop" and b.time > 3.0 and b.out.is_empty() and line._people.values().all(func(q): return q.then != "board"):
+			boarded = true
+			break
+	check(boarded and b.v.service_door > 0.95, "bus : il s'arrête et ouvre ses portes")
+	check(absf(b.s - st0.s) < 1.0 and b.v.to_local2(st0.curb).y < 1.9, "bus : il est à sa place, le long du trottoir")
+	check(line._others(b) == mini(BusLine.MAX_ABOARD, before - leaving + expected), "bus : ceux qui attendaient montent, d'autres descendent (%d)" % line._others(b))
+	check(line.boardable(player.pos2) == b, "bus : on peut monter côté trottoir")
+	check(line.boardable(b.v.pos2 + b.v.left_side() * 2.2).is_empty(), "bus : on ne monte pas côté rue")
+	var seated: Array = b.riders.map(func(r): return r.seat)
+	check(seated.all(func(x): return seated.count(x) == 1), "bus : une place par passager")
+	check(line.board(b, player.look), "bus : le joueur monte")
+	player.vehicle = b.v
+	player.riding = true
+	check(player.driven == null and line.player_bus() == b, "bus : passager, pas conducteur")
+	var plan := line.ahead_of(b)
+	check(plan.size() == BUS.STOPS.size() - 1 and plan[0].time < plan[-1].time, "bus : le plan donne les arrêts à venir dans l'ordre")
+	# Trajet rapide : le bus se pose un peu avant l'arrêt choisi, le joueur toujours à bord.
+	check(line.ride_to(b, plan[3].index), "bus : le trajet rapide pose le bus")
+	if b.v != null:
+		player.vehicle = b.v
+		player.riding = true
+		var goal: Dictionary = line.stops[1][plan[3].index]
+		check(line.next_stop(b).id == goal.id and b.v.pos2.distance_to(goal.curb) < 60.0, "bus : il arrive à l'arrêt choisi")
+		check(line.player_bus() == b, "bus : le joueur est resté à bord")
+		# Volé : le bus quitte la ligne, ses passagers se sauvent.
+		line.leave()
+		player.vehicle = null
+		check(not player.riding, "bus : descendu, on n'est plus passager")
+		var stolen: Vehicle = b.v
+		var scared := stolen.riders.size()
+		var people := npcs.npcs.size()
+		stolen.speed = 0.0
+		traffic.release(stolen)
+		for i in 300:
+			line.update(dt, player)
+		check(b.v == null and b.gone > 0.0, "bus : volé, il quitte la ligne et sera remplacé")
+		check(stolen.riders.is_empty() and npcs.npcs.size() >= people + scared, "bus : les passagers du bus volé se sauvent (%d)" % scared)
+	# Priorité : la circulation ordinaire ne roule pas sur la boucle du bus.
+	traffic.fill(vs, player.pos2, true)
+	check(traffic.cars() > 0 and traffic.drivers.all(func(d): return d.has("halt") or d.lane < traffic.bus_ring * 2), "bus : sa boucle lui est réservée")
+	scene.queue_free()

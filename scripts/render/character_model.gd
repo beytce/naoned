@@ -1,17 +1,47 @@
 class_name CharacterModel
 extends Node3D
-## Personnage façon figurine : grosse tête, petit corps, membres ronds. Regarde vers +X.
+## Personnage façon figurine d'argile (pièces sculptées par tools/blender/figures.py). Regarde vers +X.
+## Chaque membre est articulé (coude, genou) ; toutes les pièces d'un même membre sont fondues en un
+## seul maillage, avec une seule matière (figure.gdshader) : peu d'appels de dessin par personne.
 
 ## Taille réelle (1,75 m environ) ; tête un peu grosse, façon figurine.
 const SCALE := 1.73
-const C_WHITE := "#fffaf3"
+const FIGURE_SHADER := preload("res://scripts/render/figure.gdshader")
+const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
+
+## Matières du shader (voir figure.gdshader) selon le nom donné dans Blender.
+const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny": 3, "metal": 5, "gold": 5, "button": 3, "eye": 9, "iris": 9, "stubble": 12, "fade": 1,
+	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "hat": 0}
+## Couleurs fixes ; les autres viennent de l'apparence.
+const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
+	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
+	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8"}
+## Anciens noms de coiffures (sauvegardes) → nouvelles.
+const HAIR_ALIAS := {"short": "crop"}
+const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet"]
+const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "overalls", "apron", "uniform", "vest", "tank"]
+## Manches de chaque tenue : [haut du bras, avant-bras, matière des manches].
+const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
+	"coat": ["thick", "coat", "cloth2"], "suit": ["long", "suit", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
+	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
+const HIP := Vector3(0, 0.36, 0.082)
+const SHOULDER := Vector3(0, 0.752, 0.178)
+const HEAD_Y := 1.1
+## Sommet du crâne (coiffure comprise), debout.
+const HEAD_TOP := 1.45
+const HAND := Vector3(0.03, -0.178, 0.0)
 
 var pivot := Node3D.new()
 var body := Node3D.new()
+var head := Node3D.new()
 var leg_l := Node3D.new()
 var leg_r := Node3D.new()
 var arm_l := Node3D.new()
 var arm_r := Node3D.new()
+var shin_l := Node3D.new()
+var shin_r := Node3D.new()
+var fore_l := Node3D.new()
+var fore_r := Node3D.new()
 var phase := randf() * 10.0
 var _xray := false
 ## Arme tenue dans la main droite (identifiant de data/weapons.gd).
@@ -22,73 +52,180 @@ var swing := 0.0
 var aim := 0.0
 var _swing_kind := "melee"
 var _alpha := 1.0
+## Écart des bras (corpulence) et rythme propre à chacun (respiration, clignements).
+var _spread := 0.0
+var _rhythm := randf()
+var _time := randf() * 20.0
 
-static var _meshes := {}
-## Pièces modelées dans Blender, partagées par tous les personnages : nom → [mailles, matériaux].
-static var _model_meshes := {}
-static var _mats := {}
-
+## Maillages déjà assemblés (mêmes pièces, mêmes couleurs), partagés entre les personnages.
+static var _merged := {}
+static var _mat_plain: ShaderMaterial
+static var _mat_xray: ShaderMaterial
+static var _sky := Color(0.72, 0.84, 0.95)
 
 ## Assis (0 debout … 1 assis sur un banc) ; téléphone en main (le regarde en marchant).
 var sit := 0.0
+## Au volant : mains sur le volant, jambes pliées.
+var driving := false
+## À vélo : assis sur la selle, il pédale.
+var riding := false
+## Trottinette : debout sur le plateau, mains au guidon.
+var scooting := false
+## Guidon et pédalier vus depuis les pieds du personnage (x, y, à son échelle) ; angle du pédalier.
+var grip := Vector2(0.2, 0.52)
+var pedals := Vector2(0.12, 0.0)
+var crank_r := 0.07
+var crank := 0.0
 var _phone: Node3D
 ## Le téléphone est sorti (rangé quand on court, se bat ou parle).
 var phone_out := true
+var _mask: Node3D
+var _umbrella: Node3D
+var _hair: Node3D
+var _hides_hair := false
+## Pièces demandées (les essais vérifient qu'elles existent toutes).
+var pieces: Array = []
 
 
-## look : {skin, shirt, pants, hair, hair_style, scale, backpack?, outfit?, coat?, glasses?, bag?,
-## phone?, build?, shoes?}. xray : visible à travers les murs.
+## look : {skin, shirt, pants, hair, hair_style, scale, outfit?, coat?, tie?, shoes?, backpack?, bag?, phone?, build?}
+## et le visage : {head: a…e, eyes, iris, brows, mouth, beard, glasses: true/"round"/"square"/"shades"},
+## la silhouette : {body: m/b/f, hat, hat_hair: "long", legs: pants/cuff/wide/shorts/bare, footwear, pattern: stripe/checks/dots}.
+## xray : visible à travers les murs.
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
-	_batching = true
 	add_child(pivot)
 	pivot.add_child(body)
 	var outfit: String = look.get("outfit", "tee")
-	var shoes: String = look.get("shoes", "#4a4458")
-	var coat: String = look.get("coat", look.pants)
-	var sleeve: String = coat if outfit == "coat" else look.shirt
-	# Pièces modelées dans Blender (tools/blender/characters.py), teintées selon l'apparence.
-	for pair in [[leg_l, -0.1], [leg_r, 0.1]]:
-		var leg: Node3D = pair[0]
-		leg.position = Vector3(0, 0.36, pair[1])
-		_model(leg, "leg_0", {"pants": look.skin if outfit == "dress" else look.pants, "shoe": shoes, "white": "#efe9dd"})
-		body.add_child(leg)
-	var torso := "torso_" + outfit if outfit in ["dress", "coat", "hoodie", "suit"] else "torso_tee"
-	_model(body, torso, {"cloth": look.shirt, "pants": look.shirt if outfit == "dress" else look.pants, "cloth2": coat,
-		"tie": look.get("tie", "#b8433f"), "white": C_WHITE})
-	for pair in [[arm_l, -0.25], [arm_r, 0.25]]:
-		var arm: Node3D = pair[0]
-		arm.position = Vector3(0, 0.76, pair[1])
-		_model(arm, "arm_0", {"cloth": sleeve, "skin": look.skin})
-		body.add_child(arm)
+	if not outfit in TORSOS:
+		outfit = "tee"
+	var shape: String = look.get("body", "m")
+	var coat := Color(look.get("coat", look.pants))
+	var shirt := Color(look.shirt)
+	var skin := Color(look.skin)
+	var hair := Color(look.get("hair", "#4a3326"))
+	var pants := Color(look.pants)
+	var shoes := Color(look.get("shoes", "#3a3238"))
+	var colors := {"skin": skin, "hair": hair, "brow": hair.darkened(0.25) if hair.v < 0.75 else hair.darkened(0.08), "cloth": shirt, "cloth2": coat, "pants": pants, "shoe": shoes,
+		"under": Color(look.get("under", "#f1e8d6")), "tie": Color(look.get("tie", "#b8433f")), "iris": Color(look.get("iris", "#7a4a26")),
+		"lips": Color(look.get("lips", "#c2474f")), "line": skin.darkened(0.42), "stubble": skin.lerp(hair, 0.24), "fade": hair.lerp(skin.darkened(0.3), 0.22), "belt2": coat.darkened(0.22), "apron": Color(look.get("apron", "#f0e8d8")),
+		"button": shirt.darkened(0.45) if shirt.v > 0.55 else Color("#e9dfc8"), "strap": coat, "frame": Color(look.get("frame", "#2b2530")),
+		"hat": Color(look.get("hat", "#e8c98a")), "band": Color(look.get("band", "#b8433f")), "rib": shirt.darkened(0.12)}
+	var kinds := {}
+	var pattern: String = look.get("pattern", "")
+	if pattern != "":
+		kinds["cloth"] = {"stripe": 6, "checks": 10, "dots": 11}.get(pattern, 0)
+	if look.get("denim", pants.b > pants.r * 1.15):
+		kinds["pants"] = 7
+	if outfit in ["jacket", "vest"]:
+		# Sous le blouson, un maillot (marinière si « under_pattern »).
+		colors["rib"] = coat.darkened(0.2)
+		if outfit == "jacket":
+			colors["cloth"] = Color(look.get("under", "#f1e8d6"))
+			kinds["cloth"] = 6 if look.get("under_pattern", "") == "stripe" else 0
+			colors["metal"] = Color("#cfd2d6")
+	elif outfit == "suit":
+		colors["rib"] = shirt.darkened(0.3)
+	elif outfit == "uniform":
+		colors["tie"] = Color(look.get("tie", "#232a3d"))
+		colors["rib"] = Color("#232a3d")
+		colors["leather"] = Color("#1f2026")
 
-	var head := Node3D.new()
-	head.position = Vector3(0, 1.12, 0)
+	# — Jambes —
+	var legs: String = look.get("legs", "bare" if outfit == "dress" else "pants")
+	var footwear: String = look.get("footwear", {"suit": "dress", "coat": "dress", "dress": "flat", "overalls": "boot", "uniform": "boot"}.get(outfit, "sneaker"))
+	var thigh: String = {"shorts": "thigh_shorts", "bare": "thigh_bare"}.get(legs, "thigh_pants")
+	var shin: String = {"shorts": "shin_sock" if footwear == "sneaker" else "shin_bare", "bare": "shin_sock" if footwear == "boot" else "shin_bare",
+		"cuff": "shin_cuff", "wide": "shin_wide"}.get(legs, "shin_pants")
+	for t: Array in [[leg_l, shin_l, -1.0], [leg_r, shin_r, 1.0]]:
+		var leg: Node3D = t[0]
+		leg.position = HIP * Vector3(1, 1, t[2])
+		body.add_child(leg)
+		_mesh(leg, [thigh], colors, kinds)
+		var low: Node3D = t[1]
+		low.position = Vector3(0.004, -0.17, 0)
+		leg.add_child(low)
+		_mesh(low, [shin, "shoe_" + footwear], colors, kinds)
+
+	# — Buste et sacs —
+	_mesh(body, ["torso_%s_%s" % [outfit, shape]], colors, kinds)
+	for k: String in ["backpack", "bag"]:
+		if look.has(k):
+			var tint := Color(look[k])
+			_mesh(body, ["%s_%s" % [k, shape]], {"cloth": tint, "strap": tint.darkened(0.35), "metal": Color("#d9b65a"), "leather": Color("#6b4426")}, {})
+
+	# — Bras —
+	var sl: Array = SLEEVES[outfit]
+	var sleeve: Color = coat if sl[2] == "cloth2" else shirt
+	var arm_colors := colors.duplicate()
+	arm_colors["cloth"] = sleeve
+	arm_colors["rib"] = sleeve.darkened(0.2)
+	var arm_kinds := kinds.duplicate()
+	if outfit == "jacket":
+		arm_kinds.erase("cloth")
+	_spread = {"b": 0.2, "f": -0.05}.get(shape, 0.06)
+	if outfit in ["coat", "hoodie", "jacket", "vest"]:
+		_spread += 0.05
+	for t: Array in [[arm_l, fore_l, -1.0, "l"], [arm_r, fore_r, 1.0, "r"]]:
+		var arm: Node3D = t[0]
+		arm.position = SHOULDER * Vector3(1, 1, t[2] * (1.06 if shape == "b" else (0.9 if shape == "f" else 1.0)))
+		body.add_child(arm)
+		_mesh(arm, ["upper_%s_%s" % [sl[0], t[3]]], arm_colors, arm_kinds)
+		var low: Node3D = t[1]
+		low.position = Vector3(0, -0.15, 0.018 * t[2])
+		arm.add_child(low)
+		_mesh(low, ["fore_%s_%s" % [look.get("sleeves", sl[1]), t[3]]], arm_colors, arm_kinds)
+
+	# — Tête —
+	head.position = Vector3(0, HEAD_Y, 0)
 	body.add_child(head)
-	_model(head, "head_0", {"skin": look.skin, "eye": "#231f2b", "white": C_WHITE, "cheek": "#f0958a", "mouth": "#94434d"})
-	var style: String = look.hair_style
-	var hair_colors := {"hair": look.hair, "cloth": look.shirt, "white": C_WHITE, "inner": "#ffb3c7"}
+	var h: String = look.get("head", "a")
+	var face := ["head_" + h, "eyes_%s_%s" % [look.get("eyes", "open"), h], "brows_%s_%s" % [look.get("brows", "soft"), h], "mouth_%s_%s" % [look.get("mouth", "smile"), h]]
+	if String(look.get("beard", "")) != "":
+		face.append("beard_%s_%s" % [look.beard, h])
+	var g: Variant = look.get("glasses", false)
+	if (g is bool and g) or (g is String and g != ""):
+		face.append("glasses_" + (String(g) if g is String else "round"))
+	var face_colors := colors.duplicate()
+	face_colors["hair"] = Color(look.get("beard_color", look.get("hair", "#4a3326")))
+	_mesh(head, face, face_colors, {})
+	var style: String = look.get("hair_style", "short")
+	style = HAIR_ALIAS.get(style, style)
+	var hc := colors.duplicate()
+	var hk := {}
+	if look.has("cap"):
+		hc["cloth"] = Color(look.cap)
+	hc["cloth2"] = Color(hc["cloth"]).darkened(0.28)
 	match style:
 		"bowler":
-			hair_colors.merge({"hat": "#2a2433", "band": "#6e3a44"})
+			hc.merge({"hat": Color("#26222c"), "band": Color("#6e3a44")}, true)
 		"beret":
-			hair_colors["cloth2"] = look.get("coat", "#3f4a6a")
+			hc["cloth2"] = Color(look.get("cap", look.get("coat", "#3f4a6a")))
+			hc["rib"] = Color(hc["cloth2"]).darkened(0.35)
+			hk["cloth2"] = 8
 		"sunhat":
-			hair_colors.merge({"hat": "#f1d89c", "band": look.shirt})
+			hc["band"] = Color(look.get("band", shirt))
 		"bunny":
-			hair_colors["cloth2"] = look.get("hood", look.shirt)
+			hc["cloth2"] = Color(look.get("hood", look.shirt))
 		"beanie":
-			hair_colors["cloth2"] = coat
+			hc["cloth2"] = Color(look.get("cap", coat))
+			hk = {"cloth2": 8, "white": 8}
+		"scarf":
+			hc["cloth2"] = Color(look.get("cap", "#b8433f"))
+			hk["cloth2"] = 11 if look.get("scarf_dots", true) else 0
 		"helmet":
-			hair_colors["hat"] = look.get("helmet", "#e9b83a")
-	var hair_model := "hair_" + style
-	if not PlantKit.has(hair_model):
-		hair_model = "hair_short"
+			# Casque de chantier (docker), modelé avec le port.
+			hc["hat"] = Color(look.get("helmet", "#e9b83a"))
+		"police":
+			hc["cloth"] = Color(look.get("cap", shirt))
+			hc["cloth2"] = Color("#1d2233")
+			hc["metal"] = Color("#e2c063")
+	if style in HATS and look.get("hat_hair", "") == "long" and PlantKit.has("hair_%s_long" % style):
+		style += "_long"
+	if not PlantKit.has("hair_" + style):
+		style = "tousled"
 	_hair = Node3D.new()
 	head.add_child(_hair)
-	_model(_hair, hair_model, hair_colors)
-	if look.get("glasses", false):
-		_model(head, "glasses_0", {"frame": "#2f2a3a", "lens": "#a9d4ea"})
+	_mesh(_hair, ["hair_" + style], hc, hk)
 	# Masque (étape 17) : posé sur la tête, visible seulement quand on le met (set_mask).
 	var mask: String = look.get("mask", "")
 	if mask != "" and PlantKit.has("mask_" + mask):
@@ -96,39 +233,27 @@ func _init(look: Dictionary, xray := false) -> void:
 		_mask.visible = false
 		_hides_hair = mask == "balaclava"
 		head.add_child(_mask)
-		var mc: String = look.get("mask_color", "#2e2f35")
-		_model(_mask, "mask_" + mask, {"cloth": mc, "trim": Color(mc).lightened(0.35), "eye": "#231f2b", "white": C_WHITE,
-			"gold": "#d8b45a"})
-	# Docker (étape 21) : gilet fluorescent, et parfois une planche à pince.
-	if look.has("vest"):
-		_model(body, "vest_0", {"vest": look.vest, "band": "#eef0e6"})
-	if look.get("clipboard", false):
-		_model(body, "clipboard_0", GEAR_COLORS)
-		pose = "check"
-	if look.has("backpack"):
-		var pack: Color = Color(look.backpack)
-		_model(body, "backpack_0", {"cloth": pack, "strap": pack.darkened(0.35)})
-	if look.has("bag"):
-		# Sac en bandoulière sur la hanche gauche.
-		var bag: Color = Color(look.bag)
-		_model(body, "bag_0", {"cloth": bag, "strap": bag.darkened(0.3)})
+		var mc := Color(look.get("mask_color", "#2e2f35"))
+		_mesh(_mask, ["mask_" + mask], {"cloth": mc, "trim": mc.lightened(0.3), "gold": Color("#d8b45a")}, {"cloth": 8 if mask == "balaclava" else 0})
 	if look.get("phone", false):
 		_phone = Node3D.new()
-		arm_r.add_child(_phone)
-		_model(_phone, "phone_0", {"case": "#2f2a3a", "screen": "#8fd6ff"})
+		_phone.position = Vector3(0.0, 0.12, 0)
+		fore_r.add_child(_phone)
+		_mesh(_phone, ["phone_0"], {"case": Color("#2f2a3a"), "screen": Color("#8fd6ff")}, {})
+	if look.get("clipboard", false):
+		_mesh(body, ["clipboard_0"], GEAR_COLORS, {})
+		pose = "check"
 	var build: float = look.get("build", 1.0)
 	body.scale = Vector3(build, 1, build)
+	head.scale = Vector3(1.0 / build, 1, 1.0 / build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
-	_batching = false
-	for parent: Node3D in _batch:
-		_flush(parent, _batch[parent])
-	_batch.clear()
+	animate(0.0, 0.0)
 
 
 ## Geste tenu par-dessus la marche : "" (aucun), "carry" (les bras portent), "check" (planche à pince),
-## "guide" (grands signes au grutier).
+## "guide" (grands signes au grutier), "pick" (penché sur la terre).
 var pose := ""
-const GEAR_COLORS := {"wood": "#a87a4c", "plain": "#efe9dd", "metal": "#8f969a"}
+const GEAR_COLORS := {"wood": Color("#a87a4c"), "plain": Color("#efe9dd"), "metal": Color("#8f969a")}
 var _load: Node3D
 var _load_model := ""
 
@@ -140,26 +265,21 @@ func set_load(model: String, on: bool) -> void:
 			_load.queue_free()
 		_load = Node3D.new()
 		body.add_child(_load)
-		_model(_load, model, GEAR_COLORS)
+		_mesh(_load, [model], GEAR_COLORS, {})
 		_load_model = model
 	if _load:
 		_load.visible = on
-
-
-var _mask: Node3D
-var _umbrella: Node3D
 
 
 ## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
 func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
 	if on and _umbrella == null:
 		_umbrella = Node3D.new()
+		_umbrella.position = Vector3(-0.06, 0.06, -0.05)
 		body.add_child(_umbrella)
-		_model(_umbrella, "umbrella_0", {"cloth": color, "strap": "#2b2833"})
+		_mesh(_umbrella, ["umbrella_0"], {"cloth": color, "strap": Color("#2b2833")}, {})
 	if _umbrella:
 		_umbrella.visible = on
-var _hair: Node3D
-var _hides_hair := false
 
 
 func set_mask(on: bool) -> void:
@@ -169,173 +289,112 @@ func set_mask(on: bool) -> void:
 		_hair.visible = not (on and _hides_hair)
 
 
-## Pièce modelée : une maille par matériau, teinte prise dans colors (nom du matériau → couleur).
-func _model(parent: Node3D, name: String, colors: Dictionary, pos := Vector3.ZERO) -> void:
-	if not _model_meshes.has(name):
-		var list: Array[Mesh] = []
-		var mats: Array[String] = []
-		for part: Dictionary in PlantKit.parts(name):
-			var mesh := ArrayMesh.new()
-			var arrays: Array = part.arrays.duplicate()
-			arrays[Mesh.ARRAY_COLOR] = null
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			list.append(mesh)
-			mats.append(part.material)
-		_model_meshes[name] = [list, mats]
-	var entry: Array = _model_meshes[name]
-	var list := []
-	for k in (entry[0] as Array).size():
-		var c: Variant = colors.get(entry[1][k], "#888888")
-		list.append([name, k, c if c is Color else Color(c), pos])
-	if _batching:
-		if not _batch.has(parent):
-			_batch[parent] = []
-		_batch[parent].append_array(list)
-	else:
-		_flush(parent, list)
-
-
-## Pendant la construction : les pièces d'un même membre attendent d'être fondues en une seule maille
-## (couleur par sommet) — une dizaine d'appels de dessin de moins par personnage.
-var _batching := false
-var _batch := {}
-static var _merged := {}
-static var _paint_mats := {}
-
-
-func _flush(parent: Node3D, list: Array) -> void:
-	var key := str(list)
+## Assemble des pièces en un seul maillage. colors : matériau → couleur ; kinds : matériau → matière.
+func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary) -> MeshInstance3D:
+	pieces.append_array(names)
+	var key := "%s|%.2f" % [",".join(names), snappedf(_rhythm, 0.25)]
+	var used := {}
+	for n: String in names:
+		for part: Dictionary in PlantKit.parts(n):
+			var m: String = part.material
+			if not used.has(m):
+				used[m] = _color_of(m, colors)
+				key += "|%s%s%d" % [m, (used[m] as Color).to_html(false), int(kinds.get(m, KIND.get(m, 0)))]
 	if not _merged.has(key):
 		if _merged.size() > 600:
 			_merged.clear()
-		var verts := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var colors := PackedColorArray()
-		var indices := PackedInt32Array()
-		for e: Array in list:
-			var arrays: Array = (_model_meshes[e[0]][0][e[1]] as Mesh).surface_get_arrays(0)
-			var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		_merged[key] = _merge(names, used, kinds)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _merged[key]
+	mi.material_override = _material()
+	parent.add_child(mi)
+	return mi
+
+
+static func _color_of(m: String, colors: Dictionary) -> Color:
+	if colors.has(m):
+		return colors[m]
+	return Color(FIXED.get(m, "#888888"))
+
+
+func _merge(names: Array, colors: Dictionary, kinds: Dictionary) -> ArrayMesh:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var parts := []
+	for n: String in names:
+		for part: Dictionary in PlantKit.parts(n):
+			var a: Array = part.arrays
+			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var base := verts.size()
-			verts.append_array(Transform3D(Basis(), e[3]) * v if e[3] != Vector3.ZERO else v)
-			normals.append_array(arrays[Mesh.ARRAY_NORMAL])
-			var fill := PackedColorArray()
-			fill.resize(v.size())
-			fill.fill((e[2] as Color).srgb_to_linear())
-			colors.append_array(fill)
-			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			for i in idx.size():
-				idx[i] += base
-			indices.append_array(idx)
-		var out := []
-		out.resize(Mesh.ARRAY_MAX)
-		out[Mesh.ARRAY_VERTEX] = verts
-		out[Mesh.ARRAY_NORMAL] = normals
-		out[Mesh.ARRAY_COLOR] = colors
-		out[Mesh.ARRAY_INDEX] = indices
-		_merged[key] = MeshKit.mesh_from(out)
-	var m := MeshInstance3D.new()
-	m.mesh = _merged[key]
-	m.material_override = _paint_mat()
-	parent.add_child(m)
+			parts.append([n + "|" + String(part.material), base, a])
+			verts.append_array(v)
+			norms.append_array(a[Mesh.ARRAY_NORMAL])
+			var c := PackedColorArray()
+			c.resize(v.size())
+			var tint: Color = colors[part.material]
+			c.fill(Color(tint.r, tint.g, tint.b, snappedf(_rhythm, 0.25)))
+			cols.append_array(c)
+			var uv: Variant = a[Mesh.ARRAY_TEX_UV]
+			if uv == null or (uv as PackedVector2Array).size() != v.size():
+				# Objets sans ombre de creux (armes, téléphone, parapluie).
+				var u := PackedVector2Array()
+				u.resize(v.size())
+				u.fill(Vector2(0, 1))
+				uv = u
+			uvs.append_array(uv)
+			var k := PackedVector2Array()
+			k.resize(v.size())
+			k.fill(Vector2(kinds.get(part.material, KIND.get(part.material, 0)), 0))
+			uv2s.append_array(k)
+			for i: int in a[Mesh.ARRAY_INDEX]:
+				idx.append(base + i)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := MeshLod.build(arrays, parts)
+	return mesh
 
 
-## Matériau commun des personnages : la couleur vient des sommets.
-func _paint_mat() -> StandardMaterial3D:
-	if not _paint_mats.has(_xray):
-		var m := MeshKit.mat(Color.WHITE).duplicate() as StandardMaterial3D
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = false
-		if _xray:
-			m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
-			m.stencil_color = Color(0.48, 0.36, 1.0, 0.45)
-		_paint_mats[_xray] = m
-	return _paint_mats[_xray]
+func _material() -> ShaderMaterial:
+	if _mat_plain == null:
+		_mat_plain = ShaderMaterial.new()
+		_mat_plain.shader = FIGURE_SHADER
+		# Même matière, plus la silhouette visible à travers les murs (sans se teinter soi-même).
+		_mat_xray = ShaderMaterial.new()
+		var marked := Shader.new()
+		marked.code = FIGURE_SHADER.code.replace("cull_back;", "cull_back;\nstencil_mode write, compare_always, 1;")
+		_mat_xray.shader = marked
+		var ghost := ShaderMaterial.new()
+		ghost.shader = XRAY_SHADER
+		_mat_xray.next_pass = ghost
+		set_sky(_sky)
+	return _mat_xray if _xray else _mat_plain
 
 
-func _part(parent: Node3D, mesh: Mesh, color: Variant, pos: Vector3) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = mesh
-	m.material_override = _mat(color)
-	m.position = pos
-	parent.add_child(m)
-	return m
+## Silhouette visible à travers les murs, ou non (le joueur monte dans une voiture).
+func set_xray(on: bool) -> void:
+	_xray = on
+	_dress(self, _material())
 
 
-func _mat(color: Variant) -> StandardMaterial3D:
-	if not _xray:
-		return MeshKit.mat(color)
-	var key := str(color)
-	if not _mats.has(key):
-		var m := MeshKit.mat(color).duplicate() as StandardMaterial3D
-		# Silhouette visible à travers les murs, sans se teinter soi-même.
-		m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
-		m.stencil_color = Color(0.48, 0.36, 1.0, 0.45)
-		_mats[key] = m
-	return _mats[key]
+## Couleur du ciel dans les reflets (jour, soir, nuit).
+static func set_sky(c: Color) -> void:
+	_sky = c
+	if _mat_plain:
+		_mat_plain.set_shader_parameter("sky", c)
+		_mat_xray.set_shader_parameter("sky", c)
 
 
-static func _capsule(r: float, length: float) -> Mesh:
-	var key := "cap:%s:%s" % [r, length]
-	if not _meshes.has(key):
-		var m := CapsuleMesh.new()
-		m.radius = r
-		m.height = length + 2 * r
-		m.radial_segments = 12
-		m.rings = 4
-		_meshes[key] = m
-	return _meshes[key]
-
-
-static func _sphere(r: float) -> Mesh:
-	var key := "sph:%s" % r
-	if not _meshes.has(key):
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = 2 * r
-		m.radial_segments = 16
-		m.rings = 8
-		_meshes[key] = m
-	return _meshes[key]
-
-
-static func _hemisphere(r: float) -> Mesh:
-	var key := "half:%s" % r
-	if not _meshes.has(key):
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = r
-		m.is_hemisphere = true
-		m.radial_segments = 16
-		m.rings = 4
-		_meshes[key] = m
-	return _meshes[key]
-
-
-static func _cone(r_top: float, r_bottom: float, h: float) -> Mesh:
-	var key := "cone:%s:%s:%s" % [r_top, r_bottom, h]
-	if not _meshes.has(key):
-		var m := CylinderMesh.new()
-		m.top_radius = r_top
-		m.bottom_radius = r_bottom
-		m.height = h
-		m.radial_segments = 16
-		_meshes[key] = m
-	return _meshes[key]
-
-
-static func _cylinder(r: float, h: float) -> Mesh:
-	var key := "cyl:%s:%s" % [r, h]
-	if not _meshes.has(key):
-		var m := CylinderMesh.new()
-		m.top_radius = r
-		m.bottom_radius = r
-		m.height = h
-		m.radial_segments = 16
-		_meshes[key] = m
-	return _meshes[key]
-
-
-## Couleurs des armes modelées (tools/blender/characters.py), par matériau.
+## Couleurs des armes modelées (tools/blender/accessories.py), par matériau.
 const WEAPON_COLORS := {"wood": "#c48e63", "grip": "#3b3550", "metal": "#4a4a55", "blade": "#dfe3ee", "accent": "#ffd84a"}
 
 
@@ -347,10 +406,13 @@ func set_weapon(id: String) -> void:
 	if _held:
 		_held.queue_free()
 	_held = Node3D.new()
-	_held.position = Vector3(0, -0.3, 0)
-	arm_r.add_child(_held)
+	_held.position = HAND
+	fore_r.add_child(_held)
 	if PlantKit.has("weapon_" + id):
-		_model(_held, "weapon_" + id, WEAPON_COLORS)
+		var tint := {}
+		for k: String in WEAPON_COLORS:
+			tint[k] = Color(WEAPON_COLORS[k])
+		_mesh(_held, ["weapon_" + id], tint, {"grip": 3})
 
 
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
@@ -367,88 +429,193 @@ func set_alpha(a: float) -> void:
 	if is_equal_approx(a, _alpha):
 		return
 	_alpha = a
-	_fade_children(self, 1.0 - a)
+	var m := _material()
+	if a < 1.0:
+		if _fading == null:
+			_fading = m.duplicate() as ShaderMaterial
+		_fading.set_shader_parameter("fade", a)
+		m = _fading
+	_dress(self, m)
 
 
-func _fade_children(n: Node, t: float) -> void:
+var _fading: ShaderMaterial
+
+
+func _dress(n: Node, m: Material) -> void:
 	for c in n.get_children():
-		if c is GeometryInstance3D:
-			(c as GeometryInstance3D).transparency = t
-		_fade_children(c, t)
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).material_override = m
+		_dress(c, m)
+
+
+## À vélo (hanches sur la selle, pieds sur les pédales qui tournent) ou debout sur la trottinette :
+## le buste se penche, les mains tiennent le guidon.
+func _ride() -> void:
+	var lean := 0.3 if riding else 0.1
+	body.rotation = Vector3(0, 0, -lean)
+	# Le buste se penche autour des hanches, qui restent sur la selle.
+	body.position = Vector3(-HIP.y * sin(lean), HIP.y * (1.0 - cos(lean)), 0)
+	head.rotation = Vector3(0, head.rotation.y * 0.5, lean * 0.85)
+	var feet := [pedals + Vector2.from_angle(crank) * crank_r, pedals - Vector2.from_angle(crank) * crank_r]
+	if scooting:
+		body.position.y -= 0.012
+		feet = [Vector2(0.1, 0.0), Vector2(-0.09, 0.0)]
+	for i in 2:
+		var leg: Node3D = [leg_l, leg_r][i]
+		var shin: Node3D = [shin_l, shin_r][i]
+		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), 0.17, 0.185)
+		leg.rotation = Vector3(0, 0, a.x + a.y)
+		shin.rotation = Vector3(0, 0, -a.y - a.z)
+	for i in 2:
+		var arm: Node3D = [arm_l, arm_r][i]
+		var fore: Node3D = [fore_l, fore_r][i]
+		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), 0.15, 0.178)
+		arm.rotation = Vector3(0, 0, a.x - a.y)
+		fore.rotation = Vector3(0, 0, a.y + a.z)
+
+
+## Point (pieds, échelle du personnage) → repère du corps penché.
+func _to_body(p: Vector2) -> Vector2:
+	return (p - Vector2(body.position.x, body.position.y)).rotated(-body.rotation.z)
+
+
+## Membre à deux segments qui atteint « to » (depuis l'épaule ou la hanche) : x = direction,
+## y = écart du premier segment, z = pli restant du second.
+static func _bend(to: Vector2, l1: float, l2: float) -> Vector3:
+	var d := clampf(to.length(), absf(l1 - l2) + 0.02, l1 + l2 - 0.002)
+	var a := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var b := acos(clampf((l2 * l2 + d * d - l1 * l1) / (2.0 * l2 * d), -1.0, 1.0))
+	return Vector3(atan2(to.x, -to.y), a, b)
 
 
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
 ## tumble : rotation en plus (corps projeté qui tourne, ou qui titube).
 func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false, tumble := 0.0) -> void:
-	var moving := minf(1.0, speed / 2.0)
-	phase += delta * (4.0 + speed * 2.4)
-	var s := sin(phase) * 0.7 * moving
-	leg_l.rotation.z = s
-	leg_r.rotation.z = -s
-	arm_l.rotation.z = -s * 0.9
-	arm_r.rotation.z = s * 0.9 + wave * (1.8 + sin(phase * 2) * 0.3)
-	arm_r.rotation.x = -wave * 0.4
-	body.position.y = absf(cos(phase)) * 0.06 * moving
-	body.rotation.z = -0.08 * minf(1.0, speed / 6.0)
+	_time += delta
+	var moving := minf(1.0, speed / 1.6)
+	var run := smoothstep(2.6, 5.5, speed)
+	phase += delta * (3.6 + speed * lerpf(2.7, 1.9, run))
+	var s := sin(phase)
+	var stride := lerpf(0.52, 0.95, run) * moving
+	# Jambes : la cuisse balance, le genou plie quand la jambe revient vers l'avant.
+	leg_l.rotation.z = s * stride + run * 0.12
+	leg_r.rotation.z = -s * stride + run * 0.12
+	shin_l.rotation.z = -(0.08 + lerpf(0.75, 1.5, run) * maxf(0.0, cos(phase + 0.35))) * moving
+	shin_r.rotation.z = -(0.08 + lerpf(0.75, 1.5, run) * maxf(0.0, -cos(phase + 0.35))) * moving
+	leg_l.rotation.x = 0.0
+	leg_r.rotation.x = 0.0
+	# Bras : à l'opposé des jambes, coudes pliés en courant.
+	var breath := sin(_time * (1.5 + _rhythm * 0.5))
+	var still := 1.0 - moving
+	arm_l.rotation = Vector3(_spread + breath * 0.02 * still, 0, -s * stride * 0.85)
+	arm_r.rotation = Vector3(-_spread - breath * 0.02 * still, 0, s * stride * 0.85)
+	var elbow := lerpf(0.16, 0.3, moving) + run * 1.15
+	fore_l.rotation = Vector3(0, 0, elbow + maxf(0.0, -s) * 0.3 * moving)
+	fore_r.rotation = Vector3(0, 0, elbow + maxf(0.0, s) * 0.3 * moving)
+	# Corps : rebond, épaules qui tournent, buste penché en courant, respiration à l'arrêt.
+	body.position.y = absf(cos(phase)) * lerpf(0.022, 0.06, run) * moving - 0.012 * moving
+	body.rotation = Vector3(sin(phase) * 0.035 * moving, s * lerpf(0.1, 0.16, run) * moving, -0.03 * moving - run * 0.13)
+	head.position.y = HEAD_Y + breath * 0.004 * still
+	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
+	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
+	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
+	if wave > 0.0:
+		arm_r.rotation.z = lerpf(arm_r.rotation.z, 2.3, wave)
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, -0.55, wave)
+		fore_r.rotation = Vector3(sin(_time * 11.0) * 0.45 * wave, 0, lerpf(fore_r.rotation.z, 0.35, wave))
 	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
+	pivot.position.x = 0.0
+	if fall > 0.1:
+		# À terre : membres relâchés.
+		arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.9, fall)
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.1, fall)
+		shin_l.rotation.z = lerpf(shin_l.rotation.z, -0.6, fall)
 	if sit > 0.0:
-		# Assis au bord du banc : jambes en avant, pieds qui pendent et se balancent un peu.
-		var swing_feet := sin(phase * 0.4) * 0.12
-		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.35 + swing_feet, sit)
-		leg_r.rotation.z = lerpf(leg_r.rotation.z, 1.35 - swing_feet, sit)
-		arm_l.rotation.z = lerpf(arm_l.rotation.z, 0.5, sit)
-		arm_r.rotation.z = lerpf(arm_r.rotation.z, 0.5, sit)
-		pivot.position.y += sit * 0.2
-		pivot.position.x = -sit * 0.12
-	else:
-		pivot.position.x = 0.0
+		# Assis au bord du banc : cuisses à plat, mollets qui pendent et se balancent un peu.
+		var swing_feet := sin(_time * 1.3) * 0.12
+		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.42, sit)
+		leg_r.rotation.z = lerpf(leg_r.rotation.z, 1.42, sit)
+		shin_l.rotation.z = lerpf(shin_l.rotation.z, -1.3 + swing_feet, sit)
+		shin_r.rotation.z = lerpf(shin_r.rotation.z, -1.3 - swing_feet, sit)
+		for t: Array in [[arm_l, fore_l], [arm_r, fore_r]]:
+			(t[0] as Node3D).rotation.z = lerpf((t[0] as Node3D).rotation.z, 0.42, sit)
+			(t[1] as Node3D).rotation.z = lerpf((t[1] as Node3D).rotation.z, 0.75, sit)
+		pivot.position.y += sit * 0.05
+		pivot.position.x = -sit * 0.1
+	if driving:
+		for t: Array in [[leg_l, shin_l], [leg_r, shin_r]]:
+			(t[0] as Node3D).rotation.z = 1.35
+			(t[1] as Node3D).rotation.z = -0.8
+		arm_l.rotation = Vector3(0.0, 0, 0.75)
+		arm_r.rotation = Vector3(0.0, 0, 0.75)
+		fore_l.rotation = Vector3(-0.35, 0, 0.75)
+		fore_r.rotation = Vector3(0.35, 0, 0.75)
+	if riding or scooting:
+		_ride()
 	if _umbrella and _umbrella.visible:
-		# Sous le parapluie : bras droit tendu devant, il ne balance plus ; pas de téléphone.
-		arm_r.rotation.z = 0.9
-		arm_r.rotation.x = 0.0
+		# Sous le parapluie : bras droit plié devant, il ne balance plus ; pas de téléphone.
+		arm_r.rotation = Vector3(-0.05, 0, 0.35)
+		fore_r.rotation = Vector3(0, 0, 0.95)
 		if fall > 0.1 or sit > 0.5:
 			_umbrella.visible = false
 	if _phone:
 		_phone.visible = phone_out and not (_umbrella and _umbrella.visible)
 	if _phone and _phone.visible and fall < 0.1 and swing <= 0 and aim <= 0:
 		# Le nez sur son téléphone.
-		arm_r.rotation.z = 1.25 + s * 0.05
-		arm_r.rotation.x = 0.35
+		arm_r.rotation = Vector3(0.12, 0, 0.5 + s * 0.04)
+		fore_r.rotation = Vector3(0.3, 0, 1.45)
+		head.rotation = Vector3(0, 0.0, -0.28)
 	# Coups et visée par-dessus la marche
+	var gun := weapon in ["pistol", "shotgun", "taser"]
 	if swing > 0:
 		swing = maxf(0.0, swing - delta * 4.0)
-		# Bras levé en arrière puis abattu vers l'avant.
-		var t := 1.0 - swing
-		arm_r.rotation.z = lerpf(-1.2, 1.9, minf(1.0, t * 1.6))
-		arm_r.rotation.x = -0.5 * swing
+		# Bras armé en arrière, puis détente vers l'avant avec tout le buste.
+		var t := minf(1.0, (1.0 - swing) * 1.6)
+		arm_r.rotation = Vector3(-0.5 * swing, 0, lerpf(-1.0, 1.75, t))
+		fore_r.rotation = Vector3(0, 0, lerpf(1.7, 0.12, t))
+		arm_l.rotation.z = lerpf(0.9, -0.3, t)
+		fore_l.rotation.z = 1.5
+		body.rotation.y += lerpf(-0.45, 0.4, t) * minf(1.0, swing * 3.0)
 	elif aim > 0:
 		aim = maxf(0.0, aim - delta)
-		arm_r.rotation.z = PI / 2
-		arm_r.rotation.x = 0.0
-	elif weapon in ["pistol", "shotgun", "taser"]:
-		arm_r.rotation.z = 0.5 + s * 0.3
+		arm_r.rotation = Vector3(0.12, 0, 1.52)
+		fore_r.rotation = Vector3(0, 0, 0.05)
+		if weapon == "shotgun":
+			arm_l.rotation = Vector3(-0.5, 0, 1.25)
+			fore_l.rotation = Vector3(-0.5, 0, 0.35)
+	elif gun:
+		arm_r.rotation.z = 0.3 + s * 0.15 * moving
+		fore_r.rotation.z = 0.9
+	if gun and _held:
+		# Le canon reste vers l'avant : à l'horizontale en visant, un peu baissé sinon.
+		_held.rotation.z = -(arm_r.rotation.z + fore_r.rotation.z) - (0.0 if aim > 0 else 0.55)
 	match pose:
 		"carry":
-			arm_l.rotation.z = 1.15
-			arm_r.rotation.z = 1.15
+			arm_l.rotation = Vector3(0.05, 0, 0.75)
+			arm_r.rotation = Vector3(-0.05, 0, 0.75)
+			fore_l.rotation = Vector3(0, 0, 0.85)
+			fore_r.rotation = Vector3(0, 0, 0.85)
 		"check":
-			arm_l.rotation.z = 1.0
-			arm_r.rotation.z = 0.85 + sin(phase * 1.3) * 0.12
+			arm_l.rotation = Vector3(-0.1, 0, 0.5)
+			fore_l.rotation = Vector3(-0.3, 0, 1.0)
+			arm_r.rotation = Vector3(0.1, 0, 0.45 + sin(_time * 5.0) * 0.06)
+			fore_r.rotation = Vector3(0.35, 0, 1.15)
+			head.rotation.z = -0.2
 		"pick":
 			# Penché sur la terre ou sur le rang : les mains travaillent l'une après l'autre.
-			arm_l.rotation.z = 0.75 + sin(phase * 2.6) * 0.35
-			arm_r.rotation.z = 0.75 - sin(phase * 2.6) * 0.35
+			body.rotation.z = -0.35
+			arm_l.rotation = Vector3(0.05, 0, 0.85 + sin(_time * 9.0) * 0.3)
+			arm_r.rotation = Vector3(-0.05, 0, 0.85 - sin(_time * 9.0) * 0.3)
 		"guide":
 			# Grands signes : les deux bras montent et descendent ensemble.
-			arm_l.rotation.z = 2.1 + sin(phase * 0.55) * 0.55
-			arm_r.rotation.z = 2.1 + sin(phase * 0.55) * 0.55
+			var up := 2.1 + sin(_time * 2.2) * 0.55
+			arm_l.rotation = Vector3(0.5, 0, up)
+			arm_r.rotation = Vector3(-0.5, 0, up)
 	if hands_up:
 		# Les mains en l'air (braquage), avec un petit tremblement.
-		var shake := sin(phase * 6.0) * 0.06
-		arm_l.rotation.z = 2.75 + shake
-		arm_r.rotation.z = 2.75 - shake
-		arm_l.rotation.x = 0.25
-		arm_r.rotation.x = -0.25
-	elif arm_l.rotation.x != 0.0 and swing <= 0:
-		arm_l.rotation.x = 0.0
+		var shake := sin(_time * 24.0) * 0.05
+		arm_l.rotation = Vector3(0.5, 0, 2.6 + shake)
+		arm_r.rotation = Vector3(-0.5, 0, 2.6 - shake)
+		fore_l.rotation = Vector3(0, 0, 0.45)
+		fore_r.rotation = Vector3(0, 0, 0.45)

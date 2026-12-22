@@ -133,6 +133,32 @@ const ZONE := {
 			"shop": "clothes",
 			"robbery": {"cash_min": 120, "cash_max": 260},
 		},
+		# Salon Bigoudi, le coiffeur, à côté de la Maison Bobine (étape 23) : coupe, couleur et barbe (data/salon.gd).
+		{
+			"id": "salon",
+			"name": "Salon Bigoudi",
+			"sign": "SALON BIGOUDI",
+			"x": 102, "y": -2, "w": 9, "h": 8,
+			"height": 4.2,
+			"color": "#e9dfe6",
+			"roof_color": "#5f4a86",
+			"door": {"side": "s", "at": 0.6, "width": 1.6},
+			"hours": [9, 19],
+			"furniture": [
+				{"kind": "barber_station", "x": 103.0, "y": -1.65, "w": 1.5, "h": 0.4, "face": [0, 1]},
+				{"kind": "barber_station", "x": 105.3, "y": -1.65, "w": 1.5, "h": 0.4, "face": [0, 1]},
+				{"kind": "barber_station", "x": 107.6, "y": -1.65, "w": 1.5, "h": 0.4, "face": [0, 1]},
+				{"kind": "barber_chair", "x": 103.3, "y": -0.5, "w": 0.9, "h": 1.0, "face": [0, -1]},
+				{"kind": "barber_chair", "x": 105.6, "y": -0.5, "w": 0.9, "h": 1.0, "face": [0, -1]},
+				{"kind": "barber_chair", "x": 107.9, "y": -0.5, "w": 0.9, "h": 1.0, "face": [0, -1]},
+				{"kind": "hair_basin", "x": 109.7, "y": 0.6, "w": 0.9, "h": 1.5, "face": [-1, 0]},
+				{"kind": "sofa", "x": 109.75, "y": 3.2, "w": 0.9, "h": 2.0, "face": [-1, 0]},
+				{"kind": "counter", "x": 102.8, "y": 3.0, "w": 2, "h": 0.8},
+			],
+			"keeper": {"x": 104.0, "y": 2.2, "facing": 90, "name": "Monsieur Bigoudi", "greeting": "Assieds-toi, on va arranger ça."},
+			"shop": "salon",
+			"robbery": {"cash_min": 90, "cash_max": 190},
+		},
 		{
 			"id": "sardine",
 			"name": "Poissonnerie La Sardine Dorée",
@@ -233,7 +259,7 @@ const ZONE := {
 		{"nodes": ["j_e", "b_1", "b_2", "q_n", "q_nw"], "cars": 4},
 		# Le grand tour des docks (beaucoup d'utilitaires).
 		{"nodes": ["b_2", "d_ne", "d_e", "d_se", "q_se", "q_e", "q_ne", "q_n"], "cars": 6,
-			"mix": {"citadine": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 3}},
+			"mix": {"maquis": 2, "tramontane": 1, "mesange": 1, "citadine": 1, "garrigue": 2, "cigale": 1, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 3}},
 	]},
 
 	"rentals": [

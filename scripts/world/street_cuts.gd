@@ -10,8 +10,9 @@ extends RefCounted
 const CROSSING_AWAY := 4.0
 
 
-## Les quartiers (dictionnaires de data/zones/, déjà dupliqués), modifiés sur place.
-static func apply(zones: Array) -> void:
+## Les quartiers (dictionnaires de data/zones/, déjà dupliqués), modifiés sur place. others : ce qui suit
+## les rues sans appartenir à un quartier (la ligne de bus : traffic.loops et objets « on »).
+static func apply(zones: Array, others := []) -> void:
 	var nodes := {}
 	var streets := {}
 	var owner := {}
@@ -97,7 +98,7 @@ static func apply(zones: Array) -> void:
 		for k in range(made.size() - 1, -1, -1):
 			all.insert(at, made[k])
 	# Objets posés le long d'une rue coupée : ils passent sur le bon morceau.
-	for z: Dictionary in zones:
+	for z: Dictionary in zones + others:
 		_remap(z, pieces)
 		for lp: Dictionary in z.get("traffic", {}).get("loops", []):
 			lp.nodes = _loop(lp.nodes, pieces)

@@ -20,11 +20,11 @@ static var pad_family := "xbox"
 ## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
 const PAD_LABELS := {
 	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
-		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start"},
+		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "outfit": "View"},
 	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
-		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options"},
+		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "outfit": "Create"},
 	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
-		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+"},
+		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "outfit": "−"},
 }
 
 
@@ -54,6 +54,8 @@ static func setup(family := "xbox") -> void:
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
 	# À pied, le même bouton met ou retire le masque (étape 17).
 	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
+	# Changer de tenue n'importe où (étape 23) : V, ou Create / View / −.
+	_action("outfit", [KEY_V], [JOY_BUTTON_BACK], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
 	# Caméra : rotation à l'horizontale (stick droit, J / L), retour au nord (clic du stick droit, K).
 	_action("cam_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])

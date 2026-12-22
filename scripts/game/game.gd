@@ -46,6 +46,8 @@ var _shake := 0.0
 var _fire_told: Vehicle = null
 var shop: ShopMenu
 var clothes: ClothesMenu
+## Essais et photos : pas d'écran de création au début d'une partie neuve.
+static var skip_creator := false
 ## La consigne du commissariat : armes confisquées rachetables {weapons, ammo, time}, {} si vide.
 var impound := {}
 ## Tenue changée pendant cette visite au magasin (pour semer la police en sortant).
@@ -60,6 +62,8 @@ var robbery := Robbery.new()
 var heists: Heists
 ## Le studio du joueur (étape 19).
 var home: Home
+## La ligne de bus (étape 22).
+var line: BusLine
 var _for_sale: Label3D
 var _heist_view: HeistView
 var _shop_doors: ShopDoors
@@ -75,6 +79,7 @@ var _sky: SkyLight
 ## Météo (étape 18) : logique et affichage de la pluie.
 var weather := Weather.new()
 var _weather_view: WeatherView
+const CLOTHES := preload("res://data/clothes.gd")
 var _env: Environment
 ## Pour ne recalculer foule, circulation et horaires qu'au changement (jour ↔ nuit).
 var _night_was := -1
@@ -105,6 +110,7 @@ var _busted := -1.0
 
 
 func _ready() -> void:
+	_warm_models()
 	Controls.setup()
 	world = ZoneWorld.new(ZONE)
 	_scale_ui()
@@ -130,6 +136,9 @@ func _ready() -> void:
 	parked = ParkedCars.new(ZONE.get("parking", []), _add_vehicle, _remove_vehicle)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
+	traffic.remove_vehicle = _remove_vehicle
+	line = BusLine.new(world, traffic, npcs)
+	add_child(BusStopsView.new(world))
 	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
 	add_child(police)
 	heists = Heists.new(world, npcs)
@@ -211,6 +220,12 @@ func _ready() -> void:
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
 	menu.quality_chosen.connect(_on_quality)
+	menu.outfit_requested.connect(func():
+		_close_menu()
+		_open_wardrobe("Ta tenue"))
+	menu.face_requested.connect(func():
+		_close_menu()
+		_open_face(false))
 	shop = ShopMenu.new()
 	add_child(shop)
 	shop.closed.connect(_close_shop)
@@ -224,12 +239,13 @@ func _ready() -> void:
 		farm_side.sell(FarmGame.DATA.TRUFFLES.fence)
 		shop.truffles = {}
 		shop.refresh(player))
+	shop.ride.connect(_ride_to)
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
 		player.set_look(l)
 		# Dans la cabine, on voit le masque sur le visage.
-		player.model.set_mask(l.has("mask")))
+		player.model.set_mask(l.has("mask") and not clothes.face_mode))
 	clothes.bought.connect(_bought_clothes)
 	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
@@ -247,11 +263,15 @@ func _ready() -> void:
 	npcs.gather(player.pos2)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	_set_district_life()
+	line.settle(player.pos2)
 	traffic.fill(vehicles, player.pos2, true)
 	rentals.refill(vehicles, player.pos2, true)
 	parked.update(0.0, player.pos2, vehicles, true)
 	camera.snap(player.pos2)
 	camera.current = true
+	if restored.is_empty() and not skip_creator and DisplayServer.get_name() != "headless":
+		# Un instant de jeu d'abord : la caméra et la ville sont en place derrière l'écran de création.
+		get_tree().create_timer(0.6).timeout.connect(_open_face.bind(true))
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
@@ -266,6 +286,17 @@ func _ready() -> void:
 		if JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')"):
 			_debug_cb = JavaScriptBridge.create_callback(_debug_command)
 			JavaScriptBridge.get_interface("window").pmDebug = _debug_cb
+
+
+## Prépare d'avance les formes des véhicules et des passants (et leurs versions allégées) : pas d'à-coup
+## quand ils apparaissent dans la rue.
+func _warm_models() -> void:
+	for style: String in VehicleModel.VEHICLES.STYLES:
+		VehicleModel.new(Color.WHITE, style).free()
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	for i in 30:
+		CharacterModel.new(Npc.random_look(r)).free()
 
 
 func _add_vehicle(def: Dictionary) -> Vehicle:
@@ -385,6 +416,29 @@ func _debug_command(args: Array) -> void:
 				player.pos2 = spot
 				player.facing = (best - spot).angle()
 				_decor.build_around(player.pos2)
+		"bus":
+			# « bus stop corso [0|1] » : à cet arrêt ; « bus come » : le prochain bus arrive ; « bus in » : monter ;
+			# « bus go 3 » : trajet rapide vers le 3e arrêt.
+			match parts[1]:
+				"stop":
+					if player.vehicle:
+						_exit_vehicle()
+					for st: Dictionary in line.stops[int(parts[3]) if parts.size() > 3 else 0]:
+						if st.id == parts[2]:
+							player.pos2 = BusLine.door_point(st, 0.8, 1.3)
+							player.facing = (-(st.right as Vector2)).angle()
+							camera.snap(player.pos2)
+							_decor.build_around(player.pos2)
+							npcs.gather(player.pos2)
+							line.settle(player.pos2)
+				"come":
+					_skip(line.wait_at(line.stop_at(player.pos2), player.pos2))
+				"in":
+					if not line.boardable(player.pos2).is_empty():
+						_board_bus(line.boardable(player.pos2))
+				"go":
+					var plan := line.ahead_of(line.player_bus())
+					_ride_to(int(plan[int(parts[2]) - 1].index))
 		"door":
 			for v in vehicles:
 				if v.pos2.distance_to(player.pos2) < 8.0:
@@ -392,6 +446,19 @@ func _debug_command(args: Array) -> void:
 		"wear":
 			# « wear top 2 3 » : enfile un vêtement (essais).
 			player.set_look(preload("res://data/clothes.gd").apply(player.look, parts[1], int(parts[2]), int(parts[3])))
+		# « salon » : devant le coiffeur ; « salon menu » ; « tenue » ; « visage [neuf] » (essais).
+		"salon":
+			for n in npcs.npcs:
+				if String(n.get_meta("shop", "")) == "salon":
+					player.pos2 = n.pos2 + Vector2(0, 1.7)
+					if parts.size() > 1:
+						_open_shop(n)
+		"tenue":
+			_open_wardrobe("Ta tenue")
+		"visage":
+			_open_face(parts.size() > 1)
+		"cclose":
+			clothes.closed.emit()
 		"cstep":
 			if parts[2] == "c":
 				clothes._tint(parts[1])
@@ -452,7 +519,8 @@ func _debug_command(args: Array) -> void:
 		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
 		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
 		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
-	JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
 
 
 ## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
@@ -490,12 +558,12 @@ func _setup_environment() -> void:
 	_sun.light_energy = 0.5
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.04
-	_sun.shadow_normal_bias = 1.0
+	_sun.shadow_normal_bias = 2.0
 	_sun.shadow_blur = 1.5
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.directional_shadow_max_distance = 90.0
 	# Soleil du sud-ouest, haut dans le ciel : les ombres tombent vers le nord-est, derrière les objets.
-	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(200), 0)
+	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(-20), 0)
 	add_child(_sun)
 
 
@@ -533,9 +601,11 @@ func _physics_process(delta: float) -> void:
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
+	if Controls.just("outfit") and _busted < 0:
+		_open_wardrobe("Ta tenue")
 	police.masked = player.mask_on
 	var horn := false
-	if Controls.just("horn") and player.vehicle:
+	if Controls.just("horn") and player.driven:
 		horn = true
 		_horn_bubble = 1.0
 		sound.honk()
@@ -561,7 +631,7 @@ func _physics_process(delta: float) -> void:
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
-		if player.vehicle == v:
+		if player.driven == v:
 			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": move.x, "handbrake": Controls.handbrake()}
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
@@ -586,6 +656,10 @@ func _physics_process(delta: float) -> void:
 		sound.play("punch", -10.0)
 		effects.star(player.pos2)
 		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+	for e in line.update(delta, player):
+		_bus_event(e)
+	if player.riding and player.alive and Controls.just("attack"):
+		_open_bus_map()
 	# Police : les crimes du tour (vus ou non), puis les agents et les voitures.
 	for c in npcs.crimes:
 		police.crime(c.kind, c.pos, c.npc)
@@ -600,7 +674,7 @@ func _physics_process(delta: float) -> void:
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
 	var car := player.vehicle
-	if car and car.wrecked and _wreck_told != car and not (car is Boat):
+	if player.driven and car.wrecked and _wreck_told != car and not (car is Boat):
 		_wreck_told = car
 		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
 	if car:
@@ -805,7 +879,7 @@ func _roughness(p: Vector2) -> float:
 
 func _vehicle_damage() -> void:
 	var car := player.vehicle
-	if car and car.burning and _fire_told != car:
+	if player.driven and car.burning and _fire_told != car:
 		_fire_told = car
 		hud.toast("Le moteur prend feu ! Descends vite, elle va exploser.", 4.0)
 		hud.flash_hurt()
@@ -818,7 +892,7 @@ func _vehicle_damage() -> void:
 ## Une voiture explose : boule de feu, souffle qui blesse, renverse et abîme tout autour.
 func _explode(v: Vehicle) -> void:
 	var at := v.pos2
-	var by_player := v.blame > 0.0 or v == player.vehicle
+	var by_player := v.blame > 0.0 or v == player.driven
 	var radius: float = RULES.EXPLOSION_RADIUS
 	effects.explosion(at, _ground_at(at))
 	sound.play("boom", 0.0)
@@ -1327,6 +1401,7 @@ func _daytime() -> void:
 		return
 	_night_was = night
 	npcs.crowd = (RULES.NIGHT_CROWD if night else 1.0) * weather.crowd()
+	line.crowd = npcs.crowd
 	traffic.density = RULES.NIGHT_CROWD if night else 1.0
 	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
@@ -1430,14 +1505,45 @@ func _open_shop(keeper: Npc) -> void:
 				return
 			shop.open("Consigne du commissariat", player, "impound", impound)
 		"clothes":
-			_new_outfit = false
+			player.keep_worn()
 			clothes.open(keeper.get_meta("shop_name"), player)
-			# Rien par-dessus le menu : on veut voir le personnage essayer.
-			hud.set_help("")
-			hud.set_prompt("")
+			_fitting()
+			return
+		"salon":
+			clothes.open_salon(keeper.get_meta("shop_name"), player)
+			_fitting()
+			return
 		_:
 			shop.open(keeper.get_meta("shop_name"), player)
 	get_tree().paused = true
+
+
+## Le menu d'essayage est ouvert : jeu en pause, rien par-dessus (on veut voir le personnage).
+func _fitting() -> void:
+	_new_outfit = false
+	hud.set_help("")
+	hud.set_prompt("")
+	get_tree().paused = true
+
+
+## Se changer n'importe où, avec les vêtements qu'on possède (étape 23). La police n'est pas trompée :
+## seuls un achat ou un passage chez le coiffeur font perdre une étoile.
+func _open_wardrobe(title: String) -> void:
+	if not player.alive or player.stun_time > 0 or menu.is_open or shop.is_open or clothes.is_open:
+		return
+	if player.driven and absf(player.driven.speed) > 0.5:
+		hud.toast("Arrête-toi d'abord pour te changer.", 2.0)
+		return
+	player.keep_worn()
+	clothes.open(title, player, player.wardrobe)
+	_fitting()
+
+
+func _open_face(create: bool) -> void:
+	if not player.alive or player.stun_time > 0:
+		return
+	clothes.open_face(player, create)
+	_fitting()
 
 
 ## Racheter une arme confisquée (30 % du prix, munitions rendues).
@@ -1473,14 +1579,14 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 func _close_clothes() -> void:
 	clothes.close()
 	var had_mask := player.has_mask()
-	player.set_look(clothes.owned)
+	player.set_look(clothes.result())
 	player.set_mask(player.mask_on)
 	if player.has_mask() and not had_mask:
 		hud.toast("Masque dans la poche : %s pour le mettre ou l'enlever." % ("M" if Controls.last_device != "gamepad" else Controls.pad("horn")), 4.0)
 	get_tree().paused = false
 	if _new_outfit and police.stars > 0 and not police.seen:
 		police.drop_star()
-		hud.toast("Nouvelle tenue : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
+		hud.toast("Nouvelle allure : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
 	_new_outfit = false
 	_save()
 
@@ -1549,11 +1655,7 @@ func _home_action() -> void:
 		"bed":
 			_sleep()
 		"wardrobe":
-			_new_outfit = false
-			clothes.open("Ton armoire", player, player.wardrobe)
-			hud.set_help("")
-			hud.set_prompt("")
-			get_tree().paused = true
+			_open_wardrobe("Ton armoire")
 		"safe":
 			shop.open("Coffre-fort", player, "safe", home.stash)
 			get_tree().paused = true
@@ -1669,7 +1771,7 @@ func _nearest_free_vehicle() -> Vehicle:
 	for v in vehicles:
 		if v.occupied or v.wrecked or not v.driver.is_empty() or v is Boat:
 			continue
-		var d := v.pos2.distance_to(player.pos2)
+		var d := v.reach(player.pos2)
 		if d < bd:
 			bd = d
 			best = v
@@ -1683,7 +1785,7 @@ func _nearest_jackable() -> Vehicle:
 	for v in vehicles:
 		if v.driver.is_empty() or v.police or v is Boat or absf(v.speed) > JACK_SPEED:
 			continue
-		var d := v.pos2.distance_to(player.pos2)
+		var d := v.reach(player.pos2)
 		if d < bd:
 			bd = d
 			best = v
@@ -1694,6 +1796,9 @@ func _nearest_jackable() -> Vehicle:
 func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
+	if player.riding:
+		var aboard := _bus_context()
+		return [aboard[0], aboard[1]] if not aboard.is_empty() else []
 	var ours := harbor_side.context()
 	if not ours.is_empty():
 		return ours
@@ -1714,8 +1819,12 @@ func _context() -> Array:
 		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
 	if free:
 		return ["Monter", ("Monter sur " if free.two_wheels or free.style in ["chariot", "tracteur"] else "Monter dans ") + free.label]
-	if _nearest_jackable():
-		return ["Voler", "Voler le chariot" if _nearest_jackable().style == "chariot" else "Voler la voiture"]
+	var bus := _bus_context()
+	if not bus.is_empty():
+		return [bus[0], bus[1]]
+	var jack := _nearest_jackable()
+	if jack:
+		return ["Voler", "Voler le " + ("bus" if jack.style == "bus" else "chariot") if jack.style in ["bus", "chariot"] else "Voler la voiture"]
 	if not robbery.active.is_empty():
 		return []
 	var hm := _home_context()
@@ -1735,6 +1844,7 @@ func _context() -> Array:
 			match String(n.get_meta("shop")):
 				"impound": return ["Consigne", "Consigne : reprendre tes armes"]
 				"clothes": return ["Essayer", "Essayer des vêtements"]
+				"salon": return ["Coiffeur", "S'asseoir dans le fauteuil (coupe, couleur, barbe)"]
 			return ["Acheter", "Acheter chez " + n.person_name]
 		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
 		return ["Parler", "Parler à " + n.person_name if named else "Parler"]
@@ -1744,6 +1854,9 @@ func _context() -> Array:
 func _do_action() -> void:
 	if _can_sell():
 		_sell_car()
+		return
+	if player.riding:
+		_bus_action()
 		return
 	if harbor_side.action():
 		return
@@ -1778,6 +1891,9 @@ func _do_action() -> void:
 		return
 	if v:
 		_enter(v)
+		return
+	if not _bus_context().is_empty():
+		_bus_action()
 		return
 	var j := _nearest_jackable()
 	if j:
@@ -1840,7 +1956,9 @@ func _door_spot(v: Vehicle) -> Vector2:
 	var left := v.left_side()
 	var side: float = v.spec.width / 2.0 + 0.85
 	var ends: float = v.spec.length / 2.0 + 1.1
-	var spots := [v.pos2 + left * side, v.pos2 - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
+	# Un bus : à hauteur de la portière, tout devant.
+	var door := v.pos2 + v.forward * maxf(0.0, v.spec.length / 2.0 - 2.35) * 1.4
+	var spots := [door + left * side, door - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
 	for s: Vector2 in spots:
 		if not world.blocked(s, 0.4):
 			return s
@@ -1858,6 +1976,9 @@ func _trim_extras() -> void:
 
 
 func _exit_vehicle() -> void:
+	if player.riding:
+		_leave_bus()
+		return
 	var v := player.vehicle
 	var free := _door_spot(v)
 	player.vehicle = null
@@ -1876,6 +1997,180 @@ func _exit_vehicle() -> void:
 	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
 	_park_at_home(v)
 	_save()
+
+
+# ————————————————————————— Le bus (étape 22) —————————————————————————
+
+## Ce qu'on peut faire avec le bus : [libellé court, phrase, quoi] ou [].
+func _bus_context() -> Array:
+	if player.riding:
+		var b := line.player_bus()
+		if b.is_empty():
+			return []
+		var name: String = line.next_stop(b).name
+		if b.phase == "stop":
+			return ["Descendre", "Descendre : %s" % name, "off"]
+		var pick := ""
+		if Controls.last_device != "touch":
+			pick = "   ·   %s Choisir un arrêt" % ("(%s)" % Controls.pad("attack") if Controls.last_device == "gamepad" else "F ·")
+		return ["Arrêt", ("Arrêt demandé : %s" if b.asked else "Demander l'arrêt : %s") % name + pick, "ask"]
+	if player.vehicle or _interior != null:
+		return []
+	# Une arme en main, ce n'est plus pour prendre le bus.
+	if not line.boardable(player.pos2).is_empty() and player.weapon == "fists" and police.stars == 0:
+		return ["Bus", "Prendre le bus (%d €)" % RULES.BUS_FARE, "board"]
+	var st := line.stop_at(player.pos2, 3.4)
+	if not st.is_empty() and player.weapon == "fists" and police.stars == 0 and float(line.next_bus(st).time) > 14.0:
+		return ["Attendre", "Attendre le bus", "wait"]
+	return []
+
+
+func _bus_status() -> String:
+	if player.riding:
+		var b := line.player_bus()
+		return "" if b.is_empty() else "Ligne 7 · %s : %s" % ["arrêt" if b.phase == "stop" else "prochain arrêt", line.next_stop(b).name]
+	if _interior != null or player.loot_total() > 0 or player.mask_on:
+		return ""
+	var st := line.stop_at(player.pos2)
+	if st.is_empty():
+		return ""
+	var t: float = line.next_bus(st).time
+	return "%s · bus 7 %s" % [st.name, "à l'arrêt" if t < 1.0 else ("dans %d s" % ceili(t))]
+
+
+func _bus_action() -> void:
+	var ctx := _bus_context()
+	if ctx.is_empty():
+		return
+	match String(ctx[2]):
+		"off":
+			_leave_bus()
+		"ask":
+			var b := line.player_bus()
+			b.asked = not b.asked
+			if b.asked:
+				city_audio.play("bus_bell", -8.0)
+		"board":
+			_board_bus(line.boardable(player.pos2))
+		"wait":
+			_wait_bus()
+
+
+func _board_bus(b: Dictionary) -> void:
+	if player.money < RULES.BUS_FARE:
+		hud.toast("Il te faut %d € pour le ticket." % RULES.BUS_FARE)
+		return
+	if not line.board(b, player.look):
+		hud.toast("Le bus est plein.")
+		return
+	player.money -= RULES.BUS_FARE
+	sound.play("buy")
+	_sit_in(b.v)
+	_save()
+
+
+func _sit_in(v: Vehicle) -> void:
+	player.vehicle = v
+	player.riding = true
+	player.vel2 = Vector2.ZERO
+	player.collision_layer = 0
+	player.collision_mask = 0
+
+
+## Descend du bus côté trottoir (où qu'il soit : arrêt, panne, vol).
+func _leave_bus() -> void:
+	var v := player.vehicle
+	var side := -v.left_side() * (float(v.spec.width) / 2.0 + 0.85)
+	var spot := v.pos2 + v.forward * BusLine.MID_DOOR + side
+	for along: float in [BusLine.MID_DOOR, BusLine.FRONT_DOOR, -1.5]:
+		if not world.blocked(v.pos2 + v.forward * along + side, 0.4):
+			spot = v.pos2 + v.forward * along + side
+			break
+	line.leave()
+	player.vehicle = null
+	player.pos2 = spot
+	player.facing = side.angle()
+	player.collision_layer = Player.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	_save()
+
+
+func _bus_event(e: Dictionary) -> void:
+	var v: Vehicle = e.v
+	match e.kind:
+		"doors":
+			var d := v.pos2.distance_to(player.pos2)
+			if d < 40.0:
+				city_audio.play("bus_door", -8.0 - d * 0.5)
+		"stop":
+			hud.toast(line.next_stop(e.bus).name, 2.0)
+		"off":
+			_leave_bus()
+		"lost":
+			_leave_bus()
+			hud.toast("Terminus : le bus ne va pas plus loin.", 2.5)
+
+
+func _open_bus_map() -> void:
+	var b := line.player_bus()
+	if b.is_empty():
+		return
+	shop.open("Ligne 7", player, "bus", {"stops": line.ahead_of(b)})
+	get_tree().paused = true
+
+
+## Trajet rapide : écran noir, le temps du trajet passe, on arrive juste avant l'arrêt choisi.
+func _ride_to(index: int) -> void:
+	_close_shop()
+	var b := line.player_bus()
+	if b.is_empty() or not player.riding:
+		return
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(1.0, true).timeout
+	var st: Dictionary = line.stops[b.way][index]
+	var before := line.wait_time(b, index)
+	if line.ride_to(b, index):
+		_sit_in(b.v)
+		player.pos2 = b.v.pos2
+	else:
+		# Pas la place de poser le bus : on se retrouve à l'arrêt.
+		line.leave()
+		player.vehicle = null
+		player.pos2 = BusLine.door_point(st, 0.8, 1.2)
+		player.collision_layer = Player.LAYER
+		player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	_skip(before)
+	_decor.build_around(player.pos2)
+	npcs.gather(player.pos2)
+	line.settle(player.pos2)
+	traffic.fill(vehicles, player.pos2, true)
+	camera.snap(player.pos2)
+	get_tree().paused = false
+	hud.blackout(false)
+	_save()
+
+
+## À l'arrêt : on laisse passer le temps jusqu'au prochain bus.
+func _wait_bus() -> void:
+	var st := line.stop_at(player.pos2)
+	if st.is_empty():
+		return
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(0.9, true).timeout
+	_skip(line.wait_at(st, player.pos2))
+	get_tree().paused = false
+	hud.blackout(false)
+
+
+## Des secondes de jeu passent d'un coup : heure, attentes des commerces, boulot en cours.
+func _skip(seconds: float) -> void:
+	clock.advance(seconds)
+	_pass_time(seconds)
+	for e in jobs.update(seconds, player.pos2):
+		_job_event(e)
+	_daytime()
 
 
 func _ground_at(p: Vector2) -> float:
@@ -1928,7 +2223,7 @@ func _process(delta: float) -> void:
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
-		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
+		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == player.driven else {}))
 		v.model.sync(v, delta)
 		if v is Boat:
 			v.model.position.y = Terrain.WATER
@@ -1986,6 +2281,9 @@ func _process(delta: float) -> void:
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
 	_sky.weather(weather.clouds, weather.rain, weather.wet, weather.wind, flash)
+	# Reflets de la carrosserie et des yeux : le ciel du moment.
+	CharacterModel.set_sky(_env.background_color)
+	VehicleModel.set_sky(_env.background_color)
 	if _weather_view.struck:
 		city_audio.thunder_after(randf_range(0.5, 2.5))
 	city_audio.rain = weather.rain
@@ -2028,7 +2326,7 @@ func _process(delta: float) -> void:
 		prompt = ("(%s) " % Controls.pad("action") if Controls.last_device == "gamepad" else "E · ") + ctx[1]
 	hud.set_prompt(prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
-	touch.driving = car != null
+	touch.driving = player.driven != null
 	_update_help()
 	hud.begin_bubbles()
 	for n in npcs.npcs:
@@ -2068,6 +2366,8 @@ func _process(delta: float) -> void:
 		hud.set_status(hs[0], hs[1])
 	elif not farm_side.status().is_empty():
 		hud.set_status(farm_side.status()[0], farm_side.status()[1])
+	elif player.riding or (car == null and _bus_status() != ""):
+		hud.set_status(_bus_status())
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
 	elif player.loot_total() > 0:
@@ -2100,11 +2400,11 @@ func _update_help() -> void:
 			hud.set_help("")
 		"gamepad":
 			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
-				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"),
+			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque · %s : tenue\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
+				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"), p.call("outfit"),
 				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
 		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
+			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque · V : tenue\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -2150,7 +2450,7 @@ func _auto_quality(delta: float) -> void:
 # ————————————————————————— Menu et sauvegarde —————————————————————————
 
 func _open_menu() -> void:
-	if shop.is_open:
+	if shop.is_open or clothes.is_open:
 		return
 	menu.open()
 	get_tree().paused = true
@@ -2178,15 +2478,17 @@ func snapshot() -> Dictionary:
 		if v.style != "citadine":
 			entry.style = v.style
 		list.append(entry)
+	# Dans le bus, on reprendra la partie sur le trottoir le plus proche.
+	var at: Vector2 = world.nearest_node(player.pos2, true).pos if player.riding else harbor_side.save_spot()
 	return {
 		"zone": ZONE.id,
-		"player": {"x": harbor_side.save_spot().x, "y": harbor_side.save_spot().y, "facing": player.facing,
+		"player": {"x": at.x, "y": at.y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
 			"wardrobe": player.wardrobe, "truffles": player.truffles},
 		"truffles_dug": farm_side.truffles.dug.duplicate(),
-		"driving": player.vehicle.id if player.vehicle and player.vehicle.kind != "port" else "",
+		"driving": player.driven.id if player.driven and player.driven.kind != "port" else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,

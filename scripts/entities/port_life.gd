@@ -1389,16 +1389,11 @@ func docker_look(i: int) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = 4000 + i * 97
 	var looks: Dictionary = data.looks
-	var look := Npc.random_look(r)
-	for k in ["bag", "backpack", "glasses", "tie", "coat"]:
-		look.erase(k)
-	look.outfit = "tee"
-	look.hair_style = "helmet"
-	look.helmet = looks.helmets[i % looks.helmets.size()]
-	look.vest = looks.vests[i % looks.vests.size()]
-	look.pants = ["#3a4a6a", "#4a4a50", "#5a4e44"][i % 3]
-	look.shoes = "#3a3228"
-	return look
+	# Un visage à chacun ; gilet de sécurité (« coat » est sa couleur), casque et grosses chaussures pour tous.
+	return Npc.LOOKS.member(r, {"outfit": "vest", "hair_style": "helmet", "helmet": looks.helmets[i % looks.helmets.size()],
+		"vest": looks.vests[i % looks.vests.size()], "coat": looks.vests[i % looks.vests.size()],
+		"shirt": ["#3a5a78", "#7a7560", "#8a5140", "#d9cdb8"][i % 4], "pants": ["#3a4a6a", "#4a4a50", "#5a4e44"][i % 3],
+		"footwear": "boot", "shoes": "#3a3228", "mouth": ["smile", "flat", "smirk"][i % 3]})
 
 
 ## Dans la zone où l'on calcule les chemins (le terre-plein) ; ailleurs, les trajets sont en ligne droite.

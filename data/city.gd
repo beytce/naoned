@@ -39,6 +39,8 @@ const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interio
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")
+## La ligne de bus (étape 22) : sa boucle traverse tous les quartiers.
+const BUS := preload("res://data/bus.gd")
 ## Parties du relief mises bout à bout.
 const RELIEF := ["hills", "water", "flats", "rolling"]
 
@@ -57,7 +59,10 @@ static func build(generate := true) -> Dictionary:
 	for script in DISTRICTS:
 		zones.append(script.ZONE.duplicate(true))
 	# Rues qui partent du milieu d'une autre (« bd2@0.4 ») : on coupe la rue visée à cet endroit.
-	StreetCuts.apply(zones)
+	# La ligne de bus (étape 22) suit ces rues : sa boucle et ses arrêts passent sur les bons morceaux.
+	var bus := {"traffic": {"loops": [{"nodes": BUS.NODES}]}, "stops": BUS.STOPS.duplicate(true)}
+	StreetCuts.apply(zones, [bus])
+	var bus_nodes: Array = bus.traffic.loops[0].nodes
 	var old_streets := {}
 	var old_map := {"street_nodes": {}, "streets": []}
 	for zone: Dictionary in zones:
@@ -135,6 +140,8 @@ static func build(generate := true) -> Dictionary:
 			city.police_station.facing = it.wake.get("facing", 90)
 	# Rues des boucles de circulation (la génération n'y gare des voitures que si la rue est large).
 	city.traffic_loops = loops.map(func(lp): return lp.nodes)
+	city.traffic_loops.append(bus_nodes)
+	city.bus_line = {"nodes": bus_nodes, "stops": bus.stops}
 	if curved.size != Vector2.ZERO:
 		city.relief.bounds = [curved.position.x, curved.position.y, curved.size.x, curved.size.y]
 	if not generate:
@@ -147,6 +154,10 @@ static func build(generate := true) -> Dictionary:
 		cars += int(lp.get("cars", 0))
 	if not city.has("traffic"):
 		city.traffic = {}
+	# La boucle du bus, réservée au bus (TrafficLanes.bus_ring).
+	city.traffic.bus_ring = rings.size()
+	rings.append((city.net as StreetNet).loop_path(bus_nodes))
+	mixes.append({})
 	city.traffic.erase("loops")
 	city.traffic.rings = rings
 	# Mélange de modèles de chaque boucle (vide = mélange par défaut, data/vehicles.gd).
@@ -154,7 +165,7 @@ static func build(generate := true) -> Dictionary:
 	# Allure de chaque boucle (0 : celle de la ville) : on roule plus vite sur la nationale.
 	city.traffic.cruises = rings.map(func(_r): return 0.0)
 	for k in loops.size():
-		city.traffic.cruises[rings.size() - loops.size() + k] = float(loops[k].get("cruise", 0.0))
+		city.traffic.cruises[int(city.traffic.bus_ring) - loops.size() + k] = float(loops[k].get("cruise", 0.0))
 	city.traffic.erase("ring")
 	city.traffic.cars = cars
 	city.npc_count = npc_count

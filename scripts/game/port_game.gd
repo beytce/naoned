@@ -365,7 +365,7 @@ func _crew(near: bool) -> void:
 		if list.is_empty():
 			for k in s.def.crew.size():
 				var c: Array = s.def.crew[k]
-				var n: Npc = g.npcs.add_worker(port.harbor.to_world(s.i, Vector2(c[0], c[1])), SAILOR_LOOKS[(s.i * 2 + k) % 3], "Marin")
+				var n: Npc = g.npcs.add_worker(port.harbor.to_world(s.i, Vector2(c[0], c[1])), _sailor_look(s.i * 2 + k), "Marin")
 				n.state = Npc.State.FIXED
 				n.set_meta("talk_lines", SAILORS)
 				n.collision_layer = 0
@@ -608,3 +608,10 @@ func status() -> Array:
 	if v is Boat:
 		return ["Coque : %d %%" % ceili(v.health), v.health < 30.0]
 	return []
+
+
+## Chaque marin a son visage ; la tenue vient de SAILOR_LOOKS.
+func _sailor_look(i: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = 7100 + i * 31
+	return Npc.LOOKS.member(r, SAILOR_LOOKS[i % SAILOR_LOOKS.size()])

@@ -1599,8 +1599,12 @@ func _prop(p: Dictionary) -> void:
 				_plant("flowers", px + cos(a) * d, CURB + 0.42, pz + sin(a) * d, 1.3)
 		"stall":
 			PlantKit.place(_kit, "stall_%d" % stall_kind(p), Vector3(px, CURB, pz), ry, Vector3.ONE, 1.0, {"paint": accent})
-		"bus_stop":
-			PlantKit.place(_kit, "shelter_0", Vector3(px, CURB, pz), ry)
+		"bus_shelter":
+			PlantKit.place(_kit, "bus_shelter_0", Vector3(px, CURB, pz), ry)
+			_pools.append(Vector2(px, pz))
+		"bus_pole":
+			if not loose_props:
+				PlantKit.place(_kit, "bus_pole_0", Vector3(px, CURB, pz), ry)
 		"barrier":
 			var size: float = p.get("size", 4.0)
 			var n := maxi(2, roundi(size / 0.8))
@@ -2179,10 +2183,10 @@ func _interior(it: Dictionary) -> Dictionary:
 			"bank_counter":
 				_furnish(f, "bank_counter_0", door_out, {"paint": roof_color})
 			# Étape 19 : le studio. Meubles à leur taille, tournés comme le plan l'indique.
-			"bed", "wardrobe", "safe", "kitchen", "sofa", "rug", "table":
+			"bed", "wardrobe", "safe", "kitchen", "sofa", "rug", "table", "barber_station", "barber_chair", "hair_basin":
 				var model: String = {"table": "cafe_table_0"}.get(f.kind, f.kind + "_0")
 				var paint: Dictionary = {"bed": {"paint": Color("#5f8fa8")}, "sofa": {"paint": Color("#b8784f")},
-					"rug": {"paint": Color("#a8433f")}}.get(f.kind, {})
+					"rug": {"paint": Color("#a8433f")}, "barber_chair": {"paint": Color("#a8323f")}}.get(f.kind, {})
 				var face: Vector2 = Vector2(f.face[0], f.face[1]) if f.has("face") else Vector2(0, 1)
 				# Le tapis se pose sur le sol fini (il disparaissait dessous) ; les meubles y sont encastrés.
 				PlantKit.place(_kit, model, Vector3(f.x + f.w / 2.0, FLOOR_TOP + 0.01 if f.kind == "rug" else CURB, f.y + f.h / 2.0), PI / 2.0 - face.angle(), Vector3.ONE, 1.0, paint)
@@ -2203,6 +2207,14 @@ func _interior(it: Dictionary) -> Dictionary:
 				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
 				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})
 				PlantKit.place(_kit, "register_0", Vector3(at.x, CURB + 1.02, at.z), at.w)
+	if d.get("shop", "") == "salon":
+		# L'enseigne rayée du barbier, au bout de la façade, au-dessus du store.
+		var wall_out := ShopLife.outward(d)
+		var side_dir := Vector2(-wall_out.y, wall_out.x)
+		var mid := Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0)
+		var half := Vector2(d.w / 2.0, d.h / 2.0)
+		var pole: Vector2 = mid + wall_out * (absf(wall_out.dot(half)) + 0.42) - side_dir * (absf(side_dir.dot(half)) - 0.55)
+		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
 	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}

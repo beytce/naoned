@@ -50,6 +50,15 @@ static func places_of(z: Dictionary) -> Array:
 				letter = "◆"
 				color = Color("#f2c95a")
 		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color})
+	# Arrêts de bus (étape 22) : un repère par arrêt, entre les deux côtés de la rue.
+	var halts := {}
+	for s: Dictionary in z.get("bus_stops", []):
+		halts[s.id] = halts.get(s.id, []) + [Vector2(s.x, s.y)]
+	for id in halts:
+		var mid := Vector2.ZERO
+		for p: Vector2 in halts[id]:
+			mid += p / halts[id].size()
+		out.append({"pos": mid, "letter": "7", "color": Color("#6fd0cf")})
 	var g: Dictionary = z.get("chop_shop", {})
 	if not g.is_empty():
 		out.append({"pos": Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0), "letter": "G", "color": Color("#ffb38a")})

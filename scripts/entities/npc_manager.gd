@@ -73,11 +73,12 @@ const FADE_TIME := 2.0
 
 ## Uniforme des agents (la casquette prend la couleur de la chemise).
 const POLICE_LOOK := {
-	"skin": "#f6c8a4", "shirt": "#6f86c9", "pants": "#3d4a73", "hair": "#3d4a73",
-	"hair_style": "cap", "scale": 1.0,
+	"shirt": "#7fa3cf", "pants": "#2b3a5c", "hair_style": "police", "cap": "#2f4170", "outfit": "uniform", "shoes": "#22242c",
 }
 
 var world: ZoneWorld
+## Tirage des visages (gangs).
+var world_rng := RandomNumberGenerator.new()
 var npcs: Array[Npc] = []
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
@@ -190,11 +191,7 @@ func _market_vendors() -> void:
 			continue
 		var ry := -deg_to_rad(float(p.get("rot", 0.0)))
 		var front := Vector2(sin(ry), cos(ry))
-		var look := Npc.random_look(rng)
-		look.outfit = "tee"
-		look.hair_style = ["cap", "sunhat", "beret", "bun", "short"][rng.randi() % 5]
-		look.erase("backpack")
-		look.erase("bag")
+		var look := Npc.LOOKS.worker(rng, "apron", ["cap", "sunhat", "beret", "scarf", ""][rng.randi() % 5])
 		var who := Npc.new(1900 + npcs.size(), Vector2(p.x, p.y) - front * 0.95, "", "Marchand du marché", look)
 		who.state = Npc.State.FIXED
 		who.set_meta("market", true)
@@ -376,8 +373,7 @@ func _add_gang_member(g: Dictionary, player_pos: Vector2, initial := false) -> N
 		if not initial and node.pos.distance_to(player_pos) < SPAWN_AWAY:
 			continue
 		_next_extra += 1
-		var look: Dictionary = Npc.random_look(RandomNumberGenerator.new())
-		look.merge(g.look, true)
+		var look := Npc.LOOKS.member(world_rng, g.look)
 		var inside: Array = node.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
 		if inside.is_empty():
 			continue
@@ -456,7 +452,7 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 
 func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.facing = (player_pos - n.pos2).angle()
-	if n.state == Npc.State.SHOP:
+	if n.state == Npc.State.SHOP or n.state == Npc.State.BUS:
 		n.say(n.pick_line(LINES.talk), 2.6, true)
 		return
 	if n.state == Npc.State.FIXED:
@@ -481,7 +477,7 @@ var _tick := 0
 func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: bool) -> Array:
 	var delta := frame_delta
 	_tick += 1
-	var car: Vehicle = player.vehicle
+	var car: Vehicle = player.driven
 	var events := []
 	shop_life.crowd = crowd
 	shop_life.update(delta, player.pos2, world.interior_at(player.pos2))
@@ -525,7 +521,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		if n.state != Npc.State.CHASE and (not n.has_meta("heist_guard") or n.state == Npc.State.KNOCKED):
 			_perceive(n, car, horn)
 			_think(n, delta, player)
-			if n.state == Npc.State.SHOP or n.state == Npc.State.WORK:
+			if n.state in [Npc.State.SHOP, Npc.State.WORK, Npc.State.BUS]:
 				pass
 			elif n.state == Npc.State.SIT:
 				n.vel2 = Vector2.ZERO
@@ -539,7 +535,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		n.model.rotation.y = -n.facing
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
 		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0, delta * 4.0)
-		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT]
+		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT, Npc.State.BUS]
 		# Sous la pluie, six passants sur dix ouvrent leur parapluie.
 		var brolly := rain > 0.25 and _idler(n) and n.id_number() % 10 < 6 \
 			and n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.SEEK, Npc.State.TALK]
@@ -637,6 +633,18 @@ func add_worker(p: Vector2, look: Dictionary, who: String) -> Npc:
 	return n
 
 
+## Quelqu'un qui prend le bus ou en descend (mené par BusLine tant qu'il est dans l'état BUS).
+func add_traveller(p: Vector2, look := {}) -> Npc:
+	_next_extra += 1
+	var n := Npc.new(_next_extra, p, "", "Passant", look)
+	n.extra = true
+	n.state = Npc.State.BUS
+	n.collision_mask = 0
+	npcs.append(n)
+	add_child(n)
+	return n
+
+
 ## Retire un personnage ajouté.
 func remove(n: Npc) -> void:
 	npcs.erase(n)
@@ -645,7 +653,7 @@ func remove(n: Npc) -> void:
 
 ## Un agent de police. extra : arrivé en renfort (il repart une fois la poursuite finie).
 func add_officer(p: Vector2, seed_value: int, extra_unit: bool, look := POLICE_LOOK, who := "Agent") -> Npc:
-	var n := Npc.new(seed_value, p, "", who, look)
+	var n := Npc.new(seed_value, p, "", who, Npc.LOOKS.officer(seed_value, look))
 	n.police = true
 	n.brave = true
 	n.extra = extra_unit
@@ -731,7 +739,7 @@ func cull(player_pos: Vector2) -> void:
 	for n: Npc in _regulars():
 		if moved >= 4:
 			break
-		if n.busy() or n.has_meta("talk_lines") or n.pos2.distance_to(player_pos) <= RECYCLE_AWAY:
+		if n.busy() or n.state == Npc.State.BUS or n.has_meta("talk_lines") or n.pos2.distance_to(player_pos) <= RECYCLE_AWAY:
 			continue
 		var node := _node_near(player_pos, SPAWN_AWAY, NEAR_MAX)
 		if node.is_empty():
@@ -741,7 +749,7 @@ func cull(player_pos: Vector2) -> void:
 		moved += 1
 	var extra_regulars := _regulars().size() - _crowd_target()
 	for n: Npc in npcs.duplicate():
-		if n.busy() or n.has_meta("shopper") or n.has_meta("worker") or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
+		if n.busy() or n.state == Npc.State.BUS or n.has_meta("shopper") or n.has_meta("worker") or n.pos2.distance_to(player_pos) <= CULL_DISTANCE:
 			continue
 		# La nuit tombe : des habitants rentrent chez eux (loin des yeux du joueur).
 		var home := extra_regulars > 0 and _regulars().has(n) and not n.has_meta("talk_lines")
@@ -1042,11 +1050,35 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 			n.facing = rotate_toward(n.facing, want.angle(), 10.0 * delta)
 		elif n.state == Npc.State.STARTLED:
 			n.facing = rotate_toward(n.facing, (n.threat - n.pos2).angle(), 10.0 * delta)
+	var from := n.pos2
 	var hit := n.step_move(delta)
+	if n.state == Npc.State.WALK:
+		_untangle(n, n.pos2.distance_to(from) < speed * delta * 0.25 and speed > 0.0, delta)
 	# Bloqué contre un mur en fuyant : on longe.
 	if hit != Vector2.ZERO and n.state == Npc.State.FLEE:
 		var h := hit.normalized()
 		n.threat += Vector2(-h.y, h.x) * 2.0
+
+
+## Un passant coincé (entre deux voitures arrêtées, face à quelqu'un) : il se faufile, sur la chaussée ;
+## sur le trottoir il rebrousse chemin.
+func _untangle(n: Npc, still: bool, delta: float) -> void:
+	if n.squeeze > 0.0:
+		n.squeeze -= delta
+		if n.squeeze <= 0.0:
+			n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+		return
+	n.stuck_t = n.stuck_t + delta if still else 0.0
+	if n.stuck_t < 3.0:
+		return
+	n.stuck_t = 0.0
+	if not world.is_sidewalk(n.pos2):
+		n.squeeze = 2.5
+		n.collision_mask = 1
+	elif n.prev != "" and world.nodes.has(n.prev):
+		var back := n.prev
+		n.prev = n.target
+		n.target = back
 
 
 func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
@@ -1065,7 +1097,7 @@ func _contacts(n: Npc, player: Player, vehicles: Array[Vehicle]) -> void:
 			if n.state != Npc.State.KNOCKED and speed > 3:
 				var push := clampf(speed * 0.8, 4, 14)
 				var fling := nrm * push * 0.5 + v.forward * signf(v.speed) * push * 0.7
-				var by_player := v == player.vehicle
+				var by_player := v == player.driven
 				# Renversé : plus la voiture va vite, plus c'est grave.
 				hurt(n, (speed - 3.0) * RULES.RUN_OVER_DAMAGE, v.pos2, true, 0.0, by_player)
 				if n.state == Npc.State.KNOCKED:

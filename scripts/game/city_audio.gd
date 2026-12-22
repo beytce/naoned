@@ -7,6 +7,7 @@ extends Node3D
 ## L'oreille (AudioListener3D) suit le joueur et tourne avec la caméra : un moteur à gauche de
 ## l'écran s'entend à gauche.
 
+const VEHICLES := preload("res://data/vehicles.gd")
 const DIR := "res://assets/sounds/"
 ## Ambiance de base de chaque quartier (id → {couche: niveau}).
 const DISTRICT_LAYERS := {
@@ -201,8 +202,10 @@ func _thunder(delta: float) -> void:
 
 ## Fichier de moteur d'un modèle de véhicule.
 static func engine_of(style: String) -> String:
+	if VEHICLES.spec(style).get("electric", false):
+		return "engine_whine"
 	match style:
-		"camionnette", "pickup":
+		"camionnette", "pickup", "garrigue", "cigale", "maquis", "bus":
 			return "engine_diesel"
 		"vedette", "douane":
 			return "engine_boat"
@@ -210,13 +213,20 @@ static func engine_of(style: String) -> String:
 			return "engine_diesel"
 		"tracteur":
 			return "engine_tractor"
-		"cabriolet", "police":
+		"cabriolet", "police", "fleche":
 			return "engine_sport"
 		"velo":
 			return "bike_freewheel"
 		"trottinette", "chariot":
 			return "engine_whine"
 	return "engine_car"
+
+
+## Hauteur du moteur : un électrique monte d'un trait, sans vitesses ; un bus gronde plus bas.
+static func _pitch(v: Vehicle, throttle: float) -> float:
+	if v.spec.get("electric", false):
+		return 0.55 + 1.15 * clampf(absf(v.speed) / float(v.spec.max_speed), 0.0, 1.0) + 0.1 * clampf(throttle, 0.0, 1.0)
+	return rpm_pitch(v.speed, float(v.spec.max_speed), throttle) * (0.72 if v.style == "bus" else 1.0)
 
 
 ## Régime simulé (hauteur du son) : quatre rapports, le régime monte puis retombe au passage
@@ -252,7 +262,7 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 		_engine.pitch_scale = 0.7 + 0.8 * k
 		_engine.volume_db = -80.0 if k < 0.04 else lerpf(-26.0, -12.0, k)
 	else:
-		_engine.pitch_scale = rpm_pitch(v.speed, max_s, throttle)
+		_engine.pitch_scale = _pitch(v, throttle)
 		var vol := lerpf(-15.0, -6.0, clampf(throttle * 0.6 + s / max_s * 0.5, 0.0, 1.0))
 		# Moteur malade : il tousse et s'étouffe par moments.
 		if v.health < Vehicle.STALL_AT:
@@ -301,7 +311,7 @@ func _near_vehicles(player: Player, vehicles: Array[Vehicle]) -> void:
 			p.stream = _stream(kind, true)
 		p.global_position = Vector3(v.pos2.x, 0.8, v.pos2.y)
 		var thr := clampf(v.accel / maxf(float(v.spec.accel), 1.0), 0.0, 1.0)
-		p.pitch_scale = rpm_pitch(v.speed, float(v.spec.max_speed), thr)
+		p.pitch_scale = _pitch(v, thr)
 		p.volume_db = lerpf(-16.0, -8.0, clampf(absf(v.speed) / 15.0, 0.0, 1.0))
 		if not p.playing:
 			p.play(_rng.randf())

@@ -1,0 +1,197 @@
+# Objets tenus par les personnages : armes, téléphone, parapluie. Modelés dans Blender par script,
+# ajoutés à characters.glb par figures.py.
+# Repères du jeu (Godot (x, y, z) = Blender (x, -z, y)) : phone_0 : repère du bras ; umbrella_0 : au sol ;
+# weapon_* : repère de la main (le bras pend vers -z, avant = +x).
+# Matériaux : wood, grip, metal, blade, accent, case, screen, cloth, strap.
+import math
+import random
+import sys
+
+import bmesh
+from mathutils import Vector, Matrix, noise
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from plants import lin, scale_col, Builder  # noqa: E402
+
+
+def rbox(x0, x1, y0, y1, z0, z1, r=0.1, seg=3, taper=None):
+	"""Pavé aux arêtes arrondies. taper : (dx_avant, dx_arrière, dy) rentrés en haut (cabine, capot)."""
+	bm = bmesh.new()
+	bmesh.ops.create_cube(bm, size=1.0)
+	for v in bm.verts:
+		x = x0 if v.co.x < 0 else x1
+		y = y0 if v.co.y < 0 else y1
+		z = z0 if v.co.z < 0 else z1
+		if taper and v.co.z > 0:
+			x += -taper[0] if v.co.x > 0 else taper[1]
+			y += taper[2] if v.co.y < 0 else -taper[2]
+		v.co = Vector((x, y, z))
+	r = min(r, (x1 - x0) / 2 - 0.01, (y1 - y0) / 2 - 0.01, (z1 - z0) / 2 - 0.01)
+	if r > 0.005:
+		bmesh.ops.bevel(bm, geom=list(bm.edges) + list(bm.verts), offset=r, segments=seg, profile=0.5, affect="EDGES", clamp_overlap=True)
+	return bm
+
+W = lin("#ffffff")
+
+
+def shade(co, n):
+	"""Blanc légèrement assombri dessous : la teinte vient du matériau du jeu."""
+	return scale_col(W, 0.8 + 0.2 * max(0.0, min(1.0, n.z * 0.5 + 0.5)))
+
+
+def ball(c, r, sub=3, sx=1.0, sy=1.0, sz=1.0, lumpy=0.0, seed=0):
+	"""Boule lisse (ou un peu modelée à la main si lumpy)."""
+	bm = bmesh.new()
+	bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+	rng = random.Random(seed)
+	off = Vector((rng.uniform(-9, 9), rng.uniform(-9, 9), rng.uniform(-9, 9)))
+	for v in bm.verts:
+		k = 1.0 + lumpy * noise.noise(v.co * 2.2 + off)
+		v.co = Vector((v.co.x * r * sx * k, v.co.y * r * sy * k, v.co.z * r * sz * k))
+	bm.transform(Matrix.Translation(c))
+	return bm
+
+
+def bean(z0, z1, r0, r1, seg=16, rings=10, sy=1.0, sx=1.0):
+	"""Forme de haricot / gélule à rayon variable (bas r0, haut r1), bouts arrondis."""
+	bm = bmesh.new()
+	rows = []
+	h = z1 - z0
+	for i in range(rings + 1):
+		t = i / rings
+		# Profil : arrondi aux deux bouts (demi-cercles), rayon qui passe de r0 à r1.
+		a = math.pi * t
+		z = z0 + h * (1 - math.cos(a)) / 2
+		r = (r0 + (r1 - r0) * t) * max(0.0, math.sin(a)) ** 0.55
+		row = []
+		for j in range(seg):
+			b = 2 * math.pi * j / seg
+			row.append(bm.verts.new((math.cos(b) * r * sx, math.sin(b) * r * sy, z)))
+		rows.append(row)
+	for i in range(rings):
+		for j in range(seg):
+			bm.faces.new((rows[i][j], rows[i][(j + 1) % seg], rows[i + 1][(j + 1) % seg], rows[i + 1][j]))
+	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	return bm
+
+
+def tube(a, b, r0, r1, seg=10):
+	"""Membre : gélule de a à b, plus fine en b."""
+	a, b = Vector(a), Vector(b)
+	d = b - a
+	bm = bean(0, d.length, r0, r1, seg, 8)
+	rot = Vector((0, 0, 1)).rotation_difference(d.normalized()).to_matrix().to_4x4()
+	bm.transform(Matrix.Translation(a) @ rot)
+	return bm
+
+
+def plain(co, n):
+	return W
+
+
+def phone():
+	b = Builder("phone_0", 23, smooth_angle=0.75)
+	b.add(rbox(-0.02, 0.13, -0.045, 0.045, -0.335, -0.31, 0.012, 2), "case", plain)
+	b.add(rbox(0.0, 0.11, -0.035, 0.035, -0.312, -0.305, 0.005, 1), "screen", plain)
+	return b.finish()
+
+
+def umbrella():
+	"""Parapluie tenu à droite (étape 18 : pluie) : dôme à huit pans festonnés, baleines, mât, poignée en crosse.
+	Origine au sol sous le personnage, comme le torse ; la toile (« cloth ») prend la couleur du passant."""
+	b = Builder("umbrella_0", 32, smooth_angle=0.6)
+	cx, cy, top = 0.08, -0.07, 1.86
+	ribs = 8
+	seg = ribs * 6
+	rings = 7
+	bm = bmesh.new()
+	tip = bm.verts.new((cx, cy, top))
+	rows = []
+	for i in range(1, rings + 1):
+		t = i / rings
+		row = []
+		for j in range(seg):
+			a = 2 * math.pi * j / seg
+			# Entre deux baleines, la toile se creuse un peu et le bord remonte : festons.
+			between = abs(math.sin(a * ribs / 2))
+			r = 0.64 * math.sin(t * math.pi / 2) * (1.0 - 0.05 * between * t)
+			z = top - 0.3 * t ** 1.6 + 0.05 * between * t ** 3
+			row.append(bm.verts.new((cx + math.cos(a) * r, cy + math.sin(a) * r, z)))
+		rows.append(row)
+	for j in range(seg):
+		bm.faces.new((tip, rows[0][j], rows[0][(j + 1) % seg]))
+	for i in range(rings - 1):
+		for j in range(seg):
+			bm.faces.new((rows[i][j], rows[i + 1][j], rows[i + 1][(j + 1) % seg], rows[i][(j + 1) % seg]))
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	# Toile visible des deux côtés : on double la surface, retournée, un rien en dessous.
+	under = bm.copy()
+	for v in under.verts:
+		v.co.z -= 0.012
+	bmesh.ops.reverse_faces(under, faces=under.faces)
+	b.add(bm, "cloth", shade)
+	b.add(under, "cloth", lambda co, n: scale_col(W, 0.62))
+	# Baleines (bout de chaque pan) et embout.
+	for k in range(ribs):
+		a = 2 * math.pi * k / ribs
+		b.add(ball((cx + math.cos(a) * 0.645, cy + math.sin(a) * 0.645, top - 0.3), 0.018, 1), "strap", plain)
+	b.add(ball((cx, cy, top + 0.03), 0.025, 1), "strap", plain)
+	# Mât depuis la main (bras tendu devant, à droite) jusqu'au centre du dôme, poignée en crosse.
+	hand = (0.27, -0.25, 0.5)
+	b.add(tube(hand, (cx, cy, top), 0.012, 0.012, 6), "strap", plain)
+	b.add(tube((0.27, -0.25, 0.56), (0.27, -0.25, 0.44), 0.022, 0.022, 8), "strap", plain)
+	b.add(tube((0.27, -0.25, 0.44), (0.33, -0.25, 0.4), 0.022, 0.022, 8), "strap", plain)
+	return b.finish()
+
+
+def weapons():
+	b = Builder("weapon_bat", 24, smooth_angle=0.75)
+	b.add(ball((0, 0, 0.06), 0.05, 2, 1, 1, 0.5), "wood", shade)
+	b.add(tube((0, 0, 0.05), (0, 0, -0.32), 0.032, 0.04, 10), "grip", shade)
+	b.add(tube((0, 0, -0.3), (0, 0, -0.9), 0.042, 0.075, 12), "wood", shade)
+	b.finish()
+
+	b = Builder("weapon_knife", 25, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.03, -0.022, 0.022, -0.1, 0.03, 0.018, 2), "grip", shade)
+	b.add(rbox(-0.045, 0.045, -0.03, 0.03, -0.12, -0.1, 0.008, 1), "metal", plain)
+	bm = rbox(-0.03, 0.035, -0.006, 0.006, -0.33, -0.12, 0.004, 1, taper=None)
+	for v in bm.verts:
+		if v.co.z < -0.3:
+			v.co.x = min(v.co.x, -0.03 + (v.co.z + 0.33) * 2.0)
+	b.add(bm, "blade", plain)
+	b.finish()
+
+	b = Builder("weapon_taser", 26, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.2, -0.04, 0.04, -0.06, 0.03, 0.03, 2), "accent", shade)
+	b.add(rbox(-0.03, 0.05, -0.032, 0.032, -0.16, -0.03, 0.025, 2), "grip", shade)
+	b.add(rbox(0.19, 0.23, -0.035, 0.035, -0.05, 0.02, 0.012, 1), "grip", plain)
+	for s in (-1, 1):
+		b.add(tube((0.22, s * 0.018, -0.015), (0.25, s * 0.018, -0.015), 0.006, 0.006, 5), "metal", plain)
+	b.finish()
+
+	b = Builder("weapon_pistol", 27, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.22, -0.026, 0.026, -0.02, 0.045, 0.015, 2), "metal", shade)
+	bm = rbox(-0.03, 0.04, -0.024, 0.024, -0.16, -0.01, 0.015, 2)
+	bm.transform(Matrix.Translation((0.0, 0, -0.02)) @ Matrix.Rotation(-0.25, 4, "Y") @ Matrix.Translation((0.0, 0, 0.02)))
+	b.add(bm, "grip", shade)
+	b.add(tube((0.05, 0, -0.03), (0.08, 0, -0.06), 0.008, 0.008, 5), "metal", plain)
+	b.finish()
+
+	b = Builder("weapon_shotgun", 28, smooth_angle=0.75)
+	b.add(tube((-0.02, 0, 0.0), (0.64, 0, 0.0), 0.028, 0.028, 10), "metal", shade)
+	b.add(tube((0.0, 0, -0.045), (0.5, 0, -0.045), 0.022, 0.022, 8), "metal", shade)
+	b.add(rbox(0.28, 0.44, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)  # pompe
+	b.add(rbox(-0.08, 0.06, -0.034, 0.034, -0.07, 0.035, 0.02, 2), "metal", shade)  # boîte de culasse
+	bm = rbox(-0.34, -0.06, -0.034, 0.034, -0.12, 0.02, 0.03, 2, taper=None)
+	for v in bm.verts:
+		if v.co.x < -0.2 and v.co.z < -0.05:
+			v.co.z -= 0.05
+	b.add(bm, "wood", shade)
+	b.finish()
+
+
+def build():
+	phone()
+	umbrella()
+	weapons()

@@ -177,7 +177,7 @@ const ZONE := {
 		"x": 59.5, "y": 54, "w": 9, "h": 7,
 		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
 		# Prix de certains modèles (voiture intacte).
-		"price_styles": {"cabriolet": 600},
+		"price_styles": {"cabriolet": 600, "comtesse": 480, "cigale": 360, "fleche": 900, "foudre": 520, "eclair": 480, "maquis": 460, "tramontane": 400, "bus": 250},
 		"door": {"x": 61.5, "w": 6},
 		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
 		"keeper": {"x": 69.4, "y": 61.4, "facing": 180, "name": "Gégé", "contact": "gege",
@@ -273,7 +273,6 @@ const ZONE := {
 		{"type": "cafe_table", "x": 37.67, "y": 36.76, "rot": 215, "color": "#2f6a3a", "parasol": true},
 		{"type": "cafe_table", "x": 38.76, "y": 37.72, "rot": 228, "color": "#2f6a3a", "parasol": false},
 		{"type": "cafe_table", "x": 39.18, "y": 38.24, "rot": 234, "color": "#2f6a3a", "parasol": true},
-		{"type": "bus_stop", "x": 37.6, "y": 24.0, "rot": 0},
 		# La plage au bout de la corniche, et la vue sur la mer.
 		{"type": "palm", "on": "corniche1", "at": 0.35, "offset": -8.5},
 		{"type": "palm", "on": "corniche1", "at": 0.75, "offset": -8.0},
