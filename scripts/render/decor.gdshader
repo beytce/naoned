@@ -4,6 +4,9 @@
 // bosselées (modelées à la main), lumière qui enveloppe les formes, reflet doux et large de
 // plastique satiné, feuillage en écailles sculptées.
 // UV.x = motif (MeshKit.PATTERN), UV.y = 1 pour ce qui s'allume la nuit.
+// Sols détaillés (motifs 3, 4 et 11 et plus) : UV.y, UV2.x, UV2.y = repères de la surface (le long de la
+// rue, en travers…, voir CityBuilder._coords), COLOR.a = distance au mur ou au bord de la chaussée.
+// Chaque sol a sa fonction : elle donne la couleur et une hauteur h, dont on tire le relief.
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx;
 
@@ -15,11 +18,16 @@ uniform float rain = 0.0;
 uniform float wind = 0.0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 
+// Trame des sols (tools/make_ground_noise.gd) : r, g = taches douces, b = fissures, a = grain.
+uniform sampler2D ground_tex : repeat_enable, filter_linear_mipmap;
+
 varying vec3 wpos;
 varying vec3 wnrm;
 varying float pat;
 varying float glowf;
 varying float groundy;
+varying vec3 at;
+varying float near;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -27,6 +35,8 @@ void vertex() {
 	pat = UV.x;
 	glowf = UV.y;
 	groundy = UV2.x;
+	at = vec3(UV.y, UV2);
+	near = COLOR.a;
 	// Vent : le feuillage (et les touffes d'herbe) se balance, d'autant plus qu'il est haut.
 	int vp = int(UV.x + 0.5);
 	float h = wpos.y - groundy;
@@ -74,6 +84,470 @@ float scales(vec2 t) {
 	return best;
 }
 
+// ———————————————————————— Les sols ————————————————————————
+
+// Trame lue au bon niveau de détail (px : taille d'un pixel au sol, en mètres), sans dépendre des
+// dérivées : on peut l'appeler dans un « if ».
+vec4 tex(vec2 uv, float freq, float px) {
+	return textureLod(ground_tex, uv * freq, max(0.0, log2(max(px * freq * 256.0, 1e-4))));
+}
+
+// Taches contrastées : 0 → 1 autour de t.
+float blot(float v, float t, float soft) {
+	return smoothstep(t - soft, t + soft, v);
+}
+
+// Pierre arrondie : distance au bord (positive dedans, en mètres), f = position dans la case (m),
+// size = taille de la case, r = rayon des coins, gap = demi-joint.
+float stone(vec2 f, vec2 size, float r, float gap) {
+	vec2 q = abs(f - size * 0.5) - (size * 0.5 - gap - r);
+	return r - length(max(q, 0.0)) - min(max(q.x, q.y), 0.0);
+}
+
+// Teinte de pierre : gris bleuté, crème, rosé, ocre — chaque pierre tire la sienne.
+vec3 stone_tint(float h) {
+	vec3 t = mix(vec3(0.93, 0.97, 1.04), vec3(1.03, 1.0, 0.95), smoothstep(0.0, 0.45, h));
+	t = mix(t, vec3(1.05, 0.96, 0.92), smoothstep(0.62, 0.85, h));
+	return mix(t, vec3(0.87, 0.87, 0.89), smoothstep(0.9, 0.97, h));
+}
+
+const vec3 MOSS = vec3(0.13, 0.2, 0.05);
+const vec3 EARTH = vec3(0.24, 0.16, 0.09);
+const vec3 TAR = vec3(0.055, 0.055, 0.062);
+
+// Joint entre les pierres : sombre, un peu de terre, de la mousse là où m est grand.
+vec3 grout(vec3 c, float m) {
+	return mix(c * vec3(0.55, 0.52, 0.5), MOSS * 1.3, m * 0.6);
+}
+
+// Bitume : usure des roues, crasse du caniveau, rustines, fissures, taches d'huile.
+void ground_road(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	float s = at.x;
+	float lat = at.y;
+	vec4 mid = tex(g.yx, 0.19, px);
+	vec4 fine = tex(g, 0.9, px);
+	// Loin des carrefours seulement : traces de roues, taches d'huile, rustines (sens de la rue).
+	float lane = smoothstep(4.0, 9.0, at.z);
+	float half_w = abs(lat) + near * 4.0;
+	c *= 0.84 + 0.34 * big.r;
+	c *= mix(vec3(0.97, 0.98, 1.03), vec3(1.06, 1.01, 0.94), big.g);
+	c *= 0.93 + 0.16 * mid.g;
+	// Gravillons clairs et sombres pris dans le bitume.
+	c *= 1.0 + 0.5 * (fine.a - 0.5);
+	h += 0.01 * fine.a + 0.022 * mid.r;
+	float lc = abs(lat) - half_w * 0.5;
+	if (near < 0.99) {
+		float wheel = exp(-pow((abs(lc) - 0.78) / 0.24, 2.0)) * lane;
+		c *= 1.0 - 0.16 * wheel * (0.5 + mid.g);
+		h -= 0.02 * wheel;
+	}
+	float drip = exp(-pow(lc / 0.3, 2.0)) * lane * blot(tex(vec2(s, lat), 0.13, px).g, 0.62, 0.08);
+	c *= 1.0 - 0.28 * drip;
+	// Rustines : rectangles de bitume refait, plus sombre et bordé de goudron.
+	vec2 cell = vec2(floor(s / 9.0), sign(lat));
+	float rh = hash(cell + 3.7);
+	if (lane > 0.5 && rh < 0.36) {
+		vec2 size = vec2(1.6 + 3.8 * hash(cell + 9.1), 1.0 + 1.0 * hash(cell + 5.3));
+		vec2 o = vec2((cell.x + 0.5) * 9.0 + 2.4 * (hash(cell + 1.9) - 0.5), sign(lat) * (0.5 + size.y * 0.5 + 0.7 * hash(cell + 7.7)));
+		vec2 q = abs(vec2(s, lat) - o) - size * 0.5 + 0.12 + 0.05 * (fine.r - 0.5);
+		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.12;
+		float inside = 1.0 - smoothstep(-0.01, 0.02 + px, d);
+		float seam = 1.0 - smoothstep(0.03, 0.07 + px, abs(d));
+		c = mix(c, c * (rh < 0.2 ? 0.7 : 1.2) * (0.95 + 0.1 * fine.r), inside);
+		c = mix(c, TAR, seam * 0.6);
+		h += 0.025 * inside + 0.012 * seam;
+	}
+	// Fissures en réseau, par endroits.
+	float crack = 1.0 - smoothstep(0.02, 0.09 + px * 1.2, tex(g + 0.4 * mid.rg, 0.05, px).b);
+	crack *= blot(big.g + 0.2 * (mid.r - 0.5), 0.66, 0.06);
+	c = mix(c, TAR, crack * 0.6);
+	h -= 0.03 * crack;
+	// Caniveau : poussière claire, puis crasse contre la bordure.
+	float edge = near * 4.0;
+	float dust = 1.0 - smoothstep(0.25, 1.1 + 0.8 * mid.g, edge);
+	c = mix(c, vec3(0.3, 0.26, 0.2) * (0.8 + 0.4 * fine.g), dust * 0.38);
+	c *= 1.0 - 0.42 * (1.0 - smoothstep(0.0, 0.32 + 0.2 * mid.r, edge));
+	rough = 0.8 + 0.15 * fine.a;
+}
+
+// Trottoir : dalles posées dans le sens de la rue, chacune sa teinte, son inclinaison ; certaines
+// remplacées, fendues ; crasse et mousse au pied des murs.
+void ground_sidewalk(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.21, px);
+	vec4 fine = tex(g, 0.7, px);
+	vec2 size = vec2(1.02, 0.68);
+	vec2 p = vec2(at.x, at.y - 0.28);
+	float row = floor(p.y / size.y);
+	p.x += size.x * (0.5 * mod(row, 2.0) + 0.12 * hash(vec2(row, 4.0)));
+	vec2 id = vec2(floor(p.x / size.x), row);
+	vec2 f = p - id * size;
+	float k = hash(id);
+	float k2 = hash(id + 31.7);
+	float d = stone(f, size, 0.07, 0.022);
+	float on = smoothstep(-px * 0.5, 0.02 + px, d);
+	float wall = 1.0 - near;
+	vec3 slab = c * stone_tint(k) * (0.86 + 0.22 * k2) * (0.9 + 0.2 * mid.g) * (0.95 + 0.1 * fine.a);
+	h += 0.03 * smoothstep(0.0, 0.1, d) + 0.05 * dot(f / size - 0.5, vec2(k - 0.5, k2 - 0.5)) + 0.008 * fine.r;
+	if (k2 > 0.93) {
+		// Dalle remplacée : ciment gris, plus basse.
+		slab = mix(slab, vec3(0.46, 0.44, 0.4) * (0.85 + 0.25 * fine.g), 0.7);
+	} else if (k > 0.86) {
+		// Dalle fendue.
+		float line = abs(dot(f - size * 0.5, normalize(vec2(k2 - 0.45, 0.7))) + 0.12 * (mid.a - 0.5) + 0.1 * (fine.r - 0.5));
+		float crack = 1.0 - smoothstep(0.006, 0.02 + px, line);
+		slab *= 1.0 - 0.45 * crack;
+		h -= 0.02 * crack;
+	}
+	float moss = blot(mid.r + 0.5 * wall, 0.72, 0.12);
+	c = mix(grout(c, moss), slab, on);
+	// Salissures : grandes coulures ternes, crasse contre les murs, usure claire au milieu.
+	c *= 1.0 - 0.17 * blot(big.r, 0.56, 0.14);
+	c *= 1.0 - 0.4 * pow(wall, 3.0) * (0.6 + 0.8 * mid.g);
+	c = mix(c, MOSS * 1.3, blot(mid.r + 0.9 * wall * wall, 1.12, 0.1) * 0.55);
+	rough = 0.72 + 0.2 * fine.g;
+}
+
+// Bordure de granit : blocs d'un mètre, piquetés, arêtes adoucies.
+void ground_curb(vec2 g, float px, inout vec3 c, inout float h) {
+	vec4 fine = tex(g, 1.1, px);
+	float id = floor(at.x / 1.1);
+	float f = at.x - id * 1.1;
+	float d = min(f, 1.1 - f);
+	c *= vec3(0.86, 0.86, 0.88) * (0.88 + 0.22 * hash(vec2(id, 2.0))) * (0.86 + 0.28 * fine.a);
+	c *= mix(0.5, 1.0, smoothstep(0.012, 0.03 + px, d));
+	h += 0.03 * smoothstep(0.0, 0.07, d) + 0.03 * smoothstep(0.0, 0.1, at.y) * smoothstep(0.0, 0.06, 0.3 - at.y) + 0.006 * fine.r;
+}
+
+// Pavage : pierres rondes bombées ; p = (le long du rang, en travers des rangs), size = taille.
+vec3 setts(vec2 p, vec2 size, vec3 base, float moss, float px, float seed, inout float h) {
+	float row = floor(p.y / size.y);
+	p.x += size.x * (0.5 * mod(row, 2.0) + 0.3 * hash(vec2(row, seed)));
+	vec2 id = vec2(floor(p.x / size.x), row);
+	vec2 f = p - id * size;
+	float k = hash(id + seed);
+	float k2 = hash(id + seed + 13.1);
+	// Chaque pavé est un peu plus petit ou décalé que son voisin.
+	float d = stone(f + (vec2(k, k2) - 0.5) * 0.03, size, min(size.x, size.y) * 0.32, 0.018 + 0.016 * k2);
+	float on = smoothstep(-px * 0.4, 0.025 + px * 0.6, d);
+	h += 0.06 * smoothstep(0.0, 0.13, d) + 0.035 * (k2 - 0.5) * on;
+	vec3 st = base * stone_tint(k) * (0.8 + 0.34 * k2) * (0.92 + 0.1 * smoothstep(0.02, 0.12, d));
+	return mix(grout(base, moss), st, on);
+}
+
+// Ruelle : calade de pavés en travers de la rue, rigole centrale, mousse le long des murs.
+void ground_alley(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.23, px);
+	float wall = 1.0 - near;
+	float side = abs(at.y) / max(at.z, 0.5);
+	float moss = blot(mid.r + 0.35 * side + 0.3 * wall, 0.82, 0.14);
+	vec3 base = c;
+	if (abs(at.y) < 0.3) {
+		// Rigole : deux rangs de pierres longues, plus claires, creusées.
+		c = setts(vec2(at.x, at.y + 0.3), vec2(0.62, 0.3), base * vec3(1.1, 1.08, 1.06), moss * 0.5, px, 7.0, h);
+		h -= 0.05 * (1.0 - abs(at.y) / 0.3);
+		c *= 0.84;
+	} else {
+		c = setts(vec2(at.y, at.x), vec2(0.36, 0.27), base, moss, px, 3.0, h);
+	}
+	c *= 0.86 + 0.28 * big.r;
+	c *= 1.0 - 0.38 * pow(wall, 3.0);
+	c = mix(c, MOSS * 1.4, blot(mid.g + 0.6 * wall * wall, 1.08, 0.1) * 0.5);
+	rough = 0.62 + 0.2 * mid.a;
+}
+
+// Escalier : nez de marche clairs et usés au milieu, pierres jointées, crasse au fond des marches.
+void ground_stairs(vec2 g, float px, vec4 big, inout vec3 c, inout float h) {
+	vec4 mid = tex(g.yx, 0.23, px);
+	vec4 fine = tex(g, 0.8, px);
+	float y = wpos.y / 0.18;
+	float step_id = floor(y);
+	float f = fract(y);
+	float len = 1.15;
+	float x = at.y + len * hash(vec2(step_id, 1.0));
+	float id = floor(x / len);
+	float jx = min(x - id * len, (id + 1.0) * len - x);
+	float k = hash(vec2(id, step_id));
+	c *= stone_tint(k) * (0.84 + 0.24 * hash(vec2(step_id, id + 3.0))) * (0.92 + 0.16 * fine.a);
+	c *= mix(0.62, 1.0, smoothstep(0.01, 0.03 + px, jx));
+	// f = 0 : bord de la marche (nez clair), f proche de 1 : pied de la marche suivante (ombre).
+	float worn = 1.0 - smoothstep(0.2, 0.75, abs(at.y) / max(at.z, 0.5));
+	c *= mix(1.16 + 0.08 * worn, 1.0, smoothstep(0.0, 0.16, f));
+	c *= mix(1.0, 0.5, smoothstep(0.78, 0.99, f));
+	c = mix(c, MOSS * 1.2, smoothstep(0.55, 1.0, f) * blot(mid.r + 0.3 * (1.0 - worn), 0.72, 0.1) * 0.6);
+	c *= 0.88 + 0.24 * big.r;
+	h += 0.03 * smoothstep(0.0, 0.05, jx) + 0.012 * fine.r;
+}
+
+// Place : pavés en cercles autour de la fontaine, cercles et rayons de pierre claire.
+void ground_plaza(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.17, px);
+	float r = length(at.xy);
+	float ang = atan(at.y, at.x);
+	float w = 0.42;
+	float ring = floor(r / w);
+	vec3 base = c;
+	float moss = blot(big.g + 0.3 * (mid.r - 0.5), 0.68, 0.08);
+	// Douze rayons de dalles claires, un cercle clair tous les 4,2 m.
+	float sect = TAU / 12.0;
+	float ray = abs(mod(ang + sect * 0.5, sect) - sect * 0.5) * r;
+	bool band = mod(ring, 10.0) < 1.5 && ring > 4.0;
+	bool beam = ray < 0.42 && r > 4.2;
+	float n = max(6.0, floor(TAU * (ring + 0.5) * w / (band ? 0.84 : 0.46)));
+	if (beam && !band) {
+		float side = sign(mod(ang + sect * 0.5, sect) - sect * 0.5);
+		c = setts(vec2(r, side * ray + 0.42), vec2(0.62, 0.42), base * vec3(1.2, 1.2, 1.2), moss * 0.6, px, floor((ang + sect * 0.5) / sect) + 40.0, h);
+	} else {
+		// Rang de pavés le long du cercle ; un secteur sur deux tire vers le gris rosé.
+		float a = (ang / TAU + 0.5) * n + 0.5 * mod(ring, 2.0);
+		float idx = mod(floor(a), n);
+		float size = TAU * r / n;
+		vec2 f = vec2(fract(a) * size, r - ring * w);
+		float k = hash(vec2(idx, ring));
+		float k2 = hash(vec2(idx + 19.3, ring));
+		float d = stone(f + (vec2(k, k2) - 0.5) * 0.03, vec2(size, w), band ? 0.08 : 0.14, 0.018 + 0.014 * k2);
+		float on = smoothstep(-px * 0.4, 0.025 + px * 0.6, d);
+		h += 0.06 * smoothstep(0.0, 0.14, d) + 0.03 * (k2 - 0.5) * on;
+		float sector = floor((ang + PI) / sect) + floor(ring / 10.0);
+		vec3 tone = band ? vec3(1.22, 1.22, 1.24) : (mod(sector, 2.0) < 0.5 ? vec3(0.98, 0.92, 0.9) : vec3(1.0, 1.02, 1.03));
+		c = mix(grout(base, moss), base * tone * stone_tint(k) * (0.8 + 0.32 * k2), on);
+	}
+	// Passages usés plus clairs, vieilles taches.
+	c *= 0.84 + 0.3 * big.r;
+	c *= 1.0 - 0.2 * blot(mid.g, 0.66, 0.1);
+	c *= 1.0 - 0.35 * pow(1.0 - near, 3.0);
+	rough = 0.6 + 0.25 * mid.a;
+}
+
+// Terrain de sport : résine peinte, lignes, usure sous les paniers, éraflures.
+void ground_court(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.15, px);
+	vec4 fine = tex(g, 0.8, px);
+	vec2 q = abs(at.xy);
+	vec2 m = vec2(at.z - 2.0, 8.5);
+	vec3 paint = c;
+	// Dans le terrain : la couleur ; autour : plus sombre ; raquettes : ton chaud.
+	float inside = step(q.x, m.x) * step(q.y, m.y);
+	paint *= mix(0.72, 1.0, inside);
+	float key_d = max(q.y - 2.45, m.x - 5.8 - q.x);
+	paint = mix(paint, vec3(0.5, 0.17, 0.09), (1.0 - smoothstep(-px, px, key_d)) * inside);
+	float l = abs(max(q.x - m.x, q.y - m.y));
+	l = min(l, max(abs(at.x), q.y - m.y));
+	l = min(l, abs(length(at.xy) - 1.8));
+	l = min(l, max(abs(key_d), q.x - m.x));
+	vec2 hoop = vec2(q.x - (m.x - 1.6), at.y);
+	l = min(l, max(abs(length(hoop) - 6.75), q.x - m.x));
+	l = min(l, abs(length(vec2(q.x - (m.x - 5.8), at.y)) - 1.8));
+	float line = 1.0 - smoothstep(0.045, 0.06 + px, l);
+	float wear = blot(0.7 * big.g + 0.3 * mid.g + 0.12 * (fine.r - 0.5) + 0.2 * exp(-dot(hoop, hoop) / 9.0) + 0.1 * exp(-dot(at.xy, at.xy) / 12.0), 0.74, 0.07);
+	wear = max(wear, 0.35 * blot(mid.r, 0.72, 0.16));
+	c = mix(paint, vec3(0.8, 0.79, 0.75), line * (0.92 - 0.5 * blot(fine.g, 0.62, 0.1)));
+	c *= 0.88 + 0.24 * big.r;
+	c = mix(c, vec3(0.33, 0.31, 0.29) * (0.85 + 0.3 * fine.a), wear * 0.7);
+	float crack = (1.0 - smoothstep(0.015, 0.05 + px, tex(g + 0.3 * mid.rg, 0.028, px).b)) * blot(big.r, 0.62, 0.08);
+	c *= 1.0 - 0.5 * crack;
+	h += 0.01 * fine.a - 0.012 * wear - 0.02 * crack;
+	rough = mix(0.5, 0.85, wear);
+}
+
+// Sable : rides du vent, creux et bosses, pas, sable mouillé et laisse de mer près de l'eau.
+void ground_sand(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.16, px);
+	vec4 fine = tex(g, 0.9, px);
+	float y = wpos.y;
+	float dry = smoothstep(0.1, 0.5, y + 0.25 * (mid.g - 0.5));
+	// Rides : grandes ondulations souples, par nappes ; ailleurs le sable est lissé ou piétiné.
+	float ph = dot(g, vec2(1.7, 7.4)) + 7.0 * noise(g * 0.21) + 1.6 * noise(g * 0.9);
+	float wave = 0.5 + 0.5 * sin(ph);
+	float windy = blot(big.g, 0.5, 0.12) * (y < -0.3 ? 1.0 : dry);
+	h += 0.085 * wave * windy + 0.2 * noise(g * 0.8) + 0.05 * noise(g * 2.6) + 0.008 * fine.a;
+	c *= 0.88 + 0.2 * big.r + 0.06 * mid.g;
+	c *= mix(vec3(1.04, 0.98, 0.93), vec3(0.98, 1.0, 1.04), mid.r);
+	c *= 1.0 + 0.13 * (wave - 0.55) * windy;
+	c *= 1.0 + 0.16 * (fine.a - 0.5);
+	// Traces de pas : des pistes qui serpentent, deux rangs décalés (gauche, droite).
+	float col = floor(g.x / 15.0);
+	float way = hash(vec2(col, 71.0));
+	float foot = g.x - (col + 0.5) * 15.0 - 5.5 * sin(g.y * (0.07 + 0.09 * way) + way * 40.0) - 1.2 * sin(g.y * 0.31 + way * 9.0);
+	if (abs(foot) < 0.5 && y > 0.0 && way > 0.25 && noise(vec2(g.y * 0.06, col * 3.7)) > 0.35) {
+		float left = step(0.0, foot);
+		float sy = g.y / 1.25 + 0.5 * left;
+		vec2 o = vec2(abs(foot) - 0.17, (fract(sy) - 0.5) * 1.25);
+		float d = length(o * vec2(1.0, 0.52));
+		float hole = 1.0 - smoothstep(0.06, 0.13, d);
+		h += 0.03 * smoothstep(0.22, 0.14, d) * smoothstep(0.09, 0.14, d) - 0.06 * hole;
+		c *= 1.0 - 0.2 * hole;
+	}
+	if (y > -0.3) {
+		// Vers l'eau : sable foncé et lissé, puis un liseré d'algues sèches.
+		c *= mix(vec3(0.7, 0.62, 0.55), vec3(1.0), dry);
+		rough = mix(0.45, 0.95, dry);
+		float weed = exp(-pow((y - 0.42 - 0.3 * (big.g - 0.5)) / 0.07, 2.0)) * blot(fine.g + 0.4 * (mid.a - 0.5), 0.55, 0.08);
+		c = mix(c, vec3(0.13, 0.09, 0.045), weed * 0.65);
+		h += 0.03 * weed;
+	}
+}
+
+// Planches : lames en travers du ponton, chacune sa teinte, veines, clous, bois grisé par le sel.
+void ground_planks(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	float w = 0.3;
+	float row = floor(g.y / w);
+	float x = g.x + 5.0 * hash(vec2(row, 3.0));
+	float len = 3.6;
+	float id = floor(x / len);
+	vec2 f = vec2(x - id * len, g.y - row * w);
+	float k = hash(vec2(row, id));
+	float k2 = hash(vec2(id + 7.0, row));
+	float d = min(min(f.x, len - f.x), min(f.y, w - f.y));
+	vec4 vein = tex(vec2(g.x * 0.16 + k * 3.0, g.y * 1.6), 0.9, px);
+	vec3 grey = vec3(0.36, 0.33, 0.29);
+	vec3 plank = mix(c, grey, 0.15 + 0.55 * k * (0.5 + big.r)) * (0.74 + 0.42 * k2);
+	plank *= 0.78 + 0.44 * vein.r;
+	vec2 nail = vec2(min(f.x, len - f.x) - 0.09, abs(f.y - w * 0.5) - 0.07);
+	plank *= 1.0 - 0.55 * (1.0 - smoothstep(0.012, 0.03 + px * 0.5, length(nail)));
+	c = mix(c * 0.13, plank, smoothstep(0.006, 0.022 + px * 0.7, d));
+	h += 0.04 * smoothstep(0.0, 0.035, d) + 0.03 * (k - 0.5) + 0.06 * (f.y / w - 0.5) * (k2 - 0.5) + 0.01 * vein.r;
+	rough = 0.62 + 0.25 * vein.g;
+}
+
+// Cour de travail : grandes dalles de béton coulé, joints, fissures, huile, rouille.
+void ground_yard(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.17, px);
+	vec4 fine = tex(g, 0.8, px);
+	vec2 size = vec2(3.6);
+	vec2 id = floor(g / size);
+	vec2 f = g - id * size;
+	float d = min(min(f.x, size.x - f.x), min(f.y, size.y - f.y));
+	float k = hash(id + 0.7);
+	c *= (0.82 + 0.26 * k) * (0.84 + 0.32 * big.r) * (0.9 + 0.2 * fine.a);
+	c *= mix(vec3(0.95, 0.98, 1.03), vec3(1.05, 1.0, 0.93), mid.g);
+	float joint = smoothstep(0.015, 0.04 + px, d);
+	c = mix(mix(c * 0.4, MOSS, blot(mid.r, 0.6, 0.1) * 0.7), c, joint);
+	h += 0.03 * smoothstep(0.0, 0.08, d) + 0.05 * (k - 0.5) + 0.02 * mid.r + 0.008 * fine.a;
+	float crack = (1.0 - smoothstep(0.015, 0.06 + px, tex(g + 0.4 * mid.rg, 0.04, px).b)) * step(0.8, hash(id + 4.4));
+	c *= 1.0 - 0.5 * crack;
+	h -= 0.03 * crack;
+	c *= 1.0 - 0.2 * blot(0.6 * big.g + 0.4 * mid.g + 0.1 * (fine.r - 0.5), 0.66, 0.08);
+	c = mix(c, vec3(0.34, 0.16, 0.07), blot(0.75 * tex(g, 0.045, px).g + 0.25 * mid.r, 0.76, 0.08) * 0.3);
+	rough = 0.82;
+}
+
+// Quai : grosses pierres de taille usées, joints larges, algues vers l'eau.
+void ground_quay(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.2, px);
+	vec4 fine = tex(g, 0.8, px);
+	vec2 size = vec2(1.5, 0.75);
+	float row = floor(g.y / size.y);
+	vec2 p = vec2(g.x + size.x * (0.5 * mod(row, 2.0) + 0.25 * hash(vec2(row, 9.0))), g.y);
+	vec2 id = vec2(floor(p.x / size.x), row);
+	vec2 f = p - id * size;
+	float k = hash(id);
+	float k2 = hash(id + 21.0);
+	float d = stone(f, size, 0.1, 0.026);
+	float on = smoothstep(-px * 0.4, 0.02 + px, d);
+	h += 0.045 * smoothstep(0.0, 0.13, d) + 0.05 * dot(f / size - 0.5, vec2(k - 0.5, k2 - 0.5)) + 0.02 * mid.r + 0.01 * fine.a;
+	vec3 st = c * stone_tint(k) * (0.8 + 0.3 * k2) * (0.88 + 0.24 * fine.a);
+	c = mix(grout(c, blot(mid.r, 0.55, 0.12)), st, on);
+	c *= (0.84 + 0.3 * big.r) * (1.0 - 0.22 * blot(mid.g, 0.64, 0.08));
+	rough = 0.7;
+}
+
+// Talus et rochers : strates, éboulis, terre et herbe rase dans les creux.
+void ground_rock(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.13, px);
+	vec4 fine = tex(g, 0.6, px);
+	float facet = tex(g + 0.8 * mid.rg, 0.07, px).b;
+	float strata = noise(vec2(wpos.y * 3.2 + 1.5 * mid.r, 2.0));
+	c *= (0.74 + 0.3 * strata) * (0.8 + 0.36 * big.r) * (0.88 + 0.24 * fine.a);
+	c *= mix(vec3(1.05, 0.95, 0.86), vec3(0.94, 0.97, 1.0), mid.g);
+	c *= mix(0.55, 1.0, smoothstep(0.02, 0.16, facet));
+	h += 0.22 * smoothstep(0.0, 0.3, facet) + 0.12 * mid.r + 0.02 * fine.a;
+	c = mix(c, mix(EARTH * 1.5, vec3(0.2, 0.25, 0.08), mid.g), blot(big.g + 0.4 * (0.35 - facet), 0.6, 0.07) * 0.8);
+	rough = 0.9;
+}
+
+// Herbe : grandes nappes de verts, touffes bombées, brins, trèfles, terre battue par endroits.
+void ground_grass(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.22, px);
+	vec4 fine = tex(g, 0.75, px);
+	c *= mix(vec3(0.7, 0.86, 0.72), vec3(1.36, 1.2, 0.8), smoothstep(0.25, 0.75, big.r));
+	c = mix(c, c * vec3(1.22, 1.0, 0.72), blot(big.g, 0.6, 0.12) * 0.6);
+	// Touffes : bosses rondes, sombres dans les creux (pâte à modeler peignée).
+	float tuft = scales(g * 2.1 + 0.6 * (mid.rg - 0.5));
+	float dome = 1.0 - smoothstep(0.05, 0.62, tuft);
+	c *= 0.82 + 0.26 * dome;
+	h += 0.11 * dome + 0.12 * mid.r;
+	// Brins couchés par le vent : stries fines.
+	vec4 blade = tex(vec2(g.x * 1.5 + g.y * 0.5, g.y * 0.55), 1.0, px);
+	c *= 0.8 + 0.4 * blade.a;
+	h += 0.025 * blade.a;
+	// Trèfles : nappes plus bleutées et plus rases.
+	float clover = blot(0.6 * tex(g, 0.075, px).r + 0.4 * mid.g + 0.12 * (fine.r - 0.5), 0.6, 0.06);
+	c = mix(c, vec3(0.09, 0.22, 0.07) * (0.8 + 0.5 * fine.a), clover * 0.5);
+	// Terre nue : au pied des murs et par plaques.
+	float wall = 1.0 - near;
+	float bare = blot(0.2 * mid.r + 0.8 * tex(g, 0.05, px).g + 0.4 * wall * wall + 0.16 * (fine.g - 0.5), 0.72, 0.06);
+	vec3 soil = vec3(0.36, 0.25, 0.14) * (0.7 + 0.5 * fine.a) * (0.85 + 0.3 * mid.g);
+	c = mix(c, soil, bare * 0.85);
+	h = mix(h, 0.04 * fine.a + 0.05 * mid.r, bare);
+	rough = 0.82;
+}
+
+// Carreaux de boutique : un damier de petits carreaux, joints, quelques-uns ébréchés ou ternis.
+void ground_tiles(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g, 0.24, px);
+	float w = 0.5;
+	vec2 id = floor(g / w);
+	vec2 f = g - id * w;
+	float k = hash(id);
+	float d = stone(f, vec2(w), 0.02, 0.008);
+	c *= (0.95 + 0.08 * k) * mix(vec3(0.96, 0.98, 1.02), vec3(1.03, 1.0, 0.95), hash(id + 6.0));
+	c *= 0.93 + 0.12 * mid.r;
+	c *= mix(0.66, 1.0, smoothstep(-px * 0.3, 0.012 + px, d));
+	h += 0.012 * smoothstep(0.0, 0.03, d) + 0.02 * dot(f / w - 0.5, vec2(k - 0.5, hash(id + 2.0) - 0.5));
+	rough = 0.3 + 0.35 * mid.g;
+}
+
+// Parquet : lames à coupe perdue, veines, vernis usé.
+void ground_parquet(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	float w = 0.16;
+	float row = floor(g.y / w);
+	float x = g.x + 2.0 * hash(vec2(row, 3.0));
+	float id = floor(x / 1.2);
+	vec2 f = vec2(x - id * 1.2, g.y - row * w);
+	float d = min(min(f.x, 1.2 - f.x), min(f.y, w - f.y));
+	vec4 vein = tex(vec2(g.x * 0.2 + hash(vec2(row, id)) * 4.0, g.y * 2.0), 0.9, px);
+	c *= (0.84 + 0.26 * hash(vec2(id, row))) * (0.84 + 0.32 * vein.r);
+	c *= mix(0.45, 1.0, smoothstep(0.0, 0.01 + px * 0.7, d));
+	h += 0.012 * smoothstep(0.0, 0.02, d);
+	rough = 0.34 + 0.25 * vein.g;
+}
+
+// Peinture au sol : écaillée, elle laisse voir le bitume.
+void ground_marking(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.3, px);
+	vec4 fine = tex(g, 1.2, px);
+	float worn = blot(0.65 * mid.r + 0.35 * fine.g, 0.62, 0.1);
+	c *= 0.84 + 0.18 * fine.a;
+	c = mix(c, vec3(0.17, 0.175, 0.19), worn * 0.8);
+	h += 0.01 * fine.a - 0.01 * worn;
+	rough = mix(0.6, 0.9, worn);
+}
+
+// Relief tiré d'une hauteur calculée au pixel : la normale penche selon la pente de h.
+vec3 bump(vec3 n, vec3 v, float h) {
+	vec3 dx = dFdx(v);
+	vec3 dy = dFdy(v);
+	vec3 r1 = cross(dy, n);
+	vec3 r2 = cross(n, dx);
+	float det = dot(dx, r1);
+	vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+	// Pente plafonnée : pas de pixel noir au bord d'un pavé.
+	float k = abs(det);
+	float len = length(grad);
+	grad *= min(1.0, k * 1.1 / max(len, 1e-9));
+	return normalize(k * n - grad);
+}
+
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float rough = 0.85;
@@ -81,7 +555,30 @@ void fragment() {
 	vec2 g = wpos.xz;
 	float up = step(0.7, wnrm.y);
 	float n = noise(g * 1.3) * 0.5 + noise(g * 4.0) * 0.3 + noise(g * 11.0) * 0.2;
-	if (p == 1) {
+	// Taille d'un pixel au sol : les détails trop fins pour l'écran s'effacent (pas de fourmillement).
+	float px = clamp(length(fwidth(g)) * 0.7, 0.002, 1.0);
+	bool detailed = p == 3 || p == 4 || p >= 11;
+	bool soil = detailed && wnrm.y > 0.3;
+	float hh = 0.0;
+	if (soil) {
+		vec4 big = tex(g, 0.031, px);
+		if (p == 3) { ground_road(g, px, big, c, hh, rough); }
+		else if (p == 4) { ground_grass(g, px, big, c, hh, rough); }
+		else if (p == 11) { ground_sidewalk(g, px, big, c, hh, rough); }
+		else if (p == 12) { ground_curb(g, px, c, hh); }
+		else if (p == 13) { ground_alley(g, px, big, c, hh, rough); }
+		else if (p == 14) { ground_stairs(g, px, big, c, hh); }
+		else if (p == 15) { ground_plaza(g, px, big, c, hh, rough); }
+		else if (p == 16) { ground_court(g, px, big, c, hh, rough); }
+		else if (p == 17) { ground_sand(g, px, big, c, hh, rough); }
+		else if (p == 18) { ground_planks(g, px, big, c, hh, rough); }
+		else if (p == 19) { ground_yard(g, px, big, c, hh, rough); }
+		else if (p == 20) { ground_quay(g, px, big, c, hh, rough); }
+		else if (p == 21) { ground_rock(g, px, big, c, hh, rough); }
+		else if (p == 22) { ground_tiles(g, px, c, hh, rough); }
+		else if (p == 23) { ground_parquet(g, px, c, hh, rough); }
+		else if (p == 24) { ground_marking(g, px, c, hh, rough); }
+	} else if (p == 1) {
 		// Dalles de trottoir (75 cm), joints plus sombres, chaque dalle un peu différente.
 		vec2 t = g / 0.75;
 		vec2 f = fract(t);
@@ -95,15 +592,6 @@ void fragment() {
 		float d = length((fract(t) - 0.5) * vec2(1.0, 1.1));
 		float stone = 1.0 - smoothstep(0.3, 0.48, d);
 		c *= mix(1.0, mix(0.78, 0.98 + 0.08 * hash(floor(t)), stone), up);
-	} else if (p == 3) {
-		// Bitume : grain fin et taches.
-		c *= 0.92 + 0.1 * n + 0.06 * (hash(floor(g * 16.0)) - 0.5);
-	} else if (p == 4) {
-		// Herbe : plaques de vert tendre et de vert profond, fins brins plus clairs.
-		c *= 0.84 + 0.3 * n;
-		c = mix(c, c * vec3(1.12, 1.12, 0.78), smoothstep(0.35, 0.75, noise(g * 0.45)));
-		c *= 0.96 + 0.1 * hash(floor(g * 9.0));
-		rough = 0.7;
 	} else if (p == 5) {
 		// Tuiles : rangées en écailles.
 		float row = wpos.y * 3.4;
@@ -138,13 +626,17 @@ void fragment() {
 		rough = 0.5;
 	}
 	// Ombre douce au pied des murs (occlusion façon maquette).
-	if (wnrm.y < 0.5) {
+	if (wnrm.y < 0.5 && !detailed) {
 		c *= mix(0.75, 1.0, smoothstep(0.0, 1.0, wpos.y - groundy));
 	}
 	// Pâte à modeler : les grandes surfaces sont légèrement bosselées.
-	if (p == 4 || p == 6 || p == 9) {
+	// Mouillé, le sol se lisse : l'eau remplit les creux (et les flaques, plus bas, sont planes).
+	vec3 flat_n = NORMAL;
+	vec3 relief = bump(NORMAL, VERTEX, hh * (1.0 - 0.6 * wetness));
+	if (soil) { NORMAL = relief; }
+	if (p == 6 || p == 9) {
 		vec2 bg = up > 0.5 ? g : vec2(wpos.x + wpos.z, wpos.y);
-		vec3 b = clay_bump(bg, p == 4 ? 1.6 : 2.2, p == 4 ? 0.22 : 0.12);
+		vec3 b = clay_bump(bg, 2.2, 0.12);
 		if (up < 0.5) { b = vec3(b.x, b.z, 0.0); }
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(b, 0.0)).xyz);
 	}
@@ -155,19 +647,23 @@ void fragment() {
 	// (elles reflètent le ciel), la pluie y dessine des ronds ; les murs se marbrent un peu.
 	float puddle = 0.0;
 	if (wetness > 0.001) {
-		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10);
+		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || (p >= 11 && p != 17 && p != 22 && p != 23));
 		if (ground || p == 5) {
-			c *= mix(1.0, 0.62, wetness);
-			rough = mix(rough, 0.16, wetness);
+			// La peinture au sol reste lisible sous la pluie.
+			c *= mix(1.0, p == 24 ? 0.85 : 0.62, wetness);
+			rough = mix(rough, soil ? 0.3 : 0.16, wetness);
 		} else if (up < 0.5 && (p == 6 || p == 9)) {
 			c *= mix(1.0, 0.86 + 0.08 * noise(vec2(wpos.x + wpos.z, wpos.y * 0.2) * 3.0), wetness);
+		} else if (p == 17 && up > 0.5) {
+			c *= mix(1.0, 0.72, wetness);
 		} else if (p == 4 || p == 8) {
 			c *= mix(1.0, 0.85, wetness);
 		}
-		if (ground && p != 10) {
+		if (ground && p != 10 && p != 14) {
 			float m = noise(g * 0.16) * 0.7 + noise(g * 0.9) * 0.3;
 			puddle = smoothstep(0.6, 0.66, m - 0.18 * (1.0 - wetness)) * smoothstep(0.35, 0.9, wetness);
 			if (puddle > 0.0) {
+				NORMAL = normalize(mix(NORMAL, flat_n, puddle));
 				c = mix(c, c * 0.5, puddle);
 				rough = mix(rough, 0.03, puddle);
 				if (rain > 0.01) {
@@ -187,9 +683,9 @@ void fragment() {
 	SPECULAR = 0.5;
 	// Liseré clair sur les bords (effet figurine), lumières du soir.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = warm * night * glowf * 1.6 + c * rim * 0.12;
+	EMISSION = warm * night * (detailed ? 0.0 : glowf) * 1.6 + c * rim * 0.12;
 	// Reflet du ciel dans les flaques et sur le sol mouillé (sans réflexion réelle : un voile du ciel).
-	if (wetness > 0.001 && up > 0.5) {
+	if (wetness > 0.001 && up > 0.5 && p != 17 && p != 22 && p != 23) {
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 		EMISSION += sky_tint * fres * (puddle * 0.55 + wetness * 0.06) * (1.0 - night * 0.7);
 	}

@@ -13,7 +13,12 @@ var pattern := 0
 var glow := 0.0
 
 ## Motifs du shader du décor (render/decor.gdshader).
-const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8, "stone": 9, "steps": 10}
+## À partir de 11 : les sols détaillés, qui reçoivent aussi leurs repères (voir add_triangles, coords).
+const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4, "roof": 5, "plaster": 6, "wood": 7, "leaves": 8, "stone": 9, "steps": 10,
+	"sidewalk": 11, "curb": 12, "alley": 13, "stairs": 14, "plaza": 15, "court": 16, "sand": 17, "planks": 18, "yard": 19, "quay": 20,
+	"rock": 21, "tiles": 22, "parquet": 23, "marking": 24}
+## Maquette vue de loin : motif simple pour les sols qui suivent une rue (elle n'en a pas les repères).
+const FAR_PATTERN := {11: 1, 12: 0, 13: 2, 14: 10}
 var _indices := PackedInt32Array()
 ## Repère appliqué à tout ce qui est ajouté ensuite (objet posé sur une pente, maison tournée le long d'une rue).
 var frame := Transform3D.IDENTITY
@@ -110,14 +115,22 @@ func sphere(x: float, y: float, z: float, r: float, color: Variant, sy := 1.0, s
 
 ## Triangles libres (terrain, chaussées) : sommets en coordonnées du monde, une couleur par sommet.
 ## pats : motif de chaque sommet (vide = le motif courant).
-func add_triangles(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, pats := PackedFloat32Array(), grounds := PackedFloat32Array()) -> void:
+## coords : repères des sols détaillés, trois nombres par sommet dont le sens dépend du motif
+## (le long de la rue, en travers, demi-largeur… voir CityBuilder._coords). La transparence de la
+## couleur sert alors de distance au mur (ou au bord de la chaussée), de 0 (contre) à 1 (loin).
+func add_triangles(verts: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, pats := PackedFloat32Array(), grounds := PackedFloat32Array(), coords := PackedVector3Array()) -> void:
 	var base := _verts.size()
 	for i in verts.size():
 		_verts.append(verts[i])
 		_normals.append(normals[i])
 		_colors.append(colors[i].srgb_to_linear())
-		_uvs.append(Vector2(pats[i] if not pats.is_empty() else float(pattern), glow))
-		_uv2s.append(Vector2(grounds[i] if not grounds.is_empty() else verts[i].y, 0))
+		var pat: float = pats[i] if not pats.is_empty() else float(pattern)
+		if coords.is_empty():
+			_uvs.append(Vector2(pat, glow))
+			_uv2s.append(Vector2(grounds[i] if not grounds.is_empty() else verts[i].y, 0))
+		else:
+			_uvs.append(Vector2(pat, coords[i].x))
+			_uv2s.append(Vector2(coords[i].y, coords[i].z))
 		_indices.append(base + i)
 
 

@@ -1274,6 +1274,28 @@ func _test_clean_ground() -> void:
 	var c0: Vector2 = world.net.streets[0].points[world.net.streets[0].points.size() / 2]
 	var under := city.layer_at(c0)
 	check(not under.is_empty() and under.layer == "road", "sol : le milieu d'une rue est de la chaussée")
+	# Chaque zone des données (place, sable, planches…) est dessinée avec sa matière : l'esplanade de la
+	# mairie, tracée dans l'autre sens, disparaissait sous l'herbe.
+	var wanted := {"plaza": "plaza", "sand": "sand", "yard": "yard", "court": "court", "boardwalk": "planks", "quay": "quay"}
+	for l: Dictionary in world.zone.landuse:
+		if not wanted.has(l.kind):
+			continue
+		var c := Vector2.ZERO
+		for q in l.poly:
+			c += Vector2(q[0], q[1]) / l.poly.size()
+		if world.terrain.is_wet(c):
+			continue
+		city.kit = MeshKit.new()
+		city.ground(Rect2((c / 8.0).floor() * 8.0, Vector2(8, 8)), {"n": true, "s": true, "e": true, "w": true})
+		var found := false
+		for uv: Vector2 in city.kit.build().surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
+			found = found or int(uv.x) == MeshKit.PATTERN[wanted[l.kind]]
+		check(found, "sol : zone « %s » dessinée en %s" % [l.kind, c])
+	# Repères de la chaussée : au milieu de la rue, en travers = 0, et loin de la bordure.
+	var mid := city.layer_at(c0)
+	var at := city._coords(mid, c0, 0.0)
+	check(absf(at.y) < 0.05 and at.x > 1.0, "sol : repères de la chaussée (le long %.1f, en travers %.2f)" % [at.x, at.y])
+	check(city._curb_near(mid, c0, at) > 0.5, "sol : le milieu de la rue est loin de la bordure")
 
 
 ## Les façades : éléments du kit Blender présents, mur mitoyen aveugle, étages réguliers.

@@ -84,6 +84,7 @@ func build() -> Node3D:
 	_into = root
 	_decor_mat = ShaderMaterial.new()
 	_decor_mat.shader = DECOR_SHADER
+	_decor_mat.set_shader_parameter("ground_tex", preload("res://assets/textures/ground_noise.png"))
 	glow_materials.append(_decor_mat)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = POOL_SHADER
@@ -339,7 +340,8 @@ func _plan(t: Dictionary) -> Array:
 						_city.ground(sub, sn)])
 					jobs.append(["grass", func() -> void:
 						_style = style
-						_grass(sub)])
+						_grass(sub)
+						_litter(sub)])
 					x += CHUNK
 				y += CHUNK
 			jobs.append(["streets", func() -> void:
@@ -349,6 +351,9 @@ func _plan(t: Dictionary) -> Array:
 				_city.shores(pr)])
 		else:
 			jobs.append(["", func() -> void: _board(pr, near)])
+		if _world.terrain.active():
+			jobs.append(["streets", func() -> void: _covers(pr)])
+			jobs.append(["grass", func() -> void: _fallen_leaves(t.props)])
 	jobs.append(["marks", func() -> void:
 		for r in t.roads:
 			_road_marks(r)
@@ -403,6 +408,125 @@ func _grass(r: Rect2) -> void:
 			_plant("daisies", at.x, at.y, at.z, 1.5)
 		else:
 			_plant("tuft", at.x, at.y, at.z, 1.4)
+
+
+## Sur la chaussée : plaques d'égout en fonte au milieu d'une voie, grilles d'évacuation contre la bordure.
+func _covers(r: Rect2) -> void:
+	for index in _city.net.streets.size():
+		var st: Dictionary = _city.net.streets[index]
+		if not StreetNet.is_road(st):
+			continue
+		var s := 9.0 + float(hash(st.id) % 7)
+		var n := 0
+		while s < float(st.length) - 9.0:
+			var p := _city.net.point_at(index, s)
+			var d := _city.net.dir_at(index, s)
+			var left := StreetNet.left_of(d)
+			var side := 1.0 if n % 2 == 0 else -1.0
+			var q := p + left * side * float(st.half) * (0.5 if n % 3 else 0.12)
+			if n % 3 != 2 and r.has_point(q):
+				_flat(q, d, func(k: MeshKit) -> void:
+					k.cylinder(0, 0.0, 0, 0.43, 0.45, 0.014, Color("#8b877d"), 20)
+					k.cylinder(0, 0.0, 0, 0.36, 0.36, 0.022, Color("#4b4a4a"), 20)
+					for a in 3:
+						k.box(0, 0.02, 0, 0.56 if a == 1 else 0.42, 0.012, 0.05, Color("#6a6866"), 0.0, 0.0)
+						k.frame = k.frame * Transform3D(Basis(), Vector3(0, 0, 0.14 if a == 0 else -0.28)))
+			var g := p + left * -side * (float(st.half) - 0.27)
+			if n % 2 == 1 and r.has_point(g):
+				_flat(g, d, func(k: MeshKit) -> void:
+					k.box(0, 0.0, 0, 0.86, 0.014, 0.44, Color("#77736a"))
+					k.box(0, 0.0, 0, 0.74, 0.018, 0.34, Color("#1d1d1f"))
+					for b in 7:
+						k.box(-0.32 + b * 0.107, 0.012, 0, 0.045, 0.014, 0.34, Color("#5b5a59")))
+			s += 11.0
+			n += 1
+
+
+## Modèle posé à plat sur la rue en q : il suit la pente, tourné dans le sens d.
+func _flat(q: Vector2, d: Vector2, draw: Callable) -> void:
+	var sl := _world.terrain.slope(q)
+	var up := Vector3(-sl.x, 1.0, -sl.y).normalized()
+	var x := Vector3(d.x, 0, d.y)
+	x = (x - up * x.dot(up)).normalized()
+	var y := _world.terrain.height(q)
+	_kit.frame = Transform3D(Basis(x, up, x.cross(up)), Vector3(q.x, y, q.y))
+	_kit.ground = y - 1.0
+	draw.call(_kit)
+	_unlift()
+
+
+const DEAD_LEAVES := [Color("#b5702c"), Color("#c99a3a"), Color("#8a4f2a"), Color("#7d8a3a"), Color("#a8492b")]
+const PEBBLES := [Color("#b8b0a2"), Color("#97928a"), Color("#d6cbb8"), Color("#8c7f70")]
+
+
+## Ce qui traîne par terre : feuilles mortes sous les arbres et contre les murs, brins d'herbe entre
+## les dalles, cailloux au pied des talus, galets, coquillages et bois flotté sur le sable.
+## Dans le maillage de l'herbe : sans ombre portée, masqué en qualité basse.
+func _litter(r: Rect2) -> void:
+	for k in int(r.get_area() * 0.3):
+		var q := r.position + Vector2(_rng.randf(), _rng.randf()) * r.size
+		var hv := _world.terrain.height(q)
+		if hv < Terrain.WET + 0.1:
+			continue
+		var layer := String(_city.layer_at(q).get("layer", ""))
+		var roll := _rng.randf()
+		match layer:
+			"sidewalk", "alley", "plaza", "quay", "yard", "stairs":
+				var wall := _city._wall_near(q)
+				if wall <= 0.0 or _world.blocked(q, 0.05):
+					continue
+				if wall < 0.3 and roll < 0.55:
+					# Herbe folle qui pousse contre le mur.
+					_plant("tuft", q.x, hv + CURB - 0.02, q.y, 0.45 + 0.3 * _rng.randf())
+				elif wall < 0.3 or roll < 0.05:
+					_leaf(q)
+				elif roll < 0.09:
+					_pebble(q, 0.03 + 0.03 * _rng.randf())
+			"sand":
+				if roll < 0.2:
+					_pebble(q, 0.05 + 0.07 * _rng.randf() * _rng.randf())
+				elif roll < 0.25:
+					# Coquillage : petit éventail clair.
+					_kit.shape(MeshKit.sphere_arrays(0.09, 8), Vector3(q.x, hv + CURB + 0.02, q.y),
+						[Color("#f3e6d8"), Color("#eac3b0"), Color("#f5efe6")][_rng.randi() % 3], Vector3(0.3, _rng.randf() * TAU, 0), Vector3(1.0, 0.4, 0.8))
+				elif roll < 0.262 and hv < 0.9:
+					# Bois flotté.
+					_kit.shape(MeshKit.cylinder_arrays(0.04, 0.07, 1.0, 7), Vector3(q.x, hv + CURB + 0.05, q.y), Color("#a39684"),
+						Vector3(PI / 2.0, _rng.randf() * TAU, 0))
+			"":
+				if _world.blocked(q, 0.1):
+					continue
+				if _world.terrain.slope(q).length() > 0.5:
+					if roll < 0.5:
+						_pebble(q, 0.08 + 0.2 * _rng.randf() * _rng.randf())
+				elif roll < 0.05:
+					_pebble(q, 0.05 + 0.08 * _rng.randf())
+				elif roll < 0.09:
+					_leaf(q)
+
+
+## Un tapis clairsemé de feuilles sous chaque arbre.
+func _fallen_leaves(props: Array) -> void:
+	for p: Dictionary in props:
+		if String(p.type).begins_with("tree"):
+			for k in 14:
+				_leaf(Vector2(p.x, p.y) + Vector2.from_angle(_rng.randf() * TAU) * (0.5 + 3.2 * sqrt(_rng.randf())))
+
+
+func _leaf(q: Vector2) -> void:
+	var y := _world.terrain.height(q)
+	if y < Terrain.WET + 0.1 or _city._wall_near(q) <= 0.0:
+		return
+	if String(_city.layer_at(q).get("layer", "")) != "road":
+		y += CURB
+	var s := 0.7 + 0.6 * _rng.randf()
+	_kit.shape(MeshKit.sphere_arrays(0.1, 6), Vector3(q.x, y + 0.02, q.y), DEAD_LEAVES[_rng.randi() % DEAD_LEAVES.size()],
+		Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf() * TAU, _rng.randf_range(-0.3, 0.3)), Vector3(s, 0.14, s * 0.6))
+
+
+func _pebble(q: Vector2, size: float) -> void:
+	_kit.shape(MeshKit.sphere_arrays(1.0, 6), Vector3(q.x, _world.terrain.height(q) + CURB + size * 0.15, q.y), PEBBLES[_rng.randi() % PEBBLES.size()],
+		Vector3(0, _rng.randf() * TAU, 0), Vector3(size, size * 0.6, size * (0.7 + 0.4 * _rng.randf())))
 
 
 ## Le carreau est prêt : ses maillages remplacent la maquette simplifiée.
@@ -462,6 +586,7 @@ func _build_far(t: Dictionary) -> void:
 		var nrm := PackedVector3Array()
 		var col := PackedColorArray()
 		var pat := PackedFloat32Array()
+		var shapes := []
 		for j in ny + 1:
 			for i in nx + 1:
 				var q := Vector2(minf(pr.position.x + i * FAR_STEP, pr.end.x), minf(pr.position.y + j * FAR_STEP, pr.end.y))
@@ -474,24 +599,29 @@ func _build_far(t: Dictionary) -> void:
 				else:
 					var l := _city._layer_look(sh)
 					look = [hv + float(l[2]), l[0], l[1]]
+				look[2] = MeshKit.FAR_PATTERN.get(look[2], look[2])
 				pos.append(Vector3(q.x, look[0], q.y))
 				nrm.append(Vector3(-sl.x, 1.0, -sl.y).normalized())
 				col.append(look[1])
 				pat.append(look[2])
+				shapes.append(sh)
 		var verts := PackedVector3Array()
 		var vn := PackedVector3Array()
 		var vc := PackedColorArray()
 		var vp := PackedFloat32Array()
+		var va := PackedVector3Array()
 		var w := nx + 1
 		for j in ny:
 			for i in nx:
 				var a := j * w + i
+				var local: bool = pat[a] == P.plaza or pat[a] == P.court
 				for k: int in [a, a + 1, a + w + 1, a, a + w + 1, a + w]:
+					va.append(_city._coords(shapes[a], Vector2(pos[k].x, pos[k].z), pos[k].y) if local else Vector3(0.0, pos[k].y, 0.0))
 					verts.append(pos[k])
 					vn.append(nrm[k])
 					vc.append(col[k])
 					vp.append(pat[a])
-		_kit.add_triangles(verts, vn, vc, vp)
+		_kit.add_triangles(verts, vn, vc, vp, PackedFloat32Array(), va)
 	for b: Dictionary in t.buildings:
 		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
 		var rot := deg_to_rad(float(b.get("rot", 0.0))) if _world.is_curved(c) else 0.0
@@ -647,7 +777,9 @@ func _chop_shop(g: Dictionary) -> void:
 	# L'aire : sol plus clair, bordure à rayures roses et jaunes.
 	var cx: float = g.x + g.w / 2.0
 	var cz: float = g.y + g.h / 2.0
+	_kit.pattern = P.yard
 	_kit.box(cx, 0.0, cz, g.w, 0.025, g.h, Color("#b5b0a7"))
+	_kit.pattern = P.plain
 	var t := 0.0
 	var i := 0
 	while t < g.w:
@@ -1550,6 +1682,10 @@ func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
 	PlantKit.place(fk, "chimney_0", Vector3(cx - d.w * 0.22, top - drop + rise * 0.4, cz + d.h * 0.1), 0.0)
 
 
+## Dessus du sol des boutiques (le socle sur lequel elles sont posées).
+const FLOOR_TOP := 0.3
+
+
 func _interior(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
 	var fade := Node3D.new()
@@ -1568,7 +1704,8 @@ func _interior(it: Dictionary) -> Dictionary:
 	var front_mat: StandardMaterial3D = fade_mat.call(wall_color)
 	var inner: Rect2 = it.inner
 
-	# Sol à carreaux
+	# Sol : carreaux de ciment, ou parquet chez soi (dessinés par le shader, dalle par dalle).
+	_kit.pattern = P.parquet if d.get("home", false) else P.tiles
 	var x := inner.position.x
 	while x < inner.end.x - 0.01:
 		var y := inner.position.y
@@ -1578,12 +1715,13 @@ func _interior(it: Dictionary) -> Dictionary:
 			var odd := (roundi(x - inner.position.x) + roundi(y - inner.position.y)) % 2
 			if d.get("home", false):
 				# Parquet chez soi.
-				_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#b98a5a") if odd else Color("#c4966a"))
+				_kit.box(x + w / 2, FLOOR_TOP - 0.02, y + h / 2, w, 0.03, h, Color("#a87a4c") if odd else Color("#b0824f"))
 			else:
-				_kit.box(x + w / 2, CURB - 0.02, y + h / 2, w, 0.04, h, Color("#ddd6c9") if odd else Color("#e8e2d6"))
+				_kit.box(x + w / 2, FLOOR_TOP - 0.02, y + h / 2, w, 0.03, h, Color("#b9ab98") if odd else Color("#d8d0c2"))
 			y += 1.0
 		x += 1.0
-	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, 0.3, d.h + 0.2, Color("#cfc6b8"), 0.1)
+	_kit.pattern = P.plain
+	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, FLOOR_TOP, d.h + 0.2, Color("#cfc6b8"), 0.1)
 
 	# Murs : la façade côté porte s'efface quand on entre ; les autres quand ils cachent la salle.
 	var side_walls := []
@@ -1679,7 +1817,8 @@ func _interior(it: Dictionary) -> Dictionary:
 				var paint: Dictionary = {"bed": {"paint": Color("#5f8fa8")}, "sofa": {"paint": Color("#b8784f")},
 					"rug": {"paint": Color("#a8433f")}}.get(f.kind, {})
 				var face: Vector2 = Vector2(f.face[0], f.face[1]) if f.has("face") else Vector2(0, 1)
-				PlantKit.place(_kit, model, Vector3(f.x + f.w / 2.0, CURB, f.y + f.h / 2.0), PI / 2.0 - face.angle(), Vector3.ONE, 1.0, paint)
+				# Le tapis se pose sur le sol fini (il disparaissait dessous) ; les meubles y sont encastrés.
+				PlantKit.place(_kit, model, Vector3(f.x + f.w / 2.0, FLOOR_TOP + 0.01 if f.kind == "rug" else CURB, f.y + f.h / 2.0), PI / 2.0 - face.angle(), Vector3.ONE, 1.0, paint)
 			"lockers":
 				_furnish(f, "lockers_0", middle)
 			"bench":
@@ -1718,7 +1857,9 @@ func _home_garage(d: Dictionary, wall_color: Color) -> void:
 	# Place privée : sol de béton clair bordé de lignes blanches.
 	var px: float = bay.x + bay.w / 2.0
 	var pz: float = bay.y + bay.h / 2.0
+	_kit.pattern = P.yard
 	_kit.box(px, 0.0, pz, bay.w, CURB + 0.02, bay.h, Color("#bdb6aa"))
+	_kit.pattern = P.plain
 	var along_x: bool = absf(out.x) > 0.5
 	for k in [-1.0, 1.0]:
 		var o: float = (bay.h if along_x else bay.w) / 2.0 - 0.1
