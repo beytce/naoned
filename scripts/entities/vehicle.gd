@@ -82,6 +82,10 @@ var blame := 0.0
 var accel := 0.0
 var lateral := 0.0
 var _stall := 0.0
+## Bus de la ligne (BusLine) : passagers assis [{look, seat, …}] et portes coulissantes (0 fermées … 1 ouvertes).
+var riders: Array = []
+var service_door := 0.0
+var service_want := 0.0
 ## Tonneau : angle de la caisse autour de son axe (0 sur ses roues, ±PI/2 sur le flanc, ±PI sur le toit),
 ## et sa vitesse. Positif : la voiture bascule vers sa droite.
 var roll := 0.0
@@ -380,6 +384,10 @@ func open_door(i: int, close_after := false) -> void:
 	d.then = 0.0 if close_after else -1.0
 
 
+func slide_doors(delta: float) -> void:
+	service_door = move_toward(service_door, service_want, delta * 1.25)
+
+
 func close_door(i: int) -> void:
 	if two_wheels or doors[i].lost:
 		return
@@ -576,6 +584,9 @@ func _bounce() -> void:
 		var side_hit := absf(n.dot(Vector2(forward.y, -forward.x)))
 		if strength > 13.0 and side_hit > 0.6 and not two_wheels:
 			push_roll(signf(n.dot(left_side())), (strength - 11.0) * 0.9)
+		# Deux voitures de la circulation qui se touchent dans un bouchon : ça frotte, sans rien casser.
+		if other and strength < 5.0 and not occupied and not other.occupied:
+			return
 		damage(strength, at)
 		if other:
 			other.damage(strength, at)

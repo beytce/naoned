@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 6
+const VERSION := 7
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -163,6 +163,7 @@ func run() -> void:
 	_walkways()
 	_drop_lonely_nodes()
 	_walk_segments()
+	_bus_stops()
 	_terraces()
 	_street_props()
 	_street_furniture()
@@ -787,6 +788,30 @@ func _add_prop(type: String, p: Vector2, toward: Vector2, extra: Dictionary) -> 
 	return d
 
 
+## Recule la ligne d'arrêt tant que la voiture arrêtée là gênerait ceux qui passent par une autre
+## branche (deux rues qui arrivent presque côte à côte se touchent encore loin du carrefour).
+func _clear_of_arms(a: Dictionary, arms: Array, stop: float) -> float:
+	var st: Dictionary = net.streets[a.index]
+	while stop < float(st.length) * 0.4:
+		var s: float = stop if a.from_a else float(st.length) - stop
+		var toward: Vector2 = -net.dir_at(a.index, s) * (1.0 if a.from_a else -1.0)
+		var p: Vector2 = net.point_at(a.index, s) + _right(toward) * 2.3
+		var ok := true
+		for o: Dictionary in arms:
+			if o.index == a.index:
+				continue
+			var other: Dictionary = net.streets[o.index]
+			var pts: PackedVector2Array = other.points
+			for i in pts.size() - 1:
+				if Geometry2D.get_closest_point_to_segment(p, pts[i], pts[i + 1]).distance_to(p) < float(other.half) + 1.4:
+					ok = false
+					break
+		if ok:
+			break
+		stop += 1.0
+	return stop
+
+
 ## Carrefour à feux : une ligne d'arrêt par arrivée (avant le passage piéton s'il y en a un),
 ## un feu sur le trottoir de droite, face aux voitures qui arrivent.
 func _signal(node: String, arms: Array) -> void:
@@ -800,6 +825,7 @@ func _signal(node: String, arms: Array) -> void:
 			var from_node: float = cs if a.from_a else float(st.length) - cs
 			if from_node > stop - 3.0 and from_node < stop + 8.0:
 				stop = maxf(stop, from_node + 1.8)
+		stop = _clear_of_arms(a, arms, stop)
 		var s: float = stop if a.from_a else float(st.length) - stop
 		var c: Vector2 = net.point_at(a.index, s)
 		sig.arms.append({"stop": [snappedf(c.x, 0.01), snappedf(c.y, 0.01)],
@@ -808,6 +834,84 @@ func _signal(node: String, arms: Array) -> void:
 		if not spot.is_empty():
 			_add_prop("traffic_light", spot.p, spot.out, {"signal": index, "group": a.group})
 	zone.signals.append(sig)
+
+
+# ———————————————————————— Arrêts de bus ————————————————————————
+
+## Place prise sur le trottoir par un arrêt, le long de la rue (0 : milieu du bus à l'arrêt) :
+## l'abri derrière, le poteau à hauteur de la porte avant.
+const STOP_BACK := 3.7
+const STOP_FRONT := 4.9
+const SHELTER_AT := -1.9
+const POLE_AT := 4.5
+
+
+## Les arrêts de la ligne (zone.bus_line), un de chaque côté de la rue : on part de l'endroit
+## demandé et on glisse le long de la rue jusqu'à un bout droit, dégagé et presque plat.
+## zone.bus_stops : [{stop (index dans la ligne), id, name, x, y (bord du trottoir, au milieu du bus), dx, dy (sens du bus)}].
+func _bus_stops() -> void:
+	zone.bus_stops = []
+	var stops: Array = zone.get("bus_line", {}).get("stops", [])
+	for k in stops.size():
+		var def: Dictionary = stops[k]
+		var index := net.streets.find(net.street(def.street))
+		for way in [1.0, -1.0]:
+			var s := _stop_spot(index, float(def.at), way)
+			if s < 0.0:
+				push_warning("Arrêt « %s » : pas de place dans ce sens (%d)." % [def.name, int(way)])
+				continue
+			var st: Dictionary = net.streets[index]
+			var dir: Vector2 = net.dir_at(index, s) * way
+			var side := _right(dir)
+			var curb := net.point_at(index, s) + side * float(st.half)
+			zone.bus_stops.append({"stop": k, "id": def.id, "name": def.name, "x": snappedf(curb.x, 0.01), "y": snappedf(curb.y, 0.01),
+				"dx": snappedf(dir.x, 0.0001), "dy": snappedf(dir.y, 0.0001)})
+			_take(_stop_strip(index, s, way))
+			for p: Array in [["bus_shelter", SHELTER_AT, 0.78], ["bus_pole", POLE_AT, 0.45]]:
+				var at: float = s + float(p[1]) * way
+				var d: Vector2 = net.dir_at(index, at) * way
+				var q: Vector2 = net.point_at(index, at) + _right(d) * (float(st.half) + float(p[2]))
+				# Le poteau se lit en arrivant ; l'abri s'ouvre vers la rue.
+				_add_prop(p[0], q, -d if p[0] == "bus_pole" else -_right(d), {"name": def.name})
+
+
+func _stop_strip(index: int, s: float, way: float) -> PackedVector2Array:
+	var st: Dictionary = net.streets[index]
+	var out := PackedVector2Array()
+	for c: Array in [[-STOP_BACK, 0.05], [STOP_FRONT, 0.05], [STOP_FRONT, 1.35], [-STOP_BACK, 1.35]]:
+		var at: float = s + float(c[0]) * way
+		out.append(net.point_at(index, at) + _right(net.dir_at(index, at) * way) * (float(st.half) + float(c[1])))
+	return out
+
+
+func _stop_spot(index: int, at: float, way: float) -> float:
+	var st: Dictionary = net.streets[index]
+	var lo := _trim(index, st.a) + 9.0
+	var hi: float = float(st.length) - _trim(index, st.b) - 9.0
+	# D'abord exigeant (droit et plat), puis on accepte une rue un peu en pente ou en courbe.
+	for limits: Array in [[0.12, 0.05], [0.2, 0.1], [0.3, 0.24]]:
+		var k := 0
+		while k < 60:
+			var s: float = at * float(st.length) + (1.0 if k % 2 == 0 else -1.0) * ceilf(k / 2.0) * 1.5
+			k += 1
+			if s < lo or s > hi:
+				continue
+			var bend := absf(net.dir_at(index, s - 6.0).angle_to(net.dir_at(index, s + 6.0)))
+			var rise := absf(terrain.height(net.point_at(index, s - 4.0)) - terrain.height(net.point_at(index, s + 4.0))) / 8.0
+			if bend > limits[0] or rise > limits[1]:
+				continue
+			var clear := true
+			for f in st.crossings:
+				var gap := (float(f) * float(st.length) - s) * way
+				# Le passage piéton : derrière le bus de préférence, jamais sous lui.
+				if gap > -7.5 and gap < 9.0:
+					clear = false
+			for q in _stop_strip(index, s, way):
+				if terrain.is_wet(q):
+					clear = false
+			if clear and not _overlaps(_stop_strip(index, s, way)):
+				return s
+	return -1.0
 
 
 # ———————————————————————— Stationnement ————————————————————————
@@ -829,6 +933,10 @@ func _parking() -> void:
 	var g: Dictionary = zone.get("chop_shop", {})
 	if not g.is_empty():
 		keep.append(Vector3(g.x + g.w / 2.0, g.y + g.h / 2.0, maxf(g.w, g.h) / 2.0 + 10.0))
+	for b: Dictionary in zone.get("bus_stops", []):
+		# Dans une rue large, le bus se décale plus : il lui faut plus de place pour se serrer.
+		var road := net.nearest(Vector2(b.x, b.y), Callable(StreetNet, "is_road"))
+		keep.append(Vector3(b.x, b.y, 9.5 + maxf(0.0, float(road.d) - 4.4) * 3.5))
 	for p: Dictionary in zone.props:
 		if not p.get("generated", false):
 			keep.append(Vector3(p.x, p.y, 3.0))

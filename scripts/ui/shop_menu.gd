@@ -12,6 +12,8 @@ signal sell_loot
 signal buy_tool(id: String)
 ## Coffre-fort du studio (étape 19) : id = une arme ou "loot" ; store = ranger (sinon reprendre).
 signal stash(id: String, store: bool)
+## Dans le bus (étape 22) : aller tout droit à un arrêt (rang dans la liste du sens).
+signal ride(index: int)
 
 const C := preload("res://scripts/render/palette.gd")
 const W := preload("res://data/weapons.gd")
@@ -110,6 +112,11 @@ func refresh(player: Player) -> void:
 		var first := _first_enabled()
 		(keep if keep else (first if first else _close)).call_deferred("grab_focus")
 		return
+	if mode == "bus":
+		_bus_rows()
+		var first := _first_enabled()
+		(first if first else _close).call_deferred("grab_focus")
+		return
 	if mode == "impound":
 		_impound_rows(player)
 		var first := _first_enabled()
@@ -201,6 +208,23 @@ func _safe_rows(player: Player) -> void:
 		"Ranger le sac", loot > 0, "loot", func(): stash.emit("loot", true), C.TEAL)
 	line.call("", "", "Reprendre le butin", kept > 0 and player.bag_room() > 0, "loot:take",
 		func(): stash.emit("loot", false), C.ACCENT)
+
+
+## Plan de la ligne : les arrêts à venir. impound = {stops: [{index, name, time}]}.
+func _bus_rows() -> void:
+	_rows.add_child(_label("Où veux-tu descendre ? Le trajet passe d'un coup.", 14, Color(C.INK, 0.7)))
+	for s: Dictionary in impound.get("stops", []):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		_rows.add_child(row)
+		var name := _label(s.name, 18, C.INK)
+		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name)
+		var b := _button("Y aller", C.TEAL, Color.WHITE)
+		b.custom_minimum_size.x = 150
+		b.set_meta("key", "stop%d" % int(s.index))
+		b.pressed.connect(func(): ride.emit(int(s.index)))
+		row.add_child(b)
 
 
 ## Prix du rachat d'une arme à la consigne.

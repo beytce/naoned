@@ -432,12 +432,14 @@ class Car:
 		self.shut = True
 		self.budget = 2000
 		self.door = self.hood = None
+		# Battants coulissants du côté droit (bus) : contours vus de côté.
+		self.leaves = []
 		self.bar_x = -0.15
 		self.hood_mat = "paint"
 		# Autres teintes ou matières de la caisse : [(matériau, champ)] ; cabin : longueur de l'habitacle (doublée).
 		self.tones = []
 		self.cabin = (-L / 2 + 0.2, 0.8)
-		self.bits = {"": [], "door_0": [], "door_1": [], "hood": [], "bumper_0": [], "bumper_1": []}
+		self.bits = {"": [], "door_0": [], "door_1": [], "hood": [], "bumper_0": [], "bumper_1": [], "leaf_0": [], "leaf_1": []}
 		self.rig = {"doors": [], "bumpers": [], "hood": None, "length": L, "width": W}
 		self.tracks = track if isinstance(track, tuple) else (track, track)
 		self.track = self.tracks[0]
@@ -481,7 +483,7 @@ class Car:
 		"""Vitre : contour à plat, dans la zone where(p) < 0. trim : joint (noir ou chromé).
 		one : d'un seul côté (1 = gauche, -1 = droite)."""
 		way = 0 if flat.axes == (0, 2) else (1 if where(V(5, 0, 1)[None])[0] < 0 else -1)
-		self.windows.append(((flat, way, one), door, glass))
+		self.windows.append(((flat, way, one), door, glass, part))
 		self.holes.append(both(flat, where))
 		if trim:
 			pts = _dense(np.concatenate([flat.poly, flat.poly[:1]]), 0.13)[:-1]
@@ -500,7 +502,7 @@ class Car:
 				m.thin = True
 				self.add(trim, m, part=part)
 
-	def pane(self, w, door):
+	def pane(self, w, door, part=""):
 		"""Verre : une feuille unique, un peu en retrait de la tôle, qui déborde sous le joint."""
 		flat, s, one = w
 		mid = (flat.poly.min(0) + flat.poly.max(0)) / 2
@@ -518,7 +520,7 @@ class Car:
 		if (fn * m.n[m.f[:, 0]]).sum() < 0:
 			m.f = m.f[:, ::-1]
 		if one:
-			self.add("glass", m if one > 0 else m.mirrored())
+			self.add("glass", m if one > 0 else m.mirrored(), part=part)
 		elif s == 0:
 			self.pair("glass", m, "door" if door else "")
 		else:
@@ -696,6 +698,8 @@ class Car:
 		lines = [h for h in self.holes] + [both(f, w) for f, w in self.grooves]
 		if self.door:
 			lines.append(both(self.door["f"], lambda p: 0.22 - np.abs(p[..., 1])))
+		for f in self.leaves:
+			lines.append(both(f, lambda p: 0.22 + p[..., 1]))
 		if self.hood:
 			lines.append(both(self.hood["f"], lambda p: self.hood["z"] - p[..., 2]))
 		for ax, rr in zip(self.axles, self.arch if isinstance(self.arch, (tuple, list)) else (self.arch,) * 2):
@@ -739,6 +743,11 @@ class Car:
 			d = split(d, lambda p: p[..., 1])[1]
 			skin = skin2
 			self.pair(self.door_mat, thick(lighten(d, 260, B), T, all_), "door")
+		for i, f in enumerate(self.leaves):
+			dz = both(f, lambda p: 0.22 + p[..., 1])
+			a, skin2 = split(skin, grow(dz, 0.005), B)
+			skin = skin2
+			self.add(self.door_mat, thick(lighten(split(a, grow(dz, -0.003), B)[0], 200, B), T, all_), part="leaf_%d" % i)
 		if self.hood:
 			hz = both(self.hood["f"], lambda p: self.hood["z"] - p[..., 2])
 			a, skin2 = split(skin, grow(hz, 0.005), B)
@@ -755,9 +764,9 @@ class Car:
 			self.bits[""].insert(0, (mat, thick(lighten(a, max(200, self.budget * len(a.f) / max(1, len(a.f) + len(skin.f))), B), T, cab)))
 		self.bits[""].insert(0, (self.main_mat, thick(lighten(skin, self.budget, B), T, cab, 500)))
 		# Vitres : pellicule un peu en retrait de la tôle.
-		for w, door, glass in self.windows:
+		for w, door, glass, part in self.windows:
 			if glass:
-				self.pane(w, door)
+				self.pane(w, door, part)
 		# Plancher, bas de caisse et passages de roue sombres.
 		fz = floor_z or self.sill + 0.06
 		x = np.linspace(self.axles[1] - 0.36, self.axles[0] + 0.36, 20)
@@ -813,6 +822,8 @@ class Car:
 					m.moved(-xa, -y0, 0)
 				self.rig["doors"].append({"hinge": g(xa, y0, 0), "length": round(xa - self.door["x"][1], 3), "z0": round(self.door["z"][0], 3), "z1": round(self.door["z"][1], 3), "side": -s})
 				export("%s_door_%d" % (n, k), self.bits["door_%d" % k])
+		for k in range(len(self.leaves)):
+			export("%s_leaf_%d" % (n, k), self.bits["leaf_%d" % k])
 		if self.hood:
 			hx = self.hood["x"]
 			hz = float(self.at_top(hx + 0.03, 0.0)[2])

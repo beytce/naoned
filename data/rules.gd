@@ -98,6 +98,8 @@ const NIGHT_SIGHT := 0.6
 const NIGHT_CROWD := 0.5
 
 ## Explosion d'une voiture : portée du souffle (m) et blessure au centre.
+## Ticket de bus (étape 22).
+const BUS_FARE := 2
 const EXPLOSION_RADIUS := 9.0
 const EXPLOSION_DAMAGE := 140.0
 

@@ -14,7 +14,7 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from clay import (V, both, box, cone, cut, ellipsoid, grow, length, mirror, save, sculpt, shell, sphere, torus, tube, union, bezier)  # noqa: E402
-from carkit import (PARTS, RIG, Car, export, front, lathe, march, outline, side, slab, slim, top, turned)  # noqa: E402
+from carkit import (PARTS, RIG, Car, export, front, g, lathe, march, outline, side, slab, slim, top, turned)  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "vehicles.glb"
 SIDE = lambda p: 0.2 - np.abs(p[..., 1])
@@ -732,9 +732,9 @@ def bus():
 		else:
 			c.window(f, SIDE, "trim", 0.013)
 	# Porte du milieu, à deux battants, côté trottoir.
-	for a, b in ((1.44, 0.85), (0.79, 0.2)):
-		c.window(side([(a - 0.04, 0.6, .05), (a - 0.04, 2.5, .07), (b + 0.04, 2.5, .07), (b + 0.04, 0.6, .05)]), RIGHT, "trim", 0.013, one=-1)
-	c.groove(side([(1.46, 0.42, .05), (1.46, 2.6, .06), (0.18, 2.6, .06), (0.18, 0.42, .05)]), RIGHT)
+	for i, (a, b) in enumerate(((1.46, 0.825), (0.815, 0.18))):
+		c.leaves.append(side([(a, 0.44, .04), (a, 2.6, .05), (b, 2.6, .05), (b, 0.44, .04)]))
+		c.window(side([(a - 0.06, 0.6, .05), (a - 0.06, 2.5, .07), (b + 0.06, 2.5, .07), (b + 0.06, 0.6, .05)]), RIGHT, "trim", 0.013, one=-1, part="leaf_%d" % i)
 	c.window(front([(0.98, 2.36, .12), (1.0, 1.12, .12)]), fore(4.0), "trim", 0.016)
 	c.window(front([(0.86, 2.4, .1), (0.9, 1.6, .1)]), aft(-4.2), "trim", 0.014)
 	c.seam([(0, 1.13), (0, 2.35)], 0.008, "trim", view="front")
@@ -759,9 +759,12 @@ def bus():
 	c.wipers(1.1, 1.14, (0.86, -0.02), 0.72)
 	c.dash(4.3, 1.28, 0.62, w=0.98, d=0.14)
 	c.seats(3.5, 0.86, 0.62, w=0.24, head=False)
+	# Places assises (le jeu y met les passagers) : milieu de l'assise.
+	c.rig["seats"] = []
 	for x in (2.6, 1.75, -0.2, -1.0, -1.8, -2.6, -3.4, -4.1):
 		for s in ((1,) if x == 1.75 else (1, -1)):
 			c.add("livery_a", slim((x, s * 0.7, 0.92), (0.2, 0.42, 0.05), 0.04, 50, 0.04), slim((x - 0.22, s * 0.7, 1.26), (0.04, 0.42, 0.32), 0.035, 50, 0.04))
+			c.rig["seats"].append(g(x, s * 0.7, 0.97))
 	for x in (2.95, 1.5, 0.15, -1.4, -3.0):
 		c.pair("sun", tube([(x, 0.3, 0.55), (x, 0.3, 2.8)], 0.018, 5))
 	c.pair("sun", tube([(2.95, 0.3, 2.3), (-4.0, 0.3, 2.3)], 0.016, 5))

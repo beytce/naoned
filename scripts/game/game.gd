@@ -49,6 +49,8 @@ var robbery := Robbery.new()
 var heists: Heists
 ## Le studio du joueur (étape 19).
 var home: Home
+## La ligne de bus (étape 22).
+var line: BusLine
 var _for_sale: Label3D
 var _heist_view: HeistView
 var _shop_doors: ShopDoors
@@ -119,6 +121,9 @@ func _ready() -> void:
 	parked = ParkedCars.new(ZONE.get("parking", []), _add_vehicle, _remove_vehicle)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
+	traffic.remove_vehicle = _remove_vehicle
+	line = BusLine.new(world, traffic, npcs)
+	add_child(BusStopsView.new(world))
 	police = Police.new(world, npcs, _add_vehicle, _remove_vehicle)
 	add_child(police)
 	heists = Heists.new(world, npcs)
@@ -183,6 +188,7 @@ func _ready() -> void:
 	shop.sell_loot.connect(_sell_loot)
 	shop.buy_tool.connect(_buy_tool)
 	shop.stash.connect(_stash)
+	shop.ride.connect(_ride_to)
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
@@ -203,6 +209,7 @@ func _ready() -> void:
 	_decor.build_around(player.pos2)
 	npcs.gather(player.pos2)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
+	line.settle(player.pos2)
 	traffic.fill(vehicles, player.pos2, true)
 	rentals.refill(vehicles, player.pos2, true)
 	parked.update(0.0, player.pos2, vehicles, true)
@@ -352,6 +359,29 @@ func _debug_command(args: Array) -> void:
 				player.pos2 = spot
 				player.facing = (best - spot).angle()
 				_decor.build_around(player.pos2)
+		"bus":
+			# « bus stop corso [0|1] » : à cet arrêt ; « bus come » : le prochain bus arrive ; « bus in » : monter ;
+			# « bus go 3 » : trajet rapide vers le 3e arrêt.
+			match parts[1]:
+				"stop":
+					if player.vehicle:
+						_exit_vehicle()
+					for st: Dictionary in line.stops[int(parts[3]) if parts.size() > 3 else 0]:
+						if st.id == parts[2]:
+							player.pos2 = BusLine.door_point(st, 0.8, 1.3)
+							player.facing = (-(st.right as Vector2)).angle()
+							camera.snap(player.pos2)
+							_decor.build_around(player.pos2)
+							npcs.gather(player.pos2)
+							line.settle(player.pos2)
+				"come":
+					_skip(line.wait_at(line.stop_at(player.pos2), player.pos2))
+				"in":
+					if not line.boardable(player.pos2).is_empty():
+						_board_bus(line.boardable(player.pos2))
+				"go":
+					var plan := line.ahead_of(line.player_bus())
+					_ride_to(int(plan[int(parts[2]) - 1].index))
 		"door":
 			for v in vehicles:
 				if v.pos2.distance_to(player.pos2) < 8.0:
@@ -503,7 +533,7 @@ func _physics_process(delta: float) -> void:
 			_toggle_mask()
 	police.masked = player.mask_on
 	var horn := false
-	if Controls.just("horn") and player.vehicle:
+	if Controls.just("horn") and player.driven:
 		horn = true
 		_horn_bubble = 1.0
 		sound.honk()
@@ -522,7 +552,7 @@ func _physics_process(delta: float) -> void:
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
-		if player.vehicle == v:
+		if player.driven == v:
 			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": move.x, "handbrake": Controls.handbrake()}
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
@@ -542,6 +572,10 @@ func _physics_process(delta: float) -> void:
 		sound.play("punch", -10.0)
 		effects.star(player.pos2)
 		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+	for e in line.update(delta, player):
+		_bus_event(e)
+	if player.riding and player.alive and Controls.just("attack"):
+		_open_bus_map()
 	# Police : les crimes du tour (vus ou non), puis les agents et les voitures.
 	for c in npcs.crimes:
 		police.crime(c.kind, c.pos, c.npc)
@@ -556,7 +590,7 @@ func _physics_process(delta: float) -> void:
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
 	var car := player.vehicle
-	if car and car.wrecked and _wreck_told != car:
+	if player.driven and car.wrecked and _wreck_told != car:
 		_wreck_told = car
 		hud.toast("En panne ! Cette voiture ne roulera plus.", 3.0)
 	if car:
@@ -733,7 +767,7 @@ func _run_over_player() -> void:
 ## Voitures en feu et explosions.
 func _vehicle_damage() -> void:
 	var car := player.vehicle
-	if car and car.burning and _fire_told != car:
+	if player.driven and car.burning and _fire_told != car:
 		_fire_told = car
 		hud.toast("Le moteur prend feu ! Descends vite, elle va exploser.", 4.0)
 		hud.flash_hurt()
@@ -746,7 +780,7 @@ func _vehicle_damage() -> void:
 ## Une voiture explose : boule de feu, souffle qui blesse, renverse et abîme tout autour.
 func _explode(v: Vehicle) -> void:
 	var at := v.pos2
-	var by_player := v.blame > 0.0 or v == player.vehicle
+	var by_player := v.blame > 0.0 or v == player.driven
 	var radius: float = RULES.EXPLOSION_RADIUS
 	effects.explosion(at, _ground_at(at))
 	sound.play("boom", 0.0)
@@ -1116,6 +1150,7 @@ func _daytime() -> void:
 		return
 	_night_was = night
 	npcs.crowd = (RULES.NIGHT_CROWD if night else 1.0) * weather.crowd()
+	line.crowd = npcs.crowd
 	traffic.density = RULES.NIGHT_CROWD if night else 1.0
 	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
@@ -1484,6 +1519,9 @@ func _nearest_jackable() -> Vehicle:
 func _context() -> Array:
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
+	if player.riding:
+		var aboard := _bus_context()
+		return [aboard[0], aboard[1]] if not aboard.is_empty() else []
 	if player.vehicle:
 		if home.in_bay(player.vehicle) and player.vehicle.kind != "home":
 			return ["Garer", "Garer %s au garage" % player.vehicle.label]
@@ -1493,8 +1531,12 @@ func _context() -> Array:
 		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
 	if free:
 		return ["Monter", ("Monter sur " if free.two_wheels else "Monter dans ") + free.label]
-	if _nearest_jackable():
-		return ["Voler", "Voler la voiture"]
+	var bus := _bus_context()
+	if not bus.is_empty():
+		return [bus[0], bus[1]]
+	var jack := _nearest_jackable()
+	if jack:
+		return ["Voler", "Voler le bus" if jack.style == "bus" else "Voler la voiture"]
 	if not robbery.active.is_empty():
 		return []
 	var hm := _home_context()
@@ -1524,6 +1566,9 @@ func _do_action() -> void:
 	if _can_sell():
 		_sell_car()
 		return
+	if player.riding:
+		_bus_action()
+		return
 	if player.vehicle:
 		_exit_vehicle()
 		return
@@ -1550,6 +1595,9 @@ func _do_action() -> void:
 		return
 	if v:
 		_enter(v)
+		return
+	if not _bus_context().is_empty():
+		_bus_action()
 		return
 	var j := _nearest_jackable()
 	if j:
@@ -1627,6 +1675,9 @@ func _trim_extras() -> void:
 
 
 func _exit_vehicle() -> void:
+	if player.riding:
+		_leave_bus()
+		return
 	var v := player.vehicle
 	var free := _door_spot(v)
 	player.vehicle = null
@@ -1645,6 +1696,180 @@ func _exit_vehicle() -> void:
 	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
 	_park_at_home(v)
 	_save()
+
+
+# ————————————————————————— Le bus (étape 22) —————————————————————————
+
+## Ce qu'on peut faire avec le bus : [libellé court, phrase, quoi] ou [].
+func _bus_context() -> Array:
+	if player.riding:
+		var b := line.player_bus()
+		if b.is_empty():
+			return []
+		var name: String = line.next_stop(b).name
+		if b.phase == "stop":
+			return ["Descendre", "Descendre : %s" % name, "off"]
+		var pick := ""
+		if Controls.last_device != "touch":
+			pick = "   ·   %s Choisir un arrêt" % ("(%s)" % Controls.pad("attack") if Controls.last_device == "gamepad" else "F ·")
+		return ["Arrêt", ("Arrêt demandé : %s" if b.asked else "Demander l'arrêt : %s") % name + pick, "ask"]
+	if player.vehicle or _interior != null:
+		return []
+	# Une arme en main, ce n'est plus pour prendre le bus.
+	if not line.boardable(player.pos2).is_empty() and player.weapon == "fists" and police.stars == 0:
+		return ["Bus", "Prendre le bus (%d €)" % RULES.BUS_FARE, "board"]
+	var st := line.stop_at(player.pos2, 3.4)
+	if not st.is_empty() and player.weapon == "fists" and police.stars == 0 and float(line.next_bus(st).time) > 14.0:
+		return ["Attendre", "Attendre le bus", "wait"]
+	return []
+
+
+func _bus_status() -> String:
+	if player.riding:
+		var b := line.player_bus()
+		return "" if b.is_empty() else "Ligne 7 · %s : %s" % ["arrêt" if b.phase == "stop" else "prochain arrêt", line.next_stop(b).name]
+	if _interior != null or player.loot_total() > 0 or player.mask_on:
+		return ""
+	var st := line.stop_at(player.pos2)
+	if st.is_empty():
+		return ""
+	var t: float = line.next_bus(st).time
+	return "%s · bus 7 %s" % [st.name, "à l'arrêt" if t < 1.0 else ("dans %d s" % ceili(t))]
+
+
+func _bus_action() -> void:
+	var ctx := _bus_context()
+	if ctx.is_empty():
+		return
+	match String(ctx[2]):
+		"off":
+			_leave_bus()
+		"ask":
+			var b := line.player_bus()
+			b.asked = not b.asked
+			if b.asked:
+				city_audio.play("bus_bell", -8.0)
+		"board":
+			_board_bus(line.boardable(player.pos2))
+		"wait":
+			_wait_bus()
+
+
+func _board_bus(b: Dictionary) -> void:
+	if player.money < RULES.BUS_FARE:
+		hud.toast("Il te faut %d € pour le ticket." % RULES.BUS_FARE)
+		return
+	if not line.board(b, player.look):
+		hud.toast("Le bus est plein.")
+		return
+	player.money -= RULES.BUS_FARE
+	sound.play("buy")
+	_sit_in(b.v)
+	_save()
+
+
+func _sit_in(v: Vehicle) -> void:
+	player.vehicle = v
+	player.riding = true
+	player.vel2 = Vector2.ZERO
+	player.collision_layer = 0
+	player.collision_mask = 0
+
+
+## Descend du bus côté trottoir (où qu'il soit : arrêt, panne, vol).
+func _leave_bus() -> void:
+	var v := player.vehicle
+	var side := -v.left_side() * (float(v.spec.width) / 2.0 + 0.85)
+	var spot := v.pos2 + v.forward * BusLine.MID_DOOR + side
+	for along: float in [BusLine.MID_DOOR, BusLine.FRONT_DOOR, -1.5]:
+		if not world.blocked(v.pos2 + v.forward * along + side, 0.4):
+			spot = v.pos2 + v.forward * along + side
+			break
+	line.leave()
+	player.vehicle = null
+	player.pos2 = spot
+	player.facing = side.angle()
+	player.collision_layer = Player.LAYER
+	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	_save()
+
+
+func _bus_event(e: Dictionary) -> void:
+	var v: Vehicle = e.v
+	match e.kind:
+		"doors":
+			var d := v.pos2.distance_to(player.pos2)
+			if d < 40.0:
+				city_audio.play("bus_door", -8.0 - d * 0.5)
+		"stop":
+			hud.toast(line.next_stop(e.bus).name, 2.0)
+		"off":
+			_leave_bus()
+		"lost":
+			_leave_bus()
+			hud.toast("Terminus : le bus ne va pas plus loin.", 2.5)
+
+
+func _open_bus_map() -> void:
+	var b := line.player_bus()
+	if b.is_empty():
+		return
+	shop.open("Ligne 7", player, "bus", {"stops": line.ahead_of(b)})
+	get_tree().paused = true
+
+
+## Trajet rapide : écran noir, le temps du trajet passe, on arrive juste avant l'arrêt choisi.
+func _ride_to(index: int) -> void:
+	_close_shop()
+	var b := line.player_bus()
+	if b.is_empty() or not player.riding:
+		return
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(1.0, true).timeout
+	var st: Dictionary = line.stops[b.way][index]
+	var before := line.wait_time(b, index)
+	if line.ride_to(b, index):
+		_sit_in(b.v)
+		player.pos2 = b.v.pos2
+	else:
+		# Pas la place de poser le bus : on se retrouve à l'arrêt.
+		line.leave()
+		player.vehicle = null
+		player.pos2 = BusLine.door_point(st, 0.8, 1.2)
+		player.collision_layer = Player.LAYER
+		player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	_skip(before)
+	_decor.build_around(player.pos2)
+	npcs.gather(player.pos2)
+	line.settle(player.pos2)
+	traffic.fill(vehicles, player.pos2, true)
+	camera.snap(player.pos2)
+	get_tree().paused = false
+	hud.blackout(false)
+	_save()
+
+
+## À l'arrêt : on laisse passer le temps jusqu'au prochain bus.
+func _wait_bus() -> void:
+	var st := line.stop_at(player.pos2)
+	if st.is_empty():
+		return
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(0.9, true).timeout
+	_skip(line.wait_at(st, player.pos2))
+	get_tree().paused = false
+	hud.blackout(false)
+
+
+## Des secondes de jeu passent d'un coup : heure, attentes des commerces, boulot en cours.
+func _skip(seconds: float) -> void:
+	clock.advance(seconds)
+	_pass_time(seconds)
+	for e in jobs.update(seconds, player.pos2):
+		_job_event(e)
+	_daytime()
 
 
 func _ground_at(p: Vector2) -> float:
@@ -1689,7 +1914,7 @@ func _process(delta: float) -> void:
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
 	for v in vehicles:
-		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == car else {}))
+		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == player.driven else {}))
 		v.model.sync(v, delta)
 		var g := _ground_at(v.pos2)
 		var last_g: float = v.get_meta("ground", g)
@@ -1765,7 +1990,7 @@ func _process(delta: float) -> void:
 		prompt = ("(%s) " % Controls.pad("action") if Controls.last_device == "gamepad" else "E · ") + ctx[1]
 	hud.set_prompt(prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
-	touch.driving = car != null
+	touch.driving = player.driven != null
 	_update_help()
 	hud.begin_bubbles()
 	for n in npcs.npcs:
@@ -1796,6 +2021,8 @@ func _process(delta: float) -> void:
 		hud.set_status("Paralysé par le taser !" if player.stunned_by == "taser" else "À terre…", true)
 	elif not jobs.active.is_empty() and not (car and car.health < Vehicle.SMOKE_AT):
 		hud.set_status("Boulot : %s · %d s" % [_job_title(), ceili(jobs.active.time_left)], jobs.active.time_left < 10)
+	elif player.riding or (car == null and _bus_status() != ""):
+		hud.set_status(_bus_status())
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
 	elif player.loot_total() > 0:
@@ -1900,14 +2127,16 @@ func snapshot() -> Dictionary:
 		if v.style != "citadine":
 			entry.style = v.style
 		list.append(entry)
+	# Dans le bus, on reprendra la partie sur le trottoir le plus proche.
+	var at: Vector2 = world.nearest_node(player.pos2, true).pos if player.riding else player.pos2
 	return {
 		"zone": ZONE.id,
-		"player": {"x": player.pos2.x, "y": player.pos2.y, "facing": player.facing,
+		"player": {"x": at.x, "y": at.y, "facing": player.facing,
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
 			"wardrobe": player.wardrobe},
-		"driving": player.vehicle.id if player.vehicle else "",
+		"driving": player.driven.id if player.driven else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
 		"garage_wait": chop.wait,

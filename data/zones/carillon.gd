@@ -205,7 +205,6 @@ const ZONE := {
 		{"type": "flowerbed", "x": 28.36, "y": 44.33, "color": "#c4566a"},
 		{"type": "flowerbed", "x": 31.67, "y": 36.36, "color": "#e2c35a"},
 		{"type": "flowerbed", "x": 39.64, "y": 39.67, "color": "#8e7aae"},
-		{"type": "bus_stop", "x": 37.6, "y": 24.0, "rot": 0},
 		# La plage au bout de la corniche, et la vue sur la mer.
 		{"type": "palm", "on": "corniche1", "at": 0.35, "offset": -8.5},
 		{"type": "palm", "on": "corniche1", "at": 0.75, "offset": -8.0},

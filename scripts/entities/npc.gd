@@ -8,8 +8,8 @@ const RADIUS := 0.32
 const RULES := preload("res://data/rules.gd")
 
 ## SEEK : va vers un banc ; SIT : assis ; CHAT : discute avec un autre passant ;
-## SHOP : client d'une boutique (mené par ShopLife).
-enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT, SHOP }
+## SHOP : client d'une boutique (mené par ShopLife) ; BUS : attend, prend ou quitte le bus (mené par BusLine).
+enum State { WALK, IDLE, STARTLED, FLEE, KNOCKED, TALK, FIXED, FIGHT, DEAD, CHASE, SEEK, SIT, CHAT, SHOP, BUS }
 
 const LOOKS := preload("res://data/looks.gd")
 
@@ -92,6 +92,10 @@ func _init(seed_value: int, p: Vector2, target_id: String, who := "Passant", fix
 static func random_look(r: RandomNumberGenerator) -> Dictionary:
 	return LOOKS.random(r)
 
+
+## Temps passé à pousser contre quelque chose sans avancer, et temps où il se faufile (s).
+var stuck_t := 0.0
+var squeeze := 0.0
 
 var pos2: Vector2:
 	get: return Vector2(position.x, position.z)

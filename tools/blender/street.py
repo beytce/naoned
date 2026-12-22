@@ -17,7 +17,7 @@ from mathutils import Vector, Matrix
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from plants import lin, scale_col, Builder, solid, cone, blob  # noqa: E402
-from vehicles import rbox, disc, tube  # noqa: E402
+from shapes import rbox, disc, tube  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "street_kit.glb"
 W = lin("#ffffff")
@@ -428,6 +428,75 @@ def crossing_face(b):
 	for x in (-0.12, -0.04, 0.04, 0.12):
 		b.add(rbox(x - 0.025, x + 0.025, -0.06, -0.05, 2.06, 2.075, 0.002, 1), "plain", solid(DARK))
 	b.add(rbox(-0.3, 0.3, -0.01, 0.0, 1.9, 2.5, 0.02, 1), "metal", solid(POLE))
+
+
+LAGOON = lin("#1f7f7a")      # couleurs de la ligne de bus : lagon et crème
+CREAM = lin("#f3ead6")
+SUN = lin("#ffb53a")
+
+
+def bus_shelter():
+	"""Abri de bus : quatre poteaux ronds, toit bombé crème bordé de lagon, banc à lattes, panneau avec
+	le plan de la ligne au bout. Ouvert vers la rue (Blender -y) ; les vitres sont posées par le jeu."""
+	b = Builder("bus_shelter_0", 71, smooth_angle=0.7)
+	for x in (-1.45, 1.45):
+		b.add(cyl(0.07, 0.055, 0.06, 0, 10, x, 0.36), "metal", solid(LAGOON))
+		b.add(tube((x, 0.36, 0), (x, 0.36, 2.22), 0.045, 8), "metal", ao(LAGOON, 0, 2.2, 0.8))
+	for x in (-1.45, 1.45):
+		b.add(tube((x, 0.36, 2.2), (x, -0.5, 2.3), 0.035, 6), "metal", solid(LAGOON))
+	# Toit bombé : lames crème en arc, chéneau lagon tout autour.
+	n = 7
+	for k in range(n):
+		t0, t1 = -0.62 + 1.12 * k / n, -0.62 + 1.12 * (k + 1) / n
+		arch = lambda y: 2.36 + 0.16 * math.cos((y + 0.06) / 0.56 * math.pi / 2)
+		z0, z1 = arch(t0), arch(t1)
+		bm = rbox(-1.62, 1.62, -(t1 - t0) / 2 - 0.012, (t1 - t0) / 2 + 0.012, -0.022, 0.022, 0.012, 1)
+		bm.transform(Matrix.Translation((0, (t0 + t1) / 2, (z0 + z1) / 2)) @ Matrix.Rotation(math.atan2(z1 - z0, t1 - t0), 4, "X"))
+		b.add(bm, "plain", solid(CREAM if k % 2 == 0 else scale_col(CREAM, 0.93)))
+	b.add(rbox(-1.66, 1.66, -0.68, -0.6, 2.28, 2.42, 0.03, 2), "metal", solid(LAGOON))
+	b.add(rbox(-1.66, 1.66, 0.48, 0.55, 2.28, 2.4, 0.03, 2), "metal", solid(LAGOON))
+	for x in (-1.64, 1.64):
+		b.add(rbox(x - 0.03, x + 0.03, -0.64, 0.52, 2.28, 2.4, 0.025, 1), "metal", solid(LAGOON))
+	# Réglette lumineuse sous le toit.
+	b.add(rbox(-1.1, 1.1, -0.06, 0.04, 2.31, 2.35, 0.015, 1), "lamp", solid(lin("#fff3cf")))
+	# Traverses qui tiennent les vitres du fond.
+	for z in (0.42, 2.02):
+		b.add(tube((-1.45, 0.36, z), (1.45, 0.36, z), 0.022, 6), "metal", solid(LAGOON))
+	b.add(tube((0, 0.36, 0.42), (0, 0.36, 2.02), 0.018, 6), "metal", solid(LAGOON))
+	# Banc.
+	for x in (-0.95, 0.35):
+		b.add(tube((x, 0.3, 0.42), (x, 0.02, 0.42), 0.022, 6), "metal", solid(LAGOON))
+	for y in (0.02, 0.13, 0.24):
+		b.add(rbox(-1.2, 0.6, y - 0.045, y + 0.045, 0.43, 0.475, 0.02, 2), "wood", solid(WOOD))
+	# Panneau du bout : cadre lagon, plan de la ligne (trait et arrêts) des deux côtés.
+	b.add(rbox(1.4, 1.5, -0.5, 0.3, 0.3, 1.95, 0.04, 2), "metal", solid(LAGOON))
+	for s in (-1, 1):
+		x = 1.45 + s * 0.052
+		b.add(rbox(min(x, x + s * 0.008), max(x, x + s * 0.008), -0.42, 0.22, 0.4, 1.85, 0.004, 1), "plain", solid(CREAM))
+		xx = x + s * 0.014
+		pts = [(-0.3, 1.62), (0.06, 1.55), (0.12, 1.3), (-0.1, 1.16), (-0.28, 0.98), (-0.12, 0.76), (0.12, 0.7), (0.14, 0.95)]
+		for (y0, z0), (y1, z1) in zip(pts, pts[1:]):
+			b.add(tube((xx, y0, z0), (xx, y1, z1), 0.014, 5), "plain", solid(LAGOON))
+		for y, z in pts:
+			b.add(blob(0.028, 1, Matrix.Translation((xx, y, z)), random.Random(2), 0.0), "plain", solid(SUN))
+	return b.finish()
+
+
+def bus_pole():
+	"""Poteau d'arrêt, à hauteur de la porte avant : disque de la ligne, fiche horaire."""
+	b = Builder("bus_pole_0", 72, smooth_angle=0.7)
+	b.add(cyl(0.11, 0.07, 0.07, 0, 12), "metal", solid(LAGOON))
+	b.add(tube((0, 0, 0), (0, 0, 2.75), 0.035, 8), "metal", ao(LAGOON, 0, 2.6, 0.8))
+	b.add(disc(0, 0, 2.55, 0.3, 0.05, 28, "y"), "metal", solid(LAGOON))
+	b.add(disc(0, -0.012, 2.55, 0.25, 0.05, 28, "y"), "plain", solid(SUN))
+	b.add(disc(0, 0.012, 2.55, 0.25, 0.05, 28, "y"), "plain", solid(SUN))
+	b.add(rbox(-0.36, 0.36, -0.025, 0.025, 1.98, 2.18, 0.02, 2), "plain", solid(CREAM))
+	b.add(rbox(-0.16, 0.16, -0.05, -0.02, 1.1, 1.58, 0.02, 2), "metal", solid(LAGOON))
+	b.add(rbox(-0.13, 0.13, -0.058, -0.045, 1.14, 1.54, 0.01, 1), "plain", solid(CREAM))
+	for k in range(5):
+		z = 1.47 - k * 0.07
+		b.add(rbox(-0.1, 0.1 - 0.03 * (k % 2), -0.062, -0.056, z - 0.01, z + 0.01, 0.002, 1), "plain", solid(DARK))
+	return b.finish()
 
 
 def street_bin():
@@ -930,6 +999,8 @@ def main():
 	sign("sign_priority_0", 43, priority_face)
 	sign("sign_crossing_0", 44, crossing_face)
 	street_bin()
+	bus_shelter()
+	bus_pole()
 	cafe_table()
 	cafe_table_alone()
 	cafe_chair()

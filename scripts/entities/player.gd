@@ -22,7 +22,16 @@ var look: Dictionary = LOOK.duplicate(true)
 
 ## Direction du regard, radians (0 = est).
 var facing := 0.0
-var vehicle: Vehicle = null
+var vehicle: Vehicle = null:
+	set(v):
+		vehicle = v
+		if v == null:
+			riding = false
+## Passager du bus (étape 22) : il est dans le véhicule mais ne le conduit pas.
+var riding := false
+## Le véhicule qu'il conduit (null à pied ou en passager).
+var driven: Vehicle:
+	get: return null if riding else vehicle
 var model: CharacterModel
 var vel2 := Vector2.ZERO
 

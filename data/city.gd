@@ -35,6 +35,8 @@ const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles"
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")
+## La ligne de bus (étape 22) : sa boucle traverse tous les quartiers.
+const BUS := preload("res://data/bus.gd")
 ## Parties du relief mises bout à bout.
 const RELIEF := ["hills", "water", "flats"]
 
@@ -119,6 +121,8 @@ static func build(generate := true) -> Dictionary:
 			city.police_station.facing = it.wake.get("facing", 90)
 	# Rues des boucles de circulation (la génération n'y gare des voitures que si la rue est large).
 	city.traffic_loops = loops.map(func(lp): return lp.nodes)
+	city.traffic_loops.append(BUS.NODES)
+	city.bus_line = {"nodes": BUS.NODES, "stops": BUS.STOPS}
 	if curved.size != Vector2.ZERO:
 		city.relief.bounds = [curved.position.x, curved.position.y, curved.size.x, curved.size.y]
 	if not generate:
@@ -131,6 +135,10 @@ static func build(generate := true) -> Dictionary:
 		cars += int(lp.get("cars", 0))
 	if not city.has("traffic"):
 		city.traffic = {}
+	# La boucle du bus, réservée au bus (TrafficLanes.bus_ring).
+	city.traffic.bus_ring = rings.size()
+	rings.append((city.net as StreetNet).loop_path(BUS.NODES))
+	mixes.append({})
 	city.traffic.erase("loops")
 	city.traffic.rings = rings
 	# Mélange de modèles de chaque boucle (vide = mélange par défaut, data/vehicles.gd).

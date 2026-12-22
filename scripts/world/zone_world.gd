@@ -344,6 +344,11 @@ static func _rect_around(c: Vector2, w: float, h: float, rot: float, tag: String
 	return {"kind": "rect", "x": c.x - W / 2, "y": c.y - H / 2, "w": W, "h": H, "tag": tag}
 
 
+## Le même, tourné comme l'objet (rues en biais).
+static func _turned_box(c: Vector2, w: float, h: float, rot: float, tag: String) -> Dictionary:
+	return {"kind": "obox", "x": c.x, "y": c.y, "hw": w / 2.0, "hh": h / 2.0, "rot": deg_to_rad(rot), "tag": tag}
+
+
 ## Obstacles d'un objet du décor.
 static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 	var rot: float = p.get("rot", 0)
@@ -416,9 +421,12 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 				out.append({"kind": "circle", "x": q.x, "y": q.y, "r": 0.15, "tag": "pole"})
 		"picnic":
 			out.append(_rect_around(c, 1.9, 1.8, rot, "picnic"))
-		"bus_stop":
-			# Le dos de l'abri, à l'opposé de la direction où il regarde.
-			out.append(_rect_around(c + rotate_local(Vector2(0, -0.35), rot), 3.0, 0.3, rot, "bus_stop"))
+		"bus_shelter":
+			# Le dos de l'abri et son banc, à l'opposé de la rue ; le panneau du bout.
+			out.append(_turned_box(c + rotate_local(Vector2(0, -0.2), rot), 3.0, 0.44, rot, "bus_stop"))
+			out.append(_turned_box(c + rotate_local(Vector2(1.45, 0.1), rot), 0.12, 0.8, rot, "bus_stop"))
+		"bus_pole":
+			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.08, "tag": "lamp"})
 	return out
 
 

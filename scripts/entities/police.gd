@@ -266,7 +266,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		_sight_timer = 0.2
 		_look(player)
 		# Recherché et vu au volant : la police retient la voiture.
-		if seen and stars > 0 and player.vehicle and known_car != player.vehicle and not player.vehicle.two_wheels:
+		if seen and stars > 0 and player.driven and known_car != player.vehicle and not player.vehicle.two_wheels:
 			known_car = player.vehicle
 			events.append({"kind": "car_known", "v": player.vehicle})
 		# Un agent croise quelqu'un de masqué à pied : il le trouve louche.

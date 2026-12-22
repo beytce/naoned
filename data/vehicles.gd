@@ -49,7 +49,7 @@ const STYLES := {
 }
 
 ## Mélange de la circulation (poids), si le quartier n'en donne pas.
-const TRAFFIC_MIX := {"bus": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
+const TRAFFIC_MIX := {"mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {

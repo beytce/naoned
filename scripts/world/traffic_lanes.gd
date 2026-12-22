@@ -127,27 +127,36 @@ func project_ahead(lane: int, p: Vector2, s0: float, span: float) -> Dictionary:
 		else:
 			hi = mid - 1
 	var best := INF
-	var out := {}
+	var bi := -1
+	var bt := 0.0
 	var covered := 0.0
+	var reach := span + (s0 - float(cum[lo]))
 	var i := lo
 	var steps := 0
-	while covered <= span + (s0 - float(cum[lo])) and steps < n:
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % n]
+	var a: Vector2 = pts[i]
+	while covered <= reach and steps < n:
+		var k := i + 1 if i + 1 < n else 0
+		var b: Vector2 = pts[k]
 		var ab := b - a
-		var seg := ab.length()
-		if seg > 1e-6:
-			var t := clampf((p - a).dot(ab) / (seg * seg), 0.0, 1.0)
-			var c := a + ab * t
-			var d := p.distance_squared_to(c)
+		var len2 := ab.length_squared()
+		if len2 > 1e-10:
+			var t := clampf((p - a).dot(ab) / len2, 0.0, 1.0)
+			var d := p.distance_squared_to(a + ab * t)
 			if d < best:
 				best = d
-				var dir := ab / seg
-				out = {"s": float(cum[i]) + seg * t, "lat": (p - c).dot(_right(dir)), "dir": dir}
-		covered += seg
-		i = (i + 1) % n
+				bi = i
+				bt = t
+			covered += sqrt(len2)
+		a = b
+		i = k
 		steps += 1
-	return out
+	if bi < 0:
+		return {}
+	a = pts[bi]
+	var ab: Vector2 = pts[(bi + 1) % n] - a
+	var seg := ab.length()
+	var dir := ab / seg
+	return {"s": float(cum[bi]) + seg * bt, "lat": (p - a - ab * bt).dot(_right(dir)), "dir": dir}
 
 
 ## Point de la voie à la distance s (la boucle se referme).
@@ -155,13 +164,20 @@ func point_at(lane: int, s: float) -> Vector2:
 	var L: Dictionary = lanes[lane]
 	s = fposmod(s, L.length)
 	var pts: Array = L.points
-	for i in pts.size():
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % pts.size()]
-		var seg := a.distance_to(b)
-		if s <= L.cum[i] + seg:
-			return a.lerp(b, (s - L.cum[i]) / seg)
-	return pts[0]
+	var cum: Array = L.cum
+	# Segment qui contient s, par dichotomie (la boucle du bus a des centaines de points).
+	var lo := 0
+	var hi := pts.size() - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) / 2
+		if float(cum[mid]) <= s:
+			lo = mid
+		else:
+			hi = mid - 1
+	var a: Vector2 = pts[lo]
+	var b: Vector2 = pts[(lo + 1) % pts.size()]
+	var seg := a.distance_to(b)
+	return a if seg < 1e-6 else a.lerp(b, clampf((s - float(cum[lo])) / seg, 0.0, 1.0))
 
 
 ## Sens de marche à la distance s.

@@ -19,6 +19,28 @@ func _run() -> void:
 			"wait":
 				for i in int(w[1]):
 					await process_frame
+			"side":
+				# Se place face aux portes du bus arrêté le plus proche, tout près (sans interface).
+				for b in g.line.buses:
+					if b.v != null and b.phase == "stop":
+						var v: Vehicle = b.v
+						var cam := Camera3D.new()
+						root.add_child(cam)
+						var r := -v.left_side()
+						var from := v.pos2 + r * float(w[1]) + v.forward * float(w[2])
+						cam.look_at_from_position(Vector3(from.x, v.model.global_position.y + float(w[3]), from.y), v.model.global_position + Vector3(0, 1.2, 0))
+						cam.fov = 50
+						cam.current = true
+						g.hud.visible = false
+						break
+			"sim":
+				# Laisse vivre la ville N images de physique sans rien dessiner (bien plus rapide).
+				RenderingServer.render_loop_enabled = false
+				for i in int(w[1]):
+					await physics_frame
+				RenderingServer.render_loop_enabled = true
+				for i in 3:
+					await process_frame
 			"shot":
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png(w[1])

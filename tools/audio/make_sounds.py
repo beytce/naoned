@@ -336,6 +336,30 @@ def door_swing():
 	return x
 
 
+def bus_door():
+	"""Portes du bus : souffle d'air comprimé, puis petit choc sourd."""
+	n = int(RATE * 0.8)
+	t = np.arange(n) / RATE
+	x = bandpass(noise(0.8), 1800, 6500) * np.exp(-t / 0.16) * np.minimum(1.0, t / 0.01) * 0.8
+	x += bandpass(noise(0.8), 250, 900) * np.exp(-((t - 0.45) / 0.12) ** 2) * 0.25
+	k = int(RATE * 0.62)
+	tt = t[: n - k]
+	x[k:] += 0.6 * np.sin(2 * np.pi * 95 * tt) * np.exp(-tt / 0.04)
+	return x
+
+
+def bus_bell():
+	"""« Arrêt demandé » : deux notes claires."""
+	n = int(RATE * 0.9)
+	t = np.arange(n) / RATE
+	x = np.zeros(n)
+	for f, at in ((988, 0.0), (784, 0.2)):
+		k = int(at * RATE)
+		tt = t[: n - k]
+		x[k:] += (np.sin(2 * np.pi * f * tt) + 0.25 * np.sin(2 * np.pi * f * 2.01 * tt)) * np.exp(-tt / 0.22)
+	return x
+
+
 def main():
 	save("engine_car", engine(38.0, 1.6, 0.35, [1.0, 0.55, 0.4, 0.22, 0.12, 0.08]), 0.8)
 	save("engine_diesel", engine(30.0, 1.6, 0.6, [1.0, 0.75, 0.5, 0.4, 0.25, 0.2]), 0.8)
@@ -359,6 +383,8 @@ def main():
 	save("thunder", thunder(4.5), 0.95)
 	save("door_bell", door_bell(), 0.6)
 	save("door_swing", door_swing(), 0.6)
+	save("bus_door", bus_door(), 0.6)
+	save("bus_bell", bus_bell(), 0.5)
 
 
 if __name__ == "__main__":

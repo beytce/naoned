@@ -37,6 +37,10 @@ var rng := RandomNumberGenerator.new()
 ## dans la liste des véhicules).
 var spawn_vehicle: Callable
 var _next_id := 1
+## Retire une voiture du jeu (fourni par le jeu) : pour les bus qui s'éloignent.
+var remove_vehicle: Callable
+## Boucle réservée au bus (rang dans les boucles), -1 s'il n'y en a pas : BusLine y mène ses bus.
+var bus_ring := -1
 
 
 func _init(w: ZoneWorld, spawner: Callable) -> void:
@@ -45,6 +49,7 @@ func _init(w: ZoneWorld, spawner: Callable) -> void:
 	cfg = w.zone.get("traffic", {})
 	spawn_vehicle = spawner
 	rng.seed = 77
+	bus_ring = int(cfg.get("bus_ring", -1))
 	if not cfg.is_empty():
 		lanes = TrafficLanes.new(cfg, w.crossings)
 		_stops = w.signals.stops_on(lanes)
@@ -82,12 +87,14 @@ func release(v: Vehicle) -> void:
 ## Complète la circulation jusqu'au nombre voulu. away_from : position à éviter (le joueur).
 ## initial : en début de partie, on peut apparaître plus près.
 func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> void:
+	_vehicles = vehicles
 	if not enabled():
 		return
 	var tries := 0
-	while drivers.size() < wanted() and tries < 400:
+	var car_lanes := lanes.lanes.size() if bus_ring < 0 else bus_ring * 2
+	while cars() < wanted() and tries < 400:
 		tries += 1
-		var lane := rng.randi() % lanes.lanes.size()
+		var lane := rng.randi() % car_lanes
 		var s := rng.randf() * lanes.length(lane)
 		var p := lanes.point_at(lane, s)
 		var d := p.distance_to(away_from)
@@ -104,12 +111,6 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		var mixes: Array = cfg.get("mixes", [])
 		var mix: Dictionary = mixes[lane / 2] if lane / 2 < mixes.size() else cfg.get("mix", {})
 		var style := VEHICLES.pick(mix if not mix.is_empty() else VEHICLES.TRAFFIC_MIX, rng)
-		if style == "bus":
-			# Le bus : un seul dans le voisinage, sur un bout de rue droit et dégagé.
-			var other := drivers.any(func(o): return (o.v as Vehicle).style == "bus")
-			if other or not _room_at(p, vehicles, 16.0) \
-					or lanes.dir_at(lane, fposmod(s - 8.0, total)).dot(lanes.dir_at(lane, fposmod(s + 8.0, total))) < 0.95:
-				continue
 		var def := {
 			"id": "t%d" % _next_id, "kind": "traffic", "style": style,
 			"x": p.x, "y": p.y, "heading": rad_to_deg(lanes.dir_at(lane, s).angle()),
@@ -131,12 +132,55 @@ func wanted() -> int:
 	return maxi(1, int(round(float(mini(int(cfg.get("cars", 0)), NEAR_COUNT)) * density)))
 
 
+## Voitures ordinaires sur la route (sans les bus de la ligne).
+func cars() -> int:
+	return drivers.filter(func(d): return not d.has("halt")).size()
+
+
+## Un bus de la ligne prend la route en s (BusLine), s'il y a la place et que la rue est droite ; null sinon.
+func add_bus(lane: int, s: float) -> Vehicle:
+	var total := lanes.length(lane)
+	var p := lanes.point_at(lane, s)
+	if lanes.dir_at(lane, fposmod(s - 6.0, total)).dot(lanes.dir_at(lane, fposmod(s + 6.0, total))) < 0.95:
+		return null
+	for o in _vehicles:
+		if is_instance_valid(o) and o.pos2.distance_to(p) < 6.0 + float(o.spec.length) / 2.0:
+			# Une voiture garée au bord ne gêne pas ; ce qui est sur la voie, si.
+			if o.kind != "parked" or absf(lanes.project(lane, o.pos2).lat) < 2.0:
+				return null
+	var def := {"id": "t%d" % _next_id, "kind": "traffic", "style": "bus", "x": p.x, "y": p.y,
+		"heading": rad_to_deg(lanes.dir_at(lane, s).angle()), "color": VEHICLES.spec("bus").get("color", "#2f8f8c")}
+	_next_id += 1
+	var v: Vehicle = spawn_vehicle.call(def)
+	v.driver = Npc.random_look(rng)
+	v.speed = 4.0
+	var d := _new_driver(v, lane)
+	# Où s'arrêter (distance le long de la voie, -1 : nulle part), de combien se serrer à droite,
+	# et s'il est à l'arrêt, portes ouvertes.
+	d.halt = -1.0
+	d.pull = 0.0
+	d.dwell = false
+	drivers.append(d)
+	return v
+
+
+## Un bus s'en va (hors de la vue).
+func drop(v: Vehicle) -> void:
+	for d in drivers:
+		if d.v == v:
+			drivers.erase(d)
+			break
+	remove_vehicle.call(v)
+
+
 ## Trop de voitures (la nuit tombe) : renvoie une voiture loin du joueur à retirer, ou null.
 func thin(away_from: Vector2) -> Vehicle:
 	for d in drivers:
+		if d.has("halt"):
+			continue
 		var v: Vehicle = d.v
 		var far := v.pos2.distance_to(away_from)
-		if far > RECYCLE_AWAY or (drivers.size() > wanted() and far > SPAWN_AWAY):
+		if far > RECYCLE_AWAY or (cars() > wanted() and far > SPAWN_AWAY):
 			drivers.erase(d)
 			return v
 	return null
@@ -154,10 +198,37 @@ func _room_at(p: Vector2, vehicles: Array[Vehicle], dist: float) -> bool:
 	return true
 
 
+var _vehicles: Array[Vehicle] = []
+## Les passants vus une seule fois par tour pour toutes les voitures : ceux qui sont sur une chaussée,
+## et ceux qui s'engagent sur un passage (indice du passage → [[position, direction]]).
+var _on_road: Array[Vector2] = []
+var _crossing := {}
+var _walkers_of: Array[Npc] = []
+
+
+func _sort_walkers(npcs: Array[Npc]) -> void:
+	_walkers_of = npcs
+	_on_road.clear()
+	_crossing.clear()
+	for n in npcs:
+		if n.state == Npc.State.FIXED:
+			continue
+		if not world.is_sidewalk(n.pos2):
+			_on_road.append(n.pos2)
+		if n.state == Npc.State.WALK or n.state == Npc.State.IDLE:
+			var ci := world.crossing_between(n.prev, n.target)
+			if ci >= 0:
+				if not _crossing.has(ci):
+					_crossing[ci] = []
+				_crossing[ci].append([n.pos2, (world.nodes[n.target].pos - n.pos2).normalized()])
+
+
 ## Calcule les commandes de chaque habitant pour ce tour (rangées dans v.ai_controls).
 ## Renvoie les événements à montrer : [{kind: "honk"|"wreck", v}].
 func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[Npc]) -> Array:
 	var events := []
+	_vehicles = vehicles
+	_sort_walkers(npcs)
 	for d in drivers.duplicate():
 		var v: Vehicle = d.v
 		if v.wrecked:
@@ -192,23 +263,37 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 
 	# Ce qu'il y a devant.
 	d.skip_t = maxf(0.0, d.get("skip_t", 0.0) - delta)
+	d.go = 3.0 if d.wait >= 6.0 else maxf(0.0, d.get("go", 0.0) - delta)
 	var obs := _obstacle_ahead(d, s, player, vehicles, npcs)
 	d.blocked_by = obs.vehicle if obs.dist < 8.0 else null
-	# Deux voitures qui s'attendent l'une l'autre au carrefour : celle qui a la voie libre passe, l'autre patiente.
+	# Des voitures qui s'attendent en rond au carrefour : celle qui a la voie la plus libre passe, les autres
+	# patientent. Trop serrées pour passer : elles reculent un peu (pas le bus) ; en dernier recours, on force.
 	if obs.vehicle != null and d.wait > 2.5 and d.skip_t <= 0.0:
-		for o: Dictionary in drivers:
-			if o.v != obs.vehicle or o.get("blocked_by") != v or o.wait <= 2.5:
-				continue
-			# Passe celle qui n'a pas l'autre en travers de sa voie (l'autre est plus loin de sa voie à elle).
-			var off_mine := absf(lanes.project(lane, (o.v as Vehicle).pos2).lat)
-			var off_theirs := absf(lanes.project(o.lane, v.pos2).lat)
-			if off_mine > off_theirs + 0.3 and off_mine > 1.0:
-				d.skip = o.v
+		var ring := _ring_of(d)
+		if not ring.is_empty():
+			var first := _goes_first(d, ring)
+			if (first and _side_gap(d) > 1.0) or ((first or d.has("halt")) and d.wait > 14.0):
+				d.skip = obs.vehicle
 				d.skip_t = 3.0
 				obs = _obstacle_ahead(d, s, player, vehicles, npcs)
-				break
+			elif d.wait > 7.0 and d.wait < 13.0 and not d.has("halt") and d.backup <= 0.0 \
+					and _clear_behind(v, player, vehicles):
+				d.backup = 1.4
+				d.wait = 3.0
 	if obs.dist < INF:
 		target_v = minf(target_v, sqrt(2.0 * DECEL * maxf(0.0, obs.dist - GAP)))
+
+	# Un bus qui approche de son arrêt : il freine en douceur et se serre le long du trottoir.
+	var pull := 0.0
+	if float(d.get("halt", -1.0)) >= 0.0:
+		var to := lanes.ahead(lane, s, d.halt)
+		if to > lanes.length(lane) / 2.0:
+			to = 0.0
+		if to < 26.0:
+			pull = d.pull
+		target_v = minf(target_v, sqrt(2.0 * 1.6 * maxf(0.0, to - 0.25)))
+		if d.dwell:
+			target_v = 0.0
 
 	# Bloqué derrière quelqu'un : on attend, on klaxonne si c'est le joueur, puis on contourne une voiture arrêtée.
 	d.honk_cd = maxf(0.0, d.honk_cd - delta)
@@ -236,8 +321,10 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 			var ahead_b := lanes.ahead(lane, s, lanes.project(lane, (b as Vehicle).pos2).s)
 			if ahead_b > lanes.length(lane) / 2.0 and lanes.length(lane) - ahead_b > maxf(7.0, 2.4 + (float(v.spec.length) + float((b as Vehicle).spec.length)) / 2.0):
 				d.overtake = null
-	var want_offset := -5.0 if d.overtake != null else 0.0
-	d.offset = move_toward(d.offset, want_offset, delta * 2.5)
+	var want_offset := -5.0 if d.overtake != null else pull
+	# Un bus ne se déporte qu'en roulant (il est long).
+	var drift := minf(2.5, absf(v.speed) * 0.22) if d.has("halt") and d.overtake == null else 2.5
+	d.offset = move_toward(d.offset, want_offset, delta * drift)
 	if d.overtake != null:
 		target_v = minf(target_v, 5.0)
 
@@ -283,6 +370,37 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": handbrake}
 
 
+## La ronde de voitures qui s'attendent les unes les autres, à partir de d ; vide s'il n'y en a pas.
+func _ring_of(d: Dictionary) -> Array[Dictionary]:
+	var ring: Array[Dictionary] = [d]
+	var cur := d
+	while ring.size() <= 6:
+		var next := driver_of(cur.blocked_by) if is_instance_valid(cur.blocked_by) else {}
+		if next.is_empty() or next.wait <= 2.5:
+			return []
+		if is_same(next, d):
+			return ring if ring.size() > 1 else [] as Array[Dictionary]
+		if ring.any(func(r): return is_same(r, next)):
+			return []
+		ring.append(next)
+		cur = next
+	return []
+
+
+## Est-ce à d de passer ? (Celle dont la voie est la moins barrée par la suivante.)
+func _goes_first(d: Dictionary, ring: Array[Dictionary]) -> bool:
+	var mine := _side_gap(d)
+	for o in ring:
+		if not is_same(o, d) and _side_gap(o) > mine - 0.3 and (_side_gap(o) > mine or drivers.find(o) < drivers.find(d)):
+			return false
+	return true
+
+
+## Écart entre la voie de d et la voiture qui la bloque.
+func _side_gap(d: Dictionary) -> float:
+	return absf(lanes.project(d.lane, (d.blocked_by as Vehicle).pos2).lat)
+
+
 ## La voie est-elle libre juste derrière (quatre mètres) ?
 func _clear_behind(v: Vehicle, player: Player, vehicles: Array[Vehicle]) -> bool:
 	var back: float = v.spec.length / 2.0
@@ -320,6 +438,9 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			return
 		# En virage, la voiture coupe la courbe : on prend aussi la distance à vol d'oiseau.
 		var dist := minf(ds, v.pos2.distance_to(p)) - half_len - r
+		# Quelqu'un à pied le long de la caisse (et pas devant) n'empêche pas de repartir.
+		if veh == null and dist < -0.9:
+			return
 		if dist < best.dist:
 			best.dist = dist
 			best.player = is_player
@@ -335,7 +456,7 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 			continue
 		var o_w: float = o.spec.width / 2.0
 		var f: Vector2 = o.forward * (o.spec.length / 2.0 - o_w)
-		var is_player := o == player.vehicle
+		var is_player := o == player.driven
 		# Une voiture d'en face qui tourne sur l'autre voie ne nous barre la route que si elle
 		# empiète vraiment sur la nôtre (sinon deux longs véhicules se bloquent dans les virages).
 		var oncoming: bool = not is_player and o.forward.dot(v.forward) < -0.2
@@ -363,6 +484,28 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 				best.dist = dist
 				best.player = false
 				best.vehicle = o
+	# Le bus a la priorité : on s'arrête avant la courbe qu'il va balayer (il est long, il ne peut pas se décaler).
+	if not d.has("halt"):
+		for b: Dictionary in drivers:
+			if not b.has("halt") or not b.has("s") or b.dwell or b.v == d.get("skip") \
+					or v.pos2.distance_squared_to(b.v.pos2) > 36.0 * 36.0:
+				continue
+			for k in 7:
+				var bs := float(b.s) + 1.0 + k * 2.6
+				var p := lanes.point_at(b.lane, bs)
+				if v.pos2.distance_squared_to(p) > 400.0:
+					continue
+				var q := lanes.project_ahead(lane, p, s, LOOK_FAR + 6.0)
+				if q.is_empty() or absf(q.lat) > car_w + 1.75 or (q.dir as Vector2).dot(lanes.dir_at(b.lane, bs)) > 0.75:
+					continue
+				var front := lanes.ahead(lane, s, q.s) - half_len
+				# L'avant est déjà dans la courbe : on la dégage.
+				if front < 0.2 or front > LOOK_FAR:
+					continue
+				if front - 2.0 < best.dist:
+					best.dist = front - 2.0
+					best.player = false
+					best.vehicle = b.v
 	# Feu rouge (ou orange, si on a la place de s'arrêter) : on s'arrête à la ligne.
 	if lane < _stops.size():
 		for st: Dictionary in _stops[lane]:
@@ -384,25 +527,22 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 				best.vehicle = null
 	if player.vehicle == null and not world.is_sidewalk(player.pos2):
 		consider.call(player.pos2, Player.RADIUS, car_w + Player.RADIUS + 0.4, true, null)
-	for n in npcs:
-		if n.state == Npc.State.FIXED:
-			continue
-		# Loin de la voiture : rien à voir (test rapide avant le reste).
-		if v.pos2.distance_squared_to(n.pos2) > (LOOK_FAR + 12.0) * (LOOK_FAR + 12.0):
-			continue
-		if not world.is_sidewalk(n.pos2):
-			consider.call(n.pos2, Npc.RADIUS, car_w + Npc.RADIUS + 0.4, false, null)
-		# Un piéton qui s'engage sur un passage piéton : on s'arrête avant les bandes.
-		if n.state == Npc.State.WALK or n.state == Npc.State.IDLE:
-			var ci := world.crossing_between(n.prev, n.target)
-			if ci < 0:
+	if not is_same(_walkers_of, npcs):
+		_sort_walkers(npcs)
+	for p: Vector2 in _on_road:
+		if v.pos2.distance_squared_to(p) < (LOOK_FAR + 2.0) * (LOOK_FAR + 2.0):
+			consider.call(p, Npc.RADIUS, car_w + Npc.RADIUS + 0.4, false, null)
+	# Un piéton qui s'engage sur un passage piéton : on s'arrête avant les bandes.
+	# Au bout d'un moment, chacun attend l'autre : la voiture passe (sauf si quelqu'un est devant elle, vu plus haut).
+	if not _crossing.is_empty() and float(d.get("wait", 0.0)) < 6.0 and float(d.get("go", 0.0)) <= 0.0:
+		for c in lanes.lanes[lane].crossings:
+			# Déjà engagé sur le passage : on le dégage au lieu d'attendre dessus.
+			if lanes.ahead(lane, s, c.s) < half_len + 0.4:
 				continue
-			var goal: Vector2 = world.nodes[n.target].pos
-			for c in lanes.lanes[lane].crossings:
-				if c.index != ci:
-					continue
-				var to_point: Vector2 = c.point - n.pos2
-				if to_point.length() > 12.0 or to_point.dot((goal - n.pos2).normalized()) < -1.5:
+			for w: Array in _crossing.get(c.index, []):
+				var to_point: Vector2 = c.point - w[0]
+				if v.pos2.distance_squared_to(w[0]) > (LOOK_FAR + 12.0) * (LOOK_FAR + 12.0) \
+						or to_point.length() > 12.0 or to_point.dot(w[1]) < -1.5:
 					continue
 				var dist := lanes.ahead(lane, s, c.s) - half_len - 1.6
 				if dist < best.dist and lanes.ahead(lane, s, c.s) < LOOK_FAR:
@@ -433,6 +573,9 @@ func unstick(player_pos: Vector2, vehicles: Array[Vehicle]) -> void:
 			continue
 		for i in 10:
 			var s := rng.randf() * lanes.length(d.lane)
+			if d.has("halt"):
+				# Un bus de la ligne reste à peu près où il en est.
+				s = fposmod(float(d.get("s", 0.0)) + 15.0 + i * 6.0, lanes.length(d.lane))
 			var p := lanes.point_at(d.lane, s)
 			if p.distance_to(player_pos) > SPAWN_AWAY and _room_at(p, vehicles, 12.0):
 				v.place(p, lanes.dir_at(d.lane, s).angle())

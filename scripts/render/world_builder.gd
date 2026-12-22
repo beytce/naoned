@@ -1212,16 +1212,12 @@ func _prop(p: Dictionary) -> void:
 			for i in 8:
 				var l: Vector3 = local.call(-0.9 + (i % 4) * 0.6, -0.3 if i < 4 else 0.3)
 				_kit.sphere(l.x, CURB + 1.08, l.z, 0.17, fruits[_rng.randi() % 4], 1, 8)
-		"bus_stop":
-			_kit.shape(MeshKit.rounded_box(3, 2.1, 0.12, 0.05, 1), local.call(0.0, -0.35) + Vector3(0, CURB + 1.15, 0), C.GLASS, rot)
-			_kit.shape(MeshKit.rounded_box(3.3, 0.14, 1.3, 0.06), local.call(0.0, 0.1) + Vector3(0, CURB + 2.3, 0), C.METAL, rot)
-			for lx in [-1.5, 1.5]:
-				var l: Vector3 = local.call(lx, -0.35)
-				_kit.cylinder(l.x, CURB, l.z, 0.06, 0.06, 2.3, C.METAL, 6)
-			_kit.shape(MeshKit.rounded_box(2.2, 0.1, 0.4, 0.04), local.call(0.0, -0.12) + Vector3(0, CURB + 0.5, 0), C.WOOD, rot)
-			var s: Vector3 = local.call(1.9, 0.2)
-			_kit.cylinder(s.x, CURB, s.z, 0.05, 0.05, 2.6, C.METAL, 6)
-			_kit.shape(MeshKit.cylinder_arrays(0.4, 0.4, 0.08, 16), s + Vector3(0, CURB + 2.7, 0), Color("#ffd25e"), Vector3(PI / 2, ry, 0))
+		"bus_shelter":
+			PlantKit.place(_kit, "bus_shelter_0", Vector3(px, CURB, pz), ry)
+			_pools.append(Vector2(px, pz))
+		"bus_pole":
+			if not loose_props:
+				PlantKit.place(_kit, "bus_pole_0", Vector3(px, CURB, pz), ry)
 		"barrier":
 			var size: float = p.get("size", 4.0)
 			var n := maxi(2, roundi(size / 0.8))

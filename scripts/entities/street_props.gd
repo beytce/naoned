@@ -18,7 +18,7 @@ const MOVABLE := {
 	"crate": {"mass": 9.0, "r": 0.4},
 	"parasol": {"mass": 10.0, "r": 0.2},
 }
-const BENDABLE := ["lamp", "traffic_light", "sign"]
+const BENDABLE := ["lamp", "traffic_light", "sign", "bus_pole"]
 ## Les objets ne sont suivis qu'à cette distance du joueur (m).
 const NEAR := 160.0
 
@@ -73,6 +73,8 @@ func _init(w: ZoneWorld, p: PhysicsProps) -> void:
 				_add("lamp", "lamp_0", c, ry, i)
 			"traffic_light":
 				_add("traffic_light", "traffic_light_0", c, ry, i)
+			"bus_pole":
+				_add("bus_pole", "bus_pole_0", c, ry, i)
 			"sign":
 				_add("sign", "sign_%s_0" % p2.get("sign", "priority"), c, ry, i)
 

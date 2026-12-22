@@ -87,6 +87,7 @@ const TESTS := [
 	["weather", "Météo"],
 	["shop_life", "Boutiques vivantes"],
 	["home", "Le studio"],
+	["bus", "La ligne de bus"],
 ]
 
 
@@ -896,7 +897,7 @@ func _test_jobs() -> void:
 
 func _test_minimap() -> void:
 	var places := Minimap.places_of(ZONE)
-	check(places.size() == ZONE.interiors.size() + 3, "la carte signale commerces, garage, dispensaire, commissariat")
+	check(places.size() == ZONE.interiors.size() + 3 + preload("res://data/bus.gd").STOPS.size(), "la carte signale commerces, garage, dispensaire, commissariat, arrêts de bus")
 	var m := Minimap.new(ZONE)
 	m.set_state({"player": Vector2(40, 40), "heading": 0.0})
 	check(m._to_map(Vector2(40, 40)).is_equal_approx(m.size / 2.0), "le joueur est au centre de la carte")
@@ -2305,3 +2306,127 @@ func _test_home() -> void:
 	menu.queue_free()
 	player.free()
 
+
+## La ligne 7 (étape 22) : arrêts, tournée des bus, passagers, le joueur à bord, vol du bus.
+func _test_bus() -> void:
+	const BUS := preload("res://data/bus.gd")
+	var stops: Array = ZONE.bus_stops
+	check(stops.size() == BUS.STOPS.size() * 2, "bus : chaque arrêt existe des deux côtés de la rue (%d)" % stops.size())
+	check(PlantKit.has("bus_shelter_0") and PlantKit.has("bus_pole_0"), "bus : abri et poteau modelés")
+	for i in 2:
+		check(PlantKit.has("car_bus_leaf_%d" % i), "bus : battant %d de la porte du milieu" % i)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var vs: Array[Vehicle] = []
+	var traffic := Traffic.new(world, func(def):
+		var v := Vehicle.new(def)
+		vs.append(v)
+		scene.add_child(v)
+		return v)
+	traffic.remove_vehicle = func(v): vs.erase(v); v.queue_free()
+	scene.add_child(traffic)
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var player := Player.new()
+	scene.add_child(player)
+	var line := BusLine.new(world, traffic, npcs)
+	check(line.enabled() and line.buses.size() == BusLine.PER_WAY * 2, "bus : des bus roulent dans les deux sens")
+	var served := {}
+	for way in 2:
+		check(line.stops[way].size() == BUS.STOPS.size(), "bus : le sens %d dessert tous les arrêts" % way)
+		for st: Dictionary in line.stops[way]:
+			served[st.key] = true
+			check(st.spots.size() >= 4, "bus : de la place pour attendre à « %s » (%d)" % [st.name, st.spots.size()])
+			for k in st.spots.size():
+				var p := line._spot(st, k)
+				check(world.is_sidewalk(p), "bus : place %d de « %s » (sens %d) sur le trottoir" % [k, st.name, way])
+				check(not world.blocked(p, 0.2), "bus : place %d de « %s » (sens %d) libre" % [k, st.name, way])
+			for along: float in [BusLine.FRONT_DOOR, BusLine.MID_DOOR]:
+				check(not world.blocked(BusLine.door_point(st, along, 0.8), 0.25), "bus : la porte s'ouvre sur un trottoir libre à « %s »" % st.name)
+	check(served.size() == stops.size(), "bus : tous les abris servent")
+
+	# Loin du joueur : les bus tournent, restent espacés et ne débordent pas.
+	var wait_max := 0.0
+	var from: Array = line.buses.map(func(b): return b.next)
+	for i in 1200:
+		for b in line.buses:
+			line._glide(b, 0.5)
+		if i % 40 == 0:
+			for st: Dictionary in line.stops[0]:
+				var s2 := st.duplicate()
+				s2.way = 0
+				wait_max = maxf(wait_max, line.next_bus(s2).time)
+	check(line.buses.map(func(b): return b.next) != from, "bus : ils passent d'arrêt en arrêt")
+	check(line.buses.all(func(b): return b.riders.size() <= BusLine.MAX_ABOARD), "bus : jamais trop de monde")
+	check(wait_max < 200.0, "bus : on n'attend pas plus de 200 s (%d)" % int(wait_max))
+
+	# À l'arrêt : le bus vient, ouvre, embarque ; le joueur monte et descend à l'arrêt suivant.
+	var st0: Dictionary = line.stops[1].filter(func(s): return s.id == "corniche")[0].duplicate()
+	st0.way = 1
+	player.pos2 = BusLine.door_point(st0, 0.8, 1.3)
+	line.settle(player.pos2)
+	check(not line.stop_at(player.pos2).is_empty(), "bus : on reconnaît l'arrêt où l'on est")
+	line.wait_at(st0, player.pos2)
+	var here: Array = line.buses.filter(func(b): return b.v != null)
+	check(here.size() == 1 and vs.size() == 1, "bus : le bus attendu arrive en vrai")
+	if here.is_empty():
+		scene.queue_free()
+		return
+	var b: Dictionary = here[0]
+	var expected: int = line.waiting[st0.key].size()
+	var before := line._others(b)
+	var leaving: int = b.riders.filter(func(r): return r.left <= 1).size()
+	var dt := 1.0 / 60.0
+	var kinds := []
+	var boarded := false
+	for i in 1500:
+		await physics_frame
+		traffic.update(dt, player, vs, npcs.npcs)
+		for v in vs.duplicate():
+			v.drive(dt, v.ai_controls)
+		npcs.update(dt, player, vs, false)
+		for e in line.update(dt, player):
+			kinds.append(e.kind)
+		if b.phase == "stop" and b.time > 3.0 and b.out.is_empty() and line._people.values().all(func(q): return q.then != "board"):
+			boarded = true
+			break
+	check(boarded and b.v.service_door > 0.95, "bus : il s'arrête et ouvre ses portes")
+	check(absf(b.s - st0.s) < 1.0 and b.v.to_local2(st0.curb).y < 1.9, "bus : il est à sa place, le long du trottoir")
+	check(line._others(b) == mini(BusLine.MAX_ABOARD, before - leaving + expected), "bus : ceux qui attendaient montent, d'autres descendent (%d)" % line._others(b))
+	check(line.boardable(player.pos2) == b, "bus : on peut monter côté trottoir")
+	check(line.boardable(b.v.pos2 + b.v.left_side() * 2.2).is_empty(), "bus : on ne monte pas côté rue")
+	var seated: Array = b.riders.map(func(r): return r.seat)
+	check(seated.all(func(x): return seated.count(x) == 1), "bus : une place par passager")
+	check(line.board(b, player.look), "bus : le joueur monte")
+	player.vehicle = b.v
+	player.riding = true
+	check(player.driven == null and line.player_bus() == b, "bus : passager, pas conducteur")
+	var plan := line.ahead_of(b)
+	check(plan.size() == BUS.STOPS.size() - 1 and plan[0].time < plan[-1].time, "bus : le plan donne les arrêts à venir dans l'ordre")
+	# Trajet rapide : le bus se pose un peu avant l'arrêt choisi, le joueur toujours à bord.
+	check(line.ride_to(b, plan[3].index), "bus : le trajet rapide pose le bus")
+	if b.v != null:
+		player.vehicle = b.v
+		player.riding = true
+		var goal: Dictionary = line.stops[1][plan[3].index]
+		check(line.next_stop(b).id == goal.id and b.v.pos2.distance_to(goal.curb) < 60.0, "bus : il arrive à l'arrêt choisi")
+		check(line.player_bus() == b, "bus : le joueur est resté à bord")
+		# Volé : le bus quitte la ligne, ses passagers se sauvent.
+		line.leave()
+		player.vehicle = null
+		check(not player.riding, "bus : descendu, on n'est plus passager")
+		var stolen: Vehicle = b.v
+		var scared := stolen.riders.size()
+		var people := npcs.npcs.size()
+		stolen.speed = 0.0
+		traffic.release(stolen)
+		for i in 300:
+			line.update(dt, player)
+		check(b.v == null and b.gone > 0.0, "bus : volé, il quitte la ligne et sera remplacé")
+		check(stolen.riders.is_empty() and npcs.npcs.size() >= people + scared, "bus : les passagers du bus volé se sauvent (%d)" % scared)
+	# Priorité : la circulation ordinaire ne roule pas sur la boucle du bus.
+	traffic.fill(vs, player.pos2, true)
+	check(traffic.cars() > 0 and traffic.drivers.all(func(d): return d.has("halt") or d.lane < traffic.bus_ring * 2), "bus : sa boucle lui est réservée")
+	scene.queue_free()

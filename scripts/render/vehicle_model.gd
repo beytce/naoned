@@ -264,6 +264,9 @@ func _rigged(name: String, color: Color) -> void:
 	_model(name, body, color, Vector3.ZERO, "" if not _rig.get("doors", []).is_empty() else "-")
 	for i in _rig.get("doors", []).size():
 		_pivot("door_%d" % i, _rig.doors[i].hinge, name, color)
+	if _rig.has("seats"):
+		for i in 2:
+			_pivot("leaf_%d" % i, [0.0, 0.0, 0.0], name, color)
 	if _rig.get("hood") != null:
 		_pivot("hood", _rig.hood.hinge, name, color)
 	for k in _rig.get("bumpers", []).size():
@@ -419,7 +422,7 @@ func set_driver(look: Dictionary) -> void:
 	var size := CharacterModel.SCALE * float(look.get("scale", 1.0)) / scale.x
 	if not two and float(_rig.get("roof", 0.0)) > 0.0:
 		# La tête reste sous le toit.
-		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" else 0.0) - CharacterModel.HIP.y))
+		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" or _rig.has("seats") else 0.0) - CharacterModel.HIP.y))
 	elif not two:
 		# Décapotable : un peu plus petit, à la mesure du pare-brise.
 		size *= 0.86
@@ -438,7 +441,56 @@ func set_driver(look: Dictionary) -> void:
 	_driver.animate(0.0, 0.0)
 
 
+## Passagers du bus : place → {look, model}.
+var _riders := {}
+
+
+## Fait asseoir ou se lever les passagers (vus de près seulement : on ne les voit pas de loin).
+func _sync_riders(v: Vehicle, delta: float) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var close := cam == null or cam.global_position.distance_to(global_position) < 75.0
+	var wanted := {}
+	if close:
+		for r: Dictionary in v.riders:
+			wanted[int(r.seat)] = r.look
+	for seat: int in _riders.keys():
+		if not wanted.has(seat) or not is_same(_riders[seat].look, wanted[seat]):
+			_riders[seat].model.queue_free()
+			_riders.erase(seat)
+	for seat: int in wanted:
+		if not _riders.has(seat):
+			var mine: bool = v.riders.any(func(r): return int(r.seat) == seat and r.get("player", false))
+			var c := CharacterModel.new(wanted[seat], mine)
+			var size := CharacterModel.SCALE * float(wanted[seat].get("scale", 1.0)) / scale.x
+			var at := _vec(_rig.seats[seat])
+			# Têtes et chapeaux restent sous le toit, loin des vitres et de la lunette arrière.
+			size = minf(size, (float(_rig.roof) - 0.05 - at.y) / (CharacterModel.HEAD_TOP + 0.12 - CharacterModel.HIP.y))
+			at.x = maxf(at.x, 0.55 - float(_rig.length) / 2.0)
+			at.z *= 0.86
+			c.scale = Vector3(size, size, size * scale.x / scale.z)
+			c.position = at - Vector3(0, CharacterModel.HIP.y * size, 0)
+			c.sit = 1.0
+			body.add_child(c)
+			c.animate(0.0, 0.0)
+			_riders[seat] = {"look": wanted[seat], "model": c}
+		elif Engine.get_process_frames() % 3 == seat % 3:
+			(_riders[seat].model as CharacterModel).animate(0.0, delta * 3.0)
+
+
+## Portes coulissantes du bus : elles s'écartent un peu, puis glissent le long de la caisse.
+func _sync_service(v: Vehicle) -> void:
+	var out := smoothstep(0.0, 0.25, v.service_door) * 0.09
+	var along := smoothstep(0.2, 1.0, v.service_door)
+	for t: Array in [["door_1", -0.92], ["leaf_0", 0.62], ["leaf_1", -0.62]]:
+		if _pivots.has(t[0]):
+			var pv: Node3D = _pivots[t[0]]
+			pv.position = (pv.get_meta("base") as Vector3) + Vector3(float(t[1]) * along, 0, out)
+
+
 func sync(v: Vehicle, delta: float) -> void:
+	if _rig.has("seats"):
+		_sync_riders(v, delta)
+		_sync_service(v)
 	set_ghost(v.occupied)
 	for fw in front_wheels:
 		fw.rotation.y = -v.steer * 0.5
