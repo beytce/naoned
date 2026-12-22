@@ -59,6 +59,8 @@ static func setup(family := "xbox") -> void:
 	# À pied : F ou la gâchette droite pour frapper ou tirer.
 	_action("attack", [KEY_F], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER], [])
+	# Croix vers la droite : ouvre tout de suite le bandeau des armes (étape 35).
+	_action("arms", [], [JOY_BUTTON_DPAD_RIGHT], [])
 	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	# Menus et carte : onglet ou zoom de gauche et de droite.
 	_action("page_left", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
@@ -73,20 +75,19 @@ static func setup(family := "xbox") -> void:
 	_action("horn", [KEY_H], [JOY_BUTTON_LEFT_STICK], [])
 	# Mettre ou retirer le masque (étape 17).
 	_action("mask", [KEY_M], [JOY_BUTTON_DPAD_DOWN], [])
-	# Changer de tenue n'importe où (étape 29) : O au clavier ; à la manette, par le menu pause.
-	_action("outfit", [KEY_O], [], [])
+	# Changer de tenue n'importe où (étape 29) : O au clavier, croix vers la gauche à la manette.
+	_action("outfit", [KEY_O], [JOY_BUTTON_DPAD_LEFT], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
-	# Caméra : rotation à l'horizontale (stick droit, J / L), retour au nord (clic du stick droit, K).
-	_action("cam_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])
-	_action("cam_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
-	_action("cam_reset", [KEY_K], [JOY_BUTTON_RIGHT_STICK], [])
+	# La caméra ne tourne pas (étape 35). Stick droit (J / L) : cible voisine en visant, portrait dans les menus.
+	_action("look_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])
+	_action("look_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
 	# Carte plein écran (étape 20.6) : V, ou le bouton « Select » (View, pavé tactile, −).
 	_action("map", [KEY_V], [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [])
 	# Téléphone (étape 20.7) : T, ou la croix directionnelle vers le haut.
 	_action("phone", [KEY_T], [JOY_BUTTON_DPAD_UP], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
-	_action("brake", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
+	_action("brake", [KEY_CTRL], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 
 
 static func _action(name: String, keys: Array, buttons: Array, axes: Array) -> void:
@@ -163,19 +164,23 @@ static func attacking() -> bool:
 	return touch_attack or Input.is_action_pressed("attack")
 
 
-## Rotation de la caméra voulue (-1 vers la gauche … 1 vers la droite).
-static func cam_turn() -> float:
-	var t := Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
-	return t * Settings.cam_speed * (-1.0 if Settings.cam_invert else 1.0)
+## Stick droit (-1 vers la gauche … 1 vers la droite) : cible voisine, portrait des menus.
+static func look_side() -> float:
+	return Input.get_action_strength("look_right") - Input.get_action_strength("look_left")
 
 
 static func handbrake() -> bool:
 	return touch_handbrake or Input.is_action_pressed("handbrake")
 
 
-## Accélérateur (-1 frein/arrière … 1) : gâchettes de manette, sinon haut/bas.
+## Les pédales seules (-1 frein/arrière … 1) : gâchettes de la manette, ou Ctrl pour freiner.
+static func pedals() -> float:
+	return Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
+
+
+## Accélérateur (-1 frein/arrière … 1) : gâchettes de manette, sinon haut/bas (conduite « volant »).
 static func throttle() -> float:
-	var t := Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
+	var t := pedals()
 	if absf(t) > 0.05:
 		return t
 	return -move().y
@@ -217,6 +222,11 @@ static func family_of(joy_name: String, vendor := 0) -> String:
 		if n.contains(k):
 			return "nintendo"
 	return "xbox"
+
+
+## Tous les noms de boutons et de touches qui peuvent apparaître dans une aide.
+static func button_names() -> Array:
+	return PAD_LABELS[pad_family].values() + ["Maj", "Espace", "E", "F", "H", "Tab", "Échap", "ZQSD / flèches", "ZQSD", "Stick gauche", "Stick", "Ctrl", "M", "O"]
 
 
 ## Nom à l'écran d'un bouton de la manette courante (« action », « rt »…).

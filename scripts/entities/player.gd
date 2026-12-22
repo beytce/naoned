@@ -8,9 +8,11 @@ const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
 
 const LAYER := 2
 const RADIUS := 0.35
-## Stick à fond : pas vif ; stick à moitié : on flâne. La course se lance d'un clic du stick gauche.
-const WALK := 3.0
-const RUN := 7.2
+## Ce qui l'arrête : décor, véhicules, mobilier fixe, rebord des quais (pas l'eau : il nage).
+const MASK := 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER | ZoneWorld.QUAY_LAYER
+## Stick à fond : pas vif (mesuré sur la vidéo du porteur) ; à moitié : on flâne. Clic du stick gauche : course.
+const WALK := 4.8
+const RUN := 7.8
 
 ## Blouson turquoise sur marinière, jean retroussé, baskets rouges ; un visage d'adulte (barbe de trois jours).
 const LOOK := {
@@ -130,7 +132,7 @@ func land() -> void:
 
 
 func _can_jump() -> bool:
-	return alive and not jumping and vehicle == null and stun_time <= 0.0 and air <= 0.0 and roll_time <= 0.0 and carrying == ""
+	return alive and not jumping and not swimming and vehicle == null and stun_time <= 0.0 and air <= 0.0 and roll_time <= 0.0 and carrying == ""
 
 
 ## Un pas du saut. held : le bouton est encore enfoncé.
@@ -167,13 +169,80 @@ func _place_shape() -> void:
 	_shape.position.y = 0.8 + (hop + 0.03 if hop > 0.0 else 0.0)
 
 
+# ————————————————————————— Dans l'eau (étape 35) —————————————————————————
+
+## On perd pied à partir de cette profondeur, on le retrouve un peu avant (m).
+const SWIM_FROM := 0.75
+const SWIM_UNTIL := 0.55
+const SWIM := 3.0
+const SWIM_FAST := 4.6
+const DIVE := 3.6
+## Souffle sous l'eau (s), et combien de fois plus vite il revient à la surface.
+const BREATH := 9.0
+const BREATH_BACK := 3.5
+## Profondeur de l'eau sous lui (le jeu la donne à chaque tour ; 0 : à sec).
+var sea := 0.0
+var swimming := false
+var diving := false
+var breath := BREATH
+## Ce qui vient de se passer dans l'eau ("in", "out", "dive", "rise") : lu puis vidé par le jeu.
+var splash := ""
+
+
+## Croix dans l'eau : plonger, ou remonter.
+func toggle_dive() -> void:
+	if not swimming or not alive or stun_time > 0.0:
+		return
+	if diving:
+		diving = false
+		splash = "rise"
+	elif breath > 1.5:
+		diving = true
+		splash = "dive"
+
+
+## Il se hisse sur un quai (SwimSide le déplace).
+var climbing := false
+
+
+func leave_water() -> void:
+	climbing = false
+	swimming = false
+	diving = false
+	sea = 0.0
+
+
+func _step_swim(delta: float) -> void:
+	var was := swimming
+	if vehicle or carried:
+		swimming = false
+	elif swimming:
+		swimming = sea > SWIM_UNTIL
+	elif sea > SWIM_FROM and air <= 0.0 and hop <= 0.05 and hop_v <= 0.0:
+		swimming = true
+		land()
+		roll_time = 0.0
+		cover = false
+	if swimming != was and vehicle == null and not carried:
+		splash = "in" if swimming else "out"
+	if not swimming:
+		diving = false
+	if diving:
+		breath = maxf(0.0, breath - delta)
+		if breath <= 0.0 or not alive or stun_time > 0.0:
+			diving = false
+			splash = "rise"
+	else:
+		breath = minf(BREATH, breath + delta * BREATH_BACK)
+
+
 var alive: bool:
 	get: return down_time < 0
 
 
 ## Lance une roulade dans la direction voulue (ou devant soi). Renvoie faux si impossible.
 func start_roll(dir: Vector2) -> bool:
-	if roll_time > 0.0 or _roll_wait > 0.0 or vehicle or not alive or stun_time > 0.0 or air > 0.0 or jumping:
+	if roll_time > 0.0 or _roll_wait > 0.0 or vehicle or not alive or stun_time > 0.0 or air > 0.0 or jumping or sea > 0.35:
 		return false
 	roll_dir = dir.normalized() if dir.length() > 0.2 else Vector2.from_angle(facing)
 	facing = roll_dir.angle()
@@ -185,7 +254,7 @@ func start_roll(dir: Vector2) -> bool:
 ## Part d'une balle qui touche vraiment, selon d'où elle vient (1 = toutes, 0 = aucune) :
 ## en pleine roulade, rien ; à couvert, l'abri arrête presque tout ce qui vient de son côté.
 func exposure(from: Vector2) -> float:
-	if roll_time > 0.0:
+	if roll_time > 0.0 or diving:
 		return 0.0
 	if cover and cover_dir != Vector2.ZERO:
 		var to := (from - pos2).normalized()
@@ -293,7 +362,7 @@ func _init() -> void:
 	name = "Joueur"
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
-	collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	collision_mask = MASK
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = RADIUS
@@ -366,6 +435,9 @@ var _turn := 0.0
 func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 	hop_before = hop
 	air_before = air
+	if climbing:
+		vel2 = Vector2.ZERO
+		return
 	if carried:
 		velocity = Vector3.ZERO
 		_step_hop(delta, jump_held)
@@ -382,8 +454,15 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		roll_time = 0.0
 	if air > 0.0:
 		land()
-	_step_hop(delta, jump_held)
+	_step_swim(delta)
+	if not swimming:
+		_step_hop(delta, jump_held)
 	var target := move * (RUN * burden() if run else WALK)
+	if swimming:
+		target = move * (DIVE if diving else (SWIM_FAST if run else SWIM)) * burden()
+	elif sea > 0.05 and not jumping:
+		# De l'eau jusqu'aux genoux : on avance moins vite.
+		target *= 1.0 - 0.5 * minf(1.0, sea / SWIM_FROM)
 	if roll_time > 0.0 and air <= 0.0:
 		# Roulade : élan fixe, qui retombe à la fin.
 		roll_time = maxf(0.0, roll_time - delta)
@@ -400,18 +479,18 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		# À terre : on glisse et on s'arrête.
 		vel2 *= exp(-5.0 * delta)
 	else:
-		# Élan (étape 20) : on prend de la vitesse en un quart de seconde, on s'arrête un peu plus
-		# vite, et un demi-tour franc casse l'élan au lieu de glisser. En plein saut, on garde son élan.
-		var rate := 7.5 if target.length() > vel2.length() + 0.1 else 10.0
-		if target.length() > 0.1 and vel2.length() > 1.0 and vel2.dot(target) < 0.0:
-			rate = 14.0
+		# Étape 35 : départ, arrêt et demi-tour presque immédiats (un dixième de seconde), la figurine va
+		# où le stick la pousse sans glisser. En plein saut, on se dirige encore, plus mollement.
+		var rate := 20.0 if target.length() > vel2.length() + 0.1 else 24.0
 		if jumping:
-			rate = 3.0
+			rate = 7.0
+		elif swimming:
+			rate = 5.0
 		vel2 = vel2.lerp(target, 1.0 - exp(-rate * delta))
 		var want := 0.0
 		if move.length() > 0.1:
-			want = clampf(angle_difference(facing, move.angle()) * 15.0, -13.0, 13.0)
-		_turn = lerpf(_turn, want, 1.0 - exp(-(9.0 if jumping else 26.0) * delta))
+			want = clampf(angle_difference(facing, move.angle()) * 22.0, -26.0, 26.0)
+		_turn = lerpf(_turn, want, 1.0 - exp(-(12.0 if jumping else 45.0) * delta))
 		facing = wrapf(facing + _turn * delta, -PI, PI)
 	_slide()
 

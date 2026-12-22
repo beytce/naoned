@@ -1,6 +1,6 @@
 class_name Speedometer
 extends Control
-## Compteur de la voiture (étape 32), en bas à droite : vitesse, rapport engagé et aiguille du régime.
+## Compteur de la voiture (étape 32), en bas à gauche : vitesse, rapport engagé et aiguille du régime.
 ## Cadran sombre cerclé de laiton, comme la mini-carte (étape 33). Le jeu appelle show_car à chaque image.
 
 const C := preload("res://scripts/render/palette.gd")
@@ -28,11 +28,11 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PARENTED:
-		set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-		offset_left = -SIZE - 14
-		offset_top = -SIZE - 14
-		offset_right = -14
-		offset_bottom = -14
+		set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		offset_left = 18
+		offset_top = -SIZE - 16
+		offset_right = 18 + SIZE
+		offset_bottom = -16
 
 
 func show_car(v: Vehicle) -> void:

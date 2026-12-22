@@ -51,7 +51,7 @@ func show_look(look: Dictionary, masked := false) -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _model == null:
 		return
-	_turn += Controls.cam_turn() * delta * 2.6
+	_turn += Controls.look_side() * delta * 2.6
 	_zoom = lerpf(_zoom, 1.0 if close else 0.0, 1.0 - exp(-9.0 * delta))
 	_place(delta)
 

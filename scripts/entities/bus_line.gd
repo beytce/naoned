@@ -499,7 +499,7 @@ func _free(n: Npc) -> void:
 	if not is_instance_valid(n):
 		return
 	n.remove_meta("bus_spot")
-	n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+	n.collision_mask = 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER | Npc.LAYER
 	if n.state == Npc.State.BUS:
 		n.state = Npc.State.WALK
 		n.target = world.nearest_node(n.pos2, true).id

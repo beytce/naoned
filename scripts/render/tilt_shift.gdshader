@@ -14,6 +14,9 @@ uniform float night = 0.0;
 // Dans une boutique (1) : la zone nette couvre toute la salle.
 uniform float room = 0.0;
 
+// Bandeau des armes ouvert (1) : tout l'écran se floute.
+uniform float veil = 0.0;
+
 const vec2 TAPS[16] = vec2[](
 	vec2(0.177, 0.177), vec2(-0.424, 0.106), vec2(0.351, -0.429), vec2(0.057, 0.659),
 	vec2(-0.541, -0.516), vec2(0.810, 0.177), vec2(-0.615, 0.644), vec2(0.103, -0.962),
@@ -30,6 +33,7 @@ void fragment() {
 	float side = smoothstep(mix(0.3, 0.42, room), 0.6, dx) * 0.75;
 	// Le joueur et ce qui l'entoure restent parfaitement nets.
 	float band = clamp(length(vec2(tall, side)), 0.0, 1.0) * blur;
+	band = max(band, veil);
 	if (band > 0.01) {
 		// Rayon proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
 		float radius = band * 8.5 / 720.0;

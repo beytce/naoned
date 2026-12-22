@@ -3684,7 +3684,7 @@ func _test_house_sink() -> void:
 	# side : au milieu de la rue, puis sur le trottoir sud des rues est-ouest des Quais (toits de tuiles, étape 33.B).
 	var walks := [
 		[CameraRig.PITCH, 34.1, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
-		[CameraRig.HIGH_PITCH, 31.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
+		[deg_to_rad(57.0), 31.0, ["loge", "carmes", "sucre", "jasmin", "sacristie"], false],
 		[CameraRig.PITCH, 34.1, ["bd", "quai_", "docks", "levant", "filets"], true]]
 	for view: Array in walks:
 		var pitch: float = view[0]

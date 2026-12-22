@@ -1,0 +1,78 @@
+class_name PointDrive
+extends RefCounted
+## « Le stick montre où aller » (étape 35) : avec une caméra fixe, on pousse le stick vers un endroit de
+## l'écran et le véhicule s'y dirige de lui-même. Cette classe ne fait que tourner le volant et doser les
+## pédales : la physique (poids, glisse, pluie) reste celle du véhicule.
+##
+## Derrière soi : on freine, puis on fait demi-tour en marche arrière et avant, comme un vrai conducteur.
+## Gâchettes : R2 accélère à fond, L2 freine puis recule (le stick montre alors où va l'arrière).
+
+## Demi-tour : on recule tant que le but est à plus de BEHIND, et jusqu'à ce qu'il soit à moins de READY.
+const BEHIND := deg_to_rad(118.0)
+const READY := deg_to_rad(72.0)
+## La voiture suit la rue quand le stick la montre à peu près (moins de FOLLOW).
+const FOLLOW := deg_to_rad(32.0)
+
+var _backing := false
+var _back_time := 0.0
+var _stuck := 0.0
+
+
+## stick : direction voulue sur la carte (longueur 0…1). pedals : gâchettes (-1 frein … 1 accélérateur).
+## heading, speed : du véhicule. road : direction de la rue sous lui (Vector2.ZERO : hors d'une rue).
+## tight : tourne court (deux-roues). Rend {throttle, steer}.
+func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: float, road := Vector2.ZERO, tight := false) -> Dictionary:
+	var push := clampf(stick.length(), 0.0, 1.0)
+	if push < 0.15:
+		_backing = false
+		_stuck = 0.0
+		return {"throttle": pedals, "steer": 0.0}
+	var want := stick.angle()
+	# Marche arrière demandée à la gâchette : le stick montre où va l'arrière.
+	if pedals < -0.1 and speed < 1.0:
+		_backing = false
+		var tail := angle_difference(heading + PI, want)
+		# (Montré droit devant : on recule simplement tout droit.)
+		return {"throttle": pedals, "steer": 0.0 if absf(tail) > BEHIND else clampf(-tail * 1.8, -1.0, 1.0)}
+	want = _along(want, road)
+	var off := angle_difference(heading, want)
+	var turn := absf(off)
+	# Coincé contre un mur, roues qui poussent dans le vide : un coup de marche arrière.
+	_stuck = _stuck + delta if not _backing and absf(speed) < 0.4 and pedals > -0.1 else 0.0
+	if _backing:
+		_back_time += delta
+		if turn < READY and _stuck_free() or _back_time > 2.2:
+			_backing = false
+			_stuck = 0.0
+	elif not tight and absf(speed) < 3.5 and turn > BEHIND or _stuck > 0.9 and turn > 0.15:
+		_backing = true
+		_back_time = 0.0
+	if _backing:
+		if speed > 0.6:
+			return {"throttle": -1.0, "steer": signf(off)}
+		return {"throttle": -0.75, "steer": -signf(off)}
+	var gas := maxf(push, pedals) if pedals > -0.1 else pedals
+	if pedals > -0.1:
+		# Virage serré : on lève le pied, et on freine si l'on arrive bien trop vite.
+		var room := clampf(1.25 - (turn - 0.45) * 1.1, 0.15, 1.0)
+		gas *= room
+		if turn > BEHIND and speed > 3.5 and not tight:
+			gas = -1.0
+		elif turn > 0.8 and speed > 13.0:
+			gas = -0.5
+	return {"throttle": gas, "steer": clampf(off * 2.4, -1.0, 1.0)}
+
+
+func _stuck_free() -> bool:
+	return _back_time > 0.35
+
+
+## Le stick montre à peu près la rue : on prend sa direction exacte (elle tourne, on n'a pas à corriger).
+static func _along(want: float, road: Vector2) -> float:
+	if road == Vector2.ZERO:
+		return want
+	var dir := road if road.dot(Vector2.from_angle(want)) >= 0.0 else -road
+	var gap := angle_difference(want, dir.angle())
+	if absf(gap) > FOLLOW:
+		return want
+	return want + gap * smoothstep(1.0, 0.55, absf(gap) / FOLLOW) * 0.92

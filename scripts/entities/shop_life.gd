@@ -291,7 +291,7 @@ func release(n: Npc) -> void:
 		shops[v.shop].queue.erase(n)
 	n.remove_meta("shopper")
 	n.collision_layer = Npc.LAYER
-	n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+	n.collision_mask = 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER | Npc.LAYER
 
 
 func _dismiss(shop: Dictionary, n: Npc) -> void:

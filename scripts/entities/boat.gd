@@ -21,7 +21,7 @@ func _init(def: Dictionary) -> void:
 	super(def)
 	base = Vector2(def.x, def.y)
 	base_heading = heading
-	collision_mask = 1 | LAYER
+	collision_mask = 1 | ZoneWorld.WATER_LAYER | LAYER
 
 
 static func is_boat(style_name: String) -> bool:

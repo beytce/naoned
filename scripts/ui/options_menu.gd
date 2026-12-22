@@ -1,7 +1,7 @@
 class_name OptionsMenu
 extends CanvasLayer
 ## Options (depuis l'écran titre ou le menu pause) : volumes de la musique, des effets et de
-## l'ambiance, caméra (vitesse, sens, derrière la voiture), vibrations, course, taille du texte,
+## l'ambiance, façon de conduire, recul de la caméra, vibrations, course, taille du texte,
 ## qualité. Tout est gardé dans user://settings.cfg (Settings).
 
 signal closed
@@ -41,18 +41,14 @@ func _ready() -> void:
 		_items.append(MenuKit.volume_picker(b, Settings.volume[b], func(v: float) -> void:
 			Settings.volume[b] = v
 			Settings.apply_audio()))
-	_items.append(MenuKit.picker("Vitesse de la caméra", [["lente", 0.6], ["normale", 1.0], ["rapide", 1.4], ["très rapide", 1.9]],
-		[0.6, 1.0, 1.4, 1.9].find(Settings.cam_speed) if [0.6, 1.0, 1.4, 1.9].has(Settings.cam_speed) else 1,
-		func(v: float) -> void: Settings.cam_speed = v))
-	_items.append(MenuKit.picker("Vue", [["basse, sur les façades", "low"], ["plongeante (l'ancienne)", "high"]], 0 if Settings.view == "low" else 1,
-		func(v: String) -> void: Settings.view = v))
+	_items.append(MenuKit.picker("Conduite", [["le stick montre où aller", "point"], ["gauche / droite, comme un volant", "wheel"]],
+		0 if Settings.steering == "point" else 1, func(v: String) -> void: Settings.steering = v))
+	_items.append(MenuKit.picker("Recul de la caméra", [["proche", 0.88], ["normal", 1.0], ["large", 1.2]],
+		[0.88, 1.0, 1.2].find(Settings.cam_far) if [0.88, 1.0, 1.2].has(Settings.cam_far) else 1,
+		func(v: float) -> void: Settings.cam_far = v))
 	_items.append(MenuKit.picker("Flou maquette", [["aucun", 0.0], ["léger", 0.5], ["normal", 1.0], ["fort", 1.5]],
 		[0.0, 0.5, 1.0, 1.5].find(Settings.blur) if [0.0, 0.5, 1.0, 1.5].has(Settings.blur) else 2,
 		func(v: float) -> void: Settings.blur = v))
-	_items.append(MenuKit.picker("Caméra inversée", on_off, 0 if Settings.cam_invert else 1,
-		func(v: bool) -> void: Settings.cam_invert = v))
-	_items.append(MenuKit.picker("Caméra derrière la voiture", on_off, 0 if Settings.cam_follow_car else 1,
-		func(v: bool) -> void: Settings.cam_follow_car = v))
 	_items.append(MenuKit.picker("Vibrations de la manette", on_off, 0 if Settings.rumble else 1,
 		func(v: bool) -> void:
 			Settings.rumble = v

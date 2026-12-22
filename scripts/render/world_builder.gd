@@ -1114,7 +1114,10 @@ func _water_material() -> ShaderMaterial:
 	if _water_mat == null:
 		_water_mat = ShaderMaterial.new()
 		_water_mat.shader = SEA_SHADER
-		_water_mat.set_shader_parameter("deep", C.WATER.srgb_to_linear())
+		var chart := SeaMap.texture()
+		_water_mat.set_shader_parameter("plain_screen", 1.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.0)
+		if chart:
+			_water_mat.set_shader_parameter("sea_map", chart)
 		glow_materials.append(_water_mat)
 	return _water_mat
 

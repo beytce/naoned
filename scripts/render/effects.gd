@@ -221,6 +221,20 @@ func splash(p: Vector2) -> void:
 		_add(ball, Color(0.88, 0.95, 0.98, 0.75), Vector3(p.x + randf_range(-3, 3), randf_range(-0.4, 1.6), p.y + randf_range(-1.6, 1.6)), randf_range(0.5, 1.0), 1.4)
 
 
+## Gouttes qui giclent (on tombe à l'eau, on plonge, on ressort). force : 0…1.
+func droplets(p: Vector2, level: float, force := 1.0) -> void:
+	for i in int(lerpf(8.0, 20.0, force)):
+		var a := randf() * TAU
+		var out := Vector3(cos(a), 0, sin(a))
+		_fly(_ball(), _soft(Color(0.93, 0.99, 1.0, 0.95)), Vector3(p.x, level + 0.1, p.y) + out * randf_range(0.2, 0.5),
+			out * randf_range(0.8, 2.6) * force + Vector3.UP * randf_range(2.2, 5.2) * (0.6 + 0.4 * force), randf_range(0.35, 0.65), randf_range(0.09, 0.2), 14.0)
+
+
+## Une bulle qui monte crever à la surface.
+func bubble_up(p: Vector2, level: float) -> void:
+	_fly(_ball(), _soft(Color(0.88, 0.98, 1.0, 0.9)), Vector3(p.x, level - 0.15, p.y), Vector3(0, 0.45, 0), 0.5, randf_range(0.08, 0.17), 0.0)
+
+
 ## Explosion d'une voiture : éclair, boules de feu qui gonflent, fumée sombre qui monte.
 ## ground : hauteur du sol à cet endroit.
 func explosion(p: Vector2, ground := 0.0) -> void:

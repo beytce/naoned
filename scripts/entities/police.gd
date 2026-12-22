@@ -356,7 +356,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 func _look(player: Player) -> void:
 	var target := player.vehicle.pos2 if player.vehicle else player.pos2
 	seen = false
-	if not player.alive:
+	# Sous l'eau, personne ne le voit.
+	if not player.alive or player.diving:
 		return
 	seen = not eyes.is_empty()
 	for o in officers():

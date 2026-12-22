@@ -235,7 +235,7 @@ func _water_walls() -> void:
 					continue
 				var c := m + into * (off + 0.3)
 				colliders.append({"kind": "obox", "x": c.x, "y": c.y, "hw": len / pieces / 2.0 + 0.3, "hh": 0.3,
-					"rot": dir.angle(), "tag": "water"})
+					"rot": dir.angle(), "tag": "water", "shore": String(w.kinds[e])})
 
 
 ## Portes des casses (étape 17) : entrée de la boutique (fermée la nuit), porte du personnel, coffre.
@@ -936,6 +936,29 @@ func is_sea(p: Vector2) -> bool:
 	return p.y > 300.0 or p.x > 850.0 or (p.x < -238.0 and p.y > 236.0)
 
 
+## Profondeur de l'eau en un point (m) ; 0 ou moins : à sec.
+func sea_depth(p: Vector2) -> float:
+	if is_sea(p):
+		return maxf(0.0, Terrain.WATER - terrain.height(p)) if is_curved(p) else 2.4
+	return Terrain.WATER - terrain.height(p) if is_curved(p) else 0.0
+
+
+## Où sortir de l'eau près de p (INF : trop loin du bord). dir : la direction voulue d'abord.
+func landing(p: Vector2, dir := Vector2.ZERO, reach := 2.7) -> Vector2:
+	var first := dir.angle() if dir != Vector2.ZERO else 0.0
+	for k in 16:
+		var a := first + ceili(k / 2.0) * TAU / 16.0 * (1.0 if k % 2 == 0 else -1.0)
+		if dir != Vector2.ZERO and k > 4:
+			break
+		var r := 0.8
+		while r <= reach:
+			var q := p + Vector2.from_angle(a) * r
+			if not is_sea(q) and terrain.height(q) > Terrain.WATER - 0.3 and not blocked(q, 0.38):
+				return q
+			r += 0.35
+	return Vector2.INF
+
+
 ## Point de chemin le plus proche, de préférence atteignable en ligne droite.
 func nearest_node(p: Vector2, must_be_visible := false) -> Dictionary:
 	# D'abord les cases autour ; s'il n'y a rien, tous les points.
@@ -964,6 +987,13 @@ const LOOSE_TAGS := ["bin", "terrace", "crates", "parasol"]
 var prop_shapes := {}
 
 
+## Bord de l'eau (étape 35) : un mur pour tout le monde (véhicules, passants, bateaux), sauf le joueur qui
+## peut nager ; pour lui, un quai n'a qu'un rebord bas à sauter (QUAY_LAYER), une plage ou des rochers rien.
+const WATER_LAYER := 128
+const QUAY_LAYER := 256
+const QUAY_LIP := 0.4
+
+
 func build_physics(parent: Node3D) -> void:
 	# Un corps par carreau de 64 m, ajouté à la scène une fois rempli : avec des milliers de formes dans
 	# un seul corps, chaque ajout (ou chaque porte qui s'ouvre) refaisait tout le corps.
@@ -974,10 +1004,26 @@ func build_physics(parent: Node3D) -> void:
 		if c.get("tag", "") in LOOSE_TAGS:
 			continue
 		var mid := collider_box(c).get_center()
-		var key := Vector2i(floori(mid.x / 64.0), floori(mid.y / 64.0))
+		var wet: bool = c.get("tag", "") == "water"
+		var key := Vector3i(floori(mid.x / 64.0), floori(mid.y / 64.0), 1 if wet else 0)
+		if wet and c.get("shore", "") == "quay":
+			var lip := Vector3i(key.x, key.y, 2)
+			if not bodies.has(lip):
+				var curb := StaticBody3D.new()
+				curb.collision_layer = QUAY_LAYER
+				curb.collision_mask = 0
+				bodies[lip] = curb
+				root.add_child(curb)
+			var edge := CollisionShape3D.new()
+			var low := BoxShape3D.new()
+			low.size = Vector3(c.hw * 2.0, QUAY_LIP, c.hh * 2.0)
+			edge.shape = low
+			edge.position = Vector3(c.x, QUAY_LIP / 2.0, c.y)
+			edge.rotation.y = -float(c.rot)
+			(bodies[lip] as StaticBody3D).add_child(edge)
 		if not bodies.has(key):
 			var made := StaticBody3D.new()
-			made.collision_layer = 1
+			made.collision_layer = WATER_LAYER if wet else 1
 			made.collision_mask = 0
 			bodies[key] = made
 			root.add_child(made)

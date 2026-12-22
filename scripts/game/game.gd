@@ -34,6 +34,7 @@ var _port_view: PortView
 var harbor_side: PortGame
 ## La campagne : ferme, truffes, bêtes (étape 23).
 var farm_side: FarmGame
+var swim_side: SwimSide
 var _country_view: CountryView
 var _smuggling_view: SmugglingView
 var birds: Birds
@@ -212,6 +213,7 @@ func _ready() -> void:
 	_smuggling_view = SmugglingView.new(harbor_side.smuggling, world, _decor.decor_material())
 	add_child(_smuggling_view)
 	farm_side = FarmGame.new(self)
+	swim_side = SwimSide.new(self)
 	_country_view = CountryView.new(farm_side, world, _decor.decor_material(), props)
 	add_child(_country_view)
 	_port_view.on_break = _container_crash
@@ -264,8 +266,13 @@ func _ready() -> void:
 	_minimap = Minimap.new(ZONE)
 	hud.add_minimap(_minimap)
 	hud.add_speedometer(_speedo)
-	wheel = WeaponWheel.new()
-	hud.add_child(wheel)
+	add_child(WeaponIcons.new())
+	strip = WeaponStrip.new()
+	hud.add_child(strip)
+	strip.lens = _tilt.material
+	strip.chosen.connect(_picked_weapon)
+	strip.closed.connect(_strip_closed)
+	strip.moved.connect(func() -> void: sound.play("gear_shift", -20.0, 0.1))
 	_lock_mark = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
 	cone.top_radius = 0.28
@@ -532,8 +539,11 @@ func _debug_command(args: Array) -> void:
 		"wheel":
 			player.weapons = ["fists", "bat", "pistol"]
 			player.ammo["pistol"] = 24
-			wheel.open(player.weapons, player.ammo, player.weapon)
-			wheel.point(Vector2(1, 0.3))
+			for w: String in ["taser", "shotgun", "smoke", "knife", "smg"]:
+				player.give_weapon(w, 12)
+			_open_strip([])
+			for i in int(parts[1]) if parts.size() > 1 else 1:
+				strip.shift(1)
 		"recap":
 			player.money += 320
 			hud.recap("K.-O.", ["Réveil au Dispensaire du Port.", "Frais de soins : 64 €"], Color("#d4475a"), 60.0)
@@ -544,15 +554,20 @@ func _debug_command(args: Array) -> void:
 		"options":
 			_open_options()
 		"play":
-			if wheel.is_open:
-				wheel.close()
+			if strip.is_open:
+				strip.cancel()
 			for m in [title, options]:
 				m.close()
 			_hold(false)
 		"weather":
 			weather.force(parts[1] if parts.size() > 1 else "rain", true)
-		"yaw":
-			camera.turn_by(deg_to_rad(float(parts[1])) - camera.yaw)
+		"dive":
+			player.toggle_dive()
+		"where":
+			print("joueur %s sol %.2f mer %.2f nage %s plonge %s vitesse %.1f" % [player.pos2, _ground_at(player.pos2), player.sea, player.swimming, player.diving, player.speed()])
+		"push":
+			# Commande d'essai : « push x y » tient le stick dans une direction de l'écran, « push 0 0 » le lâche.
+			_debug_push = Vector2(float(parts[1]), float(parts[2]))
 		# Étape 19 : « home » devant la porte du studio ; « home buy » l'offre ; « home in|bed|safe|wardrobe|bay ».
 		"home":
 			var where: String = parts[1] if parts.size() > 1 else ""
@@ -585,8 +600,6 @@ func _debug_command(args: Array) -> void:
 			var bv := _add_vehicle({"id": "lab%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#b8322e",
 				"x": player.pos2.x, "y": player.pos2.y, "heading": float(parts[2]) if parts.size() > 2 else 0.0})
 			_enter(bv, false)
-			camera.yaw = CameraRig.yaw_behind(bv.heading)
-			camera._yaw_goal = camera.yaw
 			if parts.size() > 3:
 				bv.speed = float(parts[3])
 		"gas":
@@ -795,15 +808,12 @@ func _setup_environment() -> void:
 
 func _input(event: InputEvent) -> void:
 	Controls.note_event(event)
-	# Clic droit maintenu + souris : la vue tourne autour du joueur.
-	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) and camera:
-		camera.turn_by(-event.relative.x * 0.006)
 
 
 # ————————————————————————— Logique —————————————————————————
 
 func _physics_process(delta: float) -> void:
-	_still = menu.is_open or shop.is_open
+	_still = menu.is_open or shop.is_open or strip.is_open
 	if _still:
 		return
 	_physics(delta)
@@ -850,7 +860,7 @@ func _physics(delta: float) -> void:
 			_open_map()
 		elif Controls.just("phone"):
 			_open_phone()
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "":
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet():
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
@@ -888,12 +898,12 @@ func _physics(delta: float) -> void:
 	city_audio.port_busy = 1.0 if port.working else 0.0
 	jobs.rider = player.vehicle
 	harbor_side.physics(delta)
-	var move := Controls.move()
+	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
 		if player.driven == v:
-			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(move.x + _debug_steer, -1.0, 1.0), "handbrake": Controls.handbrake() or _debug_hb}
+			controls = _pilot(v, move, delta)
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
 		if absf(v.speed) > 1.0 and (_tick + v.get_instance_id()) % 12 == 0:
@@ -908,7 +918,9 @@ func _physics(delta: float) -> void:
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
 	_jump_input()
-	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running(), Input.is_action_pressed("jump"))
+	swim_side.before(delta)
+	player.walk(delta, camera.to_map(move), Controls.running(), Input.is_action_pressed("jump"))
+	swim_side.after(delta, camera.to_map(move))
 	if player.landed > 0.0:
 		_landed(player.landed)
 		player.landed = 0.0
@@ -1032,10 +1044,33 @@ func _physics(delta: float) -> void:
 		_save()
 
 
+# ————————————————————————— Volant —————————————————————————
+
+var _point := PointDrive.new()
+## Commande d'essai : direction tenue au volant (« push x y »).
+var _debug_push := Vector2.ZERO
+
+
+## Les commandes du véhicule conduit : le stick montre où aller sur l'écran (étape 35), ou fait volant (options).
+func _pilot(v: Vehicle, stick: Vector2, delta: float) -> Dictionary:
+	var hb := Controls.handbrake() or _debug_hb
+	if Settings.steering == "wheel" or _debug_gas != 0.0 or _debug_steer != 0.0:
+		return {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(stick.x + _debug_steer, -1.0, 1.0), "handbrake": hb}
+	var road := Vector2.ZERO
+	if not (v is Boat) and world.net:
+		var near := world.net.nearest(v.pos2, StreetNet.is_road)
+		if not near.is_empty() and near.d < StreetNet.half_at(world.net.streets[near.street], near.s) + 1.0:
+			road = near.dir
+	var out := _point.steer(delta, camera.to_map(stick) + _debug_push, Controls.pedals(), v.heading, v.speed, road, v.two_wheels or v is Boat)
+	out.handbrake = hb
+	return out
+
+
 # ————————————————————————— Combat —————————————————————————
 
-var _wheel_since := -1
-var wheel: WeaponWheel
+## Bandeau des armes (étape 35) : depuis quand L1 est tenu (ms, -1 : pas), et flou du monde derrière.
+var _strip_since := -1
+var strip: WeaponStrip
 ## Visée verrouillée : la cible, son repère au-dessus de la tête, et le stick droit déjà poussé.
 var _lock: Npc = null
 var _lock_mark: MeshInstance3D
@@ -1047,29 +1082,24 @@ var _debug_driveby := false
 
 func _weapons_input() -> void:
 	var before := player.weapon
-	# Arme suivante : un appui bref change d'arme ; maintenu, la roue s'ouvre et le temps ralentit.
-	var held := Input.is_action_pressed("weapon_next")
-	var just := Controls.just("weapon_next")
-	if held:
-		if _wheel_since < 0:
-			_wheel_since = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - _wheel_since > 250 and not wheel.is_open and player.weapons.size() > 1:
-			wheel.open(player.weapons, player.ammo, player.weapon)
-			Engine.time_scale = 0.25
-		if wheel.is_open:
-			wheel.point(Controls.move())
-	elif _wheel_since >= 0:
-		_wheel_since = -1
-		if wheel.is_open:
-			var pick := wheel.close()
-			Engine.time_scale = 1.0
-			if pick != "":
-				player.weapon = pick
-		else:
-			player.cycle_weapon(1)
-	elif just:
+	# Arme suivante : un appui bref change d'arme ; maintenu, le bandeau s'ouvre et le monde se fige.
+	var tapped := Controls.just("weapon_next")
+	if Input.is_action_pressed("weapon_next"):
+		if _strip_since < 0:
+			_strip_since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _strip_since > 220:
+			_strip_since = -1
+			_open_strip(["weapon_next"])
+			return
+	elif _strip_since >= 0:
+		_strip_since = -1
+		player.cycle_weapon(1)
+	elif tapped:
 		# Appui venant de l'écran tactile.
 		player.cycle_weapon(1)
+	if Controls.just("arms"):
+		_open_strip(["arms"])
+		return
 	if Controls.just("weapon_prev"):
 		player.cycle_weapon(-1)
 	# Touches 1 à 9 puis 0 : la n-ième arme qu'on possède.
@@ -1077,21 +1107,43 @@ func _weapons_input() -> void:
 		if Controls.just("weapon_%d" % (i + 1)) and i < player.weapons.size():
 			player.weapon = player.weapons[i]
 	if player.weapon != before:
-		hud.toast(_weapon_text(), 1.2)
-		# Sortir une arme chez l'armurière : elle n'apprécie pas.
-		if _interior != null and _interior.def.has("no_robbery") and player.weapon != "fists":
-			var k := npcs.keeper_of(_interior)
-			if k:
-				k.say(_interior.def.no_robbery, 2.5, true)
+		_drew_weapon()
 	if Controls.attacking() and player.attack_cooldown <= 0:
 		_attack()
 
 
-func _weapon_text() -> String:
-	var w: Dictionary = WEAPONS[player.weapon]
-	if Combat.uses_ammo(w):
-		return "%s · %d" % [w.name, player.ammo.get(player.weapon, 0)]
-	return w.name
+## held : les commandes tenues qui l'ont ouvert (les lâcher prend l'arme du milieu).
+func _open_strip(held: Array) -> void:
+	if strip.is_open:
+		return
+	strip.open(player.weapons, player.ammo, player.weapon, held)
+	sound.play("gear_shift", -14.0)
+	menu.locked = true
+	get_tree().paused = true
+
+
+func _strip_closed() -> void:
+	get_tree().paused = false
+	# (Le même appui ne doit pas ouvrir le menu pause.)
+	await get_tree().process_frame
+	menu.locked = false
+
+
+func _picked_weapon(id: String) -> void:
+	if id != player.weapon:
+		player.weapon = id
+		_drew_weapon()
+
+
+## Il vient de changer d'arme.
+func _drew_weapon() -> void:
+	sound.play("throw", -20.0, 0.1)
+	Controls.rumble(0.15, 0.0, 0.05)
+	# Sortir une arme chez l'armurière : elle n'apprécie pas.
+	if _interior != null and _interior.def.has("no_robbery") and player.weapon != "fists":
+		var k := npcs.keeper_of(_interior)
+		if k:
+			k.say(_interior.def.no_robbery, 2.5, true)
 
 
 func _attack() -> void:
@@ -1234,7 +1286,10 @@ func _jump_input() -> void:
 	if _jump_lock:
 		_jump_lock = Input.is_action_pressed("jump")
 		return
-	if Controls.just("jump") and _busted < 0 and not wheel.is_open and port.cab.is_empty():
+	if Controls.just("jump") and _busted < 0 and port.cab.is_empty():
+		if player.swimming:
+			player.toggle_dive()
+			return
 		var ground := not player.jumping
 		player.ask_jump()
 		if ground and player._can_jump():
@@ -1243,6 +1298,8 @@ func _jump_input() -> void:
 
 ## Les pieds retouchent terre : un pas, un peu de poussière, un petit coup dans la manette.
 func _landed(speed: float) -> void:
+	if player.sea > Player.SWIM_FROM:
+		return
 	var k := clampf(speed / 7.5, 0.0, 1.0)
 	city_audio.step_now(player, k)
 	player.model.bounce(k)
@@ -1392,7 +1449,7 @@ func _update_lock() -> void:
 	var w: Dictionary = WEAPONS[player.weapon]
 	var reach: float = maxf(float(w.range) * 1.3, 8.0)
 	var aiming := (Input.is_action_pressed("aim") or _debug_aim) and player.vehicle == null and player.alive \
-		and player.stun_time <= 0.0 and not wheel.is_open
+		and player.stun_time <= 0.0
 	if not aiming:
 		_lock = null
 	else:
@@ -1410,7 +1467,7 @@ func _update_lock() -> void:
 					best_score = score
 					_lock = n
 		# Changer de cible : stick droit poussé d'un coup (pas tenu).
-		var flick := Controls.cam_turn()
+		var flick := Controls.look_side()
 		if _lock and absf(flick) > 0.7 and not _lock_flick:
 			var side := signf(flick)
 			var best: Npc = null
@@ -2403,7 +2460,7 @@ func _open_shop(keeper: Npc) -> void:
 func _fitting() -> void:
 	_new_outfit = false
 	hud.set_help("")
-	hud.set_prompt("")
+	hud.set_prompt("", "")
 	get_tree().paused = true
 
 
@@ -2629,7 +2686,7 @@ func _park_at_home(v: Vehicle) -> void:
 func _close_shop() -> void:
 	shop.close()
 	if shop.mode == "safe":
-		hud.toast(_weapon_text(), 1.2)
+		hud.toast(String(WEAPONS[player.weapon].name), 1.2)
 	get_tree().paused = false
 
 
@@ -2683,6 +2740,8 @@ func _context() -> Array:
 	if player.riding:
 		var aboard := _bus_context()
 		return [aboard[0], aboard[1]] if not aboard.is_empty() else []
+	if swim_side.wet():
+		return swim_side.context()
 	var ours := harbor_side.context()
 	if not ours.is_empty():
 		return ours
@@ -2741,6 +2800,9 @@ func _do_action() -> void:
 		return
 	if player.riding:
 		_bus_action()
+		return
+	if swim_side.wet():
+		swim_side.action()
 		return
 	if harbor_side.action():
 		return
@@ -2840,7 +2902,7 @@ func _enter(v: Vehicle, save_now := true) -> void:
 func _door_spot(v: Vehicle) -> Vector2:
 	if v is Boat:
 		var shore := harbor_side.shore_spot(v)
-		return shore if shore != Vector2.INF else harbor_side.last_land
+		return shore if shore != Vector2.INF else harbor_side.overboard_spot(v)
 	var left := v.left_side()
 	var side: float = v.spec.width / 2.0 + 0.85
 	var ends: float = v.spec.length / 2.0 + 1.1
@@ -2882,7 +2944,7 @@ func _exit_vehicle() -> void:
 	player.pos2 = free
 	player.facing = (free - v.pos2).angle()
 	player.collision_layer = Player.LAYER
-	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	player.collision_mask = Player.MASK
 	_park_at_home(v)
 	_save()
 
@@ -2979,7 +3041,7 @@ func _leave_bus() -> void:
 	player.pos2 = spot
 	player.facing = side.angle()
 	player.collision_layer = Player.LAYER
-	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	player.collision_mask = Player.MASK
 	_save()
 
 
@@ -3027,7 +3089,7 @@ func _ride_to(index: int) -> void:
 		player.vehicle = null
 		player.pos2 = BusLine.door_point(st, 0.8, 1.2)
 		player.collision_layer = Player.LAYER
-		player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+		player.collision_mask = Player.MASK
 	_skip(before)
 	_decor.build_around(player.pos2)
 	npcs.gather(player.pos2)
@@ -3126,15 +3188,16 @@ func _process(delta: float) -> void:
 	if not is_nan(player.deck_y):
 		_floor_y = player.deck_y + 0.05
 	else:
-		var under := _ground_at(player.pos2) + 0.05
-		_floor_y = lerpf(_floor_y, under, minf(1.0, delta * 20)) if player.air <= 0.0 else under
+		var under := swim_side.feet(_ground_at(player.pos2) + 0.05)
+		_floor_y = lerpf(_floor_y, under, minf(1.0, delta * (8.0 if player.swimming else 20.0))) if player.air <= 0.0 else under
 	_hop_y = lerpf(player.hop_before, player.hop, Glide.part) + lerpf(player.air_before, player.air, Glide.part)
 	player.model.position.y = _floor_y + _hop_y
 	player.model.lift = maxf(0.0, _hop_y - player.under)
 	player.model.airborne = player.jumping
 	player.model.rise = player.hop_v
 	player.show_facing(delta)
-	player.model.set_weapon(player.weapon)
+	swim_side.draw(delta)
+	player.model.set_weapon("fists" if swim_side.wet() else player.weapon)
 	if not menu.is_open and not shop.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
 		if player.stun_time > 0 and _busted < 0:
@@ -3277,16 +3340,10 @@ func _process(delta: float) -> void:
 		eye_h = 1.5
 	elif not is_nan(player.deck_y):
 		eye_h = player.deck_y
+	elif player.swimming:
+		mode = "swim"
+		eye_h = Terrain.WATER
 	_shake = maxf(0.0, _shake - delta * 1.5)
-	if not (menu.is_open or shop.is_open or clothes.is_open):
-		# Vers la droite : on regarde plus à droite (la vue pivote dans le sens des aiguilles d'une montre).
-		if _lock == null:
-			camera.turn(-Controls.cam_turn(), delta)
-		if Controls.just("cam_reset"):
-			camera.recenter()
-		# Option : en roulant, la vue se replace doucement derrière la voiture (vite : plus franchement).
-		if car and player.driven and Settings.cam_follow_car and car.speed > 3.0:
-			camera.ease_yaw(CameraRig.yaw_behind(lerp_angle(car.heading, car.motion.angle(), 0.6)), clampf(car.speed / 12.0, 0.3, 1.6), delta)
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
 	_lanterns.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.lit, _decor.near_lamps(), delta)
@@ -3311,8 +3368,9 @@ func _process(delta: float) -> void:
 	var ctx := _ctx
 	var prompt := ""
 	if not ctx.is_empty() and Controls.last_device != "touch":
-		prompt = ("(%s) " % Controls.pad("action") if Controls.last_device == "gamepad" else "E · ") + ctx[1]
-	hud.set_prompt(prompt)
+		prompt = ctx[1]
+	hud.quiet = strip.is_open
+	hud.set_prompt(Controls.pad("action") if Controls.last_device == "gamepad" else "E", prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
 	_update_help(delta)
@@ -3331,7 +3389,16 @@ func _process(delta: float) -> void:
 		if v.bubble_text != "":
 			hud.bubble(camera, Vector3(v.glide.pos.x, v.model.position.y + 2.6, v.glide.pos.y), v.bubble_text, true)
 	hud.end_bubbles()
-	hud.set_stats(player.health, player.money, _weapon_text())
+	hud.set_stats(player.health, player.money)
+	hud.held.set_weapon(player.weapon, player.weapons[posmod(player.weapons.find(player.weapon) + 1, player.weapons.size())], player.ammo)
+	strip.note_used(player.weapon)
+	if car and not player.riding:
+		hud.gauges.set_gauge("Coque" if car is Boat else "Voiture", car.health / 100.0, Color("#5cc3f2") if car.health >= Vehicle.SMOKE_AT else Color("#f08a3c"))
+	else:
+		if player.swimming and (player.diving or player.breath < Player.BREATH - 0.05):
+			hud.gauges.set_gauge("Souffle", player.breath / Player.BREATH, Color("#7fd8f0") if player.breath > 2.5 else Color("#f08a3c"))
+		else:
+			hud.gauges.gauge = {}
 	touch.weapon_label = WEAPONS[player.weapon].name
 	if _busted >= 0:
 		hud.set_status("Arrêté !", true)
@@ -3359,8 +3426,8 @@ func _process(delta: float) -> void:
 		hud.set_status(farm_side.status()[0], farm_side.status()[1])
 	elif player.riding or (car == null and _bus_status() != ""):
 		hud.set_status(_bus_status())
-	elif car:
-		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
+	elif car and car.wrecked:
+		hud.set_status("En panne", true)
 	elif player.loot_total() > 0:
 		hud.set_status("Sac : %d € à écouler%s" % [player.loot_total(), " · masqué" if player.mask_on else ""])
 	elif player.mask_on:
@@ -3404,6 +3471,9 @@ func _update_help(delta := 0.0) -> void:
 		return
 	if player.riding:
 		hud.set_help("")
+		return
+	if player.swimming and Controls.last_device != "touch":
+		hud.set_help(swim_side.help(Controls.last_device == "gamepad"))
 		return
 	hud.menu_button.visible = Controls.last_device == "touch"
 	# Une ligne courte, une seule fois à pied et une fois au volant ; tout le reste est dans le menu pause.
@@ -3728,7 +3798,7 @@ func _reset_positions() -> void:
 		player.vehicle.occupied = false
 	player.vehicle = null
 	player.collision_layer = Player.LAYER
-	player.collision_mask = 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	player.collision_mask = Player.MASK
 	player.pos2 = Vector2(ZONE.spawn.x, ZONE.spawn.y)
 	player.facing = deg_to_rad(ZONE.spawn.facing)
 	player.vel2 = Vector2.ZERO

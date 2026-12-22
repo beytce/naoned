@@ -42,7 +42,7 @@ func add_body(node: Node3D, vel: Vector3, mass := 15.0, kind := "debris", on_res
 	var lift := world.ground_at(Vector2(g.origin.x, g.origin.z))
 	var body := RigidBody3D.new()
 	body.collision_layer = LAYER
-	body.collision_mask = 1 | Player.LAYER | Vehicle.LAYER | Npc.LAYER | LAYER | FLOOR_LAYER
+	body.collision_mask = 1 | ZoneWorld.WATER_LAYER | Player.LAYER | Vehicle.LAYER | Npc.LAYER | LAYER | FLOOR_LAYER
 	body.mass = mass
 	body.continuous_cd = true
 	var mat := PhysicsMaterial.new()

@@ -1,8 +1,8 @@
 class_name Hud
 extends CanvasLayer
 ## Interface à l'écran : messages, aide contextuelle, bulles de dialogue, aide des commandes.
-## Discrète (étape 33) : petites plaques sombres et chaudes, chaque chose ne se montre que quand elle sert
-## (la santé quand on est blessé ou recherché, l'arme quand on en tient une, l'heure sans cadre).
+## Disposition de l'étape 35 : cœurs, jauge et croix des raccourcis en haut à gauche ; arme, argent, heure et
+## étoiles en haut à droite ; plan rond en bas à droite ; aides en pastilles noires en bas au centre.
 
 const C := preload("res://scripts/render/palette.gd")
 ## Plaque de l'interface de jeu : bois presque noir, texte crème, touches d'ocre et de terre cuite.
@@ -14,15 +14,17 @@ const CLAY := Color("#d2664a")
 var _toast: PanelContainer
 var _toast_label: Label
 var _toast_time := 0.0
-var _prompt: PanelContainer
-var _prompt_label: Label
-var _help: Label
+var _prompt := Pills.new()
+var _help := Pills.new()
+## Un bandeau occupe le bas de l'écran : l'aide se tait.
+var quiet := false
+var _help_text := ""
+var gauges := Gauges.new()
+var held := HeldItem.new()
 var _status: PanelContainer
 var _status_label: Label
-var _stats: PanelContainer
-var _health: ProgressBar
+var _purse: Control
 var _money: Label
-var _weapon: Label
 var _hurt: ColorRect
 var _hurt_flash := 0.0
 var _blackout: ColorRect
@@ -36,7 +38,7 @@ var _wanted: WantedStars
 var _root: Control
 var _clock: PanelContainer
 var _clock_label: Label
-## Mini-carte (ajoutée par le jeu), en bas au milieu.
+## Plan rond (ajouté par le jeu), en bas à droite.
 var minimap: Control
 ## Fil des messages (à droite, sous l'heure) : les messages qui ont été remplacés au centre restent
 ## lisibles quelques secondes. [{box, time}]
@@ -111,9 +113,8 @@ func _ready() -> void:
 	root.add_child(_toast)
 	_toast.modulate.a = 0
 
-	_prompt = plate(0.88)
-	_prompt_label = _label(_prompt, 16, CREAM)
 	root.add_child(_prompt)
+	root.add_child(_help)
 	_prompt.visible = false
 
 	# Rougeur sur les bords quand on prend un coup, et fondu au blanc quand on est K.-O.
@@ -136,46 +137,24 @@ void fragment() {
 	_blackout.color = Color(C.PAPER, 0.0)
 	root.add_child(_blackout)
 
-	# Santé, argent, arme : en haut à gauche.
-	_stats = plate(0.62)
-	_stats.position = Vector2(14, 14)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	_stats.add_child(row)
-	_health = ProgressBar.new()
-	_health.show_percentage = false
-	_health.custom_minimum_size = Vector2(76, 8)
-	_health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(CREAM, 0.18)
-	bg.set_corner_radius_all(4)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = CLAY
-	fill.set_corner_radius_all(4)
-	_health.add_theme_stylebox_override("background", bg)
-	_health.add_theme_stylebox_override("fill", fill)
-	row.add_child(_health)
-	_money = _label(row, 15, CREAM)
-	_weapon = _label(row, 14, Color(OCHRE, 0.95))
-	root.add_child(_stats)
+	gauges.position = Vector2(20, 16)
+	root.add_child(gauges)
+	root.add_child(held)
+	# Argent : une pièce et la somme, sous l'arme.
+	_purse = Control.new()
+	_purse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_purse.draw.connect(_draw_coin)
+	_money = _label(_purse, 21, CREAM)
+	_money.position = Vector2(24, -4)
+	_money.add_theme_color_override("font_outline_color", Color(PLATE, 0.8))
+	_money.add_theme_constant_override("outline_size", 6)
+	root.add_child(_purse)
 
-	# État de la voiture conduite, sous la ligne précédente.
+	# Ce qui se passe (boulot, braquage, sac…), sous la croix des raccourcis.
 	_status = plate(0.62)
 	_status_label = _label(_status, 14, CREAM)
-	_status.position = Vector2(14, 52)
 	_status.visible = false
 	root.add_child(_status)
-
-	_help = Label.new()
-	_help.add_theme_font_size_override("font_size", 13)
-	_help.add_theme_color_override("font_color", Color(CREAM, 0.92))
-	var help_box := plate(0.55)
-	help_box.add_child(_help)
-	help_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	help_box.position = Vector2(14, -14)
-	help_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(help_box)
-	_help.set_meta("box", help_box)
 
 	menu_button = Button.new()
 	# Au doigt ou à la souris seulement : à la manette et au clavier, une touche ouvre le menu.
@@ -239,7 +218,7 @@ void fragment() {
 	root.add_child(_wanted)
 
 
-## Mini-carte ronde en bas à gauche, dans son cercle de bois.
+## Plan rond en bas à droite.
 func add_minimap(m: Control) -> void:
 	var dial := Control.new()
 	dial.name = "Cadran"
@@ -257,8 +236,7 @@ func add_minimap(m: Control) -> void:
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.draw.connect(func() -> void:
 		var c := m.size / 2.0
-		ring.draw_arc(c, c.x - 3.0, 0, TAU, 72, PLATE, 5.0, true)
-		ring.draw_arc(c, c.x - 1.4, 0, TAU, 72, Color("#a8784c"), 1.8, true))
+		ring.draw_arc(c, c.x - 3.0, 0, TAU, 72, Color(PLATE, 0.55), 3.0, true))
 	dial.add_child(disc)
 	dial.add_child(ring)
 	minimap = dial
@@ -286,7 +264,7 @@ static func flat_box(color: Color, radius := 11, pad := 6) -> StyleBoxFlat:
 	return s
 
 
-## Compteur de vitesse, en bas à droite (étape 32).
+## Compteur de vitesse, en bas à gauche.
 func add_speedometer(m: Control) -> void:
 	_root.add_child(m)
 	_root.move_child(m, 1)
@@ -370,11 +348,9 @@ func recap(title: String, lines: Array, color: Color, seconds := 4.5) -> void:
 	_recap_time = seconds
 
 
-func set_prompt(text: String) -> void:
-	_prompt.visible = text != ""
-	if text != "" and _prompt_label.text != text:
-		_prompt_label.text = text
-		_prompt.reset_size()
+## Ce que fait le bouton d'action ici : [bouton, texte] (texte vide : rien).
+func set_prompt(button: String, text: String) -> void:
+	_prompt.set_items([[button, text]] if text != "" else [])
 
 
 func set_status(text: String, alert := false) -> void:
@@ -387,22 +363,35 @@ func set_status(text: String, alert := false) -> void:
 	_status_label.add_theme_color_override("font_color", Color("#ff9a7a") if alert else CREAM)
 
 
-## Santé (0 → 100), argent, arme tenue (et munitions).
-func set_stats(health: float, money: int, weapon: String) -> void:
-	_health.value = health
+## Santé (0 → 100) et argent.
+func set_stats(health: float, money: int) -> void:
+	gauges.health = health
 	if _money_shown < 0.0:
 		_money_shown = money
 	elif money != _money_real:
 		_gain(money - _money_real)
 	_money_real = money
-	var m := "%d €" % roundi(_money_shown)
+	var m := _euros(roundi(_money_shown))
 	if _money.text != m:
 		_money.text = m
-	if _weapon.text != weapon:
-		_weapon.text = weapon
-	_weapon.visible = weapon != "Poings"
-	_health.visible = health < 99.5 or _wanted.stars > 0
-	_stats.reset_size()
+
+
+static func _euros(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.right(3) + out
+		s = s.left(-3)
+	return ("−" if n < 0 else "") + s + out + " €"
+
+
+func _draw_coin() -> void:
+	_purse.draw_circle(Vector2(10, 12), 11.0, Color(0, 0, 0, 0.4))
+	_purse.draw_circle(Vector2(10, 11), 9.6, Color("#e9a92c"))
+	_purse.draw_circle(Vector2(10, 11), 7.0, Color("#ffd75e"))
+	_purse.draw_arc(Vector2(11, 11), 3.6, deg_to_rad(55), deg_to_rad(305), 14, Color("#a96d12"), 2.0, true)
+	for y in [9.6, 12.4]:
+		_purse.draw_line(Vector2(5.2, y), Vector2(10.5, y), Color("#a96d12"), 1.5)
 
 
 ## Étoiles de recherche (0 à 5). searching : la police a perdu ta trace (les étoiles clignotent).
@@ -418,9 +407,12 @@ func set_clock(text: String, night: bool) -> void:
 		_clock_label.text = t
 		_clock_label.add_theme_color_override("font_color", Color("#c9d3f5") if night else CREAM)
 		_clock.reset_size()
-	_clock.position = Vector2(_root.size.x - 16 - _clock.size.x, 66.0 if menu_button.visible else 14.0)
-	_wanted.position.x = _root.size.x - _wanted.size.x - (70.0 if menu_button.visible else _clock.size.x + 26.0)
-	_wanted.position.y = 15.0 if menu_button.visible else 4.0
+	# (Au doigt, le bouton du menu prend le coin.)
+	var right := _root.size.x - (70.0 if menu_button.visible else 14.0)
+	held.position = Vector2(right - held.size.x, 8.0)
+	_purse.position = Vector2(right - 152.0, 104.0)
+	_clock.position = Vector2(right - _clock.size.x - 2.0, 134.0)
+	_wanted.position = Vector2(held.position.x - _wanted.size.x - 8.0, 12.0)
 
 
 func set_objective(text: String) -> void:
@@ -429,10 +421,8 @@ func set_objective(text: String) -> void:
 	if text != "" and l.text != "★ " + text:
 		l.text = "★ " + text
 		_objective.reset_size()
-	var y := _stats.position.y + _stats.size.y + 8.0
-	if _status.visible:
-		y = _status.position.y + _status.size.y + 8.0
-	_objective.position = Vector2(14, y)
+	_status.position = Vector2(20, gauges.position.y + gauges.bottom() + 8.0)
+	_objective.position = Vector2(20, _status.position.y + (_status.size.y + 8.0 if _status.visible else 0.0))
 
 
 func set_pointer(dir: Vector2, _angle: float, dist: float) -> void:
@@ -497,17 +487,18 @@ func set_fps(text: String) -> void:
 	_fps.visible = text != ""
 	(_fps.get_meta("label") as Label).text = text
 	_fps.reset_size()
-	_fps.position = Vector2(_root.size.x - 16 - _fps.size.x, _root.size.y - 14 - _fps.size.y)
+	_fps.position = Vector2(14, _root.size.y - 14 - _fps.size.y)
 
 
 var _fps: PanelContainer
 
 
+## Aide des commandes : « A sauter · B rouler » (les noms de boutons connus deviennent des ronds).
 func set_help(text: String) -> void:
-	_help.text = text
-	var box: Control = _help.get_meta("box")
-	box.visible = text != ""
-	box.reset_size()
+	if text == _help_text:
+		return
+	_help_text = text
+	_help.set_items(Pills.parse(text, Controls.button_names()) if text != "" else [])
 
 
 func _process(delta: float) -> void:
@@ -518,28 +509,26 @@ func _process(delta: float) -> void:
 	_toast_time -= delta
 	_toast.modulate.a = move_toward(_toast.modulate.a, 1.0 if _toast_time > 0 else 0.0, delta * 4)
 	_toast.reset_size()
-	# Sous le bandeau santé/argent s'il risque de le chevaucher.
-	var top := 16.0
-	for box: Control in [_stats, _status]:
-		if box.visible and (view.x - _toast.size.x) / 2 < box.position.x + box.size.x + 8:
-			top = maxf(top, box.position.y + box.size.y + 10)
-	_toast.position = Vector2((view.x - _toast.size.x) / 2, top)
-	var bottom := view.y - 14
-	var help: Control = _help.get_meta("box")
-	help.position.y = view.y - 14 - help.size.y
-	if minimap and minimap.visible:
-		# Mini-carte en bas à gauche ; l'aide des commandes passe au-dessus.
-		minimap.position = Vector2(14, view.y - minimap.size.y - 14)
-		help.position.y = minimap.position.y - 8 - help.size.y
-	_prompt.position = Vector2((view.x - _prompt.size.x) / 2, bottom - _prompt.size.y - 12)
+	_toast.position = Vector2((view.x - _toast.size.x) / 2, 62.0 if _wanted.visible or view.x < 1000.0 else 18.0)
+	if minimap:
+		minimap.position = Vector2(view.x - minimap.size.x - 18, view.y - minimap.size.y - 16)
+	# Les pastilles : l'action d'abord, les autres commandes au-dessus.
+	var line := view.y - 20.0 - Pills.H
+	for p: Pills in [_prompt, _help]:
+		p.modulate.a = 0.0 if quiet else 1.0
+		if p.visible:
+			# (Jamais sous le plan rond.)
+			var room := view.x - (minimap.size.x + 30.0 if minimap and minimap.visible else 0.0)
+			p.position = Vector2(clampf((view.x - p.size.x) / 2.0, 10.0, maxf(10.0, room - p.size.x)), line)
+			line -= Pills.H + 8.0
 	# L'argent défile vers la vraie somme (vite pour les grosses sommes).
 	if _money_shown >= 0.0 and absf(_money_shown - _money_real) > 0.5:
 		_money_shown = move_toward(_money_shown, _money_real, maxf(40.0, absf(_money_real - _money_shown) * 3.0) * delta)
-		_money.text = "%d €" % roundi(_money_shown)
+		_money.text = _euros(roundi(_money_shown))
 	for g in _gains.duplicate():
 		g.time += delta
 		var lb: Label = g.label
-		lb.position = _stats.position + Vector2(_money.position.x + 6, _stats.size.y + 4 + g.time * 16.0)
+		lb.position = _purse.position + Vector2(-8.0 - lb.size.x, -4.0 - g.time * 12.0)
 		lb.modulate.a = clampf(2.0 - g.time, 0.0, 1.0)
 		if g.time > 2.0:
 			lb.queue_free()

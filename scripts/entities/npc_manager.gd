@@ -356,7 +356,7 @@ func _leave_seat(n: Npc) -> void:
 		st.taken = null
 	if n.collision_mask == 0:
 		n.pos2 = st.approach
-		n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+		n.collision_mask = 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER | Npc.LAYER
 	n.seat = -1
 
 
@@ -1167,7 +1167,7 @@ func _untangle(n: Npc, still: bool, delta: float) -> void:
 	if n.squeeze > 0.0:
 		n.squeeze -= delta
 		if n.squeeze <= 0.0:
-			n.collision_mask = 1 | Vehicle.LAYER | Npc.LAYER
+			n.collision_mask = 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER | Npc.LAYER
 		return
 	n.stuck_t = n.stuck_t + delta if still else 0.0
 	if n.stuck_t < 3.0:
@@ -1175,7 +1175,7 @@ func _untangle(n: Npc, still: bool, delta: float) -> void:
 	n.stuck_t = 0.0
 	if not world.is_sidewalk(n.pos2):
 		n.squeeze = 2.5
-		n.collision_mask = 1
+		n.collision_mask = 1 | ZoneWorld.WATER_LAYER
 	elif n.prev != "" and world.nodes.has(n.prev):
 		var back := n.prev
 		n.prev = n.target

@@ -1,13 +1,13 @@
 class_name Minimap
 extends Control
-## Mini-carte en bas à gauche de l'écran, centrée sur le joueur, tournée comme la vue (yaw).
+## Plan rond en bas à droite de l'écran, centré sur le joueur, le nord toujours en haut.
 ## Elle dessine la zone (sols, rues, maisons) d'après les données, puis ce que le jeu lui
 ## donne à chaque image (set_state) : le joueur, la police, les contacts, le but du boulot.
 
 const C := preload("res://scripts/render/palette.gd")
 ## Mètres visibles d'un bord à l'autre.
-const SPAN := 110.0
-const SIZE := 118.0
+const SPAN := 120.0
+const SIZE := 160.0
 
 var zone: Dictionary
 ## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],
@@ -306,9 +306,6 @@ func _draw() -> void:
 			draw_line(cu + d * 7.0, cu + d * 16.0, C.INK, 2.0)
 	if big:
 		return
-	# Le nord, au bord du cadran (le cercle de bois est dessiné par l'interface).
-	var north := size / 2.0 + Vector2(0, -(size.y / 2.0 - 13.0)).rotated(yaw)
-	_badge(north, "N", C.PAPER, 6.5, C.INK)
 
 
 func _badge(c: Vector2, letter: String, color: Color, r: float, ink := C.INK) -> void:

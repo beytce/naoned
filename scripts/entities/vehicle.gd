@@ -145,7 +145,7 @@ func _init(def: Dictionary) -> void:
 	name = "Vehicule_" + id
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = LAYER
-	collision_mask = 1 | LAYER
+	collision_mask = 1 | ZoneWorld.WATER_LAYER | LAYER
 	safe_margin = 0.02
 	style = def.get("style", "citadine")
 	if not VEHICLES.STYLES.has(style) or style == "":

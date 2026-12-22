@@ -34,7 +34,6 @@ var _told_leave := false
 var _voyage := false
 var _rescue := false
 var _sink_told: Boat
-var _yaw_before := 0.0
 var _hangar_work := false
 
 
@@ -98,7 +97,7 @@ func context() -> Array:
 			return [c.label, c.text]
 		return []
 	if p.vehicle is Boat:
-		return ["Descendre", "Descendre à terre" if shore_spot(p.vehicle as Boat) != Vector2.INF else "Approche-toi du bord pour descendre"]
+		return ["Descendre", "Descendre à terre" if shore_spot(p.vehicle as Boat) != Vector2.INF else "Sauter à l'eau"]
 	if p.vehicle:
 		return []
 	var c := smuggling.choice(p, g.vehicles)
@@ -144,10 +143,7 @@ func action() -> bool:
 				_smuggle_act([] as Array[Vehicle])
 		return true
 	if p.vehicle is Boat:
-		if shore_spot(p.vehicle as Boat) == Vector2.INF:
-			g.hud.toast("Trop loin du bord : approche-toi d'un quai, d'une jetée ou de la plage.", 2.5)
-		else:
-			g._exit_vehicle()
+		g._exit_vehicle()
 		return true
 	if p.vehicle or context().is_empty():
 		return false
@@ -210,7 +206,7 @@ func _carry(on: bool) -> void:
 	p.carried = on
 	p.vel2 = Vector2.ZERO
 	p.collision_layer = 0 if on else Player.LAYER
-	p.collision_mask = 0 if on else 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER
+	p.collision_mask = 0 if on else Player.MASK
 	if not on:
 		p.deck_y = NAN
 
@@ -218,8 +214,6 @@ func _carry(on: bool) -> void:
 func _enter_cab(found: Dictionary) -> void:
 	port.enter_cab(found)
 	_carry(true)
-	_yaw_before = g.camera.yaw
-	g.camera.turn_by(angle_difference(g.camera.yaw, deg_to_rad(38.0 if not found.jib else 20.0)))
 	g.hud.toast("Aux commandes de la grue.", 2.0)
 
 
@@ -228,7 +222,6 @@ func leave_cab() -> void:
 		return
 	port.leave_cab()
 	_carry(false)
-	g.camera.turn_by(angle_difference(g.camera.yaw, _yaw_before))
 
 
 func _drive_crane(delta: float) -> void:
@@ -418,6 +411,15 @@ func shore_spot(b: Boat) -> Vector2:
 	return Vector2.INF
 
 
+## Où tomber à l'eau, le long de la coque.
+func overboard_spot(b: Vehicle) -> Vector2:
+	var out := float(b.spec.width) / 2.0 + 0.9
+	for q: Vector2 in [b.pos2 + b.left_side() * out, b.pos2 - b.left_side() * out, b.pos2 - b.forward * (float(b.spec.length) / 2.0 + 0.9)]:
+		if g.world.is_sea(q):
+			return q
+	return last_land
+
+
 static func _dry(w: ZoneWorld, p: Vector2) -> bool:
 	return not w.is_sea(p) and not w.blocked(p, 0.42)
 
@@ -442,21 +444,13 @@ func _boats(delta: float) -> void:
 			b.moor()
 
 
-## Naufrage : un pêcheur repêche le joueur et le dépose à terre.
+## Naufrage : le bateau s'enfonce, on se retrouve à la nage.
 func _overboard() -> void:
 	_rescue = true
-	g.hud.blackout(true)
-	g.player.stun_time = 3.0
-	await g.get_tree().create_timer(1.3, false).timeout
 	var lost := smuggling.confiscate(g.player, g.player.vehicle)
 	if g.player.vehicle is Boat and g.player.alive:
 		g._exit_vehicle()
-		g.player.pos2 = last_land
-		g.camera.snap(last_land)
-		g._decor.build_around(last_land)
-	g.player.stun_time = 0.0
-	g.hud.blackout(false)
-	g.hud.toast("Un pêcheur t'a repêché et ramené à terre.%s" % (" La marchandise est au fond." if lost > 0 else ""), 4.0)
+	g.hud.toast("Le bateau a coulé. Nage jusqu'au bord !%s" % (" La marchandise est au fond." if lost > 0 else ""), 4.0)
 	_rescue = false
 	_sink_told = null
 
@@ -558,7 +552,7 @@ func physics(delta: float) -> void:
 	_crew(port.active)
 	_mission()
 	_events(smuggling.update(delta, p, g.vehicles, g.clock.hour, port.active))
-	if not busy() and not (p.vehicle is Boat) and p.alive:
+	if not busy() and not (p.vehicle is Boat) and p.alive and p.sea <= 0.0 and not p.climbing:
 		last_land = p.pos2
 
 
@@ -584,7 +578,7 @@ func note_car(v: Vehicle) -> void:
 
 ## Où la partie reprendra : jamais en mer ni dans une cabine.
 func save_spot() -> Vector2:
-	return last_land if busy() or g.player.vehicle is Boat else g.player.pos2
+	return last_land if busy() or g.player.vehicle is Boat or g.player.sea > 0.0 or g.player.climbing else g.player.pos2
 
 
 ## Aide à l'écran propre à ce qu'il conduit ("" : l'aide ordinaire).

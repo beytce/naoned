@@ -1620,7 +1620,7 @@ func _walk(d: Dictionary, n: Npc, delta: float, player: Player) -> void:
 	if speed > 0.0:
 		n.facing = rotate_toward(n.facing, want.angle(), 9.0 * delta)
 	var before := n.pos2
-	n.collision_mask = 0 if d.stuck > 1.5 else 1 | Vehicle.LAYER
+	n.collision_mask = 0 if d.stuck > 1.5 else 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER
 	n.step_move(delta)
 	if speed > 0.0 and n.pos2.distance_to(before) < speed * delta * 0.3:
 		d.stuck += delta

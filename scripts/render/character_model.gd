@@ -565,6 +565,8 @@ var _lean_v := 0.0
 var airborne := false
 var rise := 0.0
 var lift := 0.0
+## Dans l'eau (étape 35) : 1 à la nage, 2 sous l'eau ; on passe de l'un à l'autre en souplesse.
+var swim := 0.0
 var _air_k := 0.0
 ## Ressort d'écrasement : négatif = tassé (retombée), positif = étiré (envol).
 var _squash := 0.0
@@ -803,6 +805,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 			var up := 2.1 + sin(_time * 2.2) * 0.55
 			arm_l.rotation = Vector3(0.5, 0, up)
 			arm_r.rotation = Vector3(-0.5, 0, up)
+	if swim > 0.01:
+		_swim_pose(speed)
 	if hands_up:
 		# Les mains en l'air (braquage), avec un petit tremblement.
 		var shake := sin(_time * 24.0) * 0.05
@@ -814,3 +818,43 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		_settle(delta, 70.0 if quick or roll > 0.0 else 32.0)
 		if gun and _held:
 			_held.rotation.z = -(arm_r.rotation.z + fore_r.rotation.z) - (0.0 if aim > 0 else 0.55)
+
+
+## À la nage : le corps presque droit dans l'eau, la tête dehors, les bras qui ouvrent la brasse ;
+## sous l'eau (swim vers 2) il s'allonge et bat des jambes.
+func _swim_pose(speed: float) -> void:
+	var k := minf(1.0, swim)
+	var under := clampf(swim - 1.0, 0.0, 1.0)
+	var go := minf(1.0, speed / 2.0)
+	var beat := _time * lerpf(3.2, 6.2, go)
+	var open := 0.5 + 0.5 * sin(beat)
+	var lean := lerpf(lerpf(-0.12, -0.42, go), -1.28, under)
+	body.position.y = lerpf(body.position.y, lerpf(sin(_time * 2.1) * 0.025, 0.12, under), k)
+	body.rotation = body.rotation.lerp(Vector3(sin(beat * 0.5) * 0.05, 0.0, lean), k)
+	head.rotation = head.rotation.lerp(Vector3(0, 0, -lean * lerpf(0.75, 0.55, under)), k)
+	for s: float in [1.0, -1.0]:
+		var arm := arm_l if s > 0.0 else arm_r
+		var fore := fore_l if s > 0.0 else fore_r
+		arm.rotation = arm.rotation.lerp(Vector3(s * lerpf(0.25, 1.25, open), 0, lerpf(1.55, 0.9, open) + under * 0.7), k)
+		fore.rotation = fore.rotation.lerp(Vector3(0, 0, lerpf(0.15, 0.6, open)), k)
+		var leg := leg_l if s > 0.0 else leg_r
+		var shin := shin_l if s > 0.0 else shin_r
+		var kick := sin(beat * 1.6 + (0.0 if s > 0.0 else PI))
+		leg.rotation.z = lerpf(leg.rotation.z, -0.15 + kick * lerpf(0.22, 0.42, go), k)
+		shin.rotation.z = lerpf(shin.rotation.z, -0.35 - kick * 0.25, k)
+
+
+## Modèle seul d'une arme (vignettes de l'interface) ; les poings : un avant-bras et sa main.
+static func icon(id: String) -> Node3D:
+	var root := Node3D.new()
+	var maker := CharacterModel.new({"skin": "#e9b48b", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#63402a"})
+	var tint := {}
+	for k: String in WEAPON_COLORS:
+		tint[k] = Color(WEAPON_COLORS[k])
+	var names: Array = ["weapon_" + id]
+	if id == "fists":
+		names = ["fore_rib_r"]
+		tint = {"skin": Color("#e9b48b"), "rib": Color("#23796f"), "cloth": Color("#2fae9f"), "cloth2": Color("#2fae9f")}
+	maker._mesh(root, names, tint, {"grip": 3})
+	maker.free()
+	return root

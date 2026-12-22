@@ -14,7 +14,7 @@ const LIMESTONE := Color("#e3d0ab")
 const ALLEY := Color("#dfcbab")
 const YARD := Color("#d6c7ac")
 const QUAY_FLOOR := Color("#ddcaa8")
-const SEABED := Color("#3a8f9c")
+const SEABED := Color("#c4b98c")
 ## Teintes des sols détaillés : pierre moins jaune et un peu plus sombre que sur l'interface, pour
 ## que les joints, les dalles et le relief se lisent au soleil.
 const ROAD := Color("#74767c")
@@ -365,7 +365,7 @@ func ground_kind(p: Vector2) -> int:
 ## au-delà, garrigue plus sèche en montant ; rochers dans les pentes fortes ; sable puis fond marin sous l'eau.
 func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 	if hv < Terrain.WET:
-		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.sand]
+		return [hv, BEACH.darkened(0.08).lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.sand]
 	var kind := ground_kind(p)
 	if kind > 0:
 		var fit := Refit.area(p)

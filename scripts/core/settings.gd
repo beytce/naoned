@@ -7,11 +7,10 @@ const BUSES := ["Musique", "Effets", "Ambiance"]
 
 ## Volumes 0…1 par piste.
 static var volume := {"Musique": 0.7, "Effets": 0.9, "Ambiance": 0.8}
-## Vitesse de rotation de la caméra (0,5…2) et sens inversé.
-static var cam_speed := 1.0
-static var cam_invert := false
-## La caméra se replace derrière la voiture quand on roule.
-static var cam_follow_car := true
+## Recul de la caméra (elle ne tourne jamais) : 0,88 proche, 1 normal, 1,2 large.
+static var cam_far := 1.0
+## Conduite : « point » (le stick montre où aller) ou « wheel » (gauche / droite comme un volant).
+static var steering := "point"
 ## Vibrations de la manette.
 static var rumble := true
 ## Taille du texte de l'interface (1 = normal, jusqu'à 1,4).
@@ -25,8 +24,6 @@ static var slot := 1
 static var quality := -1
 ## Flou maquette : 0 (aucun) … 1 (normal) … 1,5 (fort).
 static var blur := 1.0
-## Vue : « low » (plus basse, étape 33) ou « high » (l'ancienne, plus plongeante).
-static var view := "low"
 ## Compteur d'images par seconde à l'écran.
 static var show_fps := false
 static var _loaded := false
@@ -42,15 +39,13 @@ static func load_settings() -> void:
 		return
 	for b in BUSES:
 		volume[b] = clampf(float(cf.get_value("audio", b, volume[b])), 0.0, 1.0)
-	cam_speed = clampf(float(cf.get_value("camera", "speed", cam_speed)), 0.5, 2.0)
-	cam_invert = bool(cf.get_value("camera", "invert", cam_invert))
-	cam_follow_car = bool(cf.get_value("camera", "follow_car", cam_follow_car))
+	cam_far = clampf(float(cf.get_value("camera", "far", cam_far)), 0.8, 1.4)
+	steering = "wheel" if String(cf.get_value("controls", "steering", steering)) == "wheel" else "point"
 	rumble = bool(cf.get_value("controls", "rumble", rumble))
 	run_mode = "toggle" if String(cf.get_value("controls", "run_mode", run_mode)) == "toggle" else "hold"
 	text_scale = clampf(float(cf.get_value("display", "text_scale", text_scale)), 1.0, 1.4)
 	quality = clampi(int(cf.get_value("display", "quality", quality)), -1, 2)
 	blur = clampf(float(cf.get_value("display", "blur", blur)), 0.0, 1.5)
-	view = "high" if String(cf.get_value("camera", "view", view)) == "high" else "low"
 	show_fps = bool(cf.get_value("display", "show_fps", show_fps))
 	slot = clampi(int(cf.get_value("game", "slot", slot)), 1, 3)
 
@@ -59,15 +54,13 @@ static func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for b in BUSES:
 		cf.set_value("audio", b, volume[b])
-	cf.set_value("camera", "speed", cam_speed)
-	cf.set_value("camera", "invert", cam_invert)
-	cf.set_value("camera", "follow_car", cam_follow_car)
+	cf.set_value("camera", "far", cam_far)
+	cf.set_value("controls", "steering", steering)
 	cf.set_value("controls", "rumble", rumble)
 	cf.set_value("controls", "run_mode", run_mode)
 	cf.set_value("display", "text_scale", text_scale)
 	cf.set_value("display", "quality", quality)
 	cf.set_value("display", "blur", blur)
-	cf.set_value("camera", "view", view)
 	cf.set_value("display", "show_fps", show_fps)
 	cf.set_value("game", "slot", slot)
 	cf.save(PATH)
