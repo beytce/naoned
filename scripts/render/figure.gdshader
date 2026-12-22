@@ -91,7 +91,7 @@ void fragment() {
 	} else if (is(HAIR)) {
 		rough = 0.66;
 		spec = 0.22;
-		c *= 0.92 + 0.16 * smoothstep(-0.3, 0.4, local.y);
+		c *= 0.8 + 0.16 * smoothstep(-0.3, 0.4, local.y);
 	} else if (is(SHINY)) {
 		rough = 0.4;
 		spec = 0.4;
@@ -137,7 +137,7 @@ void fragment() {
 	float above = smoothstep(-0.3, 0.7, up.y);
 	EMISSION = sky * fres * above * (0.05 + 0.16 * spec) * o;
 	// Une figurine se lit toujours, même dans l'ombre du soir : un fond chaud et un contour de lumière.
-	EMISSION += c * vec3(0.17, 0.13, 0.11) + vec3(1.0, 0.74, 0.5) * fres * 0.13;
+	EMISSION += c * vec3(0.12, 0.09, 0.08) + mix(c, vec3(1.0, 0.74, 0.5), 0.3) * fres * 0.14;
 	if (is(SKIN)) {
 		// La peau garde un fond chaud, même à l'ombre.
 		EMISSION += c * vec3(0.13, 0.06, 0.035) * max(sky.r, sky.b);
@@ -163,7 +163,7 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap * tint / PI;
 	vec3 h = normalize(VIEW + LIGHT);
 	float gloss = exp2(9.0 * (1.0 - ROUGHNESS) + 1.0);
-	float k = is(HAIR) ? 0.4 : (is(SKIN) ? 0.2 : (is(SHINY) ? 0.7 : (is(METAL) || is(EYE) ? 1.2 : 0.1)));
+	float k = is(HAIR) ? 0.09 : (is(SKIN) ? 0.2 : (is(SHINY) ? 0.7 : (is(METAL) || is(EYE) ? 1.2 : 0.1)));
 	float sp = pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * k * smoothstep(-0.05, 0.25, ndl);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sp / PI;
 }
