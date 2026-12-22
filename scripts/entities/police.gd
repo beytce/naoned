@@ -485,7 +485,7 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 			"color": CAR_COLOR, "x": p.x, "y": p.y, "heading": rad_to_deg(heading),
 		})
 		_next_car += 1
-		v.driver = NpcManager.POLICE_LOOK
+		v.driver = Npc.LOOKS.officer(hash(v.id) % 5000, NpcManager.POLICE_LOOK)
 		v.siren = true
 		units.append({"v": v, "state": "drive", "aboard": 2, "crew": [], "route": route, "repath": 1.0, "stuck": 0.0, "reverse": 0.0})
 		return
@@ -612,7 +612,7 @@ func _board(o: Npc, u: Dictionary) -> void:
 	o.queue_free()
 	if u.crew.is_empty():
 		var v: Vehicle = u.v
-		v.driver = NpcManager.POLICE_LOOK
+		v.driver = Npc.LOOKS.officer(hash(v.id) % 5000, NpcManager.POLICE_LOOK)
 		u.state = "drive"
 		u.route = []
 		u.repath = 0.0

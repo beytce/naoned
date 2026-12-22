@@ -3,11 +3,18 @@ extends Node3D
 ## Véhicule (citadine, berline, taxi, camionnette, pick-up, vélo, trottinette). Regarde vers +X. Montre le conducteur derrière les vitres,
 ## fume quand elle est abîmée et s'assombrit quand elle est en panne.
 
-const C := preload("res://scripts/render/palette.gd")
 ## Pièces mobiles (portières, capot, pare-chocs) : charnières écrites par tools/blender/vehicles.py.
 const RIG_DATA := preload("res://assets/models/vehicles_rig.gd")
-const MODEL_OF := {"citadine": "car_citadine", "police": "car_citadine", "berline": "car_berline", "taxi": "car_berline",
-	"camionnette": "car_camionnette", "pickup": "car_pickup", "cabriolet": "car_cabriolet"}
+const VEHICLES := preload("res://data/vehicles.gd")
+const CAR_SHADER := preload("res://scripts/render/car.gdshader")
+const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
+const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
+## Matières du shader (car.gdshader) et couleurs, selon le nom donné dans Blender.
+const KIND := {"paint": 1, "paint2": 1, "ribbed": 9, "trim": 2, "line": 2, "chrome": 3, "rubber": 4, "interior": 5, "seat": 5, "canvas": 5, "wood": 5,
+	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "straw": 13}
+const PART_COLORS := {"trim": "#2a2b30", "line": "#17171a", "chrome": "#e4e4e0", "rubber": "#232429", "interior": "#3c3734", "seat": "#a9845c", "canvas": "#3b3532",
+	"wood": "#a5753f", "light_front": "#f6f1da", "light_rear": "#c22a26", "light_turn": "#e88a2a", "plate": "#f4f1e8", "checker": "#f4f1e8", "rim": "#e9e4d8",
+	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "straw": "#c99a5b"}
 
 ## Où envoyer une pièce arrachée (portière, pare-chocs…) : f(node, vitesse, taille), réglé par le jeu
 ## (elle devient un objet physique). Sans lui, la pièce disparaît.
@@ -17,6 +24,7 @@ var body := Node3D.new()
 var front_wheels: Array[Node3D] = []
 var wheels: Array[MeshInstance3D] = []
 var _spin := 0.0
+var _wheel_r := 0.36
 var _fall := 0.0
 ## Suspension : tangage (x) et roulis (y) de la caisse et leurs vitesses ; débattement vertical.
 var _susp := Vector2.ZERO
@@ -25,19 +33,16 @@ var _heave := 0.0
 var _heave_v := 0.0
 var _last_impact := 0.0
 var _color: Color
-## Pièces de carrosserie (couleur de la voiture), pour l'aspect « épave ».
-var _paint: Array[MeshInstance3D] = []
 var _driver_look := {}
 var _driver: CharacterModel
 var _smoke: CPUParticles3D
 var _wreck_shown := false
-## Pièces qui se cabossent : {mi, arrays, orig, owner (pièce mobile ou "")}.
-var _deform: Array = []
+## Maillages du véhicule : {mi, arrays, orig, owner (pièce mobile, "" caisse, "-" ne se cabosse pas), own}.
+## Tant que la voiture est intacte, ils sont partagés avec les autres voitures de la même couleur.
+var _pieces: Array = []
 ## Pivots des pièces mobiles : "door_0", "door_1", "hood", "bumper_0", "bumper_1".
 var _pivots := {}
 var _rig: Dictionary = {}
-var _front_lamps: Array[MeshInstance3D] = []
-var _rear_lamps: Array[MeshInstance3D] = []
 var _glass_parts: Array[MeshInstance3D] = []
 var _glass_level := 0
 var _fire: CPUParticles3D
@@ -45,260 +50,302 @@ var _burnt_shown := false
 var _wheel_holders: Array[Node3D] = []
 var _flat_shown := [false, false, false, false]
 var _broken_shown := {"front": false, "rear": false}
-static var _mats := {}
-static var _glass: StandardMaterial3D
+static var _merged := {}
+static var _car_mat: ShaderMaterial
+static var _car_mat_ghost: ShaderMaterial
+var _ghost := false
+static var _glass: ShaderMaterial
+static var _glass_cracked: ShaderMaterial
+static var _sky := Color(0.72, 0.84, 0.95)
 
 
 var _lights: Array[MeshInstance3D] = []
-var _lamp_parts: Array[MeshInstance3D] = []
 var _taxi_sign: MeshInstance3D
+var _crank: Node3D
+var _pedal := 0.0
 var _style := "citadine"
 static var _night_on := false
-## Taille des modèles tels qu'ils sont dessinés (longueur, largeur) : le modèle est étiré
-## à la taille réelle donnée dans data/vehicles.gd (longueur et hauteur ensemble, largeur à part).
-const DRAWN := {"citadine": [3.0, 1.7], "police": [3.0, 1.7], "berline": [3.6, 1.75], "taxi": [3.6, 1.75],
-	"camionnette": [3.9, 1.9], "pickup": [3.8, 1.85], "cabriolet": [3.7, 1.75], "velo": [1.7, 0.6],
-	"trottinette": [1.2, 0.5]}
-## Taille du conducteur dessinée avec les modèles (échelle des figurines à l'époque).
-const DRAWN_FIGURE := 1.25
-## Où s'assoit (ou se tient) le conducteur, et à quelle échelle.
-const SEATS := {
-	"citadine": [Vector3(-0.15, 0.22, -0.34), 0.78], "police": [Vector3(-0.15, 0.22, -0.34), 0.78],
-	"berline": [Vector3(-0.05, 0.12, -0.36), 0.78], "taxi": [Vector3(-0.05, 0.12, -0.36), 0.78],
-	"camionnette": [Vector3(0.95, 0.45, -0.4), 0.78], "pickup": [Vector3(0.3, 0.2, -0.36), 0.78],
-	"cabriolet": [Vector3(-0.35, -0.02, -0.38), 0.78],
-	"velo": [Vector3(-0.12, 0.38, 0), 1.0], "trottinette": [Vector3(-0.08, 0.34, 0), 1.0],
-}
+## Couleur d'un second ton (toit, bas de caisse) pour les modèles bicolores : clair, sauf sur une voiture claire.
+const CREAM := "#efe6d2"
 
 
 func _init(color: Color, style := "citadine") -> void:
 	_color = color
 	_style = style
 	add_child(body)
-	match style:
-		"velo":
-			_build_bike(color)
-		"trottinette":
-			_build_scooter(color)
-		"berline", "taxi":
-			_build_sedan(color, style == "taxi")
-		"camionnette":
-			_build_van(color)
-		"pickup":
-			_build_pickup(color)
-		"cabriolet":
-			_build_cabriolet(color)
-		_:
-			_build_city(color, style == "police")
-	var spec := preload("res://data/vehicles.gd").spec(style)
-	var drawn: Array = DRAWN.get(style, DRAWN.citadine)
-	var s: float = spec.length / drawn[0]
-	scale = Vector3(s, s, spec.width / drawn[1])
+	var spec := VEHICLES.spec(style)
+	var model := model_of(style)
+	_rig = RIG_DATA.RIG.get(model, {})
+	# Le modèle est aux mesures de la vraie voiture : agrandi à la taille du jeu (data/vehicles.gd).
+	var s: float = spec.length / float(_rig.length)
+	scale = Vector3(s, s, spec.width / float(_rig.width))
+	_rigged(model, color)
+	_make_wheels(color)
+	if _rig.has("crank"):
+		_crank = Node3D.new()
+		_crank.position = Vector3(_rig.crank[0], _rig.crank[1], 0)
+		body.add_child(_crank)
+		_model("crank_" + style, _crank, color)
+	if style == "police":
+		_model("police_bar", body, color, _vec(_rig.bar))
+	elif style == "taxi":
+		_model("taxi_sign", body, color, _vec(_rig.bar))
 	_smoke = _make_smoke()
-	if style in ["velo", "trottinette"]:
+	_smoke.position = _engine() + Vector3(0, 0.1, 0)
+	if spec.get("two_wheels", false):
 		_smoke.amount = 1
 	add_child(_smoke)
 
 
-## Couleurs des matériaux des modèles Blender (tools/blender/vehicles.py), sauf la peinture.
-const PART_COLORS := {"trim": "#2b2c30", "chrome": "#dcdcd8", "light_front": "#fffbe0", "light_rear": "#ff8a8a",
-	"interior": "#3a3634", "seat": "#d8c3a0", "plate": "#f4f1e8", "hub": "#f1efe9", "tyre": "#26272b",
-	"siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "basket": "#f2eadb"}
+## Nom du modèle Blender d'un style (data/vehicles.gd).
+static func model_of(style: String) -> String:
+	return "car_" + (style if VEHICLES.STYLES.has(style) else "citadine")
 
 
-## Pose un modèle Blender : une pièce par matériau (peinture teintée, vitres, feux…).
-func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, deform_owner := "-") -> Array[MeshInstance3D]:
+static func _vec(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+## Où fume (et brûle) le moteur : sous le capot.
+func _engine() -> Vector3:
+	if _rig.get("hood") != null:
+		return Vector3(minf(float(_rig.hood.hinge[0]) + 0.4, float(_rig.length) / 2 - 0.3), float(_rig.hood.hinge[1]) - 0.05, 0)
+	return Vector3(float(_rig.length) * 0.35, 0.8, 0)
+
+
+## Pose un modèle Blender : un seul maillage pour la tôle et les détails, un pour les vitres, et les
+## lampes de police ou l'enseigne à part (elles clignotent).
+func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, owner := "-") -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
-	for part: Dictionary in PlantKit.parts(name):
+	for group: String in ["solid", "glass", "siren_red", "siren_blue", "sign"]:
+		var mesh := _merge(name, group, color)
+		if mesh == null:
+			continue
 		var mi := MeshInstance3D.new()
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.arrays)
 		mi.mesh = mesh
 		mi.position = pos
-		var mname: String = part.material
-		if deform_owner != "-":
-			var arrays: Array = part.arrays.duplicate()
-			arrays[Mesh.ARRAY_VERTEX] = (part.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
-			if arrays[Mesh.ARRAY_COLOR] != null:
-				arrays[Mesh.ARRAY_COLOR] = (part.arrays[Mesh.ARRAY_COLOR] as PackedColorArray).duplicate()
-			_deform.append({"mi": mi, "arrays": arrays, "orig": part.arrays[Mesh.ARRAY_VERTEX], "owner": deform_owner})
-		if mname == "light_front":
-			_front_lamps.append(mi)
-		elif mname == "light_rear":
-			_rear_lamps.append(mi)
-		match mname:
-			"paint":
-				mi.material_override = _mat(color)
-				_paint.append(mi)
+		match group:
+			"solid":
+				mi.material_override = _car_material()
+				_pieces.append({"mi": mi, "owner": owner, "own": false})
 			"glass":
 				mi.material_override = _glass_mat()
 				_glass_parts.append(mi)
-			"siren_red", "siren_blue", "sign":
-				mi.material_override = _mat(Color(PART_COLORS[mname])).duplicate()
-				if mname == "sign":
+			_:
+				var m := StandardMaterial3D.new()
+				m.albedo_color = Color(PART_COLORS[group])
+				m.roughness = 0.25
+				m.stencil_mode = BaseMaterial3D.STENCIL_MODE_CUSTOM
+				m.stencil_flags = BaseMaterial3D.STENCIL_FLAG_WRITE
+				m.stencil_compare = BaseMaterial3D.STENCIL_COMPARE_ALWAYS
+				m.stencil_reference = 1
+				mi.material_override = m
+				if group == "sign":
 					_taxi_sign = mi
 				else:
 					_lights.append(mi)
-			_:
-				mi.material_override = _mat(Color(PART_COLORS.get(mname, "#888888")))
-				if mname.begins_with("light"):
-					_lamp_parts.append(mi)
 		parent.add_child(mi)
 		out.append(mi)
 	return out
 
 
-## Citadine ronde (et sa version police : bandes bleues et rampe lumineuse).
-func _build_city(color: Color, police: bool) -> void:
-	_rigged("car_citadine", color)
-	_wheels([1.0, -1.0], 0.79, 0.36)
-	if police:
-		for z in [-0.86, 0.86]:
-			_part(body, MeshKit.rounded_box(1.6, 0.2, 0.03, 0.01, 1), Color("#2f4a8a"), Vector3(0.05, 0.7, z))
-		_model("police_bar", body, color, Vector3(-0.2, 1.7, 0))
+static func _group_of(mat: String) -> String:
+	return mat if mat in ["glass", "siren_red", "siren_blue", "sign"] else "solid"
+
+
+## Assemble les morceaux d'un modèle ; partagé entre les véhicules de la même couleur.
+static func _merge(name: String, group: String, color: Color) -> ArrayMesh:
+	var key := "%s|%s|%s" % [name, group, color.to_html(false) if group == "solid" else ""]
+	if _merged.has(key):
+		return _merged[key]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var parts := []
+	for part: Dictionary in PlantKit.parts(name):
+		var mname: String = part.material
+		if _group_of(mname) != group:
+			continue
+		var a: Array = part.arrays
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var base := verts.size()
+		parts.append([name + "|" + mname, base, a])
+		verts.append_array(v)
+		norms.append_array(a[Mesh.ARRAY_NORMAL])
+		uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+		var tint := color
+		if mname == "paint2":
+			tint = Color(CREAM) if color.get_luminance() < 0.75 else color.darkened(0.55)
+		elif not mname in ["paint", "ribbed"]:
+			tint = Color(PART_COLORS.get(mname, "#888888"))
+		var c := PackedColorArray()
+		c.resize(v.size())
+		c.fill(tint)
+		cols.append_array(c)
+		var k := PackedVector2Array()
+		k.resize(v.size())
+		k.fill(Vector2(KIND.get(mname, 2), 0))
+		uv2s.append_array(k)
+		for i: int in a[Mesh.ARRAY_INDEX]:
+			idx.append(base + i)
+	var mesh: ArrayMesh = null
+	if not verts.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = norms
+		arrays[Mesh.ARRAY_COLOR] = cols
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+		arrays[Mesh.ARRAY_INDEX] = idx
+		mesh = MeshLod.build(arrays, parts)
+	_merged[key] = mesh
+	return mesh
+
+
+## La voiture s'abîme : elle prend sa propre copie du maillage.
+func _own(e: Dictionary) -> void:
+	if e.own:
+		return
+	e.own = true
+	e.arrays = (e.mi.mesh as ArrayMesh).surface_get_arrays(0)
+	e.orig = (e.arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	e.mi.mesh = ArrayMesh.new()
+	_refresh(e)
+
+
+func _refresh(e: Dictionary) -> void:
+	var mesh := e.mi.mesh as ArrayMesh
+	mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, e.arrays)
+
+
+## Repeint ce qui est d'une des matières kinds (épave ternie, carcasse brûlée, phares cassés).
+func _repaint(kinds: Array, tint: Color, mix := 1.0, as_kind := -1) -> void:
+	for e: Dictionary in _pieces:
+		if not is_instance_valid(e.mi):
+			continue
+		_own(e)
+		var cols: PackedColorArray = e.arrays[Mesh.ARRAY_COLOR]
+		var k: PackedVector2Array = e.arrays[Mesh.ARRAY_TEX_UV2]
+		for i in cols.size():
+			if int(k[i].x) in kinds:
+				cols[i] = cols[i].lerp(tint, mix)
+				if as_kind >= 0:
+					k[i].x = as_kind
+		e.arrays[Mesh.ARRAY_COLOR] = cols
+		e.arrays[Mesh.ARRAY_TEX_UV2] = k
+		_refresh(e)
 
 
 ## Carrosserie (qui se cabosse) et ses pièces mobiles posées sur leurs charnières.
 func _rigged(name: String, color: Color) -> void:
-	_model(name, body, color, Vector3.ZERO, "")
-	_rig = RIG_DATA.RIG.get(name, {})
+	_model(name, body, color, Vector3.ZERO, "" if not _rig.get("doors", []).is_empty() else "-")
 	for i in _rig.get("doors", []).size():
-		var dd: Dictionary = _rig.doors[i]
-		var pv := Node3D.new()
-		pv.position = Vector3(dd.hinge[0], dd.hinge[1], dd.hinge[2])
-		body.add_child(pv)
-		_model("%s_door_%d" % [name, i], pv, color, Vector3.ZERO, "door_%d" % i)
-		_pivots["door_%d" % i] = pv
+		_pivot("door_%d" % i, _rig.doors[i].hinge, name, color)
 	if _rig.get("hood") != null:
-		var pv := Node3D.new()
-		var h: Array = _rig.hood.hinge
-		pv.position = Vector3(h[0], h[1], h[2])
-		body.add_child(pv)
-		_model(name + "_hood", pv, color, Vector3.ZERO, "hood")
-		_pivots["hood"] = pv
+		_pivot("hood", _rig.hood.hinge, name, color)
 	for k in _rig.get("bumpers", []).size():
-		var pv := Node3D.new()
-		var a: Array = _rig.bumpers[k].at
-		pv.position = Vector3(a[0], a[1], a[2])
-		pv.set_meta("base", pv.position)
-		body.add_child(pv)
-		_model("%s_bumper_%d" % [name, k], pv, color, Vector3.ZERO, "bumper_%d" % k)
-		_pivots["bumper_%d" % k] = pv
+		_pivot("bumper_%d" % k, _rig.bumpers[k].at, name, color)
 
 
-## Berline allongée avec un coffre (et le taxi, enseigne sur le toit et damier).
-func _build_sedan(color: Color, taxi: bool) -> void:
-	_rigged("car_berline", color)
-	_wheels([1.15, -1.15], 0.8, 0.34)
-	if taxi:
-		_model("taxi_sign", body, color, Vector3(-0.15, 1.53, 0))
-		for z in [-0.885, 0.885]:
-			for i in 6:
-				_part(body, MeshKit.rounded_box(0.2, 0.1, 0.02, 0.0, 1), Color("#2b2c30") if i % 2 == 0 else C.WHITE, Vector3(-0.55 + i * 0.2, 0.62, z))
+func _pivot(part: String, at: Array, name: String, color: Color) -> void:
+	var pv := Node3D.new()
+	pv.position = _vec(at)
+	pv.set_meta("base", pv.position)
+	body.add_child(pv)
+	_model("%s_%s" % [name, part], pv, color, Vector3.ZERO, part)
+	_pivots[part] = pv
 
 
-## Camionnette : petit capot devant, grande caisse derrière.
-func _build_van(color: Color) -> void:
-	_rigged("car_camionnette", color)
-	_wheels([1.25, -1.2], 0.88, 0.38)
+## Roues : modèle propre à chaque véhicule, face extérieure tournée vers le dehors.
+func _make_wheels(color: Color) -> void:
+	var w: Array = _rig.wheels
+	var two: bool = VEHICLES.spec(_style).get("two_wheels", false)
+	_wheel_r = float(w[3]) * scale.x
+	for front in [true, false]:
+		for side in ([0.0] if two else [-1.0, 1.0]):
+			var holder := Node3D.new()
+			holder.position = Vector3(w[0] if front else w[1], w[3], side * float(w[2] if front or w.size() < 5 else w[4]))
+			(body if two else self as Node3D).add_child(holder)
+			var turn := Node3D.new()
+			turn.rotation.y = PI if side > 0 else 0.0
+			holder.add_child(turn)
+			var mi: MeshInstance3D = _model("wheel_" + String(_rig.wheel), turn, color)[0]
+			mi.set_meta("way", 1.0 if side > 0 else -1.0)
+			wheels.append(mi)
+			holder.set_meta("base", holder.position)
+			_wheel_holders.append(holder)
+			if front:
+				front_wheels.append(holder)
 
 
-## Cabriolet : long et bas, sièges à l'air libre.
-func _build_cabriolet(color: Color) -> void:
-	_rigged("car_cabriolet", color)
-	_wheels([1.2, -1.15], 0.8, 0.34)
-
-
-## Pick-up : cabine et benne ouverte.
-func _build_pickup(color: Color) -> void:
-	_rigged("car_pickup", color)
-	_part(body, MeshKit.rounded_box(0.6, 0.35, 0.7, 0.1, 2), Color("#c79a6b"), Vector3(-1.1, 1.22, 0.3))
-	_wheels([1.2, -1.2], 0.86, 0.4)
-
-
-## Vélo en libre-service, version jouet (modèle Blender « bike_0 ») : cadre à la couleur de la flotte.
-func _build_bike(color: Color) -> void:
-	_two_wheel(0.68, 0.4, 0.16)
-	_model("bike_0", body, color)
-
-
-## Trottinette électrique (modèle Blender « scooter_0 ») : plateau, colonne, guidon, petites roues.
-func _build_scooter(color: Color) -> void:
-	_two_wheel(0.48, 0.2, 0.14)
-	_model("scooter_0", body, color)
-
-
-func _glass_part(arrays: Array, pos: Vector3) -> MeshInstance3D:
-	var glass := _part(body, arrays, C.GLASS, pos)
-	glass.material_override = _glass_mat()
-	return glass
-
-
-func _bumpers(x: float, width: float) -> void:
-	_part(body, MeshKit.rounded_box(0.25, 0.28, width, 0.12), C.WHITE, Vector3(x, 0.42, 0))
-	_part(body, MeshKit.rounded_box(0.25, 0.28, width, 0.12), C.WHITE, Vector3(-x, 0.42, 0))
-
-
-## Phares (devant) et feux arrière, qui s'allument la nuit.
-func _lamps(x: float, y: float, z: float) -> void:
-	for side in [-z, z]:
-		var head := _part(body, MeshKit.sphere_arrays(0.15, 12), Color("#fffbe0"), Vector3(x, y, side))
-		var tail := _part(body, MeshKit.sphere_arrays(0.15, 12), Color("#ff8a8a"), Vector3(-x, y, side))
-		_lamp_parts.append(head)
-		_lamp_parts.append(tail)
-
-
-func _wheels(xs: Array, z: float, r: float) -> void:
-	for x in xs:
-		for side in [-z, z]:
-			_wheel(Vector3(x, r, side), r, 0.32, x > 0)
-
-
-func _wheel(at: Vector3, r: float, width: float, front: bool) -> void:
-	var holder := Node3D.new()
-	holder.position = at
-	if _style in ["velo", "trottinette"]:
-		body.add_child(holder)
-	else:
-		add_child(holder)
-	# Roue modelée (pneu bombé, jante, enjoliveur), axe le long de la voiture puis tournée.
-	var parts := _model("wheel", holder, _color)
-	var w: MeshInstance3D = parts[0]
-	for k in range(1, parts.size()):
-		parts[k].reparent(w, false)
-	w.scale = Vector3(r, width, r)
-	w.rotation.x = PI / 2
-	wheels.append(w)
-	holder.set_meta("base", at)
-	_wheel_holders.append(holder)
-	if front:
-		front_wheels.append(holder)
-
-
-func _two_wheel(x: float, r: float, width: float) -> void:
-	_wheel(Vector3(x, r, 0), r, width, true)
-	_wheel(Vector3(-x, r, 0), r, width, false)
-
-
-## Phares et feux arrière de tous les véhicules : allumés la nuit (matériaux partagés).
+## Phares et feux de tous les véhicules : allumés la nuit (matière partagée).
 static func set_night(on: bool) -> void:
 	if on == _night_on:
 		return
 	_night_on = on
-	for pair in [["#fffbe0", 2.2], ["#ff8a8a", 1.4]]:
-		var m := _mat(Color(pair[0]))
-		m.emission_enabled = on
-		m.emission = Color(pair[0])
-		m.emission_energy_multiplier = pair[1]
+	_shared("night", 1.0 if on else 0.0)
 
 
-static func _glass_mat() -> StandardMaterial3D:
+## Couleur du ciel dans les reflets (jour, soir, nuit).
+static func set_sky(c: Color) -> void:
+	_sky = c
+	_shared("sky", c)
+	_glass_mat().set_shader_parameter("sky", c)
+	if _glass_cracked:
+		_glass_cracked.set_shader_parameter("sky", c)
+
+
+## ghost : la voiture du joueur, dont la silhouette se voit à travers les murs.
+static func _car_material(ghost := false) -> ShaderMaterial:
+	if _car_mat == null:
+		_car_mat = ShaderMaterial.new()
+		_car_mat.shader = CAR_SHADER
+		_car_mat_ghost = ShaderMaterial.new()
+		var marked := Shader.new()
+		marked.code = CAR_SHADER.code.replace("cull_back;", "cull_back;\nstencil_mode write, compare_always, 1;")
+		_car_mat_ghost.shader = marked
+		var pass_ := ShaderMaterial.new()
+		pass_.shader = XRAY_SHADER
+		_car_mat_ghost.next_pass = pass_
+		_shared("sky", _sky)
+	return _car_mat_ghost if ghost else _car_mat
+
+
+static func _shared(param: String, value: Variant) -> void:
+	for m in [_car_material(), _car_mat_ghost]:
+		(m as ShaderMaterial).set_shader_parameter(param, value)
+
+
+## Le joueur monte (ou descend) : silhouette à travers les murs, conducteur compris.
+func set_ghost(on: bool) -> void:
+	if on == _ghost:
+		return
+	_ghost = on
+	for e: Dictionary in _pieces:
+		if is_instance_valid(e.mi):
+			e.mi.material_override = _car_material(on)
+	if _driver:
+		_driver.set_xray(on)
+
+
+static func _glass_mat() -> ShaderMaterial:
 	if _glass == null:
-		_glass = MeshKit.mat(C.GLASS).duplicate() as StandardMaterial3D
-		_glass.albedo_color = Color(C.GLASS, 0.55)
-		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.roughness = 0.2
+		_glass = ShaderMaterial.new()
+		_glass.shader = GLASS_SHADER
+		_glass.set_shader_parameter("sky", _sky)
 	return _glass
+
+
+static func _cracked_mat() -> ShaderMaterial:
+	if _glass_cracked == null:
+		_glass_cracked = _glass_mat().duplicate() as ShaderMaterial
+		_glass_cracked.set_shader_parameter("cracked", 1.0)
+	return _glass_cracked
 
 
 ## Fumée sous le capot : quelques boules grises qui montent et s'effacent.
@@ -348,46 +395,38 @@ func set_driver(look: Dictionary) -> void:
 		_driver = null
 	if look.is_empty():
 		return
-	_driver = CharacterModel.new(look)
-	var seat: Array = SEATS.get(_style, SEATS.citadine)
-	_driver.scale *= seat[1]
-	# Le modèle est étiré : en voiture, le conducteur garde ses proportions d'origine avec l'habitacle ;
-	# sur un deux-roues, il garde sa vraie taille.
-	if _style in ["velo", "trottinette"]:
-		_driver.scale /= scale.x
-	else:
-		_driver.scale *= DRAWN_FIGURE / CharacterModel.SCALE
-	_driver.scale.z *= scale.x / scale.z
-	_driver.position = seat[0]
+	_driver = CharacterModel.new(look, _ghost)
+	var two: bool = VEHICLES.spec(_style).get("two_wheels", false)
+	var seat := _vec(_rig.seat)
+	var size := CharacterModel.SCALE * float(look.get("scale", 1.0)) / scale.x
+	if not two and float(_rig.get("roof", 0.0)) > 0.0:
+		# La tête reste sous le toit.
+		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP - CharacterModel.HIP.y))
+	elif not two:
+		# Décapotable : un peu plus petit, à la mesure du pare-brise.
+		size *= 0.86
+	_driver.scale = Vector3(size, size, size * scale.x / scale.z)
+	_driver.driving = not two
+	_driver.riding = _style == "velo"
+	_driver.scooting = _style == "trottinette"
+	_driver.position = seat - Vector3(0, CharacterModel.HIP.y * size, 0) if _style != "trottinette" else seat
+	if two:
+		var feet := Vector2(_driver.position.x, _driver.position.y)
+		_driver.grip = (Vector2(_rig.grip[0], _rig.grip[1]) - feet) / size
+		if _rig.has("crank"):
+			_driver.pedals = (Vector2(_rig.crank[0], _rig.crank[1]) - feet) / size
+			_driver.crank_r = float(_rig.crank[2]) / size
 	body.add_child(_driver)
-
-
-func _part(parent: Node3D, arrays: Array, color: Color, pos: Vector3) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = MeshKit.mesh_from(arrays)
-	m.material_override = _mat(color)
-	m.position = pos
-	parent.add_child(m)
-	return m
-
-
-static func _mat(color: Color) -> StandardMaterial3D:
-	var key := color.to_html()
-	if not _mats.has(key):
-		var m := MeshKit.mat(color).duplicate() as StandardMaterial3D
-		m.stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY
-		m.stencil_color = Color(0.48, 0.36, 1.0, 0.4)
-		_mats[key] = m
-	return _mats[key]
+	_driver.animate(0.0, 0.0)
 
 
 func sync(v: Vehicle, delta: float) -> void:
+	set_ghost(v.occupied)
 	for fw in front_wheels:
 		fw.rotation.y = -v.steer * 0.5
-	_spin += v.speed * delta / 0.36
+	_spin = fmod(_spin + v.speed * delta / _wheel_r, TAU)
 	for w in wheels:
-		w.rotation = Vector3(PI / 2, 0, 0)
-		w.rotate_object_local(Vector3.UP, -_spin)
+		w.rotation.z = _spin * float(w.get_meta("way"))
 	# Roulis et tangage façon jouet ; un deux-roues penche dans les virages (sur sa béquille à l'arrêt).
 	var roll := -v.steer * minf(1.0, absf(v.speed) / 10.0) * 0.12
 	if v.two_wheels:
@@ -398,8 +437,13 @@ func sync(v: Vehicle, delta: float) -> void:
 			var side := 1.0 if hash(v.id) % 2 == 0 else -1.0
 			var bounce := sin(clampf((_fall - 0.85) / 0.15, 0.0, 1.0) * PI) * 0.06 if v.fallen else 0.0
 			roll = lerpf(roll, side * (1.42 - bounce), _fall * _fall)
+		if _crank and v.speed > 0.2:
+			# Le pédalier tourne moins vite que la roue (petit braquet), roue libre en reculant.
+			_pedal = fmod(_pedal + v.speed * delta / _wheel_r * 0.42, TAU)
+			_crank.rotation.z = -_pedal
 		if _driver:
-			_driver.animate(absf(v.speed) * 0.6 if _style == "velo" else 0.0, delta)
+			_driver.crank = -_pedal
+			_driver.animate(0.0, delta)
 	if v.two_wheels:
 		body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
 	else:
@@ -413,9 +457,7 @@ func sync(v: Vehicle, delta: float) -> void:
 		_smoke.amount = 24
 		_smoke.color_ramp.set_color(0, Color(0.42, 0.4, 0.46, 0.85))
 		_smoke.color_ramp.set_color(1, Color(0.6, 0.58, 0.62, 0.0))
-		var dull := _mat(_color.darkened(0.45).lerp(Color("#77767a"), 0.35))
-		for part in _paint:
-			part.material_override = dull
+		_repaint([1, 9], _color.darkened(0.45).lerp(Color("#77767a"), 0.35), 0.75)
 	if v.wrecked:
 		body.position.y = -0.08
 	_sync_damage(v, delta)
@@ -469,21 +511,17 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 	for side: String in ["front", "rear"]:
 		if v.lights_broken[side] and not _broken_shown[side]:
 			_broken_shown[side] = true
-			for mi: MeshInstance3D in (_front_lamps if side == "front" else _rear_lamps):
-				mi.material_override = _mat(Color("#3b3a3e"))
+			_repaint([6] if side == "front" else [7], Color("#3b3a3e"), 1.0, 2)
 	# Vitres fêlées (blanchies), puis brisées (éclats).
 	var level := 0 if v.glass < 0.35 else (1 if v.glass < 1.0 else 2)
 	if level > _glass_level:
 		_glass_level = level
 		if level == 1:
-			var m := _glass_mat().duplicate() as StandardMaterial3D
-			m.albedo_color = Color(0.86, 0.9, 0.95, 0.78)
-			m.roughness = 0.8
 			for g in _glass_parts:
-				g.material_override = m
+				if is_instance_valid(g):
+					g.material_override = _cracked_mat()
 		else:
-			for g in _glass_parts:
-				g.visible = false
+			_hide_glass()
 			_shards(v)
 	# Pneus crevés : la roue s'écrase, la caisse penche de ce côté.
 	var tilt := Vector2.ZERO
@@ -501,6 +539,7 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 	# Feu sous le capot, puis carcasse calcinée.
 	if v.burning and _fire == null:
 		_fire = _make_fire()
+		_fire.position = _engine()
 		add_child(_fire)
 		_smoke.amount = 30
 		_smoke.color_ramp.set_color(0, Color(0.16, 0.15, 0.17, 0.9))
@@ -513,15 +552,17 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 			_fire.amount = 10
 	if v.burnt and not _burnt_shown:
 		_burnt_shown = true
-		var char_mat := _mat(Color("#2a2826"))
-		for part in _paint:
-			part.material_override = char_mat
-		for g in _glass_parts:
-			g.visible = false
+		_repaint([1, 9, 10, 11, 3, 6, 7, 8, 12, 5], Color("#2a2826"), 0.9, 4)
+		_hide_glass()
 		for w in wheels:
-			w.scale.x *= 0.82
-			w.scale.z *= 0.82
+			w.scale *= Vector3(0.82, 0.82, 1.0)
 		body.position.y = -0.16
+
+
+func _hide_glass() -> void:
+	for g in _glass_parts:
+		if is_instance_valid(g):
+			g.visible = false
 
 
 ## Suspension à ressort : la caisse plonge au freinage, se cabre à l'accélération, penche vers
@@ -560,21 +601,26 @@ func _dent(at: Vector3, dir: Vector3, amount: float, radius: float) -> void:
 	var p_model := inv * at
 	var d_model := (inv * dir).normalized()
 	var s := absf(scale.x)
-	for e: Dictionary in _deform:
+	for e: Dictionary in _pieces:
 		var mi: MeshInstance3D = e.mi
-		if not is_instance_valid(mi):
+		if e.owner == "-" or not is_instance_valid(mi):
 			continue
 		var xf := _xf_to_model(mi).affine_inverse()
 		var p := xf * p_model
-		var dirl := (xf.basis * d_model).normalized()
 		var r := radius / s
+		if not mi.get_aabb().grow(r).has_point(p):
+			continue
+		_own(e)
+		var dirl := (xf.basis * d_model).normalized()
 		var push := amount / s
 		var verts: PackedVector3Array = e.arrays[Mesh.ARRAY_VERTEX]
+		var norms: PackedVector3Array = e.arrays[Mesh.ARRAY_NORMAL]
 		var orig: PackedVector3Array = e.orig
-		var cols = e.arrays[Mesh.ARRAY_COLOR]
+		var cols: PackedColorArray = e.arrays[Mesh.ARRAY_COLOR]
 		var changed := false
 		for k in verts.size():
-			var dist := verts[k].distance_to(p)
+			var gap := p - verts[k]
+			var dist := gap.length()
 			if dist >= r:
 				continue
 			var w := 1.0 - dist / r
@@ -586,17 +632,15 @@ func _dent(at: Vector3, dir: Vector3, amount: float, radius: float) -> void:
 			if off.length() > 0.32 / s:
 				nv = o + off.normalized() * (0.32 / s)
 			verts[k] = nv
-			if cols != null:
-				var c: Color = cols[k]
-				cols[k] = c.darkened(minf(0.4, w * amount * 1.6))
+			# La tôle enfoncée accroche la lumière autrement : la pente tourne vers le creux.
+			norms[k] = (norms[k] + gap / maxf(dist, 0.01) * push / r * 3.0 * (1.0 - dist / r) * noise).normalized()
+			cols[k] = cols[k].darkened(minf(0.4, w * amount * 1.6))
 			changed = true
 		if changed:
 			e.arrays[Mesh.ARRAY_VERTEX] = verts
-			if cols != null:
-				e.arrays[Mesh.ARRAY_COLOR] = cols
-			var mesh := mi.mesh as ArrayMesh
-			mesh.clear_surfaces()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, e.arrays)
+			e.arrays[Mesh.ARRAY_NORMAL] = norms
+			e.arrays[Mesh.ARRAY_COLOR] = cols
+			_refresh(e)
 
 
 func _xf_to_model(n: Node3D) -> Transform3D:
@@ -614,7 +658,7 @@ func _detach(part: String, v: Vehicle) -> void:
 		return
 	var pv: Node3D = _pivots[part]
 	_pivots.erase(part)
-	_deform = _deform.filter(func(e): return e.owner != part)
+	_pieces = _pieces.filter(func(e): return e.owner != part)
 	if not debris_sink.is_valid() or not pv.is_inside_tree():
 		pv.queue_free()
 		return

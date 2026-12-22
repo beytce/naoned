@@ -16,7 +16,7 @@ const FILL := 0.55
 ## Teintes courantes (blanc, gris, noir, bleus, rouge, beige, vert).
 const COLORS := ["#f2f2ee", "#f2f2ee", "#b8bcc0", "#8a8f94", "#2a2c30", "#2a2c30", "#2f3f5f", "#9a2a2a",
 	"#d8cdb4", "#4f6f8f", "#3f5f4a", "#6a6f78"]
-const MIX := {"citadine": 6, "berline": 4, "camionnette": 1, "pickup": 1}
+const MIX := {"citadine": 4, "puce": 3, "garrigue": 3, "cigale": 2, "berline": 3, "comtesse": 1, "camionnette": 1, "pickup": 1}
 
 ## [[x, y, cap en degrés], …]
 var slots: Array = []

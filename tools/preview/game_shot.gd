@@ -1,0 +1,41 @@
+extends SceneTree
+## Photos dans le vrai jeu. Lance la partie, joue des commandes d'essai et enregistre des images.
+## xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 1280x720 -s tools/preview/game_shot.gd -- "time 11;wait 40;shot a.png;tp 300 200;wait 40;shot b.png"
+
+func _initialize() -> void:
+	_run()
+
+
+func _run() -> void:
+	var game: Node = load("res://scenes/main.tscn").instantiate() if ResourceLoader.exists("res://scenes/main.tscn") else load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	root.add_child(game)
+	for i in 30:
+		await process_frame
+	var g := _find(game)
+	var steps := OS.get_cmdline_user_args()[0].split(";", false)
+	for s in steps:
+		var w := s.strip_edges().split(" ", false)
+		match w[0]:
+			"wait":
+				for i in int(w[1]):
+					await process_frame
+			"shot":
+				await RenderingServer.frame_post_draw
+				root.get_texture().get_image().save_png(w[1])
+				print("%s : %d triangles, %d appels" % [w[1], Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+			"start":
+				if g.has_method("_start"):
+					g._start()
+			_:
+				g._debug_command([s.strip_edges()])
+	quit()
+
+
+func _find(n: Node) -> Node:
+	if n.has_method("_debug_command"):
+		return n
+	for c in n.get_children():
+		var r := _find(c)
+		if r:
+			return r
+	return null

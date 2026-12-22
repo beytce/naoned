@@ -18,6 +18,15 @@ const STYLES := {
 	# Le cabriolet des beaux quartiers : rapide, nerveux, le garagiste le paie plus cher.
 	"cabriolet": {"label": "le cabriolet", "max_speed": 28.0, "max_reverse": 5.5, "accel": 12.5, "brake": 22.0,
 		"reverse_accel": 6.5, "turn_rate": 2.4, "length": 4.4, "width": 1.85},
+	# Voitures de caractère (étape 20) : chacune a l'allure et la conduite de son époque.
+	"cigale": {"label": "la Cigale", "max_speed": 15.0, "max_reverse": 4.0, "accel": 5.5, "brake": 16.0,
+		"reverse_accel": 4.5, "turn_rate": 2.2, "length": 4.2, "width": 1.75},
+	"garrigue": {"label": "la Garrigue", "max_speed": 17.0, "max_reverse": 4.5, "accel": 6.8, "brake": 17.0,
+		"reverse_accel": 5.0, "turn_rate": 2.3, "length": 4.1, "width": 1.75},
+	"puce": {"label": "la Puce", "max_speed": 19.5, "max_reverse": 5.0, "accel": 9.0, "brake": 20.0,
+		"reverse_accel": 6.0, "turn_rate": 2.6, "length": 3.8, "width": 1.82},
+	"comtesse": {"label": "la Comtesse", "max_speed": 25.0, "max_reverse": 5.0, "accel": 9.5, "brake": 23.0,
+		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 5.0, "width": 1.92},
 	"velo": {"label": "le vélo", "max_speed": 8.5, "max_reverse": 1.5, "accel": 5.0, "brake": 14.0,
 		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.8, "width": 0.6, "two_wheels": true},
 	"trottinette": {"label": "la trottinette", "max_speed": 8.5, "max_reverse": 1.5, "accel": 6.0, "brake": 14.0,
@@ -25,7 +34,7 @@ const STYLES := {
 }
 
 ## Mélange de la circulation (poids), si le quartier n'en donne pas.
-const TRAFFIC_MIX := {"citadine": 4, "berline": 3, "taxi": 1, "camionnette": 1, "pickup": 1}
+const TRAFFIC_MIX := {"citadine": 3, "puce": 2, "cigale": 2, "garrigue": 2, "berline": 2, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {

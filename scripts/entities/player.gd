@@ -11,8 +11,11 @@ const WALK := 2.4
 const RUN := 6.8
 
 const LOOK := {
-	"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a",
-	"hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a",
+	"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527",
+	"hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#f0805c",
+	# Blouson turquoise sur marinière, jean retroussé, baskets rouges : la silhouette du héros.
+	"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff",
+	"head": "a", "eyes": "open", "iris": "#6b8f3a", "brows": "thick", "mouth": "smirk",
 }
 ## Apparence actuelle (le magasin de vêtements la change ; sauvegardée).
 var look: Dictionary = LOOK.duplicate(true)

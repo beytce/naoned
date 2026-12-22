@@ -145,9 +145,9 @@ const ZONE := {
 	# Les beaux quartiers : berlines et cabriolets.
 	"traffic": {"loops": [
 		{"nodes": ["h_s", "r_e", "r_s"], "cars": 2,
-			"mix": {"citadine": 1, "berline": 3, "taxi": 1, "cabriolet": 3}},
+			"mix": {"citadine": 1, "berline": 2, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
 		{"nodes": ["h_s", "r_s", "r_w", "h_sw"], "cars": 2,
-			"mix": {"citadine": 1, "berline": 3, "taxi": 1, "cabriolet": 3}},
+			"mix": {"citadine": 1, "berline": 2, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
 	]},
 
 	"rentals": [

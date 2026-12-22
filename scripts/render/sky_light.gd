@@ -44,13 +44,13 @@ func apply(dark: float, hour := 13.0) -> void:
 	sun.light_color = _blend(SUN, warmth)
 	sun.light_energy = _blend(SUN_ENERGY, dark)
 	# Course du soleil : bas à l'est le matin, haut à midi, bas à l'ouest le soir.
-	# Les ombres restent tournées vers le nord, loin de la caméra.
+	# Il passe par le sud, derrière la caméra : visages et façades éclairés, ombres vers le nord.
 	var t := clampf((hour - 6.0) / 15.0, 0.0, 1.0)
 	var elevation := lerpf(16.0, 62.0, sin(t * PI))
-	var azimuth := lerpf(150.0, 250.0, t)
+	var azimuth := lerpf(48.0, -52.0, t)
 	if dark >= 0.99:
 		elevation = 55.0
-		azimuth = 200.0
+		azimuth = -20.0
 	sun.rotation = Vector3(deg_to_rad(-elevation), deg_to_rad(azimuth), 0)
 	env.glow_intensity = lerpf(0.35, 0.9, dark)
 	# Les lumières s'allument pendant le crépuscule.

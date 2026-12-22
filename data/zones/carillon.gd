@@ -165,7 +165,7 @@ const ZONE := {
 		"x": 59.5, "y": 54, "w": 9, "h": 7,
 		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
 		# Prix de certains modèles (voiture intacte).
-		"price_styles": {"cabriolet": 600},
+		"price_styles": {"cabriolet": 600, "comtesse": 480, "cigale": 360},
 		"door": {"x": 61.5, "w": 6},
 		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
 		"keeper": {"x": 69.4, "y": 61.4, "facing": 180, "name": "Gégé", "contact": "gege",

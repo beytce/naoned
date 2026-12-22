@@ -184,7 +184,7 @@ func _thunder(delta: float) -> void:
 ## Fichier de moteur d'un modèle de véhicule.
 static func engine_of(style: String) -> String:
 	match style:
-		"camionnette", "pickup":
+		"camionnette", "pickup", "garrigue", "cigale":
 			return "engine_diesel"
 		"cabriolet", "police":
 			return "engine_sport"

@@ -63,11 +63,12 @@ const FADE_TIME := 2.0
 
 ## Uniforme des agents (la casquette prend la couleur de la chemise).
 const POLICE_LOOK := {
-	"skin": "#f6c8a4", "shirt": "#6f86c9", "pants": "#3d4a73", "hair": "#3d4a73",
-	"hair_style": "cap", "scale": 1.0,
+	"shirt": "#7fa3cf", "pants": "#2b3a5c", "hair_style": "police", "cap": "#2f4170", "outfit": "uniform", "shoes": "#22242c",
 }
 
 var world: ZoneWorld
+## Tirage des visages (gangs).
+var world_rng := RandomNumberGenerator.new()
 var npcs: Array[Npc] = []
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
@@ -263,8 +264,7 @@ func _add_gang_member(g: Dictionary, player_pos: Vector2, initial := false) -> N
 		if not initial and node.pos.distance_to(player_pos) < SPAWN_AWAY:
 			continue
 		_next_extra += 1
-		var look: Dictionary = Npc.random_look(RandomNumberGenerator.new())
-		look.merge(g.look, true)
+		var look := Npc.LOOKS.member(world_rng, g.look)
 		var inside: Array = node.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
 		if inside.is_empty():
 			continue
@@ -495,7 +495,7 @@ func remove(n: Npc) -> void:
 
 ## Un agent de police. extra : arrivé en renfort (il repart une fois la poursuite finie).
 func add_officer(p: Vector2, seed_value: int, extra_unit: bool) -> Npc:
-	var n := Npc.new(seed_value, p, "", "Agent", POLICE_LOOK)
+	var n := Npc.new(seed_value, p, "", "Agent", Npc.LOOKS.officer(seed_value, POLICE_LOOK))
 	n.police = true
 	n.brave = true
 	n.extra = extra_unit

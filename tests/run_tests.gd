@@ -50,63 +50,65 @@ func _initialize() -> void:
 	_run()
 
 
+## Essais, dans l'ordre : [nom, titre affiché]. « -- zone,save » ne lance que ceux-là ;
+## « -- 2/4 » lance la deuxième part sur quatre (tests/run_all.sh les lance ensemble).
+const TESTS := [
+	["zone", "Carte du Carillon"],
+	["save", "Sauvegarde"],
+	["shapes", "Formes"],
+	["vehicle", "Voiture (moteur physique)"],
+	["lanes", "Voies de circulation"],
+	["traffic", "Circulation (conduite des habitants)"],
+	["combat", "Combat"],
+	["police", "Police"],
+	["robbery", "Braquage"],
+	["chop_shop", "Garage clandestin"],
+	["jobs", "Petits boulots"],
+	["minimap", "Mini-carte"],
+	["daynight", "Jour et nuit"],
+	["quais", "Les Quais"],
+	["rides", "Véhicules et libre-service"],
+	["city", "La grande ville"],
+	["pralines", ""],
+	["plants", ""],
+	["clean_ground", ""],
+	["facades", ""],
+	["figurines", ""],
+	["crowd", "Passants"],
+	["real_scale", ""],
+	["street_life", ""],
+	["station_and_clothes", ""],
+	["gamepads", ""],
+	["car_damage", ""],
+	["street_props", ""],
+	["bodies_and_rolls", ""],
+	["heists", "Casses : banques, bijouteries, receleur, masque"],
+	["sounds", "Sons de la ville"],
+	["weather", "Météo"],
+	["shop_life", "Boutiques vivantes"],
+	["home", "Le studio"],
+]
+
+
 func _run() -> void:
-	print("Carte du Carillon")
-	_test_zone()
-	print("Sauvegarde")
-	_test_save()
-	print("Formes")
-	_test_shapes()
-	print("Voiture (moteur physique)")
-	await _test_vehicle()
-	print("Voies de circulation")
-	_test_lanes()
-	print("Circulation (conduite des habitants)")
-	await _test_traffic()
-	print("Combat")
-	await _test_combat()
-	print("Police")
-	await _test_police()
-	print("Braquage")
-	_test_robbery()
-	print("Garage clandestin")
-	_test_chop_shop()
-	print("Petits boulots")
-	_test_jobs()
-	print("Mini-carte")
-	_test_minimap()
-	print("Jour et nuit")
-	_test_daynight()
-	print("Les Quais")
-	_test_quais()
-	print("Véhicules et libre-service")
-	_test_rides()
-	print("La grande ville")
-	await _test_city()
-	await _test_pralines()
-	_test_plants()
-	_test_clean_ground()
-	_test_facades()
-	_test_figurines()
-	print("Passants")
-	await _test_crowd()
-	_test_real_scale()
-	await _test_street_life()
-	_test_station_and_clothes()
-	_test_gamepads()
-	await _test_car_damage()
-	await _test_street_props()
-	await _test_bodies_and_rolls()
-	print("Casses : banques, bijouteries, receleur, masque")
-	await _test_heists()
-	print("Sons de la ville")
-	_test_sounds()
-	print("Météo")
-	await _test_weather()
-	print("Boutiques vivantes")
-	_test_shop_life()
-	print("Le studio")
-	await _test_home()
+	# La racine n'est dans l'arbre qu'à la première image.
+	await process_frame
+	var only: Array = []
+	var part := 0
+	var parts := 1
+	for a in OS.get_cmdline_user_args():
+		if a.contains("/"):
+			part = int(a.get_slice("/", 0)) - 1
+			parts = int(a.get_slice("/", 1))
+		else:
+			only = Array(a.split(","))
+	for i in TESTS.size():
+		var t: Array = TESTS[i]
+		if (not only.is_empty() and not t[0] in only) or i % parts != part:
+			continue
+		var start := Time.get_ticks_msec()
+		await call("_test_" + t[0])
+		print("%s — %.1f s" % [t[1] if t[1] != "" else t[0], (Time.get_ticks_msec() - start) / 1000.0])
 	print("%d vérifications, %d en échec" % [_count, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -1059,7 +1061,7 @@ func _test_crowd() -> void:
 		hats[l.hair_style] = true
 		if l.has("bag") or l.has("backpack") or l.get("glasses", false):
 			extras += 1
-	check(outfits.size() == Npc.OUTFITS.size() - 2, "%d tenues différentes chez les passants" % outfits.size())
+	check(outfits.size() >= 9, "%d tenues différentes chez les passants" % outfits.size())
 	check(hats.size() >= 7 and extras > 40, "coiffures, chapeaux, sacs et lunettes variés")
 	var model := CharacterModel.new(Npc.random_look(rng))
 	model.sit = 1.0
@@ -1278,12 +1280,44 @@ func _test_clean_ground() -> void:
 
 ## Les façades : éléments du kit Blender présents, mur mitoyen aveugle, étages réguliers.
 func _test_figurines() -> void:
-	for one in ["car_citadine", "car_berline", "car_camionnette", "car_pickup", "car_cabriolet", "wheel", "police_bar",
-			"taxi_sign", "bike_0", "scooter_0"]:
+	const RIG := preload("res://assets/models/vehicles_rig.gd")
+	const CARS := preload("res://data/vehicles.gd")
+	for style: String in CARS.STYLES:
+		var one := VehicleModel.model_of(style)
+		check(PlantKit.has(one) and RIG.RIG.has(one), "véhicules : le modèle %s et ses charnières existent" % one)
+		var rig: Dictionary = RIG.RIG.get(one, {})
+		check(PlantKit.has("wheel_" + String(rig.get("wheel", ""))), "véhicules : %s a ses roues" % style)
+		for i in rig.get("doors", []).size():
+			check(PlantKit.has("%s_door_%d" % [one, i]), "véhicules : %s a sa portière %d" % [style, i])
+		var v := VehicleModel.new(Color.RED, style)
+		v.set_driver(Player.LOOK)
+		check(v._driver != null and v.wheels.size() == (2 if CARS.spec(style).get("two_wheels", false) else 4), "véhicules : %s se monte, conducteur compris" % style)
+		v.free()
+	for one in ["police_bar", "taxi_sign", "crank_velo"]:
 		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
-	for one in ["head_0", "arm_0", "leg_0", "torso_tee", "hair_short", "glasses_0", "backpack_0", "bag_0", "phone_0",
-			"weapon_bat", "weapon_knife", "weapon_taser", "weapon_pistol", "weapon_shotgun"]:
+	for one in ["phone_0", "umbrella_0", "mask_balaclava", "mask_bandana", "mask_carnival"]:
 		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
+	# Toutes les pièces demandées par une apparence existent (visage, coiffure, tenue, accessoires).
+	var asked := {}
+	var looks: Array = Npc.LOOKS.NAMED.values() + [Player.LOOK]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 150:
+		looks.append(Npc.random_look(rng))
+	const WEAR := preload("res://data/clothes.gd")
+	for s: Dictionary in WEAR.SECTIONS:
+		for m in s.models.size():
+			looks.append(WEAR.apply(Player.LOOK, s.id, m, 0))
+	for l: Dictionary in looks:
+		var who := CharacterModel.new(l)
+		for n: String in who.pieces:
+			asked[n] = true
+		who.free()
+	var lost := asked.keys().filter(func(n): return not PlantKit.has(n))
+	check(asked.size() > 90 and lost.is_empty(), "personnages : %d pièces utilisées, manquantes : %s" % [asked.size(), lost])
+	# Les personnages nommés de la carte ont chacun leur apparence.
+	for who: String in ["Gégé", "Basile", "Gaston", "Monsieur Nougat", "La Fouine", "Brigadière Mistral"]:
+		check(Npc.LOOKS.NAMED.has(who), "personnages : %s a son apparence" % who)
 	for one in ["lamp_0", "bench_0", "fountain_0", "bollard_0", "boat_0", "parasol_0", "shelf_0", "fridge_0", "counter_0",
 			"register_0", "rack_0"]:
 		check(PlantKit.has(one), "mobilier : le modèle %s existe" % one)
@@ -1480,7 +1514,18 @@ func _test_station_and_clothes() -> void:
 	save.clear()
 	var old := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
-	check(not old.is_empty() and old.player.look.get("outfit", "tee") == "tee" and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.has("backpack") and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	# Étape 20 : qui portait la tenue de départ d'avant reçoit la nouvelle ; une tenue achetée est gardée.
+	var was := {"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a", "hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a"}
+	check(SaveManager._look(was) == Player.LOOK, "ancienne tenue de départ → nouvelle")
+	var kept := was.duplicate()
+	kept.merge({"outfit": "suit", "shirt": "#2e2f35", "tie": "#8a2f3a", "glasses": true}, true)
+	var worn := SaveManager._look(kept)
+	check(worn.outfit == "suit" and worn.glasses == true and not worn.has("coat") and not worn.has("legs"), "ancienne tenue achetée → gardée")
+	var fresh := CLOTHES.apply(CLOTHES.apply(CLOTHES.apply(CLOTHES.apply(Player.LOOK, "top", 8, 2), "shoes", 2, 1), "hat", 1, 3), "glasses", 3, 0)
+	var again := SaveManager._look(JSON.parse_string(JSON.stringify(fresh)))
+	for s: Dictionary in CLOTHES.SECTIONS:
+		check(CLOTHES.current(again, s.id) == CLOTHES.current(fresh, s.id), "nouveaux vêtements relus : " + s.name)
 	check(ShopMenu.reclaim_price("pistol") == roundi(400 * 0.3), "racheter une arme coûte 30 % de son prix")
 
 

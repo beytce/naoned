@@ -10,11 +10,12 @@ Installer [Godot 4.5](https://godotengine.org/download) (version standard, pas .
 ```bash
 godot --path . --editor                 # ouvrir le projet dans l'éditeur (F5 pour jouer)
 godot --path .                          # jouer directement
-godot --headless -s tests/run_tests.gd  # tests (carte, collisions, voiture, sauvegarde)
+tests/run_all.sh                        # tous les tests, sur quatre moteurs en parallèle (1 min 30)
+godot --headless -s tests/run_tests.gd  # les mêmes à la suite ; « -- save,figurines » n'en lance que certains
 tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
 tools/export_mac.sh                     # version Mac dans build/mac/Port-Mirabelle.zip (modèle d'export macos.zip requis)
 godot --headless -s tools/bake_city.gd  # prépare la ville (data/generated/city.bin) : à relancer après tout changement de carte
-tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb, vehicles.glb, characters.glb, street_kit.glb) ; module bpy requis
+tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb, vehicles.glb, characters.glb, street_kit.glb) ; modules bpy, scikit-image, fast-simplification et pyfqmr requis
 ```
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
@@ -48,6 +49,9 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `scripts/save/` | Sauvegarde locale versionnée. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |
+| `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/figures.py` (+ `clay.py`, `accessories.py`) | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
+| `data/vehicles.gd`, `scripts/render/vehicle_model.gd`, `tools/blender/vehicles.py` (+ `carkit.py`) | Véhicules : tailles et conduite, assemblage et dégâts, sculpture. `scripts/render/mesh_lod.gd` : versions allégées vues de loin. |
+| `tools/preview/` | Studio photo (`studio.gd` : planches de personnages et de véhicules) et photos dans le jeu (`game_shot.gd`). |
 | `tests/` | Tests automatiques. |
 | `web/`, `tools/` | Page de chargement navigateur et script d'export. |
 

@@ -145,20 +145,29 @@ static func _impound(raw) -> Dictionary:
 
 
 ## Apparence du joueur (version 10) : seulement des clés connues, des couleurs valides.
-const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag", "mask_color"]
+const LOOK_COLORS := ["skin", "shirt", "pants", "hair", "coat", "tie", "shoes", "backpack", "bag", "mask_color",
+	"cap", "band", "under", "iris"]
 const LOOK_MASKS := ["balaclava", "bandana", "carnival"]
-const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat"]
-const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit"]
+const LOOK_STYLES := ["short", "long", "bun", "cap", "beret", "beanie", "sunhat", "scarf"]
+const LOOK_OUTFITS := ["tee", "hoodie", "coat", "dress", "suit", "shirt", "jacket", "vest", "overalls"]
+## Choix parmi une liste (étape 20) : coupe du pantalon, chaussures, lunettes, motif du maillot.
+const LOOK_CHOICES := {"legs": ["pants", "cuff", "wide", "shorts"], "footwear": ["sneaker", "dress", "boot", "sandal", "flat"],
+	"glasses": ["round", "square", "shades"], "under_pattern": ["stripe"]}
+## Tenue de départ d'avant l'étape 20 : qui la portait encore reçoit la nouvelle.
+const OLD_LOOK := {"shirt": "#5ec4b6", "pants": "#4b5a86", "hair_style": "short", "backpack": "#ff8f7a"}
 
 
 static func _look(raw) -> Dictionary:
 	var out: Dictionary = Player.LOOK.duplicate(true)
-	if not raw is Dictionary:
+	if not raw is Dictionary or (not raw.has("outfit") and OLD_LOOK.keys().all(func(k): return raw.get(k) == OLD_LOOK[k])):
 		return out
+	# Une tenue enregistrée remplace celle de départ (blouson compris) ; le visage reste.
+	for k in ["outfit", "legs", "footwear"]:
+		out.erase(k)
 	for k in LOOK_COLORS:
 		if raw.get(k) is String and Color.html_is_valid(raw[k]):
 			out[k] = raw[k]
-		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag", "mask_color"]:
+		elif not raw.has(k) and k in ["coat", "tie", "backpack", "bag", "mask_color", "cap", "band"]:
 			out.erase(k)
 	if raw.get("hair_style") in LOOK_STYLES:
 		out.hair_style = raw.hair_style
@@ -166,8 +175,11 @@ static func _look(raw) -> Dictionary:
 		out.hair_base = raw.hair_base
 	if raw.get("outfit") in LOOK_OUTFITS:
 		out.outfit = raw.outfit
-	if raw.get("glasses") == true:
+	if raw.get("glasses") is bool and raw.glasses:
 		out.glasses = true
+	for k: String in LOOK_CHOICES:
+		if raw.get(k) in LOOK_CHOICES[k]:
+			out[k] = raw[k]
 	if raw.get("mask") in LOOK_MASKS:
 		out.mask = raw.mask
 		if not out.has("mask_color"):

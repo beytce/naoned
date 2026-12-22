@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Refait les modèles Blender du jeu (végétation, façades, véhicules, personnages) dans assets/models/.
-# Il faut le module Python de Blender : python3 -m venv .blender && .blender/bin/pip install bpy
-# (ou BLENDER_PY=/chemin/vers/python qui a bpy).
+# Il faut le module Python de Blender : python3 -m venv .blender && .blender/bin/pip install bpy scikit-image fast-simplification pyfqmr
+# (ou BLENDER_PY=/chemin/vers/python qui a ces modules).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PY="${BLENDER_PY:-.blender/bin/python}"
@@ -9,7 +9,7 @@ mkdir -p assets/models
 "$PY" tools/blender/plants.py assets/models/plants.glb
 "$PY" tools/blender/buildings.py assets/models/building_kit.glb
 "$PY" tools/blender/vehicles.py assets/models/vehicles.glb
-"$PY" tools/blender/characters.py assets/models/characters.glb
+"$PY" tools/blender/figures.py assets/models/characters.glb
 "$PY" tools/blender/street.py assets/models/street_kit.glb
 godot --headless --import > /dev/null 2>&1 || true
 echo "Modèles refaits dans assets/models/"

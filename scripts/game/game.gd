@@ -64,6 +64,7 @@ var _sky: SkyLight
 ## Météo (étape 18) : logique et affichage de la pluie.
 var weather := Weather.new()
 var _weather_view: WeatherView
+const CLOTHES := preload("res://data/clothes.gd")
 var _env: Environment
 ## Pour ne recalculer foule, circulation et horaires qu'au changement (jour ↔ nuit).
 var _night_was := -1
@@ -92,6 +93,7 @@ var _busted := -1.0
 
 
 func _ready() -> void:
+	_warm_models()
 	Controls.setup()
 	world = ZoneWorld.new(ZONE)
 	_scale_ui()
@@ -220,6 +222,17 @@ func _ready() -> void:
 		if JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')"):
 			_debug_cb = JavaScriptBridge.create_callback(_debug_command)
 			JavaScriptBridge.get_interface("window").pmDebug = _debug_cb
+
+
+## Prépare d'avance les formes des véhicules et des passants (et leurs versions allégées) : pas d'à-coup
+## quand ils apparaissent dans la rue.
+func _warm_models() -> void:
+	for style: String in VehicleModel.VEHICLES.STYLES:
+		VehicleModel.new(Color.WHITE, style).free()
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	for i in 30:
+		CharacterModel.new(Npc.random_look(r)).free()
 
 
 func _add_vehicle(def: Dictionary) -> Vehicle:
@@ -406,7 +419,8 @@ func _debug_command(args: Array) -> void:
 		"officers": police.officers().map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state, n.extra]),
 		"units": police.units.map(func(u): return [u.state, snappedf(u.v.pos2.x, 0.1), snappedf(u.v.pos2.y, 0.1), u.aboard, u.crew.size()]),
 		"people": npcs.npcs.filter(func(n): return n.alive and n.state != Npc.State.FIXED).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1), n.state])}
-	JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("window").pmState = JSON.stringify(state)
 
 
 ## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
@@ -444,12 +458,12 @@ func _setup_environment() -> void:
 	_sun.light_energy = 0.5
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.04
-	_sun.shadow_normal_bias = 1.0
+	_sun.shadow_normal_bias = 2.0
 	_sun.shadow_blur = 1.5
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_sun.directional_shadow_max_distance = 90.0
 	# Soleil du sud-ouest, haut dans le ciel : les ombres tombent vers le nord-est, derrière les objets.
-	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(200), 0)
+	_sun.rotation = Vector3(deg_to_rad(-58), deg_to_rad(-20), 0)
 	add_child(_sun)
 
 
@@ -1233,6 +1247,10 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 	for item: Array in clothes.bought_items:
 		if not player.wardrobe.has(item):
 			player.wardrobe.append(item.duplicate())
+		# Ce qu'on portait va dans l'armoire, on ne le perd pas.
+		var worn := [item[0]] + CLOTHES.current(player.look, item[0])
+		if CLOTHES.price(item[0], worn[1]) > 0 and not player.wardrobe.has(worn):
+			player.wardrobe.append(worn)
 	player.money -= price
 	player.set_look(look)
 	_new_outfit = true
@@ -1716,6 +1734,9 @@ func _process(delta: float) -> void:
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
 	_sky.weather(weather.clouds, weather.rain, weather.wet, weather.wind, flash)
+	# Reflets de la carrosserie et des yeux : le ciel du moment.
+	CharacterModel.set_sky(_env.background_color)
+	VehicleModel.set_sky(_env.background_color)
 	if _weather_view.struck:
 		city_audio.thunder_after(randf_range(0.5, 2.5))
 	city_audio.rain = weather.rain
