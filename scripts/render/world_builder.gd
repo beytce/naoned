@@ -3,8 +3,6 @@ extends RefCounted
 ## Construit le décor 3D d'une zone à partir de ses données.
 
 const CURB := 0.15
-## Hauteur des cloisons intérieures (coupées, maison de poupée).
-const PARTITION := 2.6
 const C := preload("res://scripts/render/palette.gd")
 
 var _kit := MeshKit.new()
@@ -24,6 +22,8 @@ var water: MeshInstance3D
 var waters: Array[MeshInstance3D] = []
 ## Intérieurs : {interior, fade: Node3D, mats: Array[StandardMaterial3D], opacity: float}
 var interiors: Array[Dictionary] = []
+## Ce qu'il y a derrière les façades des boutiques (hangars à part).
+var rooms: Rooms
 ## Herbe spontanée de chaque quartier : maillage à part, sans ombre, masqué en qualité basse.
 var grass_meshes: Array[MeshInstance3D] = []
 ## Tuiles sculptées et plantes grimpantes des quartiers refaits (étape 33), cachées en qualité basse.
@@ -118,6 +118,7 @@ func build() -> Node3D:
 	glow_materials.append(_pool_mat)
 	_city = CityBuilder.new(_world)
 	_number_houses()
+	rooms = Rooms.new(_decor_mat)
 	if threaded() and _world.net:
 		_world.net.settle()
 	# Les morceaux de quartier de chaque carreau.
@@ -169,6 +170,7 @@ func build() -> Node3D:
 		_unlift()
 	if not _kit.is_empty():
 		var fixed := MeshInstance3D.new()
+		fixed.layers = Rooms.DECOR_LAYER
 		fixed.name = "Boutiques"
 		fixed.mesh = _kit.build()
 		fixed.material_override = _cut_mat
@@ -271,6 +273,7 @@ func _signal_lights() -> void:
 	mm.mesh = sphere
 	mm.instance_count = _heads.size()
 	_lights = MultiMeshInstance3D.new()
+	_lights.layers = Rooms.DECOR_LAYER
 	_lights.name = "FeuxAllumes"
 	_lights.multimesh = mm
 	_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -346,6 +349,9 @@ func _launch(t: Dictionary, far: bool) -> void:
 
 ## Sur l'autre cœur.
 func _work() -> void:
+	if _job.has("room"):
+		rooms.compose(_job.room)
+		return
 	if _job.far:
 		_model_far(_job.t)
 		return
@@ -363,6 +369,10 @@ func _collect(wait := false) -> bool:
 		return false
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
+	if _job.has("room"):
+		rooms.place(_job.room, root)
+		_job = {}
+		return true
 	var t: Dictionary = _job.t
 	if _job.far:
 		_place_far(t)
@@ -392,6 +402,7 @@ func build_around(p: Vector2) -> void:
 	_collect(true)
 	while not _current.is_empty():
 		_step()
+	_build_rooms(p, START_AT)
 	for key: Vector2i in _keys_near(p, FAR_START):
 		if _tiles[key].far == null:
 			_build_far(_tiles[key])
@@ -414,6 +425,11 @@ func update(p: Vector2, budget_usec: int) -> void:
 	if threaded():
 		if not _collect():
 			return
+		var room := rooms.next(p)
+		if not room.is_empty():
+			_job = {"room": room}
+			_task = WorkerThreadPool.add_task(_work, false, "Boutique")
+			return
 		# Le détail tout proche passe avant les maquettes lointaines, elles-mêmes avant le détail plus loin.
 		var next := _next_tile(p)
 		if next.is_empty() or _rect_distance(next.rect, p) > DETAIL_AT * 0.5:
@@ -424,6 +440,7 @@ func update(p: Vector2, budget_usec: int) -> void:
 		if not next.is_empty():
 			_launch(next, false)
 		return
+	_build_rooms(p, Rooms.NEAR, 1)
 	# Une maquette lointaine au plus par image, avant qu'on la voie.
 	for key: Vector2i in _keys_near(p, FAR_AT):
 		if _tiles[key].far == null:
@@ -438,6 +455,17 @@ func update(p: Vector2, budget_usec: int) -> void:
 		if Time.get_ticks_usec() - t0 >= budget_usec:
 			return
 		_step()
+
+
+## Construit tout de suite les intérieurs à moins de reach mètres (au plus count).
+func _build_rooms(p: Vector2, reach: float, count := 99) -> void:
+	while count > 0:
+		var r := rooms.next(p, reach)
+		if r.is_empty():
+			return
+		rooms.compose(r)
+		rooms.place(r, root)
+		count -= 1
 
 
 ## Le carreau le plus proche dont le détail manque ({} : aucun).
@@ -457,20 +485,21 @@ func _next_tile(p: Vector2) -> Dictionary:
 # ———————————————————————— Le joueur derrière une maison ————————————————————————
 
 ## Rayon de la trouée autour du joueur (m), à pied et en voiture.
-const CUT_RADIUS := {"foot": 4.2, "car": 6.5}
+const CUT_RADIUS := {"foot": 4.2, "car": 6.5, "inside": 9.0}
 var _cut := 0.0
 var _cut_check := 0
 var _hidden := false
+var _room_rect := Rect2()
 
 
 ## Ce qui cache le joueur à la caméra : les maisons s'abaissent (sink), le feuillage s'efface autour de
 ## lui. p : joueur, y : hauteur du sol, vel : sa vitesse au sol.
 func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: String, delta: float) -> void:
-	sink.update(p, y, vel, cam, mode, _in_street, _world.base_at, delta)
+	sink.update(p, y, vel, cam, mode, _in_room if mode == "inside" else _in_street, _world.base_at, delta)
 	_cut_check -= 1
 	if _cut_check <= 0:
 		_cut_check = 6
-		_hidden = mode not in ["inside", "hall"] and _under_tree(p, y + 0.9, cam)
+		_hidden = mode == "inside" or (mode != "hall" and _under_tree(p, y + 0.9, cam))
 	_cut = move_toward(_cut, 1.0 if _hidden else 0.0, delta * 4.0)
 	_cut_mat.set_shader_parameter("cut_focus", Vector3(p.x, y + 0.9, p.y))
 	_cut_mat.set_shader_parameter("cut_cam", cam)
@@ -489,10 +518,20 @@ func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: Stri
 				mesh.material_override = want
 
 
+## La salle où est le joueur (ses voisines s'abaissent pour qu'on la voie toute).
+func set_room(inner: Rect2) -> void:
+	_room_rect = inner.grow(-0.2)
+
+
 ## Plus de trouée dans le feuillage (vues de la ville derrière les menus).
 func clear_cutaway() -> void:
 	_cut = 0.0
 	_cut_mat.set_shader_parameter("cut_radius", 0.0)
+
+
+## Un point de la boutique où se trouve le joueur ?
+func _in_room(p: Vector2) -> bool:
+	return _room_rect.has_point(p)
 
 
 func _in_street(p: Vector2) -> bool:
@@ -900,6 +939,7 @@ func _model_tile(t: Dictionary) -> void:
 		if (part[1] as MeshKit).is_empty():
 			continue
 		var mi := MeshInstance3D.new()
+		mi.layers = Rooms.DECOR_LAYER
 		mi.name = part[0]
 		mi.mesh = (part[1] as MeshKit).build()
 		mi.material_override = _decor_mat
@@ -1055,6 +1095,7 @@ func _model_far(t: Dictionary) -> void:
 		t.far = Node3D.new()
 		return
 	var far := MeshInstance3D.new()
+	far.layers = Rooms.DECOR_LAYER
 	far.name = "Loin_%d_%d" % [t.key.x, t.key.y]
 	far.mesh = _kit.build()
 	far.material_override = _decor_mat
@@ -1093,6 +1134,7 @@ func _open_sea() -> void:
 		var floor_mesh := PlaneMesh.new()
 		floor_mesh.size = r.size
 		var mi := MeshInstance3D.new()
+		mi.layers = Rooms.DECOR_LAYER
 		mi.mesh = floor_mesh
 		mi.material_override = bed
 		mi.position = Vector3(r.get_center().x, -3.2, r.get_center().y)
@@ -1105,6 +1147,7 @@ func _sea(r: Rect2) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = r.size
 	var sea := MeshInstance3D.new()
+	sea.layers = Rooms.DECOR_LAYER
 	sea.name = "Mer"
 	sea.mesh = plane
 	sea.material_override = _water_material()
@@ -1235,6 +1278,7 @@ func _pool_mesh() -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
+	mi.layers = Rooms.DECOR_LAYER
 	mi.name = "HalosReverberes"
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1293,6 +1337,7 @@ func _ground(g: Dictionary) -> void:
 		var into := _into
 		_late.append(func() -> void:
 			water = MeshInstance3D.new()
+			water.layers = Rooms.DECOR_LAYER
 			water.mesh = plane
 			water.material_override = _water_material()
 			water.position = Vector3(cx, -0.55, cz)
@@ -2275,6 +2320,7 @@ func _hangar(it: Dictionary) -> Dictionary:
 		if kit == front:
 			continue
 		var wm := MeshInstance3D.new()
+		wm.layers = Rooms.DECOR_LAYER
 		wm.mesh = kit.build()
 		var wmat: StandardMaterial3D = see.call()
 		wm.material_override = wmat
@@ -2304,6 +2350,7 @@ func _hangar(it: Dictionary) -> Dictionary:
 			for s: float in [-1.0, 1.0]:
 				front.shape(MeshKit.rounded_box(1.6, 0.06, 3.4, 0.0, 1), Vector3(x + 1.6, top + 0.16 + d.h * 0.08, cz + s * d.h * 0.26), Color("#a9c0ca"), Vector3(s * atan2(d.h * 0.16, d.h / 2.0 + 0.4), 0, 0))
 	var fm := MeshInstance3D.new()
+	fm.layers = Rooms.DECOR_LAYER
 	fm.mesh = front.build()
 	var vm: StandardMaterial3D = see.call()
 	mats.append(vm)
@@ -2366,50 +2413,16 @@ func _interior(it: Dictionary) -> Dictionary:
 	var wall_color := Color(String(fit.get("wall", d.color)))
 	var roof_color := Color(String(fit.get("color", d.roof_color)))
 	var front_mat: StandardMaterial3D = fade_mat.call(wall_color)
-	var inner: Rect2 = it.inner
-
-	# Sol : carreaux de ciment, ou parquet chez soi (dessinés par le shader, dalle par dalle).
-	_kit.pattern = P.parquet if d.get("home", false) else P.tiles
-	var x := inner.position.x
-	while x < inner.end.x - 0.01:
-		var y := inner.position.y
-		while y < inner.end.y - 0.01:
-			var w := minf(1.0, inner.end.x - x)
-			var h := minf(1.0, inner.end.y - y)
-			var odd := (roundi(x - inner.position.x) + roundi(y - inner.position.y)) % 2
-			if d.get("home", false):
-				# Parquet chez soi.
-				_kit.box(x + w / 2, FLOOR_TOP - 0.02, y + h / 2, w, 0.03, h, Color("#a87a4c") if odd else Color("#b0824f"))
-			else:
-				_kit.box(x + w / 2, FLOOR_TOP - 0.02, y + h / 2, w, 0.03, h, Color("#b9ab98") if odd else Color("#d8d0c2"))
-			y += 1.0
-		x += 1.0
-	_kit.pattern = P.plain
-	_kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, FLOOR_TOP, d.h + 0.2, Color("#cfc6b8"), 0.1)
-
-	# Murs : la façade côté porte s'efface quand on entre ; les autres quand ils cachent la salle.
-	var side_walls := []
+	# La façade côté porte s'efface quand on entre. Le sol, les autres murs et les meubles : Rooms.
 	for wall in it.walls:
 		var r: Rect2 = wall.rect
 		if wall.side == d.door.side:
 			var m := MeshInstance3D.new()
+			m.layers = Rooms.DECOR_LAYER
 			m.mesh = MeshKit.mesh_from(MeshKit.rounded_box(r.size.x, d.height, r.size.y, 0.08))
 			m.material_override = front_mat
 			m.position = Vector3(r.get_center().x, d.height / 2.0, r.get_center().y)
 			fade.add_child(m)
-		else:
-			# Les autres murs s'effacent aussi quand ils cachent l'intérieur à la caméra (vue tournée).
-			var wm := MeshInstance3D.new()
-			wm.mesh = MeshKit.mesh_from(MeshKit.rounded_box(r.size.x, d.height, r.size.y, 0.08))
-			var wmat := StandardMaterial3D.new()
-			wmat.albedo_color = wall_color
-			wmat.roughness = 0.9
-			wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-			wm.material_override = wmat
-			wm.position = Vector3(r.get_center().x, d.height / 2.0 + _world.base_at(it.door_outside), r.get_center().y)
-			_into.add_child(wm)
-			var out_n: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(wall.side)]
-			side_walls.append({"mat": wmat, "out": out_n, "opacity": 1.0})
 
 	var door_side: String = d.door.side
 	var horizontal := door_side == "n" or door_side == "s"
@@ -2418,6 +2431,7 @@ func _interior(it: Dictionary) -> Dictionary:
 	var wall_x: float = d.x + d.w - ZoneWorld.WALL / 2 if door_side == "e" else (d.x + ZoneWorld.WALL / 2 if door_side == "w" else door_out.x)
 	# Linteau au-dessus de la porte
 	var lintel := MeshInstance3D.new()
+	lintel.layers = Rooms.DECOR_LAYER
 	lintel.mesh = MeshKit.mesh_from(MeshKit.rounded_box(d.door.width + 0.2 if horizontal else ZoneWorld.WALL, d.height - 2.4, ZoneWorld.WALL if horizontal else d.door.width + 0.2, 0.05))
 	lintel.material_override = front_mat
 	lintel.position = Vector3(wall_x, 2.4 + (d.height - 2.4) / 2, wall_y)
@@ -2426,6 +2440,7 @@ func _interior(it: Dictionary) -> Dictionary:
 	var fk := MeshKit.new()
 	_shopfront(fk, d, wall_color, roof_color)
 	var front := MeshInstance3D.new()
+	front.layers = Rooms.DECOR_LAYER
 	front.mesh = fk.build()
 	var vm := StandardMaterial3D.new()
 	vm.vertex_color_use_as_albedo = true
@@ -2450,56 +2465,6 @@ func _interior(it: Dictionary) -> Dictionary:
 		fade.add_child(label)
 		fade.set_meta("label", label)
 
-	# Mobilier modelé (street_kit) : modules de 1 m posés bout à bout, tournés vers la salle.
-	var middle := inner.get_center()
-	for f in d.furniture:
-		match f.kind:
-			"shelf":
-				_furnish(f, "shelf_0", middle)
-			"rack":
-				_furnish(f, "rack_0", middle)
-			"fridge":
-				_furnish(f, "fridge_0", middle)
-			"desk":
-				_furnish(f, "desk_0", middle)
-			"cot":
-				_furnish(f, "cot_0", middle, {"paint": Color("#8a9aa8")})
-			"bars":
-				_furnish(f, "cell_bars_0", middle)
-			"clothes":
-				_furnish(f, "clothes_rack_0", middle)
-			"fitting":
-				_furnish(f, "fitting_0", middle, {"paint": roof_color})
-			# Étape 17 : banques. Vitrines, portes, caméras et butin changent : HeistView les dessine.
-			"showcase", "gate", "staff_door", "vault_door":
-				pass
-			"bank_counter":
-				_furnish(f, "bank_counter_0", door_out, {"paint": roof_color})
-			# Étape 19 : le studio. Meubles à leur taille, tournés comme le plan l'indique.
-			"bed", "wardrobe", "safe", "kitchen", "sofa", "rug", "table", "barber_station", "barber_chair", "hair_basin":
-				var model: String = {"table": "cafe_table_0"}.get(f.kind, f.kind + "_0")
-				var paint: Dictionary = {"bed": {"paint": Color("#5f8fa8")}, "sofa": {"paint": Color("#b8784f")},
-					"rug": {"paint": Color("#a8433f")}, "barber_chair": {"paint": Color("#a8323f")}}.get(f.kind, {})
-				var face: Vector2 = Vector2(f.face[0], f.face[1]) if f.has("face") else Vector2(0, 1)
-				# Le tapis se pose sur le sol fini (il disparaissait dessous) ; les meubles y sont encastrés.
-				PlantKit.place(_kit, model, Vector3(f.x + f.w / 2.0, FLOOR_TOP + 0.01 if f.kind == "rug" else CURB, f.y + f.h / 2.0), PI / 2.0 - face.angle(), Vector3.ONE, 1.0, paint)
-			"lockers":
-				_furnish(f, "lockers_0", middle)
-			"bench":
-				_furnish(f, "bench_0", middle)
-			"wall":
-				# Cloison intérieure (bureau, salle du coffre), un peu plus claire que les murs, coupée
-				# à hauteur d'homme comme une maison de poupée : on voit par-dessus ce qu'il y a derrière.
-				_kit.box(f.x + f.w / 2.0, 0, f.y + f.h / 2.0, f.w, PARTITION, f.h, wall_color.lightened(0.08), 0.05)
-				_kit.box(f.x + f.w / 2.0, PARTITION, f.y + f.h / 2.0, f.w + 0.06, 0.08, f.h + 0.06, wall_color.lightened(0.2), 0.02)
-			"plant":
-				var bushes := PlantKit.variants("bush")
-				if not bushes.is_empty():
-					PlantKit.place(_kit, bushes[0], Vector3(f.x + f.w / 2.0, CURB, f.y + f.h / 2.0), 0.0, Vector3.ONE * 0.6)
-			_:
-				# Comptoir à la couleur de la boutique, façade vers la porte, caisse posée dessus.
-				var at := _furnish(f, "counter_0", door_out, {"paint": roof_color})
-				PlantKit.place(_kit, "register_0", Vector3(at.x, CURB + 1.02, at.z), at.w)
 	if d.get("shop", "") == "salon":
 		# L'enseigne rayée du barbier, au bout de la façade, au-dessus du store.
 		var wall_out := ShopLife.outward(d)
@@ -2510,7 +2475,10 @@ func _interior(it: Dictionary) -> Dictionary:
 		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
-	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}
+	var room := rooms.add(it, _world.base_at(it.door_outside))
+	rooms.raise(room, root, MeshKit.mat(wall_color))
+	room.shop = interiors.size()
+	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
 
 
 ## Le box du studio (étape 19) : murs à la couleur de la maison, toit de tuiles, porte basculante

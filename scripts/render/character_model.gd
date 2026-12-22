@@ -433,6 +433,10 @@ func set_xray(on: bool) -> void:
 	_dress(self, _material())
 
 
+func xray() -> bool:
+	return _xray
+
+
 ## Ombre portée du soleil : seulement pour les figurines proches (les autres gardent leur ombre de contact).
 func set_shadow(on: bool) -> void:
 	if on == _casts:

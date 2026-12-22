@@ -595,6 +595,89 @@ void ground_parquet(vec2 g, float px, inout vec3 c, inout float h, inout float r
 	rough = 0.34 + 0.25 * vein.g;
 }
 
+// Marbre de banque : dalles de 90 cm posées en damier par le constructeur, veines, joint fin, poli.
+void ground_marble(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	float w = 0.9;
+	vec2 id = floor(g / w);
+	vec2 f = g - id * w;
+	float k = hash(id);
+	vec2 q = (k > 0.5 ? f.yx : f) + k * 7.0;
+	vec4 a = tex(q, 0.22, px);
+	float v = abs(tex(q * vec2(1.0, 0.45) + a.rg * 0.7, 0.35, px).r - 0.5);
+	float vein = 1.0 - smoothstep(0.0, 0.05, v);
+	float dark = step(dot(c, vec3(0.33)), 0.3);
+	c = mix(c * (0.93 + 0.14 * a.b), mix(c * 0.72, c * 1.9 + 0.03, dark), vein * 0.55);
+	c *= 0.95 + 0.09 * k;
+	float d = min(min(f.x, w - f.x), min(f.y, w - f.y));
+	c *= mix(0.55, 1.0, smoothstep(0.0, 0.012 + px, d));
+	h += 0.006 * smoothstep(0.0, 0.015, d);
+	rough = 0.2 + 0.12 * a.g;
+}
+
+// Parquet à chevrons : lames en épi, sens et teinte alternés, vernis chaud.
+void ground_chevron(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	float col = 0.62;
+	float w = 0.12;
+	float i = floor(g.x / col);
+	float x = g.x - i * col;
+	float side = mod(i, 2.0) * 2.0 - 1.0;
+	float y = g.y + side * x * 0.8;
+	float row = floor(y / w);
+	float f = y - row * w;
+	float d = min(min(f, w - f) * 0.8, min(x, col - x));
+	vec4 vein = tex(vec2(x * 0.3 + hash(vec2(row, i)) * 5.0, y * 2.2), 0.9, px);
+	c *= (0.8 + 0.3 * hash(vec2(i, row))) * (0.86 + 0.28 * vein.r) * (side > 0.0 ? 1.06 : 0.94);
+	c *= mix(0.45, 1.0, smoothstep(0.0, 0.009 + px * 0.7, d));
+	h += 0.008 * smoothstep(0.0, 0.015, d);
+	rough = 0.3 + 0.22 * vein.g;
+}
+
+// Carreaux de ciment de Provence : une fleur à quatre pétales et des quarts de cercle, tons passés.
+void ground_cement(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	float w = 0.44;
+	vec2 id = floor(g / w);
+	vec2 f = (g / w - id) - 0.5;
+	float e = px / w + 0.012;
+	float worn = tex(g, 0.17, px).r;
+	vec3 ink = mix(vec3(0.33, 0.12, 0.07), vec3(0.09, 0.17, 0.17), mod(id.x + id.y, 2.0));
+	vec3 gold = vec3(0.56, 0.34, 0.12);
+	float corner = length(abs(f) - 0.5);
+	float ringed = smoothstep(e, -e, abs(corner - 0.33) - 0.045);
+	float petal = 0.0;
+	vec2 r = vec2(f.x + f.y, f.x - f.y) * 0.7071;
+	for (int k = 0; k < 2; k++) {
+		vec2 q = k == 0 ? abs(r) : abs(r.yx);
+		petal = max(petal, smoothstep(e, -e, length((q - vec2(0.17, 0.0)) * vec2(1.0, 2.3)) - 0.13));
+	}
+	float seen = 0.8 * smoothstep(0.95, 0.4, worn) + 0.1;
+	c *= 0.92 + 0.14 * hash(id);
+	c = mix(c, ink, ringed * seen);
+	c = mix(c, gold, petal * seen);
+	c = mix(c, ink, smoothstep(e, -e, length(f) - 0.05) * seen);
+	float d = (0.5 - max(abs(f.x), abs(f.y))) * w;
+	c *= mix(0.62, 1.0, smoothstep(0.0, 0.007 + px, d));
+	h += 0.005 * smoothstep(0.0, 0.012, d);
+	rough = 0.42 + 0.3 * worn;
+}
+
+// Tomettes de Provence : hexagones de terre cuite, cirés, chacun sa cuisson.
+void ground_tomette(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
+	vec2 s = vec2(1.0, 1.7320508);
+	vec2 p = g / 0.26;
+	vec2 a = mod(p, s) - s * 0.5;
+	vec2 b = mod(p - s * 0.5, s) - s * 0.5;
+	vec2 f = dot(a, a) < dot(b, b) ? a : b;
+	vec2 id = p - f;
+	vec2 q = abs(f);
+	float d = 0.5 - max(q.x, dot(q, normalize(s)));
+	float k = hash(floor(id * 4.0 + 0.5));
+	vec4 mid = tex(g, 0.5, px);
+	c *= mix(vec3(0.78, 0.7, 0.68), vec3(1.16, 1.1, 1.0), k) * (0.88 + 0.22 * mid.r);
+	c *= mix(0.5, 1.0, smoothstep(0.0, 0.05 + px * 2.0, d));
+	h += 0.012 * smoothstep(0.0, 0.12, d);
+	rough = 0.36 + 0.3 * mid.g;
+}
+
 // Peinture au sol : écaillée, elle laisse voir le bitume.
 void ground_marking(vec2 g, float px, inout vec3 c, inout float h, inout float rough) {
 	vec4 mid = tex(g.yx, 0.3, px);
@@ -623,7 +706,7 @@ vec3 bump(vec3 n, vec3 v, float h) {
 
 void fragment() {
 #ifdef CUTAWAY
-	if (!IN_SHADOW_PASS && cut_radius > 0.05 && int(pat + 0.5) == 8 && wpos.y > cut_focus.y + 1.3) {
+	if (!IN_SHADOW_PASS && cut_radius > 0.05 && (int(pat + 0.5) == 8 || (cut_radius > 7.0 && int(pat + 0.5) == 7)) && wpos.y > cut_focus.y + 1.3) {
 		vec3 ax = cut_focus - cut_cam;
 		float len = length(ax);
 		ax /= len;
@@ -648,7 +731,7 @@ void fragment() {
 	float n = noise(g * 1.3) * 0.5 + noise(g * 4.0) * 0.3 + noise(g * 11.0) * 0.2;
 	// Taille d'un pixel au sol : les détails trop fins pour l'écran s'effacent (pas de fourmillement).
 	float px = clamp(length(fwidth(g)) * 0.7, 0.002, 1.0);
-	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || p == 33 || p == 34;
+	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || (p >= 33 && p <= 38);
 	bool soil = detailed && wnrm.y > 0.3;
 	float hh = 0.0;
 	if (soil) {
@@ -668,6 +751,10 @@ void fragment() {
 		else if (p == 21) { ground_rock(g, px, big, c, hh, rough); }
 		else if (p == 22) { ground_tiles(g, px, c, hh, rough); }
 		else if (p == 23) { ground_parquet(g, px, c, hh, rough); }
+		else if (p == 35) { ground_marble(g, px, c, hh, rough); }
+		else if (p == 36) { ground_chevron(g, px, c, hh, rough); }
+		else if (p == 37) { ground_cement(g, px, c, hh, rough); }
+		else if (p == 38) { ground_tomette(g, px, c, hh, rough); }
 		else if (p == 24) { ground_marking(g, px, c, hh, rough); }
 		else if (p == 31) { ground_setts(g, px, big, c, hh, rough); }
 		else if (p == 33) { c = setts(g, vec2(0.42, 0.3), c, 0.0, px, 11.0, hh); c *= 0.9 + 0.2 * big.r; }

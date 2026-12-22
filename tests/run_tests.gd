@@ -103,6 +103,7 @@ const GROUPS := [
 	["Saut", "jump"],
 	["Mouvements lissés", "glide"],
 	["Décor sur un autre cœur", "decor_thread"],
+	["Intérieurs des boutiques", "rooms"],
 	["Voitures abîmées", "car_damage"],
 	["Mobilier de rue", "street_props"],
 	["Corps et tonneaux", "bodies_and_rolls"],
@@ -2139,6 +2140,57 @@ func _test_decor_thread() -> void:
 	check(aside._task < 0, "on quitte en plein travail : le constructeur s'arrête proprement")
 	here.root.queue_free()
 	aside.root.queue_free()
+
+
+## Intérieurs en maison de poupée : chaque lieu a son ambiance, ses modèles existent, rien d'affiché ne gêne le
+## passage, et les murs s'abaissent du côté de la caméra seulement.
+func _test_rooms() -> void:
+	const D := preload("res://data/rooms.gd")
+	PlantKit._load()
+	var known := PlantKit._models
+	for name: String in D.THEMES:
+		var t: Dictionary = D.THEMES[name]
+		var list: Array = t.walls + t.tops + t.get("island", []) + t.get("counter", []) + [t.get("back", "rm_shelf_0"), t.get("cold", "rm_fridge_0")]
+		check(list.all(func(m): return known.has(m)), "ambiance « %s » : tous ses modèles existent" % name)
+		check(t.walls.all(func(m): return D.HANG.has(m)) and MeshKit.PATTERN.has(t.floor), "ambiance « %s » : murs et sol connus" % name)
+	for m: String in D.HANG:
+		var deep := 0.0
+		for part: Dictionary in known[m]:
+			for v: Vector3 in part.arrays[Mesh.ARRAY_VERTEX]:
+				deep = maxf(deep, v.z)
+		check(deep < 0.36, "%s : contre le mur (%.2f m)" % [m, deep])
+	var w := ZoneWorld.new(load("res://data/city.gd").build())
+	var b := WorldBuilder.new(w)
+	root.add_child(b.build())
+	var shops := w.interiors.filter(func(it): return not it.def.has("hangar"))
+	check(b.rooms.rooms.size() == shops.size() and shops.size() >= 19, "toutes les boutiques ont leur intérieur (%d)" % shops.size())
+	var never := func(_k: int) -> bool: return false
+	for r: Dictionary in b.rooms.rooms:
+		var id := String(r.it.def.id)
+		check(D.PLACES.has(id) or r.it.def.has("heist"), "%s : une ambiance choisie" % id)
+		var t0 := Time.get_ticks_usec()
+		b.rooms.compose(r)
+		var spent := (Time.get_ticks_usec() - t0) / 1000.0
+		var base: Mesh = r.parts.base
+		var box := base.get_aabb()
+		var rect: Rect2 = (r.rect as Rect2).grow(0.45)
+		check(rect.encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)), "%s : rien ne dépasse des murs" % id)
+		b.rooms.place(r, b.root)
+		check(r.pans.size() == 4 and r.walls.size() == 3, "%s : quatre côtés, façade à part (%.0f ms)" % [id, spent])
+	# Vue de dedans, caméra au sud : le mur du sud s'abaisse, celui du nord reste ; dehors, tout se relève.
+	var bank: Dictionary = b.rooms.rooms.filter(func(r): return r.it.def.id == "mairie")[0]
+	var c: Vector2 = bank.it.inner.get_center()
+	for i in 90:
+		b.rooms.update(c, bank.it, Vector2(0, 1), never, 1.0 / 60)
+	var pan := func(o: Vector2) -> Dictionary: return bank.pans.filter(func(p): return p.out == o)[0]
+	check(pan.call(Vector2(0, 1)).level == 0.0 and pan.call(Vector2(0, -1)).level == 1.0, "dedans : le mur côté caméra s'abaisse, celui du fond reste")
+	check(bank.lights.visible and b.rooms.indoors == 1.0, "dedans : les lampes de la pièce sont allumées")
+	for i in 90:
+		b.rooms.update(c + Vector2(0, 30), null, Vector2(0, 1), never, 1.0 / 60)
+	check(bank.pans.all(func(p): return p.level == 1.0) and not bank.lights.visible and b.rooms.indoors == 0.0, "dehors : murs relevés, lampes éteintes")
+	b.rooms.update(c + Vector2(0, 400), null, Vector2(0, 1), never, 1.0 / 60)
+	check(not bank.node.visible and bank.walls.values().all(func(n): return n.visible), "de loin : la pièce est cachée, ses murs restent")
+	b.root.queue_free()
 
 
 func _test_car_damage() -> void:

@@ -6,6 +6,7 @@ extends RefCounted
 ## et ruelles (tools/blender/city.py → assets/models/city_kit.glb), port de commerce (tools/blender/port.py →
 ## assets/models/port_kit.glb), campagne (tools/blender/rural.py → assets/models/rural_kit.glb).
 ## habillage des rues refaites (tools/blender/refit.py → assets/models/refit_kit.glb).
+## intérieurs en maison de poupée (tools/blender/rooms.py → assets/models/rooms_kit.glb).
 ## Les modèles sont lus une fois puis ajoutés au maillage fusionné du décor (MeshKit) :
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
@@ -13,7 +14,7 @@ const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building
 	"res://assets/models/characters.glb", "res://assets/models/street_kit.glb",
 	"res://assets/models/city_kit.glb", "res://assets/models/port_kit.glb",
 	"res://assets/models/rural_kit.glb", "res://assets/models/police_kit.glb",
-	"res://assets/models/refit_kit.glb"]
+	"res://assets/models/refit_kit.glb", "res://assets/models/rooms_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
 	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7,

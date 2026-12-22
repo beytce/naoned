@@ -16,7 +16,7 @@ const SPEED := 2.8
 const SPEED_CAR := 5.0
 const HOLD := 0.7
 ## Autour du joueur, le bout de rue que l'on veut voir : rayon et écart entre les points (m).
-const VIEW := {"foot": [16.0, 4.0], "car": [24.0, 6.0], "inside": [0.0, 4.0], "hall": [0.0, 4.0], "crane": [0.0, 4.0], "boat": [0.0, 4.0]}
+const VIEW := {"foot": [16.0, 4.0], "car": [24.0, 6.0], "inside": [10.0, 2.5], "hall": [0.0, 4.0], "crane": [0.0, 4.0], "boat": [0.0, 4.0]}
 ## Temps de calcul par image (µs) : le choix est refait en continu, un peu à chaque image.
 const BUDGET := 700
 const CELL := 32.0
@@ -116,8 +116,12 @@ func raise_all() -> void:
 	_animate(10.0, SPEED)
 
 
+var _indoor := false
+
+
 func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, height: Callable) -> void:
 	_todo = 0
+	_indoor = mode == "inside"
 	_found.clear()
 	_near.clear()
 	var view: Array = VIEW.get(mode, VIEW.foot)
@@ -145,9 +149,13 @@ func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, 
 	for i in range(-n, n + 1):
 		for j in range(-n, n + 1):
 			var q := middle + Vector2(i, j) * float(view[1])
-			if q.distance_to(middle) > view[0] or not street.call(q):
+			if not street.call(q) or (not _indoor and q.distance_to(middle) > view[0]):
 				continue
 			var open := true
+			if _indoor:
+				# Dans une boutique, les points sont ceux de la salle : ses voisines s'écartent toutes.
+				_samples.append(Vector3(q.x, y + 0.3, q.y))
+				continue
 			for k in _near:
 				if _span(houses[k], p, q).x < 1.0:
 					open = false
@@ -222,7 +230,12 @@ func _judge(i: int, cam: Vector3) -> void:
 			break
 	var next := Vector3(_ahead.x, _ahead_y, _ahead.y)
 	var shift := Vector3(_ahead.x - _samples[0].x, 0.0, _ahead.y - _samples[0].z)
-	if hides(h, _samples[0], cam, 1) or hides(h, next, cam + shift, 1):
+	if _indoor and out == 1:
+		for s in _samples:
+			if hides(h, s, cam, 1):
+				out = 2
+				break
+	elif hides(h, _samples[0], cam, 1) or hides(h, next, cam + shift, 1):
 		out = 2
 	_found[i] = out
 

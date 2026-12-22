@@ -782,6 +782,8 @@ func _setup_environment() -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.08
+	# (Les paravents des boutiques n'arrêtent que leur lampe : voir Rooms.)
+	_sun.shadow_caster_mask = 0xFFFFF & ~Rooms.BLIND_LAYER
 	_sun.shadow_normal_bias = 2.6
 	_sun.shadow_blur = 1.5
 	_sun.light_angular_distance = 0.0
@@ -3235,9 +3237,17 @@ func _process(delta: float) -> void:
 			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
 		iv.shut = target == 1.0 and iv.opacity > 0.998 and iv.walls.all(func(w): return w.opacity > 0.998)
 
+	# Dans une boutique, rien ne cache le joueur : pas de silhouette à travers les battants et les meubles.
+	if player.model.xray() == (_interior != null) and not player.driven:
+		player.model.set_xray(_interior == null)
+	if _interior != null:
+		_decor.set_room(_interior.inner)
+	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.sink.shop_hides, delta)
+
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
 	_sky.weather(weather.clouds, weather.rain, weather.wet, weather.wind, flash)
+	_sky.indoors(_decor.rooms.indoors)
 	# Reflets de la carrosserie et des yeux : le ciel du moment.
 	CharacterModel.set_sky(_env.background_color)
 	VehicleModel.set_sky(_env.background_color)
@@ -3423,6 +3433,7 @@ func _focus_lens() -> void:
 	_lens = move_toward(_lens, 0.45 if police.stars > 0 else 1.0, get_process_delta_time())
 	mat.set_shader_parameter("blur", Settings.blur * _lens if _quality > 0 else 0.0)
 	mat.set_shader_parameter("night", smoothstep(2.0, 3.0, _sky.moment))
+	mat.set_shader_parameter("room", _decor.rooms.indoors)
 
 
 var _lens := 1.0
@@ -3451,6 +3462,8 @@ func _set_quality(level: int) -> void:
 	_quality = level
 	# Qualité basse : on retire l'herbe en touffes et les tuiles sculptées (beaucoup de petits triangles).
 	_decor.set_fine_detail(level > 0)
+	# La lampe principale des boutiques porte des ombres (rendu moderne).
+	_decor.rooms.shadows = modern and level > 0
 	# En qualité basse, le rendu moderne garde ses couleurs (sans flou) : elles ne coûtent presque rien.
 	_tilt.visible = level > 0 or modern
 	_lanterns.set_count([0, 14, 26][level] if modern else 0)

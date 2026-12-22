@@ -17,6 +17,7 @@ var _groups := {}
 var _built_version := -1
 var _cone_mat: StandardMaterial3D
 var _cone_hot: StandardMaterial3D
+var _glass: StandardMaterial3D
 var _alarm_t := 0.0
 
 
@@ -24,8 +25,14 @@ func _init(h: Heists, mat: Material) -> void:
 	heists = h
 	material = mat
 	name = "Casses"
-	_cone_mat = _flat_mat(Color(1.0, 0.2, 0.15, 0.3))
-	_cone_hot = _flat_mat(Color(1.0, 0.1, 0.05, 0.55))
+	_cone_mat = _flat_mat(Color(1.0, 0.25, 0.16, 0.13))
+	_cone_hot = _flat_mat(Color(1.0, 0.1, 0.05, 0.3))
+	for m: StandardMaterial3D in [_cone_mat, _cone_hot]:
+		m.vertex_color_use_as_albedo = true
+	_glass = MeshKit.mat(Color.WHITE).duplicate()
+	_glass.albedo_color = Color(0.86, 0.95, 0.94, 0.16)
+	_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glass.roughness = 0.1
 
 
 static func _flat_mat(c: Color) -> StandardMaterial3D:
@@ -97,7 +104,6 @@ func _build(site: Dictionary) -> Node3D:
 	var def: Dictionary = site.it.def
 	var inner: Rect2 = site.it.inner
 	var middle := inner.get_center()
-	var paint := {"paint": Color(def.roof_color)}
 	# Vitrines
 	for sc: Dictionary in site.showcases:
 		var r: Rect2 = sc.rect
@@ -110,8 +116,11 @@ func _build(site: Dictionary) -> Node3D:
 			ry = 0.0 if middle.y > c.y else PI
 		else:
 			ry = PI / 2 if middle.x > c.x else -PI / 2
-		_put(g, "showcase_1" if sc.broken else "showcase_0",
-			Transform3D(Basis(Vector3.UP, ry).scaled_local(Vector3(long, 1, depth)), Vector3(c.x, FLOOR, c.y)), paint)
+		_put(g, "rm_showcase_1" if sc.broken else "rm_showcase_0",
+			Transform3D(Basis(Vector3.UP, ry).scaled_local(Vector3(long, 1, depth)), Vector3(c.x, FLOOR, c.y)), {"paint": Color(String(Rooms.D.of(def).paint))})
+		if not sc.broken:
+			_box(g, Vector3(c.x, FLOOR + 1.06, c.y), Vector3(r.size.x - 0.02, 0.39, r.size.y - 0.02), _glass)
+			(g.get_child(-1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Portes
 	var vault := heists.door_rect(site, "vault_door")
 	for kind in ["gate", "staff_door", "vault_door"]:
@@ -211,7 +220,7 @@ func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2) -> void
 	var label := Label3D.new()
 	label.text = "SALLE DES COFFRES"
 	label.font_size = 64
-	label.pixel_size = 0.006
+	label.pixel_size = 0.0045
 	label.outline_size = 10
 	label.modulate = Color("#ffe9a8")
 	label.outline_modulate = Color("#2b2f36")
@@ -255,7 +264,8 @@ static func _outward(def: Dictionary) -> Vector2:
 	return {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(def.door.side)]
 
 
-## Champ de vision d'une caméra : un éventail rouge sur le sol, coupé aux murs de la boutique.
+## Champ de vision d'une caméra : un éventail rouge sur le sol, coupé aux murs de la boutique ; à peine teinté,
+## cerné d'un trait net (on lit où passer sans que la salle vire au rouge).
 func _cone(p: Vector2, dir: float, inner: Rect2, hot: bool) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -275,10 +285,20 @@ func _cone(p: Vector2, dir: float, inner: Rect2, hot: bool) -> MeshInstance3D:
 		pts.append(p + d * t)
 	var y := FLOOR + 0.03
 	st.set_normal(Vector3.UP)
+	var put := func(q: Vector2, a: float, up := 0.0) -> void:
+		st.set_color(Color(1, 1, 1, a))
+		st.add_vertex(Vector3(q.x, y + up, q.y))
 	for i in steps:
-		st.add_vertex(Vector3(p.x, y, p.y))
-		st.add_vertex(Vector3(pts[i].x, y, pts[i].y))
-		st.add_vertex(Vector3(pts[i + 1].x, y, pts[i + 1].y))
+		put.call(p, 1.0)
+		put.call(pts[i], 0.35)
+		put.call(pts[i + 1], 0.35)
+	var line: Array[Vector2] = [p]
+	line.append_array(pts)
+	line.append(p)
+	for i in line.size() - 1:
+		var side := (line[i + 1] - line[i]).normalized().orthogonal() * 0.025
+		for q: Vector2 in [line[i] - side, line[i + 1] - side, line[i + 1] + side, line[i] - side, line[i + 1] + side, line[i] + side]:
+			put.call(q, 3.4, 0.004)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	# Boîte englobante épaissie : une surface parfaitement plate peut être écartée à l'affichage.

@@ -102,3 +102,17 @@ func weather(clouds: float, rain: float, wet: float, wind: float, flash := 0.0) 
 		m.set_shader_parameter("rain", rain)
 		m.set_shader_parameter("wind", wind)
 		m.set_shader_parameter("sky_tint", tint)
+
+
+## Dans une boutique (k : 0 dehors … 1 dedans, après apply et weather) : la rue baisse d'un ton, la pièce est
+## éclairée par ses lampes (Rooms).
+func indoors(k: float) -> void:
+	if k <= 0.0:
+		return
+	sun.light_energy *= 1.0 - 0.35 * k
+	fill.light_energy *= 1.0 - 0.6 * k
+	# (Navigateur : contrastes plus durs, la salle garde sa lumière d'ambiance.)
+	env.ambient_light_energy *= 1.0 - (0.38 if RenderingServer.get_rendering_device() else -0.25) * k
+	env.ambient_light_color = env.ambient_light_color.lerp(Color("#b9a3c4"), 0.6 * k)
+	env.fog_density *= 1.0 - 0.6 * k
+	env.tonemap_exposure = lerpf(env.tonemap_exposure, 0.95, k)

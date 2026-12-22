@@ -11,6 +11,9 @@ uniform vec2 focus = vec2(0.5, 0.54);
 // 0 le jour … 1 la nuit : les couleurs se calment, le contraste aussi.
 uniform float night = 0.0;
 
+// Dans une boutique (1) : la zone nette couvre toute la salle.
+uniform float room = 0.0;
+
 const vec2 TAPS[16] = vec2[](
 	vec2(0.177, 0.177), vec2(-0.424, 0.106), vec2(0.351, -0.429), vec2(0.057, 0.659),
 	vec2(-0.541, -0.516), vec2(0.810, 0.177), vec2(-0.615, 0.644), vec2(0.103, -0.962),
@@ -23,8 +26,8 @@ void fragment() {
 	vec3 col = textureLod(screen_tex, uv, 0.0).rgb;
 	float dy = uv.y - focus.y;
 	float dx = abs(uv.x - focus.x);
-	float tall = smoothstep(0.24, 0.6, dy < 0.0 ? -dy : dy * 1.15);
-	float side = smoothstep(0.3, 0.6, dx) * 0.75;
+	float tall = smoothstep(mix(0.24, 0.42, room), mix(0.6, 0.85, room), dy < 0.0 ? -dy : dy * mix(1.15, 1.35, room));
+	float side = smoothstep(mix(0.3, 0.42, room), 0.6, dx) * 0.75;
 	// Le joueur et ce qui l'entoure restent parfaitement nets.
 	float band = clamp(length(vec2(tall, side)), 0.0, 1.0) * blur;
 	if (band > 0.01) {

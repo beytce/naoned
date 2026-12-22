@@ -1,0 +1,658 @@
+class_name Rooms
+extends RefCounted
+## Les intérieurs en maison de poupée (étape 33 C) : sol, murs habillés, meubles, lampes. Affichage seulement ;
+## l'allure de chaque lieu est dans data/rooms.gd, les modèles dans tools/blender/rooms.py.
+##
+## Chaque pièce est construite quand on s'en approche (compose, qui peut tourner sur l'autre cœur, puis place),
+## et cachée de loin. Vue de dedans : la façade s'efface (WorldBuilder), les murs qui gênent la caméra
+## s'abaissent jusqu'à une plinthe, un toit invisible arrête le soleil et les lampes prennent le relais.
+
+const D := preload("res://data/rooms.gd")
+const FLOOR := 0.3
+const WALL := ZoneWorld.WALL
+const P := MeshKit.PATTERN
+## Distance (m) où une pièce est construite, puis montrée.
+const NEAR := 48.0
+## Distance (m) à laquelle on devine la salle par la porte.
+const PEEK := 14.0
+## Hauteur des cloisons : lambris ou acier, puis verre ou barreaux jusqu'en haut.
+const LOW := 1.15
+const TOP := 2.05
+## Ce qui reste d'un mur abaissé (part de sa hauteur).
+const STUB := 0.1
+## Calque des écrans qui n'arrêtent que la lampe principale (elle est plus haut que le toit).
+const BLIND_LAYER := 1 << 14
+const SHELL_LAYER := 1 << 15
+## Calque du décor de la ville : la lampe d'une pièce n'a pas à redessiner toute la rue pour ses ombres.
+const DECOR_LAYER := 1 << 13
+const OUT := {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}
+
+var material: ShaderMaterial
+var glass: StandardMaterial3D
+## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
+var rooms: Array[Dictionary] = []
+## Part de « dedans » du joueur (0 dehors … 1) : le jour baisse, les lampes montent (SkyLight.indoors).
+var indoors := 0.0
+var shadows := RenderingServer.get_rendering_device() != null
+var modern := RenderingServer.get_rendering_device() != null
+
+
+func _init(decor: ShaderMaterial) -> void:
+	material = decor.duplicate()
+	# Dedans, les abat-jour sont toujours allumés, et il ne pleut pas.
+	material.set_shader_parameter("night", 0.8)
+	material.set_shader_parameter("wetness", 0.0)
+	glass = StandardMaterial3D.new()
+	glass.albedo_color = Color(0.82, 0.92, 0.88, 0.2)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.15
+	glass.metallic_specular = 0.7
+
+
+func add(it: Dictionary, y: float) -> Dictionary:
+	var r := {"it": it, "theme": D.of(it.def), "y": y, "node": null, "parts": {}, "pans": [], "lamps": [], "inside": 0.0,
+		"rect": Rect2(it.def.x, it.def.y, it.def.w, it.def.h)}
+	rooms.append(r)
+	return r
+
+
+static func _far(r: Dictionary, p: Vector2) -> float:
+	return WorldBuilder._rect_distance(r.rect, p)
+
+
+## La pièce la plus proche encore à construire ({} : aucune).
+func next(p: Vector2, reach := NEAR) -> Dictionary:
+	var best := {}
+	var bd := reach
+	for r in rooms:
+		if r.node == null and _far(r, p) < bd:
+			bd = _far(r, p)
+			best = r
+	return best
+
+
+# ———————————————————————— Construction ————————————————————————
+
+## Les sommets de la pièce (aucun nœud : peut tourner sur l'autre cœur).
+func compose(r: Dictionary) -> void:
+	var d: Dictionary = r.it.def
+	var t: Dictionary = r.theme
+	var kit := MeshKit.new()
+	var panes := MeshKit.new()
+	kit.frame = Transform3D(Basis(), Vector3(0, r.y, 0))
+	panes.frame = kit.frame
+	kit.ground = r.y + FLOOR
+	_floor(kit, r.it, t)
+	_furnish(kit, panes, r.it, t)
+	var pans := []
+	var count := [0]
+	# Les tableaux vont d'abord au mur du fond, le mieux vu.
+	var sides := ["n", "w", "e", "s"]
+	for side: String in sides:
+		pans.append(_pan(r.it, t, side, r.y, count))
+	r.parts = {"base": kit.build(), "glass": null if panes.is_empty() else panes.build(), "pans": pans}
+
+
+func _floor(kit: MeshKit, it: Dictionary, t: Dictionary) -> void:
+	var d: Dictionary = it.def
+	var inner: Rect2 = it.inner
+	kit.box(d.x + d.w / 2.0, 0, d.y + d.h / 2.0, d.w + 0.2, FLOOR, d.h + 0.2, Color("#c9b592"), 0.05)
+	var kind := String(t.floor)
+	var a := Color(String(t.tiles[0]))
+	var b := Color(String(t.tiles[-1]))
+	kit.pattern = P[kind]
+	var step: float = {"marble": 0.9, "tiles": 0.5}.get(kind, 0.0)
+	if step == 0.0:
+		# Le motif est dessiné par le shader ; la 2e couleur des carreaux de ciment entoure la pièce en frise.
+		var edge := 0.0
+		if t.tiles.size() > 1:
+			edge = 0.45
+			kit.pattern = P.tiles
+			_slab(kit, inner, b)
+			kit.pattern = P[kind]
+		_slab(kit, inner.grow(-edge), a, 0.004 if edge > 0.0 else 0.0)
+	else:
+		for ix in range(floori(inner.position.x / step), ceili(inner.end.x / step)):
+			for iy in range(floori(inner.position.y / step), ceili(inner.end.y / step)):
+				_slab(kit, Rect2(ix * step, iy * step, step, step).intersection(inner), b if posmod(ix + iy, 2) else a)
+	kit.pattern = P.plain
+	# Paillasson, puis chemin de tapis de la porte au comptoir.
+	var out: Vector2 = OUT[String(d.door.side)]
+	var gate: Vector2 = it.door_outside - out * (0.5 + WALL)
+	var across := Vector2(out.y, out.x).abs()
+	var w: float = d.door.width
+	_mat(kit, gate - out * 0.75, across * (w + 0.1) + out.abs() * 0.8, Color("#6a5236"), 0.02)
+	if String(t.get("runner", "")) != "":
+		var len := (inner.size.y if out.x == 0.0 else inner.size.x) - 2.4
+		for f: Dictionary in d.furniture:
+			if String(f.kind) in ["bank_counter", "counter"]:
+				var c := Rect2(f.x, f.y, f.w, f.h)
+				len = minf(len, absf((c.get_center() - gate).dot(out)) - absf((c.size / 2.0).dot(out)) - 1.5)
+		var ry := 0.0 if out.y == 0.0 else PI / 2.0
+		var n := maxi(1, roundi(len))
+		for k in n:
+			var c := gate - out * (1.3 + (k + 0.5) * len / n)
+			PlantKit.place(kit, "rm_runner_0", Vector3(c.x, FLOOR, c.y), ry, Vector3(len / n, 1, 1.5), 1.0, {"paint": Color(String(t.runner))})
+
+
+func _slab(kit: MeshKit, r: Rect2, color: Color, up := 0.0) -> void:
+	if not r.has_area():
+		return
+	var v := PackedVector3Array()
+	var y := FLOOR + 0.012 + up
+	for q: Vector2 in [r.position, Vector2(r.end.x, r.position.y), r.end, r.position, r.end, Vector2(r.position.x, r.end.y)]:
+		v.append(Vector3(q.x, y, q.y))
+	var n := PackedVector3Array()
+	n.resize(6)
+	n.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_NORMAL] = n
+	kit.add_arrays(arrays, Transform3D.IDENTITY, color)
+
+
+func _mat(kit: MeshKit, c: Vector2, size: Vector2, color: Color, h: float) -> void:
+	kit.box(c.x, FLOOR, c.y, size.x, h + 0.012, size.y, color, 0.01)
+	kit.box(c.x, FLOOR, c.y, size.x - 0.16, h + 0.016, size.y - 0.16, color.lightened(0.14), 0.01)
+
+
+## Un mur vu de dedans, dans son propre repère (x le long du mur, z vers la salle, y = 0 au bas du mur).
+func _pan(it: Dictionary, t: Dictionary, side: String, y0: float, count: Array) -> Dictionary:
+	var d: Dictionary = it.def
+	var inner: Rect2 = it.inner
+	var out: Vector2 = OUT[side]
+	var into := -out
+	var ry := atan2(into.x, into.y)
+	var along := Vector2(cos(ry), -sin(ry))
+	var mid := inner.get_center() + out * absf((inner.size / 2.0).dot(out))
+	var L := absf(inner.size.dot(along))
+	var H := float(d.height)
+	var kit := MeshKit.new()
+	kit.ground = y0 + FLOOR
+	var put := func(model: String, x: float, y := FLOOR, paint := {}) -> void:
+		PlantKit.place(kit, model, Vector3(x, y, 0.0), 0.0, Vector3.ONE, 1.0, paint)
+	# Porte : le lambris s'arrête à ses bords, le mur passe au-dessus.
+	var gap := Vector2(INF, INF)
+	if side == String(d.door.side):
+		var g: float = (it.door_outside - mid).dot(along)
+		gap = Vector2(g - float(d.door.width) / 2.0 - 0.06, g + float(d.door.width) / 2.0 + 0.06)
+	var spans: Array[Vector2] = [Vector2(-L / 2.0, L / 2.0)]
+	if gap.x != INF:
+		spans = [Vector2(-L / 2.0, gap.x), Vector2(gap.y, L / 2.0)]
+	var wall := Color(String(t.wall))
+	var trim := Color(String(t.rail))
+	var low: float = LOW if String(t.wains) != "" else 0.0
+	for s in spans:
+		var w := s.y - s.x
+		if w < 0.05:
+			continue
+		var c := (s.x + s.y) / 2.0
+		kit.pattern = P.plaster
+		kit.box(c, FLOOR + low, 0.0, w, H - FLOOR - low, 0.04, wall)
+		kit.pattern = P.plain
+		if t.has("stripe"):
+			var n := maxi(1, roundi(w / 0.36))
+			for k in range(0, n, 2):
+				kit.box(s.x + (k + 0.5) * w / n, FLOOR + low, 0.004, w / n, H - FLOOR - low - 0.1, 0.04, Color(String(t.stripe)))
+		if low > 0.0:
+			var wains := Color(String(t.wains))
+			kit.pattern = P.wood
+			kit.box(c, FLOOR, 0.0, w, low, 0.09, wains)
+			var n := maxi(1, roundi(w / 0.95))
+			for k in n:
+				kit.box(s.x + (k + 0.5) * w / n, FLOOR + 0.26, 0.05, w / n - 0.16, low - 0.42, 0.03, wains.lightened(0.09), 0.012)
+				kit.box(s.x + (k + 0.5) * w / n, FLOOR + 0.34, 0.066, w / n - 0.32, low - 0.58, 0.02, wains.darkened(0.12), 0.008)
+			kit.box(c, FLOOR + low - 0.04, 0.03, w, 0.09, 0.14, trim, 0.02)
+			kit.pattern = P.plain
+		kit.box(c, FLOOR, 0.03, w, 0.15, 0.12, (Color(String(t.wains)) if low > 0.0 else trim).darkened(0.2), 0.02)
+		kit.box(c, H - 0.24, 0.04, w, 0.09, 0.14, trim, 0.02)
+		kit.box(c, H - 0.12, 0.07, w, 0.12, 0.22, trim.lightened(0.08), 0.03)
+	if gap.x != INF:
+		var c := (gap.x + gap.y) / 2.0
+		var w := gap.y - gap.x
+		kit.box(c, 2.55, 0.0, w, H - 2.55, 0.04, wall)
+		kit.box(c, H - 0.12, 0.07, w, 0.12, 0.22, trim.lightened(0.08), 0.03)
+		for x: float in [gap.x, gap.y]:
+			kit.box(x, FLOOR, 0.05, 0.14, 2.35, 0.16, trim, 0.02)
+		kit.box(c, 2.5, 0.05, w + 0.3, 0.16, 0.18, trim, 0.02)
+		_shop_windows(kit, spans, trim)
+	var lamps: Array[Vector3] = []
+	_hang(kit, it, t, mid, along, into, L, gap, put, count, lamps)
+	return {"mesh": kit.build(), "ry": ry, "mid": mid, "out": out, "side": side, "len": L, "lamps": lamps}
+
+
+## La vitrine vue de dedans : petits bois et brise-bise de lin.
+func _shop_windows(kit: MeshKit, spans: Array[Vector2], trim: Color) -> void:
+	for s in spans:
+		var w := s.y - s.x - 0.8
+		if w < 0.9:
+			continue
+		var c := (s.x + s.y) / 2.0
+		kit.box(c, 0.95, 0.03, w, 1.65, 0.1, trim, 0.02)
+		var n := maxi(1, roundi(w / 0.9))
+		for k in n:
+			kit.box(c - w / 2.0 + (k + 0.5) * w / n, 1.03, 0.06, w / n - 0.12, 1.49, 0.06, Color("#a9c4c8"))
+			kit.box(c - w / 2.0 + (k + 0.5) * w / n, 1.03, 0.075, w / n - 0.1, 0.62, 0.06, Color("#efe4cc"), 0.02)
+
+
+## Ce qui pend au mur : on avance le long du mur, une place tous les 1,9 m, appliques entre deux places.
+func _hang(kit: MeshKit, it: Dictionary, t: Dictionary, mid: Vector2, along: Vector2, into: Vector2, L: float, gap: Vector2, put: Callable, count: Array, lamps: Array[Vector3]) -> void:
+	# Ce qui est contre ce mur : [début, fin, haut ?].
+	var taken := []
+	for f: Dictionary in it.def.furniture:
+		var r := Rect2(f.x, f.y, f.w, f.h)
+		var c := r.get_center() - mid
+		var half := absf((r.size / 2.0).dot(into))
+		if c.dot(into) - half < 0.75 and String(f.kind) != "rug":
+			var a := absf((r.size / 2.0).dot(along))
+			var tall: bool = f.kind in D.TALL or (f.kind == "shelf" and c.dot(into) - half < 0.55) or f.kind in ["wall", "staff_door", "vault_door"]
+			taken.append([c.dot(along) - a, c.dot(along) + a, tall])
+	if gap.x != INF:
+		taken.append([gap.x - 0.1, gap.y + 0.1, true])
+		# La vitrine prend tout le mur de façade : ni tableau ni radiateur.
+		taken.append([-L / 2.0, L / 2.0, true])
+	var clear := func(x: float, half: float, foot: bool) -> bool:
+		if absf(x) + half > L / 2.0 - 0.1:
+			return false
+		for k: Array in taken:
+			if (k[2] or foot) and x + half > k[0] and x - half < k[1]:
+				return false
+		return true
+	if t.get("crest", false) and into == Vector2(0, 1) and gap.x == INF:
+		put.call("w_crest_0", 0.0, FLOOR, {"paint": Color(String(t.paint))})
+		taken.append([-0.7, 0.7, true])
+	var n := maxi(1, floori((L - 0.4) / 1.9))
+	var step := (L - 0.4) / n
+	var list: Array = t.walls
+	var order := range(n)
+	# Du milieu vers les bords : le plus beau au centre.
+	order.sort_custom(func(a, b): return absf(a - (n - 1) / 2.0) < absf(b - (n - 1) / 2.0))
+	for k: int in order:
+		var x := -L / 2.0 + 0.2 + (k + 0.5) * step
+		for shot in list.size():
+			var model := String(list[(count[0] + shot) % list.size()])
+			var h: Array = D.HANG[model]
+			if clear.call(x, h[0], h[1] == "foot"):
+				put.call(model, x, FLOOR, {"paint": Color(String(t.paint))})
+				count[0] += shot + 1
+				taken.append([x - h[0], x + h[0], true])
+				break
+	for k in n + 1:
+		var x := -L / 2.0 + 0.2 + k * step
+		x = clampf(x, -L / 2.0 + 0.45, L / 2.0 - 0.45)
+		if k % 2 == 1 and clear.call(x, 0.17, false):
+			put.call("w_sconce_0", x)
+			lamps.append(Vector3(x, FLOOR + 2.2, 0.35))
+
+
+# ———————————————————————— Meubles ————————————————————————
+
+## Modules de 1 m bout à bout, façade tournée vers toward. pick(k, n) donne le modèle du k-ième module.
+## Renvoie {n, at: Callable(k) → centre, ry, front: Vector2, along: Vector2, step}.
+func _run(kit: MeshKit, f: Dictionary, toward: Vector2, pick: Callable, paint: Dictionary) -> Dictionary:
+	var r := Rect2(f.x, f.y, f.w, f.h)
+	var along_x := r.size.x >= r.size.y
+	var long := maxf(r.size.x, r.size.y)
+	var depth := minf(r.size.x, r.size.y)
+	var c := r.get_center()
+	var front := Vector2(0, 1.0 if toward.y > c.y else -1.0) if along_x else Vector2(1.0 if toward.x > c.x else -1.0, 0)
+	var ry := atan2(front.x, front.y)
+	var along := Vector2(cos(ry), -sin(ry))
+	var n := maxi(1, roundi(long))
+	var step := long / n
+	var at := func(k: float) -> Vector2: return c + along * (-long / 2.0 + (k + 0.5) * step)
+	for k in n:
+		var p: Vector2 = at.call(k)
+		PlantKit.place(kit, pick.call(k, n), Vector3(p.x, FLOOR, p.y), ry, Vector3(step, 1, depth), 1.0, paint)
+	return {"n": n, "at": at, "ry": ry, "front": front, "along": along, "step": step, "depth": depth}
+
+
+func _put(kit: MeshKit, model: String, p: Vector2, y: float, ry: float, paint := {}, k := 1.0) -> void:
+	PlantKit.place(kit, model, Vector3(p.x, y, p.y), ry, Vector3.ONE * k, 1.0, paint)
+
+
+func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary) -> void:
+	var d: Dictionary = it.def
+	var inner: Rect2 = it.inner
+	var middle := inner.get_center()
+	var door: Vector2 = it.door_outside
+	var paint := {"paint": Color(String(t.paint))}
+	var keeper := Vector2(d.keeper.x, d.keeper.y) if d.has("keeper") else middle
+	var vault := Rect2()
+	for f: Dictionary in d.furniture:
+		if f.kind == "vault_door":
+			vault = Rect2(f.x, f.y, f.w, f.h)
+	var tops: Array = t.tops
+	var turn := 0
+	for f: Dictionary in d.furniture:
+		var r := Rect2(f.x, f.y, f.w, f.h)
+		var c := r.get_center()
+		match String(f.kind):
+			"showcase", "gate", "staff_door", "vault_door":
+				pass
+			"counter", "bank_counter":
+				var bank: bool = f.kind == "bank_counter"
+				var kinds: Array = t.get("counter", ["rm_counter_0"])
+				var along0 := Vector2(1, 0) if r.size.x >= r.size.y else Vector2(0, 1)
+				# La caisse : le module devant le marchand.
+				var front := Vector2(door - c)
+				var at_till := func(k: int, n: int) -> bool:
+					var long := maxf(r.size.x, r.size.y)
+					var ry0 := atan2(0.0, signf(front.y)) if along0.x > 0.0 else atan2(signf(front.x), 0.0)
+					var al := Vector2(cos(ry0), -sin(ry0))
+					var x := (keeper - c).dot(al) + long / 2.0
+					return k == clampi(floori(x / (long / n)), 0, n - 1)
+				var pick := func(k: int, n: int) -> String:
+					if bank:
+						return "rm_bank_counter_1" if at_till.call(k, n) or (k + 1) % 3 == 0 else "rm_bank_counter_0"
+					return kinds[0] if at_till.call(k, n) else kinds[-1]
+				var run := _run(kit, f, door, pick, paint)
+				var top := FLOOR + (1.09 if bank else 1.03)
+				for k: int in run.n:
+					var p: Vector2 = run.at.call(k)
+					if at_till.call(k, run.n):
+						if d.id in ["mairie", "commissariat"]:
+							_put(kit, "t_papers_0", p + run.front * 0.05, top, run.ry)
+						elif not bank:
+							_put(kit, "t_till_0", p - run.front * 0.05, top, run.ry + PI)
+						continue
+					var model := String(tops[turn % tops.size()]) if not tops.is_empty() else ""
+					if model == "" or (kinds.size() > 1 and kinds[-1] == "rm_ice_0") or (not bank and k % 2 == 1 and run.n > 3):
+						continue
+					turn += 1
+					# Au guichet : du côté de l'employé, derrière la grille.
+					_put(kit, model, p - run.front * (0.24 if bank else -0.05), top, run.ry + (PI if bank else 0.0), paint)
+			"shelf":
+				var gapw := minf(minf(r.position.x - inner.position.x, inner.end.x - r.end.x), minf(r.position.y - inner.position.y, inner.end.y - r.end.y))
+				if gapw < 0.55 and t.has("back"):
+					_run(kit, f, middle, func(_k, _n): return t.back, paint)
+				else:
+					var kinds: Array = t.get("island", ["rm_shelf_0"])
+					_run(kit, f, middle, func(k, _n): return kinds[k % kinds.size()], paint)
+			"rack":
+				_run(kit, f, middle, func(_k, _n): return "rm_gunrack_0", paint)
+			"fridge":
+				_run(kit, f, middle, func(_k, _n): return t.get("cold", "rm_fridge_0"), paint)
+			"lockers":
+				_run(kit, f, middle, func(_k, _n): return "rm_lockers_0", paint)
+			"desk":
+				var run := _run(kit, f, door if d.get("id") != "mairie" else middle, func(_k, _n): return "rm_desk_0", paint)
+				var set := ["t_banker_0", "t_papers_0", "t_typewriter_0", "t_globe_0"]
+				for k: int in run.n:
+					if run.n > 3 and k % 2 == 1:
+						continue
+					_put(kit, set[(turn + k) % set.size()], (run.at as Callable).call(k), FLOOR + 0.797, run.ry + PI)
+				turn += 1
+			"bench":
+				_run(kit, f, middle, func(_k, _n): return "rm_bench_0", paint)
+			"cot":
+				_run(kit, f, middle, func(_k, _n): return "cot_0", {"paint": Color("#6f7a70")})
+			"bars":
+				_run(kit, f, middle, func(_k, _n): return "cell_bars_0", {})
+			"clothes":
+				_run(kit, f, middle, func(_k, _n): return "clothes_rack_0", {})
+			"fitting":
+				_run(kit, f, middle, func(_k, _n): return "fitting_0", paint)
+			"plant":
+				_put(kit, "rm_plant_%d" % (1 if String(t.floor) == "marble" else 0), c, FLOOR, c.x * 1.7)
+			"rug":
+				var wide := r.size.x >= r.size.y
+				PlantKit.place(kit, "rm_rug_0", Vector3(c.x, FLOOR + 0.012, c.y), 0.0 if wide else PI / 2.0,
+					Vector3(maxf(r.size.x, r.size.y) / 2.1, 1, minf(r.size.x, r.size.y) / 1.4), 1.0, {"paint": Color(String(t.get("rug", t.paint)))})
+			"wall":
+				_partition(kit, panes, r, vault, t)
+			"table":
+				if d.id == "mairie":
+					PlantKit.place(kit, "rm_model_0", Vector3(c.x, FLOOR, c.y), 0.0, Vector3(r.size.x / 3.1, 1, r.size.y / 2.1), 1.0, {"paint": Color("#3f5a48")})
+				else:
+					_put(kit, "cafe_table_0", c, FLOOR, PI / 2.0 - _face(f).angle())
+			_:
+				# Meubles à leur taille (studio, coiffeur), tournés comme le plan l'indique.
+				var colors: Dictionary = {"bed": {"paint": Color("#4f7480")}, "sofa": {"paint": Color("#a8603c")},
+					"barber_chair": {"paint": Color("#8a2f38")}}.get(f.kind, {})
+				_put(kit, String(f.kind) + "_0", c, FLOOR, PI / 2.0 - _face(f).angle(), colors)
+	# Tapis au milieu de la salle, là où rien n'est posé.
+	if t.has("rug") and not d.furniture.any(func(f): return f.kind == "rug"):
+		_free_rug(kit, it, Color(String(t.rug)))
+	if d.get("home", false):
+		_put(kit, "rm_floorlamp_0", Vector2(inner.position.x + 0.4, inner.end.y - 0.4) if not _busy(d, Vector2(inner.position.x + 0.4, inner.end.y - 0.4), 0.3) else Vector2(inner.end.x - 0.4, inner.end.y - 0.4), FLOOR, 0.0)
+
+
+static func _face(f: Dictionary) -> Vector2:
+	return Vector2(f.face[0], f.face[1]) if f.has("face") else Vector2(0, 1)
+
+
+static func _busy(d: Dictionary, p: Vector2, half: float) -> bool:
+	return d.furniture.any(func(f): return Rect2(f.x, f.y, f.w, f.h).grow(half).has_point(p))
+
+
+func _free_rug(kit: MeshKit, it: Dictionary, color: Color) -> void:
+	var inner: Rect2 = it.inner
+	for size: Vector2 in [Vector2(3.2, 2.2), Vector2(2.2, 3.2), Vector2(2.4, 1.7), Vector2(1.7, 2.4)]:
+		var best := Vector2.INF
+		var bd := INF
+		var x := inner.position.x + size.x / 2.0 + 0.3
+		while x < inner.end.x - size.x / 2.0 - 0.3:
+			var y := inner.position.y + size.y / 2.0 + 0.3
+			while y < inner.end.y - size.y / 2.0 - 0.3:
+				var r := Rect2(Vector2(x, y) - size / 2.0, size)
+				var dd := Vector2(x, y).distance_to(inner.get_center().lerp(it.door_outside, 0.25))
+				if dd < bd and not it.def.furniture.any(func(f): return r.intersects(Rect2(f.x, f.y, f.w, f.h).grow(0.15))):
+					bd = dd
+					best = Vector2(x, y)
+				y += 0.25
+			x += 0.25
+		if best != Vector2.INF:
+			var wide := size.x > size.y
+			PlantKit.place(kit, "rm_rug_0", Vector3(best.x, FLOOR + 0.012, best.y), 0.0 if wide else PI / 2.0,
+				Vector3(maxf(size.x, size.y) / 2.1, 1, minf(size.x, size.y) / 1.4), 1.0, {"paint": color})
+			return
+
+
+## Cloison : lambris à mi-hauteur puis verre (bureaux), ou acier puis barreaux (salle des coffres) : on voit
+## toujours ce qu'il y a derrière.
+func _partition(kit: MeshKit, panes: MeshKit, r: Rect2, vault: Rect2, t: Dictionary) -> void:
+	var c := r.get_center()
+	var along_x := r.size.x >= r.size.y
+	var long := maxf(r.size.x, r.size.y)
+	var thick := minf(r.size.x, r.size.y)
+	var box := func(x: float, y: float, w: float, h: float, dd: float, color: Color, round := 0.0) -> void:
+		var q := c + (Vector2(x, 0) if along_x else Vector2(0, x))
+		kit.box(q.x, y, q.y, w if along_x else dd, h, dd if along_x else w, color, round)
+	var steel: bool = vault.has_area() and (absf(vault.get_center().y - c.y) < 0.3 if along_x else absf(vault.get_center().x - c.x) < 0.3)
+	var body := Color("#7d8688") if steel else Color(String(t.wains) if String(t.wains) != "" else String(t.rail))
+	var trim := Color("#c79a45")
+	var n := maxi(1, roundi(long / 1.1))
+	kit.pattern = P.plain if steel else P.wood
+	box.call(0.0, FLOOR, long, LOW, thick, body)
+	for k in n:
+		var x := -long / 2.0 + (k + 0.5) * long / n
+		box.call(x, FLOOR + 0.24, long / n - 0.18, LOW - 0.42, thick + 0.05, body.lightened(0.1), 0.015)
+	box.call(0.0, FLOOR, long, 0.14, thick + 0.08, body.darkened(0.3), 0.015)
+	box.call(0.0, FLOOR + LOW, long, 0.07, thick + 0.1, Color(String(t.rail)) if not steel else body.darkened(0.25), 0.02)
+	kit.pattern = P.plain
+	if steel:
+		# Rivets, puis barreaux de laiton.
+		for k in n + 1:
+			var x := clampf(-long / 2.0 + k * long / n, -long / 2.0 + 0.05, long / 2.0 - 0.05)
+			box.call(x, FLOOR + LOW, 0.07, TOP - LOW + 0.05, 0.07, body.darkened(0.3))
+		var m := maxi(2, roundi(long / 0.16))
+		for k in m:
+			box.call(-long / 2.0 + (k + 0.5) * long / m, FLOOR + LOW, 0.026, TOP - LOW, 0.026, trim)
+	else:
+		for k in n + 1:
+			var x := clampf(-long / 2.0 + k * long / n, -long / 2.0 + 0.03, long / 2.0 - 0.03)
+			box.call(x, FLOOR + LOW, 0.05, TOP - LOW, 0.06, trim)
+		panes.box(c.x, FLOOR + LOW, c.y, long if along_x else 0.03, TOP - LOW, 0.03 if along_x else long, Color.WHITE)
+	box.call(0.0, FLOOR + TOP, long, 0.07, 0.12, trim if not steel else body.darkened(0.25), 0.02)
+
+
+# ———————————————————————— Pose dans la scène ————————————————————————
+
+## Les trois murs pleins (la façade est à WorldBuilder), visibles de loin : posés dès le chargement.
+func raise(r: Dictionary, root: Node3D, wall_mat: Material) -> void:
+	var rect: Rect2 = r.rect
+	var h: float = r.it.def.height
+	r.walls = {}
+	for side: String in OUT:
+		if side == String(r.it.def.door.side):
+			continue
+		var o: Vector2 = OUT[side]
+		var c := rect.get_center() + o * (absf((rect.size / 2.0).dot(o)) - WALL / 2.0)
+		# (Un pivot au bas du mur : il s'abaisse sans quitter le sol.)
+		var pivot := Node3D.new()
+		pivot.position = Vector3(c.x, r.y, c.y)
+		var m := MeshInstance3D.new()
+		var body := BoxMesh.new()
+		body.size = Vector3(rect.size.x if o.x == 0.0 else WALL, h, rect.size.y if o.y == 0.0 else WALL)
+		m.mesh = body
+		m.material_override = wall_mat
+		m.position.y = h / 2.0
+		pivot.add_child(m)
+		root.add_child(pivot)
+		r.walls[side] = pivot
+
+
+func place(r: Dictionary, root: Node3D) -> void:
+	var d: Dictionary = r.it.def
+	var inner: Rect2 = r.it.inner
+	var node := Node3D.new()
+	node.name = "Piece_" + String(d.id)
+	var solid := func(mesh: Mesh, mat: Material, parent: Node3D) -> MeshInstance3D:
+		var m := MeshInstance3D.new()
+		m.mesh = mesh
+		m.material_override = mat
+		parent.add_child(m)
+		return m
+	solid.call(r.parts.base, material, node)
+	if r.parts.glass:
+		(solid.call(r.parts.glass, glass, node) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.lamps = []
+	for p: Dictionary in r.parts.pans:
+		var pan := Node3D.new()
+		pan.position = Vector3(p.mid.x, r.y, p.mid.y)
+		pan.rotation.y = p.ry
+		node.add_child(pan)
+		solid.call(p.mesh, material, pan)
+		for l: Vector3 in p.lamps:
+			r.lamps.append([pan.transform * l, p.out])
+		r.pans.append({"node": pan, "out": p.out, "level": 1.0, "door": p.side == String(d.door.side), "wall": r.walls.get(p.side)})
+	_lights(r, node, inner, float(d.height))
+	r.parts = {}
+	r.node = node
+	node.visible = false
+	root.add_child(node)
+
+
+## Lampes de la pièce : quelques halos chauds, une lampe principale qui porte les ombres, et la coquille
+## invisible qui arrête le soleil (toit, murs, façade percée de sa vitrine).
+func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
+	var d: Dictionary = r.it.def
+	var warm := Color(String(r.theme.light))
+	var lights := Node3D.new()
+	lights.name = "Lampes"
+	lights.visible = false
+	node.add_child(lights)
+	var c := inner.get_center()
+	var long_x := inner.size.x >= inner.size.y
+	var n := clampi(roundi(maxf(inner.size.x, inner.size.y) / 4.5), 2, 4)
+	for k in n:
+		var o := OmniLight3D.new()
+		o.light_color = warm
+		o.omni_range = maxf(6.5, minf(inner.size.x, inner.size.y) * 0.85)
+		o.omni_attenuation = 1.1
+		o.light_specular = 0.3
+		var off := (-0.5 + (k + 0.5) / n) * (inner.size.x if long_x else inner.size.y)
+		o.position = Vector3(c.x + (off if long_x else 0.0), r.y + 2.7, c.y + (0.0 if long_x else off))
+		o.set_meta("power", 0.6)
+		lights.add_child(o)
+	var key := SpotLight3D.new()
+	key.name = "Principale"
+	key.light_color = warm.lerp(Color("#fff2dc"), 0.45)
+	key.position = Vector3(c.x - 3.0, r.y + 12.0, c.y + 2.0)
+	key.spot_range = 24.0
+	key.spot_angle = rad_to_deg(atan(inner.size.length() * 0.62 / 11.0))
+	key.spot_attenuation = 0.4
+	key.spot_angle_attenuation = 0.3
+	key.light_specular = 0.35
+	key.set_meta("power", 2.4)
+	key.shadow_blur = 1.6
+	key.shadow_bias = 0.04
+	key.shadow_caster_mask = 0xFFFFF & ~(SHELL_LAYER | DECOR_LAYER)
+	lights.add_child(key)
+	key.look_at_from_position(key.position, Vector3(c.x, r.y, c.y), Vector3(0, 0, -1))
+	# Coquille pour le soleil ; paravents au-dessus des murs pour la lampe principale.
+	var shell := MeshKit.new()
+	var rect: Rect2 = r.rect
+	var full := rect.get_center()
+	shell.box(full.x, r.y + h, full.y, rect.size.x, 0.1, rect.size.y, Color.WHITE)
+	var blind := MeshKit.new()
+	for side: String in OUT:
+		var o: Vector2 = OUT[side]
+		var m := full + o * (absf((rect.size / 2.0).dot(o)) - WALL / 2.0)
+		var w := absf(rect.size.dot(Vector2(o.y, o.x).abs()))
+		var box := func(kit: MeshKit, x: float, y: float, ww: float, hh: float) -> void:
+			var al := Vector2(absf(o.y), absf(o.x))
+			var q: Vector2 = m + al * x
+			kit.box(q.x, r.y + y, q.y, ww if al.x > 0.0 else WALL, hh, WALL if al.x > 0.0 else ww, Color.WHITE)
+		if side == String(d.door.side):
+			box.call(shell, 0.0, 2.6, w, h - 2.6)
+			var posts := maxi(2, roundi(w / 2.2))
+			for k in posts + 1:
+				box.call(shell, -w / 2.0 + w * k / posts, 0.0, 0.3, 2.6)
+		else:
+			box.call(shell, 0.0, 0.0, w, h)
+			box.call(blind, 0.0, 0.0, w, 12.0)
+	# (Navigateur : la lampe principale n'y porte pas d'ombre, les paravents ne servent à rien.)
+	for pair: Array in ([[shell, SHELL_LAYER], [blind, BLIND_LAYER]] if modern else [[shell, SHELL_LAYER]]):
+		var m := MeshInstance3D.new()
+		m.mesh = (pair[0] as MeshKit).build()
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		m.layers = pair[1]
+		lights.add_child(m)
+	r.lights = lights
+
+
+## À chaque image. at : joueur ; inside : l'intérieur où il est (null dehors) ; back : vers la caméra ;
+## open(k) : la boutique k est-elle ouverte parce qu'elle cache la rue ?
+func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: float) -> void:
+	var ease := minf(1.0, delta * 7.0)
+	var here := inside != null and not (inside.def as Dictionary).has("hangar")
+	indoors = move_toward(indoors, 1.0 if here else 0.0, delta * 2.5)
+	for k in rooms.size():
+		var r := rooms[k]
+		if r.node == null:
+			continue
+		var node: Node3D = r.node
+		var mine: bool = here and is_same(r.it, inside)
+		var aside: bool = not mine and _far(r, at) < NEAR and open.call(int(r.shop))
+		# Façade fermée, on ne voit la salle que par la porte vitrée : inutile de la dessiner de loin.
+		node.visible = mine or aside or r.inside > 0.0 or _far(r, at) < PEEK or r.pans.any(func(p): return p.level < 1.0)
+		if not node.visible:
+			continue
+		r.inside = move_toward(r.inside, 1.0 if mine else 0.0, delta * 2.5)
+		for p: Dictionary in r.pans:
+			var near: float = (p.out as Vector2).dot(back)
+			var want := 0.0 if (mine or aside) and near > 0.3 else 1.0
+			if p.level == want:
+				continue
+			p.level = lerpf(p.level, want, ease)
+			if absf(p.level - want) < 0.004:
+				p.level = want
+			var pan: Node3D = p.node
+			pan.scale.y = lerpf(STUB, 1.0, p.level)
+			if p.wall:
+				(p.wall as Node3D).scale.y = pan.scale.y
+			# Tableaux et moulures ne s'écrasent pas : ils disparaissent quand le mur est bas.
+			(pan.get_child(0) as Node3D).visible = p.level > 0.35
+			if p.door:
+				pan.visible = p.level > 0.02
+		var lights: Node3D = r.lights
+		lights.visible = r.inside > 0.0
+		if lights.visible:
+			for l in lights.get_children():
+				if l is Light3D:
+					(l as Light3D).light_energy = float(l.get_meta("power")) * r.inside
+					if l is SpotLight3D and l.shadow_enabled != shadows:
+						l.shadow_enabled = shadows

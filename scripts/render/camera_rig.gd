@@ -138,7 +138,7 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 		look = vel / 6.0 + vel.normalized() * 7.0 * (1.0 - exp(-v * 0.09))
 	_lead = _lead.lerp(look, 1.0 - exp(-3.0 * delta))
 	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
-	var wanted: float = {"car": 42.0 + vel.length() * 0.6, "inside": 24.0, "hall": 36.0, "crane": 58.0, "boat": 50.0 + vel.length() * 0.7}.get(mode, 31.0)
+	var wanted: float = {"car": 42.0 + vel.length() * 0.6, "inside": 22.5, "hall": 36.0, "crane": 58.0, "boat": 50.0 + vel.length() * 0.7}.get(mode, 31.0)
 	var low := Settings.view == "low"
 	if low and mode in ["foot", "car", "boat"]:
 		wanted *= 1.1
@@ -146,8 +146,8 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 		wanted *= 1.55
 	wanted *= zoom
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
-	# À l'intérieur, vue plus plongeante : les toits voisins ne cachent pas le joueur.
-	_pitch = lerpf(_pitch, deg_to_rad({"inside": 74.0, "hall": 66.0}.get(mode, rad_to_deg(PITCH if low else HIGH_PITCH))), 1.0 - exp(-3.0 * delta))
+	# À l'intérieur, vue de maison de poupée : on voit les murs du fond (ceux de devant s'abaissent, Rooms).
+	_pitch = lerpf(_pitch, deg_to_rad({"inside": 51.0, "hall": 66.0}.get(mode, rad_to_deg(PITCH if low else HIGH_PITCH))), 1.0 - exp(-3.0 * delta))
 	# Secousse lissée (bruit de sinus plutôt qu'un saut au hasard à chaque image).
 	var s := shake * 0.35
 	var o := Vector2(sin(_t * 31.0) + sin(_t * 17.3), cos(_t * 27.0) + sin(_t * 13.1)) * 0.5 * s
