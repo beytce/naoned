@@ -61,6 +61,10 @@ func push_roll(_side: float, _k: float) -> void:
 	pass
 
 
+func shove(dv: Vector2, _at: Vector2) -> void:
+	drift += dv
+
+
 func _check_hull() -> void:
 	if health <= 0.0 and sinking < 0.0:
 		sinking = 0.0

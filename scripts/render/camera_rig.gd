@@ -105,9 +105,16 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
 	# Téléphone en portrait : champ plus large et caméra plus haute pour voir assez de rue.
-	fov = 46.0 if portrait else 34.0
-	var lead: float = {"car": 0.55, "boat": 0.7, "inside": 0.0, "hall": 0.15, "crane": 0.4}.get(mode, 0.35)
-	_lead = _lead.lerp(vel * lead, 1.0 - exp(-3.0 * delta))
+	# Vite, le champ s'ouvre un peu : on sent la vitesse et on voit venir les carrefours.
+	var rush := smoothstep(10.0, 32.0, vel.length()) if mode == "car" else 0.0
+	fov = lerpf(fov, (46.0 if portrait else 34.0) + 5.0 * rush, 1.0 - exp(-3.0 * delta))
+	var lead: float = {"boat": 0.7, "inside": 0.0, "hall": 0.15, "crane": 0.4}.get(mode, 0.35)
+	var look := vel * lead
+	if mode == "car":
+		# On compense le retard de la caméra, puis on regarde devant, sans jamais pousser la voiture au bord de l'écran.
+		var v := vel.length()
+		look = vel / 6.0 + vel.normalized() * 7.0 * (1.0 - exp(-v * 0.09))
+	_lead = _lead.lerp(look, 1.0 - exp(-3.0 * delta))
 	focus = focus.lerp(target + _lead, 1.0 - exp(-6.0 * delta))
 	var wanted: float = {"car": 42.0 + vel.length() * 0.6, "inside": 24.0, "hall": 36.0, "crane": 58.0, "boat": 50.0 + vel.length() * 0.7}.get(mode, 31.0)
 	if portrait:

@@ -25,6 +25,10 @@ var front_wheels: Array[Node3D] = []
 var wheels: Array[MeshInstance3D] = []
 var _spin := 0.0
 var _wheel_r := 0.36
+var _turns := [0.0, 0.0, 0.0, 0.0]
+## Caractère de la caisse (data/handling.gd) : roulis, tangage, dureté des ressorts.
+var _feel := {}
+var _lands := 0
 var _fall := 0.0
 ## Suspension : tangage (x) et roulis (y) de la caisse et leurs vitesses ; débattement vertical.
 var _susp := Vector2.ZERO
@@ -750,8 +754,18 @@ func sync(v: Vehicle, delta: float) -> void:
 	for fw in front_wheels:
 		fw.rotation.y = -v.steer * 0.5
 	_spin = fmod(_spin + v.speed * delta / _wheel_r, TAU)
-	for w in wheels:
-		w.rotation.z = _spin * float(w.get_meta("way"))
+	if v.sim and wheels.size() == 4:
+		# Conduite du joueur : roues arrière bloquées au frein à main, roues motrices qui patinent.
+		var extra := v.sim.wheelspin * 22.0 * delta / _wheel_r
+		for i in 4:
+			var driven: bool = v.sim.h.drive == "awd" or (v.sim.h.drive == "fwd") == (i < 2)
+			var turn := 0.0 if v.sim.locked and i > 1 else v.speed * delta / _wheel_r + (extra if driven else 0.0)
+			_turns[i] = fmod(_turns[i] + turn, TAU)
+			wheels[i].rotation.z = _turns[i] * float(wheels[i].get_meta("way"))
+	else:
+		for i in wheels.size():
+			wheels[i].rotation.z = _spin * float(wheels[i].get_meta("way"))
+			_turns[i % 4] = _spin
 	# Roulis et tangage façon jouet ; un deux-roues penche dans les virages (sur sa béquille à l'arrêt).
 	var roll := -v.steer * minf(1.0, absf(v.speed) / 10.0) * 0.12
 	if v.two_wheels:
@@ -773,7 +787,8 @@ func sync(v: Vehicle, delta: float) -> void:
 		body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
 	else:
 		_suspension(v, delta)
-	body.rotation.y = v.slip
+	# La circulation triche (la caisse tourne sur ses roues) ; la voiture du joueur glisse pour de bon.
+	body.rotation.y = 0.0 if v.sim else v.slip
 	body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed)) + _fall * _fall * 0.16
 	# Abîmée : elle fume ; en panne : fumée sombre, peinture ternie, carrosserie affaissée.
 	_smoke.emitting = v.health < Vehicle.SMOKE_AT
@@ -895,17 +910,34 @@ func _hide_glass() -> void:
 func _suspension(v: Vehicle, delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var target := Vector2.ZERO
+	if _feel.is_empty():
+		_feel = Vehicle.HANDLING.of(v.style)
+	var stiff: float = _feel.stiff
 	if not v.overturned and not v.burnt:
-		target = Vector2(clampf(v.accel * 0.0035, -0.08, 0.06), clampf(-v.lateral * 0.004, -0.09, 0.09))
+		# Chaque modèle penche et plonge à sa façon : la Cigale se couche, la Flèche ne bouge pas.
+		var kp: float = _feel.pitch
+		var kr: float = _feel.roll
+		target = Vector2(clampf(v.accel * 0.0036 * kp, -0.09 * kp, 0.065 * kp), clampf(-v.lateral * 0.0042 * kr, -0.085 * kr, 0.085 * kr))
 	if v.impact > _last_impact + 0.2:
 		# Choc : le nez pique, la caisse se tord un peu.
 		_susp_v += Vector2(-v.impact * 1.6, randf_range(-1.0, 1.0) * v.impact)
 		_heave_v -= v.impact * 0.6
 	_last_impact = v.impact
-	_susp_v += ((target - _susp) * 90.0 - _susp_v * 9.0) * dt
+	if v.sim:
+		if v.sim.land_count != _lands:
+			_lands = v.sim.land_count
+			# Retombée d'un saut : la caisse s'écrase sur ses ressorts.
+			_heave_v -= minf(v.sim.land_force, 7.0) * 0.32
+			_susp_v.x += randf_range(-0.5, 0.5)
+		# Sol inégal : elle tressaute.
+		if DriveFx.DIRT.has(v.sim.surface) and v.sim.air < 0.05:
+			var rough := minf(1.0, absf(v.speed) / 12.0) * (1.0 if v.sim.surface == "field" else 0.55)
+			_susp_v += Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * rough * 0.12
+			_heave_v += randf_range(-1.0, 1.0) * rough * 0.12
+	_susp_v += ((target - _susp) * 90.0 * stiff - _susp_v * 9.0 * sqrt(stiff)) * dt
 	_susp += _susp_v * dt
-	_heave_v += (-_heave * 140.0 - _heave_v * 10.0) * dt
-	_heave += _heave_v * dt
+	_heave_v += (-_heave * 140.0 * stiff - _heave_v * 10.0 * sqrt(stiff)) * dt
+	_heave = clampf(_heave + _heave_v * dt, -0.16, 0.22)
 
 
 ## La roue passe une marche (bordure de trottoir) de dy mètres : la caisse rebondit.

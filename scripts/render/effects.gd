@@ -183,6 +183,29 @@ func dust(p: Vector2, ground := 0.0, color := Color(0.9, 0.86, 0.78, 0.8)) -> vo
 	_cotton(Vector3(p.x, ground + 0.15, p.y), color, randf_range(0.25, 0.4), randf_range(0.4, 0.7), 0.35)
 
 
+## Volute de pneu (fumée, terre, sable) : part près du sol, gonfle et traîne derrière la roue.
+func tyre_cloud(p: Vector2, ground: float, color: Color, size: float, drag: Vector2) -> void:
+	var vel := Vector3(drag.x + randf_range(-0.4, 0.4), randf_range(0.5, 1.1), drag.y + randf_range(-0.4, 0.4))
+	var m := _fly(_ball(), _soft(color), Vector3(p.x, ground + 0.15, p.y), vel, randf_range(0.55, 1.0), size * randf_range(0.8, 1.25), 0.0)
+	_live[-1]["pop"] = true
+	_live[-1]["swell"] = 1.0
+	m.scale = Vector3.ONE * 0.05
+
+
+## Gerbe d'eau sous une roue : gouttes plates qui retombent vite.
+func wheel_spray(p: Vector2, ground: float, color: Color, force: float, drag: Vector2) -> void:
+	for k in 2:
+		var vel := Vector3(drag.x + randf_range(-0.8, 0.8), randf_range(1.2, 2.6) * (0.5 + force), drag.y + randf_range(-0.8, 0.8))
+		_fly(_ball(), _mat(color), Vector3(p.x, ground + 0.1, p.y), vel, randf_range(0.3, 0.5), randf_range(0.1, 0.24) * (0.6 + force), 9.0)
+
+
+## Petite flamme à l'échappement (sportive qui pétarade).
+func pop_flame(p: Vector2, height: float) -> void:
+	for k in 2:
+		var m := _add(_ball(), Color(1.0, 0.65 - 0.2 * k, 0.2, 0.95), Vector3(p.x, height, p.y), 0.09 + 0.04 * k, 3.0)
+		m.scale = Vector3.ONE * (0.16 + 0.08 * k)
+
+
 func zap(a: Vector2, b: Vector2) -> void:
 	tracer(a, b, Color(0.55, 0.8, 1.0, 0.95), 1.0)
 	var m := _add(_ball(), Color(0.6, 0.85, 1.0, 0.85), Vector3(b.x, 1.0, b.y), 0.3, 2.0)
@@ -256,8 +279,12 @@ func _process(delta: float) -> void:
 				var age := 1.0 - t
 				var k := minf(1.0, age / 0.15)
 				var bump := 1.0 + 0.25 * sin(k * PI) if age < 0.15 else lerpf(1.0, 0.2, (age - 0.15) / 0.85)
+				if e.has("swell"):
+					# Fumée de pneu : elle continue de gonfler en s'éclaircissant.
+					k = 1.0
+					bump = 0.35 + 1.5 * sqrt(age)
 				m.scale = Vector3.ONE * e.size * k * bump
-				m.transparency = smoothstep(0.6, 1.0, age)
+				m.transparency = smoothstep(0.1 if e.has("swell") else 0.6, 1.0, age)
 			else:
 				m.scale = Vector3.ONE * e.size * minf(1.0, t * 3.0) * Vector3(1, 0.25 if m.mesh == _box else 1.0, 1)
 			continue

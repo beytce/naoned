@@ -234,6 +234,12 @@ func add_minimap(m: Control) -> void:
 	_root.move_child(m, 1)
 
 
+## Compteur de vitesse, en bas à droite (étape 32).
+func add_speedometer(m: Control) -> void:
+	_root.add_child(m)
+	_root.move_child(m, 1)
+
+
 static func round_box(color: Color, radius := 18, pad := 10) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color

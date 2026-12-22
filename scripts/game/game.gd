@@ -42,6 +42,8 @@ var _police_view: PoliceView
 var _skids: SkidMarks
 ## Essais : accélérateur tenu (commande « gas 1 »).
 var _debug_gas := 0.0
+var _debug_steer := 0.0
+var _debug_hb := false
 ## Secousse de la caméra (explosions), qui retombe toute seule.
 var _shake := 0.0
 var _fire_told: Vehicle = null
@@ -112,6 +114,10 @@ var _decor: WorldBuilder
 var _sun: DirectionalLight3D
 var _tilt: ColorRect
 var _dust_t := 0.0
+## Fumée des pneus, gerbes d'eau, sauts (étape 32), et compteur de vitesse.
+var _drive_fx := DriveFx.new()
+var _speedo := Speedometer.new()
+var _car_told := {}
 var _interior = null
 var _horn_bubble := 0.0
 var _save_timer := 0.0
@@ -243,6 +249,7 @@ func _ready() -> void:
 	hud.add_child(touch)
 	_minimap = Minimap.new(ZONE)
 	hud.add_minimap(_minimap)
+	hud.add_speedometer(_speedo)
 	wheel = WeaponWheel.new()
 	hud.add_child(wheel)
 	_lock_mark = MeshInstance3D.new()
@@ -552,6 +559,22 @@ func _debug_command(args: Array) -> void:
 				player.vehicle.place(p2, ShopLife.outward(home.def).angle() + PI)
 			elif player.vehicle == null:
 				player.pos2 = p2
+		"pedal":
+			# Commande d'essai : « pedal gaz volant [1] » tient les commandes (1 : frein à main), « pedal 0 0 » les lâche.
+			_debug_gas = float(parts[1])
+			_debug_steer = float(parts[2])
+			_debug_hb = parts.size() > 3 and parts[3] == "1"
+		"board":
+			# Commande d'essai : « board style [cap] [vitesse] » : une voiture ici, le joueur au volant.
+			if player.vehicle:
+				_exit_vehicle()
+			var bv := _add_vehicle({"id": "lab%d" % vehicles.size(), "kind": "extra", "style": parts[1], "color": "#b8322e",
+				"x": player.pos2.x, "y": player.pos2.y, "heading": float(parts[2]) if parts.size() > 2 else 0.0})
+			_enter(bv, false)
+			camera.yaw = CameraRig.yaw_behind(bv.heading)
+			camera._yaw_goal = camera.yaw
+			if parts.size() > 3:
+				bv.speed = float(parts[3])
 		"gas":
 			_debug_gas = float(parts[1])
 		"spawnhere":
@@ -771,6 +794,7 @@ func _physics_process(delta: float) -> void:
 		"stop_rain":
 			hud.toast("La pluie s'arrête.", 2.5)
 	Vehicle.road_wet = weather.wet
+	CarPhysics.world = world
 	npcs.rain = weather.rain
 	world.signals.advance(delta)
 	_daytime()
@@ -829,7 +853,7 @@ func _physics_process(delta: float) -> void:
 	for v in vehicles:
 		var controls := {}
 		if player.driven == v:
-			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": move.x, "handbrake": Controls.handbrake()}
+			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(move.x + _debug_steer, -1.0, 1.0), "handbrake": Controls.handbrake() or _debug_hb}
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
 		if absf(v.speed) > 1.0 and (_tick + v.get_instance_id()) % 12 == 0:
@@ -2730,6 +2754,10 @@ func _enter(v: Vehicle, save_now := true) -> void:
 	v.fallen = false
 	player.collision_layer = 0
 	player.collision_mask = 0
+	if v.sim and save_now and not _car_told.has(v.style):
+		# Première fois au volant de ce modèle : son caractère en une phrase.
+		_car_told[v.style] = true
+		hud.toast("%s — %s" % [v.label.substr(3).capitalize() if v.label.begins_with("la ") or v.label.begins_with("le ") else v.label, v.sim.h.tag], 4.0)
 	if save_now:
 		_save()
 
@@ -2979,7 +3007,7 @@ func _process(delta: float) -> void:
 		Controls.rumble(0.4 * k, k, 0.12 + 0.2 * k)
 	_last_health = player.health
 	# On construit d'abord là où l'on va (un peu devant le joueur).
-	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
+	var ahead := (car.motion if car else player.vel2) * 2.0
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
@@ -3006,9 +3034,13 @@ func _process(delta: float) -> void:
 		if car == null and player.speed() > 5.0 and player.air <= 0.0:
 			effects.dust(player.pos2 - player.vel2.normalized() * 0.3, _ground_at(player.pos2))
 		for v in vehicles:
-			if not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":
+			if v.sim == null and not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":
 				var back: Vector2 = v.pos2 - v.forward * float(v.spec.length) * 0.4
 				effects.dust(back, _ground_at(back), Color(0.86, 0.85, 0.84, 0.85))
+	var land := _drive_fx.update(delta, player.driven, effects, _ground_at)
+	if land > 0.0:
+		sound.play("car_land", lerpf(-14.0, -3.0, clampf(land / 7.0, 0.0, 1.0)))
+		_shake = maxf(_shake, clampf(land * 0.09, 0.1, 0.6))
 	player.model.visible = car == null and port.cab.is_empty()
 	if not is_nan(player.deck_y):
 		player.model.position.y = player.deck_y + 0.05
@@ -3064,6 +3096,9 @@ func _process(delta: float) -> void:
 			var a := absf(v.roll)
 			lift = absf(ze) * sin(a) + smoothstep(PI / 2.0, PI, a) * 1.45
 			side = ze * (1.0 - cos(a))
+		if v.sim:
+			# En l'air après une bosse : elle quitte vraiment le sol.
+			lift += v.sim.air
 		v.model.position.y = lerpf(v.model.position.y - float(v.get_meta("lift", 0.0)), g, minf(1.0, delta * 12)) + lift
 		v.set_meta("lift", lift)
 		v.model.position.z = side
@@ -3103,7 +3138,7 @@ func _process(delta: float) -> void:
 	for wm in _decor.waters:
 		wm.position.y = -0.55 + sin(_time * 1.2) * 0.04
 
-	var vel := car.forward * car.speed if car else player.vel2
+	var vel := car.motion if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
 	if _interior != null and _interior.def.has("hangar"):
 		mode = "hall"
@@ -3129,7 +3164,7 @@ func _process(delta: float) -> void:
 			camera.recenter()
 		# Option : en roulant, la vue se replace doucement derrière la voiture (vite : plus franchement).
 		if car and player.driven and Settings.cam_follow_car and car.speed > 3.0:
-			camera.ease_yaw(CameraRig.yaw_behind(car.heading), clampf(car.speed / 12.0, 0.3, 1.6), delta)
+			camera.ease_yaw(CameraRig.yaw_behind(lerp_angle(car.heading, car.motion.angle(), 0.6)), clampf(car.speed / 12.0, 0.3, 1.6), delta)
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
 	if _tilt.visible:
@@ -3155,6 +3190,7 @@ func _process(delta: float) -> void:
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
 	_update_help(delta)
+	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open) else null)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
 		if n.bubble_text == "":
@@ -3212,6 +3248,13 @@ func _process(delta: float) -> void:
 			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
 	sound.siren(siren_d)
 	city_audio.update(delta, player, camera.yaw, vehicles, clock.darkness(), _interior != null)
+	if city_audio.car_event == "shift_up":
+		sound.play("gear_shift", -17.0)
+		# Une sportive menée fort pétarade au passage de rapport.
+		if car and car.style in ["fleche", "cabriolet"] and car.sim and car.sim._gas > 0.8 and randf() < 0.6:
+			sound.play("backfire", -12.0, 0.1)
+			effects.pop_flame(car.pos2 - car.forward * float(car.spec.length) * 0.5, _ground_at(car.pos2) + 0.35)
+	city_audio.car_event = ""
 	_update_route(delta)
 	_update_pointer()
 	hud.set_objective(missions.objective_text())

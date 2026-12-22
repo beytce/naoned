@@ -58,6 +58,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |
 | `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/figures.py` (+ `clay.py`, `accessories.py`) | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
 | `data/vehicles.gd`, `scripts/render/vehicle_model.gd`, `tools/blender/vehicles.py` (+ `carkit.py`) | Véhicules : tailles et conduite, assemblage et dégâts, sculpture. `scripts/render/mesh_lod.gd` : versions allégées vues de loin. |
+| `scripts/entities/car_physics.gd`, `data/handling.gd`, `scripts/render/drive_fx.gd` | Conduite du joueur : pneus, poids, glisse, sauts ; caractère de chaque voiture ; fumée, gerbes, vibrations. |
 | `tools/preview/` | Studio photo (`studio.gd` : planches de personnages et de véhicules) et photos dans le jeu (`game_shot.gd`). |
 | `tests/` | Tests automatiques. |
 | `web/`, `tools/` | Page de chargement navigateur et script d'export. |
