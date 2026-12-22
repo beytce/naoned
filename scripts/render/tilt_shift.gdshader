@@ -1,5 +1,5 @@
 // Photo de maquette (étape 33) : net au centre, flou doux vers le haut, le bas et les côtés, puis
-// étalonnage chaud et profond (ombres prune, lumières miel) et vignettage léger.
+// étalonnage franc (étape 35 : couleurs vives et propres, contraste net) et vignettage léger.
 // Le flou suit le point de mise au point (le joueur) : lui et ce qui l'entoure restent nets.
 shader_type canvas_item;
 
@@ -29,14 +29,14 @@ void fragment() {
 	vec3 col = textureLod(screen_tex, uv, 0.0).rgb;
 	float dy = uv.y - focus.y;
 	float dx = abs(uv.x - focus.x);
-	float tall = smoothstep(mix(0.24, 0.42, room), mix(0.6, 0.85, room), dy < 0.0 ? -dy : dy * mix(1.15, 1.35, room));
-	float side = smoothstep(mix(0.3, 0.42, room), 0.6, dx) * 0.75;
+	float tall = smoothstep(mix(0.3, 0.42, room), mix(0.72, 0.85, room), dy < 0.0 ? -dy : dy * mix(1.15, 1.35, room));
+	float side = smoothstep(mix(0.4, 0.45, room), 0.7, dx) * 0.5;
 	// Le joueur et ce qui l'entoure restent parfaitement nets.
 	float band = clamp(length(vec2(tall, side)), 0.0, 1.0) * blur;
 	band = max(band, veil);
 	if (band > 0.01) {
 		// Rayon proportionnel à la hauteur de l'écran (même rendu quelle que soit la résolution).
-		float radius = band * 8.5 / 720.0;
+		float radius = band * 5.5 / 720.0;
 		vec2 texel = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0) * radius;
 		// Chaque prise lit une image déjà réduite : flou lisse, sans grain, en seize lectures.
 		float lod = max(0.0, log2(radius / SCREEN_PIXEL_SIZE.y * 0.42));
@@ -52,15 +52,15 @@ void fragment() {
 		col = mix(col, sum / wsum, smoothstep(0.0, 0.12, band));
 	}
 	col = clamp(col, 0.0, 1.0);
-	// Étalonnage : contraste doux, ombres tirées vers le prune, hautes lumières vers le miel.
+	// Étalonnage : contraste, un rien de bleu dans les ombres.
 	col = mix(col, col * col * (3.0 - 2.0 * col), mix(0.5, 0.2, night));
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
-	vec3 low = mix(vec3(0.022, -0.004, 0.034), vec3(0.0, 0.004, 0.024), night);
-	col += low * pow(1.0 - l, 2.0) + vec3(0.02, 0.01, -0.018) * l * (1.0 - night * 0.6);
-	// Les teintes ternes gagnent un peu, celles qui crient sont calmées.
+	vec3 low = mix(vec3(0.0, 0.004, 0.014), vec3(0.0, 0.004, 0.024), night);
+	col += low * pow(1.0 - l, 2.0) + vec3(0.012, 0.008, -0.004) * l * (1.0 - night * 0.6);
+	// Couleurs franches : les teintes ternes gagnent un peu, celles qui crient sont calmées.
 	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-	col = mix(vec3(l), col, 1.06 - 0.26 * sat * sat);
+	col = mix(vec3(l), col, 1.24 - 0.22 * sat * sat);
 	float vig = smoothstep(1.05, 0.32, length((uv - 0.5) * vec2(1.0, 0.9)));
-	col *= mix(vec3(0.72, 0.68, 0.76), vec3(1.0), vig);
+	col *= mix(vec3(0.8, 0.8, 0.84), vec3(1.0), vig);
 	COLOR = vec4(col, 1.0);
 }

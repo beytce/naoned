@@ -7,15 +7,15 @@ extends RefCounted
 
 const SKY := [Color("#9cc4de"), Color("#e79a63"), Color("#7a5a8e"), Color("#141c3a")]
 ## Ce qui éclaire les ombres : le ciel (bleu-violet), et par-dessous le rebond du sol chaud (fill).
-const AMBIENT := [Color("#a4acdc"), Color("#847fd6"), Color("#6c68bd"), Color("#5566b4")]
-const AMBIENT_ENERGY := [0.5, 0.5, 0.54, 0.7]
-const SUN := [Color("#ffe0ae"), Color("#ffb069"), Color("#ff7a4a"), Color("#8fa6e8")]
+const AMBIENT := [Color("#b4c4e4"), Color("#9a90d8"), Color("#6c68bd"), Color("#5566b4")]
+const AMBIENT_ENERGY := [0.56, 0.54, 0.56, 0.7]
+const SUN := [Color("#fff2d6"), Color("#ffc07c"), Color("#ff7a4a"), Color("#8fa6e8")]
 const SUN_ENERGY := [1.35, 1.55, 0.6, 0.24]
-const FILL := [Color("#ffcf9c"), Color("#ff9d6a"), Color("#d98aa0"), Color("#5a6cc0")]
+const FILL := [Color("#fff0d4"), Color("#ffae7a"), Color("#d98aa0"), Color("#5a6cc0")]
 const FILL_ENERGY := [0.2, 0.2, 0.14, 0.07]
-const FOG := [Color("#d9d3c4"), Color("#e9a578"), Color("#7d6196"), Color("#1d2748")]
-const FOG_DENSITY := [0.0011, 0.0017, 0.0020, 0.0018]
-const EXPOSURE := [0.9, 0.88, 0.98, 1.15]
+const FOG := [Color("#cfe0ea"), Color("#e9a578"), Color("#7d6196"), Color("#1d2748")]
+const FOG_DENSITY := [0.0003, 0.0010, 0.0020, 0.0018]
+const EXPOSURE := [0.84, 0.86, 0.98, 1.15]
 
 var env: Environment
 var sun: DirectionalLight3D

@@ -27,8 +27,8 @@ const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled",
 const HIP := Vector3(0, 0.36, 0.082)
 const SHOULDER := Vector3(0, 0.752, 0.178)
 const HEAD_Y := 1.055
-## Tête à environ un tiers de la figurine (étape 33) : mignon, mais adulte.
-const HEAD_SIZE := 0.8
+## Grosse tête de figurine (étape 35, demande du porteur) : presque la moitié de la hauteur.
+const HEAD_SIZE := 1.0
 ## Sommet du crâne (coiffure comprise), debout.
 const HEAD_TOP := 1.345
 const HAND := Vector3(0.03, -0.178, 0.0)

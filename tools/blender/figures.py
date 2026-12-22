@@ -139,7 +139,8 @@ def features(kind, f, smooth):
 	y, z = EYE_Y, EYE_Z
 	old = kind == "e"
 	# — Yeux —
-	def eye(ry=0.034, rz=0.056, iris=True, lash=False, squint=1.0):
+	# Étape 35 : de simples ovales noirs et brillants, un seul reflet (lisibles de loin, sans regard fixe).
+	def eye(ry=0.034, rz=0.06, iris=False, lash=False, squint=1.0):
 		out = []
 		for s in (1, -1):
 			egg = lambda a: 1.0 + 0.05 * np.sin(a)
@@ -148,8 +149,7 @@ def features(kind, f, smooth):
 				out.append(("iris", dab(smooth, s * y, z - 0.017 * squint, ry * 0.7, rz * 0.5 * squint, 0.0035, 0.0082, seg=16, rings=2)))
 				out.append(("eye", dab(smooth, s * y, z - 0.004, ry * 0.42, rz * 0.46 * squint, 0.002, 0.0112, seg=12, rings=2)))
 			# Reflets : tous les deux du même côté, comme une vraie lumière.
-			out.append(("glint", dab(smooth, s * y + 0.011, z + 0.024 * squint, 0.0105, 0.014 * squint, 0.002, 0.0122, seg=12, rings=2)))
-			out.append(("glint", dab(smooth, s * y - 0.012, z - 0.022 * squint, 0.005, 0.006, 0.001, 0.0118, seg=8, rings=1)))
+			out.append(("glint", dab(smooth, s * y + 0.008, z + 0.028 * squint, 0.0115, 0.015 * squint, 0.002, 0.0112, seg=12, rings=2)))
 			if lash:
 				out.append(("eye", stroke(smooth, [(s * (y - 0.036), z + 0.022), (s * (y - 0.012), z + 0.075 * squint), (s * (y + 0.03), z + 0.062 * squint), (s * (y + 0.06), z + 0.038)], 0.0085, 0.006, 0.004, 12, 4, (0.3, 0.12))))
 				out.append(("eye", stroke(smooth, [(s * (y + 0.032), z + 0.02), (s * (y + 0.048), z + 0.02), (s * (y + 0.06), z + 0.016)], 0.006, 0.004, 0.003, 6, 4, (0.6, 0.1))))
@@ -157,8 +157,8 @@ def features(kind, f, smooth):
 	put("eyes_open_" + kind, eye(), ao=False)
 	# Regard posé : les mêmes yeux de figurine, plus petits, sous une paupière.
 	lids = pair(lambda s: stroke(smooth, [(y - 0.04, z + 0.02), (y - 0.012, z + 0.042), (y + 0.022, z + 0.04), (y + 0.05, z + 0.016)], 0.0095, 0.007, 0.004, 14, 5, (0.4, 0.25)))
-	put("eyes_grown_" + kind, eye(0.03, 0.045) + [("eye", m) for m in lids], ao=False)
-	put("eyes_lash_" + kind, eye(0.035, 0.057, True, True), ao=False)
+	put("eyes_grown_" + kind, eye(0.032, 0.052), ao=False)
+	put("eyes_lash_" + kind, eye(0.035, 0.06, False, True), ao=False)
 	# Œil mi-clos : une paupière de peau couvre le haut.
 	lid = [("skin", dab(smooth, s * y, z + 0.034, 0.042, 0.032, 0.014, 0.004, seg=18, tilt=-s * 6)) for s in (1, -1)]
 	fold = [("eye", stroke(smooth, [(s * (y - 0.038), z + 0.004), (s * y, z + 0.013), (s * (y + 0.042), z + 0.002)], 0.0055, 0.004, 0.012, 10, 4)) for s in (1, -1)]

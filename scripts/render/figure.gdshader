@@ -68,12 +68,12 @@ void fragment() {
 	// Teintes un peu approfondies : la lumière enveloppante éclaircit tout.
 	vec3 c = mix(COLOR.rgb, COLOR.rgb * COLOR.rgb, 0.3);
 	if (kind < 0.5 || kind > 5.5) {
-		// Tissus teints : jamais criards, jamais blanc pur (étape 33).
+		// Étape 35 : couleurs franches de jouet peint.
 		float grey = dot(c, vec3(0.3, 0.55, 0.15));
-		c = mix(vec3(grey), c, 0.86) * vec3(0.95, 0.9, 0.82);
+		c = max(vec3(0.0), mix(vec3(grey), c, 1.15)) * 0.96;
 	}
-	float rough = 0.72;
-	float spec = 0.3;
+	float rough = 0.5;
+	float spec = 0.4;
 	if (is(SKIN)) {
 		c = mix(c, c * vec3(1.06, 0.6, 0.52), mask * 0.75);
 		rough = 0.5;
@@ -89,8 +89,8 @@ void fragment() {
 		}
 		rough = 0.65;
 	} else if (is(HAIR)) {
-		rough = 0.66;
-		spec = 0.22;
+		rough = 0.42;
+		spec = 0.4;
 		c *= 0.8 + 0.16 * smoothstep(-0.3, 0.4, local.y);
 	} else if (is(SHINY)) {
 		rough = 0.4;
@@ -163,7 +163,7 @@ void light() {
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap * tint / PI;
 	vec3 h = normalize(VIEW + LIGHT);
 	float gloss = exp2(9.0 * (1.0 - ROUGHNESS) + 1.0);
-	float k = is(HAIR) ? 0.09 : (is(SKIN) ? 0.2 : (is(SHINY) ? 0.7 : (is(METAL) || is(EYE) ? 1.2 : 0.1)));
+	float k = is(HAIR) ? 0.3 : (is(SKIN) ? 0.26 : (is(SHINY) ? 0.7 : (is(METAL) || is(EYE) ? 1.2 : 0.2)));
 	float sp = pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * k * smoothstep(-0.05, 0.25, ndl);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sp / PI;
 }

@@ -21,7 +21,7 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 	var length := a.distance_to(b)
 	var kind := String(w.kind)
 	var slope := absf(world.base_at(a) - world.base_at(b)) / maxf(0.1, length)
-	var n := maxi(1, ceili(length / (1.3 if kind in ["hedge", "drystone"] else (2.2 if slope > 0.06 else 6.0))))
+	var n := maxi(1, ceili(length / (1.3 if kind in ["hedge", "drystone", "stone"] else (2.2 if slope > 0.06 else 6.0))))
 	var step := length / n
 	var ry := -(b - a).angle()
 	var h: float = w.h
@@ -36,9 +36,13 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 		var hi := maxf(p0, p1)
 		kit.ground = lo
 		match kind:
-			"drystone":
-				PlantKit.place(kit, "drystone_%d" % (absi(hash(p)) % 2), Vector3(p.x, lo + CURB - 0.06, p.y), ry,
-					Vector3(step * 1.02, h + hi - lo, 1.0), 0.93 + float(absi(hash(p)) % 15) / 100.0)
+			"drystone", "stone":
+				# Muret de pierres claires et rondes (étape 35).
+				var tall := h + 0.1 + hi - lo
+				var rows := maxi(1, roundi(tall / 1.0))
+				for row in rows:
+					PlantKit.place(kit, "pebblewall_%d" % (absi(hash(p + Vector2(0, row))) % 3), Vector3(p.x, lo + CURB - 0.06 + row * tall / rows, p.y), ry,
+						Vector3(step * 1.02, tall / rows, 1.0), 0.93 + float(absi(hash(p)) % 15) / 100.0)
 			"hedge":
 				PlantKit.place(kit, "hedgerow_%d" % (absi(hash(p)) % 2), Vector3(p.x, lo + CURB - 0.05, p.y), ry,
 					Vector3(step * 1.02, h + hi - lo, 1.0), 0.92 + float(absi(hash(p)) % 17) / 100.0)
@@ -49,16 +53,15 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 				kit.pattern = P.plain
 				kit.box(p.x - (b - a).normalized().x * step / 2.0, lo, p.y - (b - a).normalized().y * step / 2.0, 0.09, h + CURB + hi - lo + 0.05, 0.09, C.METAL, 0.0, ry)
 			_:
-				var stone := kind == "stone"
 				var list: Array = WALL_COLORS.get(style, WALL_COLORS.panier)
-				var col := Color("#d9ccb0") if stone else Color(list[roll % list.size()])
+				var col := Color(list[roll % list.size()])
 				if not fit.is_empty():
-					col = Color("#cbb48c") if stone else Color(String(fit.walls[roll % fit.walls.size()])).lerp(Color("#d8b98c"), 0.35)
-				kit.pattern = P.stone if stone else (P.brick if col == Color("#b8684a") else P.plaster)
+					col = Color(String(fit.walls[roll % fit.walls.size()])).lerp(Color("#d8b98c"), 0.35)
+				kit.pattern = P.brick if col == Color("#b8684a") else P.plaster
 				kit.box(p.x, lo - 0.3, p.y, step + 0.02, h + 0.3 + CURB + hi - lo, 0.26, col, 0.0, ry)
 				# Chaperon : tuiles sur les murs d'enduit, pierre plate sur les murets.
 				kit.pattern = P.plain
-				kit.box(p.x, hi + CURB + h, p.y, step + 0.03, 0.09, 0.42, Color("#e6dac2") if stone or (fit.is_empty() and style in ["port", "biscuit"]) else Color("#bd6340" if fit.is_empty() else "#a85a40"), 0.0, ry)
+				kit.box(p.x, hi + CURB + h, p.y, step + 0.03, 0.09, 0.42, Color("#e6dac2") if fit.is_empty() and style in ["port", "biscuit"] else Color("#bd6340" if fit.is_empty() else "#a85a40"), 0.0, ry)
 				kit.pattern = P.plain
 	kit.ground = 0.0
 

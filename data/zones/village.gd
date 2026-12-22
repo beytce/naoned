@@ -110,7 +110,7 @@ const ZONE := {
 		# Le petit marché (étals tenus de 7 h à 19 h).
 		{"type": "stall", "x": 228, "y": -725.4, "rot": 0, "color": "#c98a3a"}, {"type": "stall", "x": 234, "y": -725.4, "rot": 0, "color": "#7a5f96"},
 		{"type": "stall", "x": 240, "y": -725.4, "rot": 0, "color": "#5f8a5a"},
-		{"type": "stall", "x": 229, "y": -694.6, "rot": 180, "color": "#b8574f"}, {"type": "stall", "x": 241, "y": -694.6, "rot": 180, "color": "#c98a3a"},
+		{"type": "stall", "x": 229, "y": -694.6, "rot": 0, "color": "#b8574f"}, {"type": "stall", "x": 241, "y": -694.6, "rot": 0, "color": "#c98a3a"},
 		{"type": "flowerbed", "x": 214.5, "y": -703, "color": "#8e7aae"}, {"type": "flowerbed", "x": 255.5, "y": -718, "color": "#c4566a"},
 	],
 

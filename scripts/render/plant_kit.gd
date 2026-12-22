@@ -16,7 +16,7 @@ const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building
 	"res://assets/models/rural_kit.glb", "res://assets/models/police_kit.glb",
 	"res://assets/models/refit_kit.glb", "res://assets/models/rooms_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
-const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
+const PATTERN_OF := {"leaves": 8, "blade": 39, "pebble": 40, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
 	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7,
 	# Campagne (tools/blender/rural.py)
 	"soil": 12, "rock": 9, "stonewall": 9, "concrete": 14, "straw": 0, "wool": 0, "film": 0, "corrugated": 15}

@@ -213,10 +213,10 @@ const ZONE := {
 
 	"props": [
 		# Le marché aux poissons, sur le quai au fond du port.
-		{"type": "stall", "x": 100, "y": 44.9, "rot": 180, "color": "#6f8fb0"},
-		{"type": "stall", "x": 104, "y": 44.9, "rot": 180, "color": "#4f8a7a"},
-		{"type": "stall", "x": 119, "y": 44.9, "rot": 180, "color": "#d6a84a"},
-		{"type": "stall", "x": 123, "y": 44.9, "rot": 180, "color": "#b8574f"},
+		{"type": "stall", "x": 100, "y": 44.9, "rot": 0, "color": "#6f8fb0"},
+		{"type": "stall", "x": 104, "y": 44.9, "rot": 0, "color": "#4f8a7a"},
+		{"type": "stall", "x": 119, "y": 44.9, "rot": 0, "color": "#d6a84a"},
+		{"type": "stall", "x": 123, "y": 44.9, "rot": 0, "color": "#b8574f"},
 		{"type": "crates", "x": 108.6, "y": 45, "color": "#9c7a5a"},
 		# Bateaux amarrés dans le bassin.
 		{"type": "boat", "x": 95.2, "y": 58, "rot": 90, "color": "#b8574f"},

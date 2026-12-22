@@ -76,7 +76,7 @@ const FAR_AT := 210.0
 ## Côté des morceaux de sol construits d'un coup (m).
 const CHUNK := 8.0
 ## Pas des touffes d'herbe (m) : plus grand = moins de touffes.
-const GRASS_STEP := 1.7
+const GRASS_STEP := 1.2
 
 var _tiles := {}
 ## Carreaux dont le détail est construit (ou en cours).
@@ -784,33 +784,18 @@ func _roofs() -> MeshKit:
 func _grass(r: Rect2) -> void:
 	for spot in _city.grass_spots(r, GRASS_STEP):
 		var at: Vector3 = spot[0]
-		var roll := absi(hash(Vector2(at.x, at.z))) % 100
-		if spot[1] == "stubble":
-			_plant("tuft_dry", at.x, at.y, at.z, 0.9)
-		elif spot[1] == "meadow":
-			# Prés de la campagne : herbe haute, coquelicots, pâquerettes.
-			if roll < 9:
-				_plant("poppies", at.x, at.y, at.z, 1.3)
-			elif roll < 24:
-				_plant("daisies", at.x, at.y, at.z, 1.6)
-			elif roll < 40:
-				_plant("tuft_dry", at.x, at.y, at.z, 1.3)
-			else:
-				_plant("tuft", at.x, at.y, at.z, 1.3)
-		elif spot[1] == "dry":
-			if roll < 12:
-				_plant("bush", at.x, at.y, at.z, 0.75)
-			else:
-				_plant("tuft_dry", at.x, at.y, at.z, 1.3)
-		elif roll < 5 and not _world.blocked(Vector2(at.x, at.z), 1.0):
-			_plant("bush", at.x, at.y, at.z, 0.8)
-		elif roll < 16:
-			_plant("flowers", at.x, at.y, at.z, 1.3)
-		elif roll < 34:
-			# Fleurs des prés semées dans l'herbe (blanches, bleues, roses).
-			_plant("daisies", at.x, at.y, at.z, 1.5)
-		else:
-			_plant("tuft", at.x, at.y, at.z, 1.4)
+		var roll := absi(hash(Vector2(at.x, at.z)))
+		match String(spot[1]):
+			"green", "dry":
+				# Droit sur la grille : les carrés se touchent et forment des nappes.
+				PlantKit.place(_kit, "%s_%d" % ["tallgrass" if spot[1] == "green" else "drygrass", roll % 3], at, 0.0,
+					Vector3(1.0, 0.92 + float(roll % 17) / 100.0, 1.0), 0.94 + float((roll / 7) % 13) / 100.0)
+			_:
+				match roll % 7:
+					0, 1, 2: _plant("daisies", at.x, at.y, at.z, 1.7)
+					3, 4: _plant("flowers", at.x, at.y, at.z, 1.4)
+					5: _plant("poppies", at.x, at.y, at.z, 1.3)
+					_: _plant("bush", at.x, at.y, at.z, 0.8)
 
 
 ## Sur la chaussée : plaques d'égout en fonte au milieu d'une voie, grilles d'évacuation contre la bordure.

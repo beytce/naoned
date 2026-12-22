@@ -78,8 +78,8 @@ void vertex() {
 	// Vent : le feuillage (et les touffes d'herbe) se balance, d'autant plus qu'il est haut.
 	int vp = int(UV.x + 0.5);
 	float h = wpos.y - groundy;
-	if (vp == 8 || (vp == 4 && wnrm.y < 0.85 && h < 1.5)) {
-		float reach = vp == 8 ? (UV2.y > 1.5 ? clamp(h / 1.3, 0.0, 1.0) * 0.8 : clamp((h - 0.8) / 5.0, 0.0, 1.0)) : clamp(h / 0.5, 0.0, 1.0) * 0.6;
+	if (vp == 8 || vp == 39 || (vp == 4 && wnrm.y < 0.85 && h < 1.5)) {
+		float reach = vp == 8 ? (UV2.y > 1.5 ? clamp(h / 1.3, 0.0, 1.0) * 0.8 : clamp((h - 0.8) / 5.0, 0.0, 1.0)) : clamp(h / 0.5, 0.0, 1.0) * (vp == 39 ? 1.1 : 0.6);
 		float ph = TIME * (1.1 + wind * 1.6) + wpos.x * 0.31 + wpos.z * 0.23;
 		float sway = (sin(ph) + 0.45 * sin(ph * 2.3 + 1.7)) * (0.03 + 0.16 * wind) * reach;
 		vec3 d = vec3(0.8, 0.0, 0.6) * sway;
@@ -122,6 +122,28 @@ float scales(vec2 t) {
 	return best;
 }
 
+// Écailles en rangs qui se recouvrent, comme des tuiles rondes, réparties autour d'une forme bombée
+// (la normale donne la place : haut-bas = le rang, tour = la feuille). x : relief, y : tirage par feuille.
+vec2 leaf_rows(vec3 n) {
+	float phi = acos(clamp(n.y, -1.0, 1.0)) / PI * 13.0;
+	float turn = atan(n.z, n.x) / TAU;
+	vec2 best = vec2(0.0);
+	// La feuille du rang du dessus recouvre celle du dessous : on regarde deux rangs.
+	for (int i = 0; i < 2; i++) {
+		float row = floor(phi) - float(i);
+		float cols = max(5.0, floor(26.0 * sin(clamp((row + 0.8) / 13.0, 0.03, 0.97) * PI)));
+		float u = turn * cols + 0.5 * mod(row, 2.0);
+		float k = hash(vec2(mod(floor(u), cols), row));
+		vec2 f = vec2(fract(u) - 0.5, phi - row);
+		// Bout arrondi, un peu pointu.
+		float tip = 1.28 + 0.24 * (k - 0.5) - 2.3 * f.x * f.x - 0.35 * abs(f.x);
+		if (f.y < tip) {
+			best = vec2(0.25 + 0.75 * smoothstep(0.0, 1.2, f.y) - 0.5 * f.x * f.x - 0.5 * smoothstep(tip - 0.12, tip, f.y), k);
+		}
+	}
+	return best;
+}
+
 // ———————————————————————— Les sols ————————————————————————
 
 // Trame lue au bon niveau de détail (px : taille d'un pixel au sol, en mètres), sans dépendre des
@@ -148,6 +170,11 @@ vec3 stone_tint(float h) {
 	t = mix(t, vec3(1.05, 0.96, 0.92), smoothstep(0.62, 0.85, h));
 	return mix(t, vec3(0.87, 0.87, 0.89), smoothstep(0.9, 0.97, h));
 }
+
+// Part gardée des motifs détaillés de sol (étape 20 bis) : 1 = tout, 0 = aplat.
+const float SIMPLE = 0.48;
+// Usure (fissures, rustines, dalles cassées) : aucune depuis l'étape 35, la ville est un jouet propre.
+const float WORN = 0.0;
 
 const vec3 MOSS = vec3(0.13, 0.2, 0.05);
 const vec3 EARTH = vec3(0.24, 0.16, 0.09);
@@ -179,7 +206,7 @@ void ground_sidewalk(vec2 g, float px, vec4 big, inout vec3 c, inout float h, in
 	if (k2 > 0.93) {
 		// Dalle remplacée : ciment gris, plus basse.
 		slab = mix(slab, vec3(0.46, 0.44, 0.4) * (0.85 + 0.25 * fine.g), 0.7);
-	} else if (k > 0.86) {
+	} else if (k > 0.86 && WORN > 0.0) {
 		// Dalle fendue.
 		float line = abs(dot(f - size * 0.5, normalize(vec2(k2 - 0.45, 0.7))) + 0.12 * (mid.a - 0.5) + 0.1 * (fine.r - 0.5));
 		float crack = 1.0 - smoothstep(0.006, 0.02 + px, line);
@@ -189,7 +216,7 @@ void ground_sidewalk(vec2 g, float px, vec4 big, inout vec3 c, inout float h, in
 	float moss = blot(mid.r + 0.5 * wall, 0.72, 0.12);
 	c = mix(grout(c, moss), slab, on);
 	// Salissures : grandes coulures ternes, crasse contre les murs, usure claire au milieu.
-	c *= 1.0 - 0.17 * blot(big.r, 0.56, 0.14);
+	c *= 1.0 - 0.07 * blot(big.r, 0.56, 0.14);
 	c *= 1.0 - 0.4 * pow(wall, 3.0) * (0.6 + 0.8 * mid.g);
 	c = mix(c, MOSS * 1.3, blot(mid.r + 0.9 * wall * wall, 1.12, 0.1) * 0.55);
 	rough = 0.72 + 0.2 * fine.g;
@@ -247,11 +274,11 @@ void ground_road(vec2 g, float px, vec4 big, float soft, inout vec3 c, inout flo
 		h -= 0.02 * wheel;
 	}
 	float drip = exp(-pow(lc / 0.3, 2.0)) * lane * blot(tex(vec2(s, lat), 0.13, px).g, 0.62, 0.08);
-	c *= 1.0 - 0.28 * drip;
+	c *= 1.0 - 0.28 * drip * WORN;
 	// Rustines : rectangles de bitume refait, plus sombre et bordé de goudron.
 	vec2 cell = vec2(floor(s / 9.0), sign(lat));
 	float rh = hash(cell + 3.7);
-	if (lane > 0.5 && rh < 0.36) {
+	if (lane > 0.5 && rh < 0.36 * WORN) {
 		vec2 size = vec2(1.6 + 3.8 * hash(cell + 9.1), 1.0 + 1.0 * hash(cell + 5.3));
 		vec2 o = vec2((cell.x + 0.5) * 9.0 + 2.4 * (hash(cell + 1.9) - 0.5), sign(lat) * (0.5 + size.y * 0.5 + 0.7 * hash(cell + 7.7)));
 		vec2 q = abs(vec2(s, lat) - o) - size * 0.5 + 0.12 + 0.05 * (fine.r - 0.5);
@@ -265,6 +292,7 @@ void ground_road(vec2 g, float px, vec4 big, float soft, inout vec3 c, inout flo
 	// Fissures en réseau, par endroits.
 	float crack = 1.0 - smoothstep(0.02, 0.09 + px * 1.2, tex(g + 0.4 * mid.rg, 0.05, px).b);
 	crack *= blot(big.g + 0.2 * (mid.r - 0.5), 0.66, 0.06);
+	crack *= WORN;
 	c = mix(c, TAR, crack * mix(0.6, 0.18, soft));
 	h -= 0.03 * crack;
 	// Caniveau : poussière claire, puis crasse contre la bordure.
@@ -540,29 +568,18 @@ void ground_rock(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout 
 
 // Herbe : grandes nappes de verts, touffes bombées, brins, trèfles, terre battue par endroits.
 void ground_grass(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
-	vec4 mid = tex(g.yx, 0.22, px);
-	vec4 fine = tex(g, 0.75, px);
-	c *= mix(vec3(0.7, 0.86, 0.72), vec3(1.36, 1.2, 0.8), smoothstep(0.25, 0.75, big.r));
-	c = mix(c, c * vec3(1.22, 1.0, 0.72), blot(big.g, 0.6, 0.12) * 0.6);
-	// Touffes : bosses rondes, sombres dans les creux (pâte à modeler peignée).
-	float tuft = scales(g * 2.1 + 0.6 * (mid.rg - 0.5));
-	float dome = 1.0 - smoothstep(0.05, 0.62, tuft);
-	c *= 0.82 + 0.26 * dome;
-	h += 0.11 * dome + 0.12 * mid.r;
-	// Brins couchés par le vent : stries fines.
-	vec4 blade = tex(vec2(g.x * 1.5 + g.y * 0.5, g.y * 0.55), 1.0, px);
-	c *= 0.8 + 0.4 * blade.a;
-	h += 0.025 * blade.a;
-	// Trèfles : nappes plus bleutées et plus rases.
-	float clover = blot(0.6 * tex(g, 0.075, px).r + 0.4 * mid.g + 0.12 * (fine.r - 0.5), 0.6, 0.06);
-	c = mix(c, vec3(0.09, 0.22, 0.07) * (0.8 + 0.5 * fine.a), clover * 0.5);
-	// Terre nue : au pied des murs et par plaques.
-	float wall = 1.0 - near;
-	float bare = blot(0.2 * mid.r + 0.8 * tex(g, 0.05, px).g + 0.4 * wall * wall + 0.16 * (fine.g - 0.5), 0.72, 0.06);
-	vec3 soil = vec3(0.36, 0.25, 0.14) * (0.7 + 0.5 * fine.a) * (0.85 + 0.3 * mid.g);
-	c = mix(c, soil, bare * 0.85);
-	h = mix(h, 0.04 * fine.a + 0.05 * mid.r, bare);
-	rough = 0.82;
+	// Étape 35 : un vert franc presque uni, taché de clair et de vert d'eau comme une peinture à l'éponge.
+	vec4 mid = tex(g.yx, 0.13, px);
+	vec4 fine = tex(g, 0.6, px);
+	float m = 0.55 * big.r + 0.3 * mid.g + 0.15 * fine.r;
+	c *= mix(vec3(0.6, 0.84, 1.0), vec3(1.2, 1.12, 0.95), smoothstep(0.34, 0.68, m));
+	float dab = blot(0.6 * mid.r + 0.4 * fine.g, 0.56, 0.1);
+	c *= mix(vec3(1.0), vec3(1.12, 1.08, 1.04), dab);
+	// Terre nue, seulement au pied des murs.
+	float bare = blot(pow(1.0 - near, 2.0) + 0.3 * (mid.r - 0.5), 0.72, 0.12);
+	c = mix(c, vec3(0.4, 0.27, 0.13) * (0.9 + 0.2 * fine.a), bare * 0.6);
+	h += 0.05 * mid.r + 0.012 * fine.r;
+	rough = 0.6;
 }
 
 // Carreaux de boutique : un damier de petits carreaux, joints, quelques-uns ébréchés ou ternis.
@@ -734,6 +751,7 @@ void fragment() {
 	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || (p >= 33 && p <= 38);
 	bool soil = detailed && wnrm.y > 0.3;
 	float hh = 0.0;
+	vec3 plain = c;
 	if (soil) {
 		vec4 big = tex(g, 0.031, px);
 		if (p == 3 || p == 34) { ground_road(g, px, big, p == 34 ? 1.0 : 0.0, c, hh, rough); }
@@ -758,6 +776,12 @@ void fragment() {
 		else if (p == 24) { ground_marking(g, px, c, hh, rough); }
 		else if (p == 31) { ground_setts(g, px, big, c, hh, rough); }
 		else if (p == 33) { c = setts(g, vec2(0.42, 0.3), c, 0.0, px, 11.0, hh); c *= 0.9 + 0.2 * big.r; }
+		// Étape 35 : sols simples, comme peints. Le motif reste lisible mais ne prend plus le dessus.
+		if (p != 4 && p != 24 && p != 16) {
+			float calm = (p >= 22 && p <= 38 && p != 24 && p != 31 && p != 33 && p != 34) ? 0.8 : SIMPLE;
+			c = mix(plain * (p == 17 ? 1.0 : 0.94), c, calm);
+			hh *= calm;
+		}
 	} else if (p == 1) {
 		// Dalles de trottoir (75 cm), joints plus sombres, chaque dalle un peu différente.
 		vec2 t = g / 0.75;
@@ -809,16 +833,24 @@ void fragment() {
 		float f = fract(wpos.y / 0.18);
 		c *= mix(1.08, 0.86, smoothstep(0.0, 0.25, f)) * (0.96 + 0.06 * n);
 	} else if (p == 8) {
-		// Feuillage sculpté : écailles de feuilles (bosse claire, bord sombre), dessous à l'ombre.
+		// Feuillage sculpté (étape 35) : rangs d'écailles vernies sur les dômes, écailles libres sur les haies.
+		float curve = length(fwidth(wnrm)) / max(length(fwidth(wpos)), 1e-4);
+		float dome = smoothstep(0.1, 0.25, curve);
 		vec2 t = vec2(wpos.x + wpos.z * 0.6, wpos.y * 1.3 - wpos.z * 0.4) * 3.2;
-		float d = scales(t);
-		float l = noise(vec2(wpos.x + wpos.y, wpos.z - wpos.y) * 1.4);
-		c *= mix(1.12, 0.66, smoothstep(0.18, 0.62, d)) * (0.86 + 0.24 * l);
-		c *= mix(0.82, 1.06, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
-		// Verts de garrigue : olivier et romarin, jamais fluo (étape 33).
-		float leaf = dot(c, vec3(0.3, 0.55, 0.15));
-		c = mix(vec3(leaf), c, 0.8) * vec3(0.9, 0.84, 0.72);
-		rough = 0.75;
+		vec2 leaf = mix(vec2(1.0 - smoothstep(0.1, 0.65, scales(t)), 0.5), leaf_rows(normalize(wnrm)), dome);
+		c *= mix(0.6, 1.18, leaf.x) * (0.9 + 0.2 * leaf.y);
+		c *= mix(0.7, 1.08, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
+		hh = 0.05 * leaf.x;
+		rough = 0.36;
+	} else if (p == 39) {
+		// Herbes hautes : lames satinées, nervure claire.
+		rough = 0.45;
+	} else if (p == 40) {
+		// Pierres claires roulées : taches douces, presque lisses.
+		float s = noise(vec2(wpos.x + wpos.z, wpos.y * 1.6 + wpos.z * 0.4) * 3.0);
+		c *= 0.86 + 0.24 * s;
+		hh = 0.03 * noise(vec2(wpos.x - wpos.z, wpos.y + wpos.z) * 9.0);
+		rough = 0.6;
 	} else if (p == 25) {
 		// Gravier stabilisé : grain fin, quelques cailloux clairs.
 		float g1 = hash(floor(g * 14.0));
@@ -865,7 +897,7 @@ void fragment() {
 	// Mouillé, le sol se lisse : l'eau remplit les creux (et les flaques, plus bas, sont planes).
 	vec3 flat_n = NORMAL;
 	vec3 relief = bump(NORMAL, VERTEX, hh * (1.0 - 0.6 * wetness));
-	if (soil) { NORMAL = relief; }
+	if (soil || p == 8 || p == 40) { NORMAL = relief; }
 	if (p == 6 || p == 9) {
 		vec2 bg = up > 0.5 ? g : vec2(wpos.x + wpos.z, wpos.y);
 		vec3 b = clay_bump(bg, 2.2, 0.12);
@@ -888,7 +920,7 @@ void fragment() {
 			c *= mix(1.0, 0.86 + 0.08 * noise(vec2(wpos.x + wpos.z, wpos.y * 0.2) * 3.0), wetness);
 		} else if (p == 17 && up > 0.5) {
 			c *= mix(1.0, 0.72, wetness);
-		} else if (p == 4 || p == 8) {
+		} else if (p == 4 || p == 8 || p == 39) {
 			c *= mix(1.0, 0.85, wetness);
 		}
 		if (ground && p != 10 && p != 14) {
