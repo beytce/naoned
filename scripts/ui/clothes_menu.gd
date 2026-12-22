@@ -27,6 +27,7 @@ var _close: Button
 var _hint: Label
 var _scroll: ScrollContainer
 var _portrait: Portrait
+var _card: PanelContainer
 var _luck: Button
 ## Les rayons montrés.
 var sections: Array = CLOTHES.SECTIONS
@@ -53,14 +54,18 @@ func _ready() -> void:
 	# Pas de voile sur tout l'écran : on veut voir le personnage essayer. Le menu est à gauche, le personnage reste au centre de l'écran.
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel", Hud.round_box(Color(C.PAPER, 0.96), 24, 18))
-	card.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	card.grow_horizontal = Control.GROW_DIRECTION_END
-	card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	card.position.x = 24
-	# Un peu plus bas que le centre : sous la jauge de santé.
-	card.offset_top += 36
-	card.offset_bottom += 36
-	add_child(card)
+	# Le menu et le portrait côte à côte, un peu plus bas que le centre : sous la jauge de santé.
+	var side := HBoxContainer.new()
+	side.add_theme_constant_override("separation", 12)
+	side.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	side.grow_horizontal = Control.GROW_DIRECTION_END
+	side.grow_vertical = Control.GROW_DIRECTION_BOTH
+	side.position.x = 24
+	side.offset_top += 36
+	side.offset_bottom += 36
+	add_child(side)
+	side.add_child(card)
+	_card = card
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	box.custom_minimum_size.x = 340
@@ -96,12 +101,8 @@ func _ready() -> void:
 	# Le portrait, à droite du menu.
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", Hud.round_box(Color(C.PAPER, 0.96), 24, 10))
-	frame.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	frame.grow_vertical = Control.GROW_DIRECTION_BOTH
-	frame.position.x = 24 + 340 + 36 + 34
-	frame.offset_top += 36
-	frame.offset_bottom += 36
-	add_child(frame)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	side.add_child(frame)
 	_portrait = Portrait.new()
 	frame.add_child(_portrait)
 
@@ -290,6 +291,9 @@ func _build(focus_key := "") -> void:
 			refocus = buy
 	# Tous les rayons si la fenêtre est assez haute, sinon la liste défile.
 	_scroll.custom_minimum_size.y = minf(sections.size() * 44.0, get_viewport().get_visible_rect().size.y - 252.0)
+	# Le portrait prend la place qui reste à droite du menu.
+	var view := get_viewport().get_visible_rect().size
+	_portrait.custom_minimum_size = Vector2(clampf(view.x - _card.get_combined_minimum_size().x - 24.0 - 12.0 - 44.0, 150.0, 330.0), minf(440.0, view.y - 130.0))
 	if focus_key == "luck":
 		refocus = _luck
 	if refocus == null:

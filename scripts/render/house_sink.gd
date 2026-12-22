@@ -105,6 +105,15 @@ func settle(p: Vector2, y: float, cam: Vector3, mode: String, street: Callable, 
 	_animate(10.0, SPEED)
 
 
+## Toutes les maisons debout tout de suite (vues de la ville derrière les menus).
+func raise_all() -> void:
+	_found.clear()
+	for i in _hold.size():
+		_want[i] = 0
+		_hold[i] = 0.0
+	_animate(10.0, SPEED)
+
+
 func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, height: Callable) -> void:
 	_todo = 0
 	_found.clear()

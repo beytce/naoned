@@ -148,8 +148,8 @@ func refresh(player: Player) -> void:
 			b.disabled = player.money < w.price
 			b.pressed.connect(func(): buy.emit(id, false))
 			b.set_meta("key", id)
-		elif w.kind == "gun":
-			b = _button("+%d balles · %d €  (%d)" % [w.ammo_pack, w.ammo_price, player.ammo.get(id, 0)], C.TEAL, Color.WHITE)
+		elif Combat.uses_ammo(w):
+			b = _button("+%d %s · %d €  (%d)" % [w.ammo_pack, Combat.ammo_unit(w), w.ammo_price, player.ammo.get(id, 0)], C.TEAL, Color.WHITE)
 			b.disabled = player.money < w.ammo_price
 			b.pressed.connect(func(): buy.emit(id, true))
 			b.set_meta("key", id + ":ammo")
@@ -199,7 +199,7 @@ func _safe_rows(player: Player) -> void:
 		if id == "fists":
 			continue
 		var w: Dictionary = W.WEAPONS[id]
-		var bullets := " · %d balles" if w.kind == "gun" else ""
+		var bullets := (" · %d " + Combat.ammo_unit(w)) if Combat.uses_ammo(w) else ""
 		if player.owns(id):
 			line.call(w.name, ("Sur toi" + bullets % int(player.ammo.get(id, 0))) if bullets != "" else "Sur toi",
 				"Ranger", true, id, func(): stash.emit(id, true), C.TEAL)

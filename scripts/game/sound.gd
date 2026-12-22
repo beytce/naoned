@@ -8,6 +8,7 @@ var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
 var _siren: AudioStreamPlayer
+var _rotor: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -15,14 +16,24 @@ func _ready() -> void:
 	_streams = {
 		"horn": _horn(), "punch": _punch(), "pistol": _shot(0.16, 0.55), "shotgun": _shot(0.32, 0.8),
 		"taser": _buzz(), "buy": _chime(), "boom": _boom(), "crash": _crash(),
+		# Lot D : nouvelles armes, roulade.
+		"revolver": _shot(0.26, 0.75), "smg": _shot(0.08, 0.35), "sniper": _shot(0.45, 0.95),
+		"pepper": _hiss(0.45, 0.6), "smoke": _hiss(1.4, 0.35), "throw": _hiss(0.18, 0.15), "roll": _hiss(0.25, 0.1),
 	}
 	_siren = AudioStreamPlayer.new()
 	_siren.stream = _siren_loop()
 	_siren.volume_db = -80.0
+	_siren.bus = Settings.bus("Effets")
 	add_child(_siren)
+	_rotor = AudioStreamPlayer.new()
+	_rotor.stream = _rotor_loop()
+	_rotor.volume_db = -80.0
+	_rotor.bus = Settings.bus("Effets")
+	add_child(_rotor)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -8.0
+		p.bus = Settings.bus("Effets")
 		add_child(p)
 		_pool.append(p)
 
@@ -46,6 +57,39 @@ func siren(distance: float) -> void:
 	_siren.volume_db = lerpf(-12.0, -34.0, clampf(distance / 45.0, 0.0, 1.0))
 	if not _siren.playing:
 		_siren.play()
+
+
+## Hélicoptère (lot D) : distance horizontale (INF = aucun, on coupe).
+func rotor(distance: float) -> void:
+	if distance > 160.0:
+		if _rotor.playing:
+			_rotor.stop()
+		return
+	_rotor.volume_db = lerpf(-8.0, -32.0, clampf(distance / 140.0, 0.0, 1.0))
+	if not _rotor.playing:
+		_rotor.play()
+
+
+## « Fop-fop-fop » des pales : coups sourds réguliers sur un souffle, en boucle.
+static func _rotor_loop() -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var low := 0.0
+	var beat := 1.0 / 11.0
+	var n := int(RATE * beat * 11.0)
+	for i in n:
+		var t := float(i) / RATE
+		var ph := fmod(t, beat) / beat
+		var thump := exp(-ph * 9.0)
+		var nz := rng.randf_range(-1, 1)
+		low = lerpf(low, nz, 0.06)
+		s.append(low * 2.2 * (0.25 + thump) + sin(TAU * 55.0 * t) * thump * 0.5)
+	var w := _wav(s)
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = n
+	return w
 
 
 func honk() -> void:
@@ -131,6 +175,21 @@ static func _crash() -> AudioStreamWAV:
 		var env := exp(-t * 11.0)
 		var ring := sin(TAU * 410.0 * t) * 0.3 + sin(TAU * 645.0 * t) * 0.22 + sin(TAU * 1130.0 * t) * 0.12
 		s.append((rng.randf_range(-1, 1) * 0.6 + ring) * env)
+	return _wav(s)
+
+
+## Souffle : bruit filtré qui monte puis s'éteint (bombe, fumigène, lancer, roulade). soft : part du grave.
+static func _hiss(length: float, soft: float) -> AudioStreamWAV:
+	var s := PackedFloat32Array()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var low := 0.0
+	for i in int(RATE * length):
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.03) * minf(1.0, (length - t) / (length * 0.6))
+		var n := rng.randf_range(-1, 1)
+		low = lerpf(low, n, 0.25)
+		s.append((n * (1.0 - soft) + low * soft * 1.8) * env * 0.5)
 	return _wav(s)
 
 

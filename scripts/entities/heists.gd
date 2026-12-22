@@ -449,7 +449,7 @@ func _fight(site: Dictionary, g: Npc, delta: float, player: Player, events: Arra
 	if sees and d < float(pg.range) and g.punch_cooldown <= 0.0:
 		g.punch_cooldown = float(pg.cooldown) * (0.8 + rng.randf() * 0.4)
 		g.facing = (target - g.pos2).angle()
-		var hit: bool = rng.randf() < float(pg.chance)
+		var hit: bool = rng.randf() < float(pg.chance) * (1.0 if car else player.exposure(g.pos2))
 		if hit:
 			if car:
 				car.shot(5.0)

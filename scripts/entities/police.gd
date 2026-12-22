@@ -27,6 +27,8 @@ var world: ZoneWorld
 var sight := 1.0
 var npcs: NpcManager
 var roads: RoadGraph
+## Lot D : nuages de fumigène (on ne voit pas à travers). Donné par le jeu.
+var smoke := Smoke.new()
 var spawn_vehicle: Callable
 var remove_vehicle: Callable
 var rng := RandomNumberGenerator.new()
@@ -51,6 +53,13 @@ var identified := false
 var known_car: Vehicle = null
 ## Étape 22 : la vedette des douanes voit le joueur d'ici (tenu à jour par Smuggling).
 var eyes: Array[Vector2] = []
+## Lot D. Herses posées sur la route : [{a: Vector2, b: Vector2, t: secondes restantes}].
+var spikes: Array = []
+## Hélicoptère : {} s'il n'y en a pas, sinon {pos: Vector2, vel: Vector2, alt, state: "chase"|"leave",
+## sees, gun, angle}.
+var heli: Dictionary = {}
+var _roadblock_timer := 0.0
+var _player_pos := Vector2.ZERO
 var _mask_noticed := -99.0
 var _cooldown := {}
 ## Horloge de jeu (s'arrête quand le jeu est en pause).
@@ -99,6 +108,11 @@ func officers() -> Array[Npc]:
 	return out
 
 
+## On voit de a jusqu'à b : pas de mur, pas de fumée.
+func can_see(a: Vector2, b: Vector2) -> bool:
+	return world.clear_sight(a, b) and not smoke.blocks(a, b)
+
+
 func is_unit(v: Vehicle) -> bool:
 	for u in units:
 		if u.v == v:
@@ -119,7 +133,7 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 		# Un douanier en ronde ne voit que devant lui (étape 22) : on peut agir dans son dos.
 		if o.has_meta("customs") and o.state == Npc.State.WORK and o.pos2.distance_to(pos) > 3.0 and absf(angle_difference(o.facing, (pos - o.pos2).angle())) > 1.0:
 			continue
-		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT * sight) and world.clear_path(o.pos2, pos, 0.05):
+		if o.pos2.distance_to(pos) <= maxf(reach, RULES.POLICE_SIGHT * sight) and can_see(o.pos2, pos):
 			_report(kind, pos, true)
 			o.state = Npc.State.CHASE
 			o.say(o.pick_line(LINES.halt), 2.0, true)
@@ -138,7 +152,7 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 		if not n.alive or n.police or n.state == Npc.State.FIXED or n.state == Npc.State.KNOCKED:
 			continue
 		var d := n.pos2.distance_to(pos)
-		if d < bd and (n == victim or world.clear_path(n.pos2, pos, 0.05)):
+		if d < bd and (n == victim or can_see(n.pos2, pos)):
 			bd = d
 			best = n
 	if best == null:
@@ -212,10 +226,22 @@ func clear() -> void:
 			npcs.back_to_patrol(o)
 		if o.has_meta("unit"):
 			o.remove_meta("unit")
+	spikes.clear()
+	if not heli.is_empty():
+		heli.state = "leave"
 	for u in units.duplicate():
 		var v: Vehicle = u.v
 		if not is_instance_valid(v):
 			units.erase(u)
+			continue
+		# Les voitures d'un barrage loin du joueur sont reprises tout de suite (pas de bouchon).
+		if u.get("roadblock", false) and v.pos2.distance_to(_player_pos) > 40.0:
+			for o in u.crew:
+				if is_instance_valid(o):
+					npcs.npcs.erase(o)
+					o.queue_free()
+			units.erase(u)
+			remove_vehicle.call(v)
 			continue
 		if u.state == "drive" and u.aboard > 0:
 			u.state = "leave"
@@ -297,8 +323,18 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 				clear()
 				events.append({"kind": "lost"})
 
+	_player_pos = player.vehicle.pos2 if player.vehicle else player.pos2
+	# Lot D : barrages, herses, hélicoptère.
+	_roadblock_timer -= delta
+	if stars >= RULES.ROADBLOCK_FROM and player.vehicle and _roadblock_timer <= 0.0 and absf(player.vehicle.speed) > 4.0:
+		_roadblock_timer = 4.0
+		if spawn_roadblock(player.vehicle, vehicles):
+			_roadblock_timer = RULES.ROADBLOCK_GAP
+			events.append({"kind": "roadblock"})
+	_spikes(delta, vehicles, events)
+	_heli(delta, player, events)
 	_spawn_timer -= delta
-	var active := units.filter(func(u): return u.state != "leave").size()
+	var active := units.filter(func(u): return u.state != "leave" and not u.get("roadblock", false)).size()
 	if stars > 0 and active < RULES.POLICE_CARS[stars] and _spawn_timer <= 0:
 		_spawn_timer = 3.0
 		_spawn_unit(player, vehicles)
@@ -327,7 +363,7 @@ func _look(player: Player) -> void:
 		if o.state == Npc.State.KNOCKED:
 			o.set_meta("sees", false)
 			continue
-		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and world.clear_sight(o.pos2, target)
+		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and can_see(o.pos2, target)
 		if sees and stars > 0 and not o.get_meta("sees", false):
 			o.say(o.pick_line(LINES.spot), 1.6)
 		o.set_meta("sees", sees)
@@ -337,7 +373,11 @@ func _look(player: Player) -> void:
 				o.state = Npc.State.CHASE
 	for u in units:
 		var v: Vehicle = u.v
-		if is_instance_valid(v) and u.state == "drive" and v.pos2.distance_to(target) < CAR_SIGHT and world.clear_sight(v.pos2, target):
+		if is_instance_valid(v) and u.state == "drive" and v.pos2.distance_to(target) < CAR_SIGHT and can_see(v.pos2, target):
+			seen = true
+	if not heli.is_empty():
+		heli.sees = heli_sees(target)
+		if heli.sees:
 			seen = true
 
 
@@ -380,6 +420,12 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 		if o.pos2.distance_to(veh.pos2) < 2.4:
 			_board(o, u)
 			return
+	# Encerclement : chaque agent vise son côté du joueur (devant, derrière, à gauche, à droite).
+	if sees and stars >= RULES.FLANK_FROM and o.pos2.distance_to(player_at) > 6.0:
+		var slot := float(o.get_instance_id() % 4) * PI / 2.0
+		var spot := player_at + Vector2.from_angle(slot) * 4.5
+		if not world.blocked(spot, 0.4):
+			target = spot
 	var dist := o.pos2.distance_to(target)
 	var want := Vector2.ZERO
 	var close := 0.9 if not car else 2.0
@@ -410,7 +456,8 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 		if d < pg.range:
 			o.punch_cooldown = pg.cooldown * (0.8 + rng.randf() * 0.4)
 			o.facing = (player_at - o.pos2).angle()
-			var hit: bool = rng.randf() < pg.chance
+			# À couvert ou en pleine roulade, la plupart des balles passent à côté.
+			var hit: bool = rng.randf() < pg.chance * (1.0 if car else player.exposure(o.pos2))
 			if hit:
 				if car:
 					car.shot(pg.car_damage)
@@ -531,7 +578,7 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 			v.siren = true
 			var car := player.vehicle
 			var target := last_known
-			if v.pos2.distance_to(player.pos2) < CAR_SIGHT and world.clear_path(v.pos2, player.pos2, 0.05):
+			if v.pos2.distance_to(player.pos2) < CAR_SIGHT and can_see(v.pos2, player.pos2):
 				target = car.pos2 if car else player.pos2
 			var d := v.pos2.distance_to(target)
 			var slow_target := car == null or absf(car.speed) < 3.0
@@ -636,3 +683,134 @@ func _far_point(from: Vector2) -> Vector2:
 		if p.distance_to(from) > best.distance_to(from):
 			best = p
 	return best
+
+
+# ————————————————————————— Barrages, herses, hélicoptère (lot D) —————————————————————————
+
+## Barrage devant la voiture du joueur : deux voitures de police en travers d'une route, entre 70 et
+## 110 m devant lui, avec un agent chacune ; à 4 étoiles, une herse quelques mètres avant.
+## Renvoie vrai s'il a été posé.
+func spawn_roadblock(car: Vehicle, vehicles: Array[Vehicle]) -> bool:
+	var fwd := car.forward * signf(car.speed if car.speed != 0.0 else 1.0)
+	var near: float = RULES.ROADBLOCK_AHEAD[0]
+	var far: float = RULES.ROADBLOCK_AHEAD[1]
+	var best := {}
+	var best_score := INF
+	for e: Array in roads.edges:
+		var a: Vector2 = roads.nodes[e[0]].pos
+		var b: Vector2 = roads.nodes[e[1]].pos
+		if a.distance_to(b) < 2.0:
+			continue
+		var p := a.lerp(b, 0.5)
+		var to := p - car.pos2
+		var d := to.length()
+		if d < near or d > far:
+			continue
+		var along := to.normalized().dot(fwd)
+		if along < 0.8:
+			continue
+		var score := (1.0 - along) * 50.0 + absf(d - (near + far) / 2.0)
+		if score < best_score:
+			best_score = score
+			best = {"p": p, "dir": (b - a).normalized()}
+	if best.is_empty():
+		return false
+	var p: Vector2 = best.p
+	var dir: Vector2 = best.dir
+	var n := Vector2(-dir.y, dir.x)
+	for o in vehicles:
+		if o.pos2.distance_to(p) < 6.0:
+			return false
+	var spots := [p + n * 2.4, p - n * 2.4] if not world.blocked(p + n * 2.4, 1.0) and not world.blocked(p - n * 2.4, 1.0) else [p]
+	for at: Vector2 in spots:
+		if world.blocked(at, 1.0):
+			continue
+		var v: Vehicle = spawn_vehicle.call({
+			"id": "p%d" % _next_car, "name": "la voiture de police", "kind": "police", "style": "police",
+			"color": CAR_COLOR, "x": at.x, "y": at.y, "heading": rad_to_deg(n.angle()),
+		})
+		_next_car += 1
+		v.siren = true
+		var u := {"v": v, "state": "parked", "aboard": 1, "crew": [], "route": [], "repath": 1.0, "stuck": 0.0, "reverse": 0.0, "roadblock": true}
+		units.append(u)
+		_deploy(u)
+	if stars >= RULES.SPIKES_FROM:
+		var side := signf((car.pos2 - p).dot(dir))
+		var c := p + dir * side * RULES.SPIKES_BEFORE
+		spikes.append({"a": c - n * 3.0, "b": c + n * 3.0, "t": 90.0})
+	return true
+
+
+## Herses : une voiture qui passe dessus a ses quatre pneus crevés (pas la police).
+func _spikes(delta: float, vehicles: Array[Vehicle], events: Array) -> void:
+	for sp in spikes.duplicate():
+		sp.t -= delta
+		if sp.t <= 0.0:
+			spikes.erase(sp)
+			continue
+		for v in vehicles:
+			if absf(v.speed) < 1.5 or v.kind == "police" or is_unit(v):
+				continue
+			if Geometry2D.get_closest_point_to_segment(v.pos2, sp.a, sp.b).distance_to(v.pos2) < 1.1 and not v.flat.all(func(f): return f):
+				for i in 4:
+					v.flat[i] = true
+				events.append({"kind": "spiked", "v": v})
+
+
+## L'hélicoptère voit ce point : assez près (au sol), pas dans un intérieur, pas dans la fumée.
+func heli_sees(target: Vector2) -> bool:
+	if heli.is_empty() or heli.state != "chase" or heli.get("demo", false):
+		return false
+	if (heli.pos as Vector2).distance_to(target) > RULES.HELI_SIGHT:
+		return false
+	return world.interior_at(target) == null and not smoke.inside(target)
+
+
+func _heli(delta: float, player: Player, events: Array) -> void:
+	var target := player.vehicle.pos2 if player.vehicle else player.pos2
+	if heli.is_empty():
+		if stars < RULES.HELI_FROM:
+			return
+		var from := target + Vector2.from_angle(rng.randf() * TAU) * 140.0
+		heli = {"pos": from, "vel": Vector2.ZERO, "alt": RULES.HELI_ALT, "state": "chase", "sees": false, "gun": 2.0, "angle": 0.0}
+		events.append({"kind": "heli"})
+		return
+	if stars < RULES.HELI_FROM and heli.state == "chase" and not heli.get("demo", false):
+		heli.state = "leave"
+	var pos: Vector2 = heli.pos
+	var goal: Vector2
+	var top: float = RULES.HELI_SPEED
+	if heli.state == "leave":
+		goal = pos + (pos - target).normalized() * 50.0
+		top *= 1.4
+		if pos.distance_to(target) > 200.0:
+			heli = {}
+			return
+	else:
+		# Il tourne autour de l'endroit où il pense trouver le joueur.
+		heli.angle = float(heli.angle) + delta * 0.35
+		var aim_at := target if heli.sees else last_known
+		# Petit cercle (5 m) : il reste dans le champ de la caméra.
+		goal = aim_at + Vector2.from_angle(heli.angle) * 5.0
+		if heli.get("demo", false):
+			# Commande d'essai : il reste à côté du joueur (pour la photo).
+			goal = target + Vector2(4, -2)
+	var want := (goal - pos).limit_length(top)
+	if pos.distance_to(goal) < 15.0:
+		want *= pos.distance_to(goal) / 15.0
+	heli.vel = (heli.vel as Vector2).lerp(want, 1.0 - exp(-1.2 * delta))
+	heli.pos = pos + heli.vel * delta
+	# À 5 étoiles, un tireur à bord.
+	heli.gun = float(heli.gun) - delta
+	if heli.state == "chase" and stars >= 5 and heli.sees and heli.gun <= 0.0 and player.alive:
+		var hs: Dictionary = RULES.HELI_SNIPER
+		heli.gun = float(hs.cooldown) * (0.8 + rng.randf() * 0.4)
+		var car := player.vehicle
+		var hit: bool = rng.randf() < float(hs.chance) * (1.0 if car else player.exposure(heli.pos))
+		if hit:
+			if car:
+				car.shot(float(hs.car_damage))
+			else:
+				player.hurt(float(hs.damage))
+		var miss := Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * 3.0
+		events.append({"kind": "shot", "from": heli.pos, "to": target if hit else target + miss, "hit": hit and car == null, "height": float(heli.alt)})

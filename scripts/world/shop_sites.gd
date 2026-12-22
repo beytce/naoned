@@ -32,7 +32,8 @@ static func settle(city: Dictionary) -> void:
 	# Tracé de travail des rues que l'on redresse : indice → points.
 	var bent := {}
 	for it: Dictionary in city.interiors:
-		if it.has("hangar"):
+		# Les hangars sont sur le terre-plein, la mairie au milieu de son esplanade.
+		if it.has("hangar") or it.get("on_square", false):
 			continue
 		var site := _street_of(it, net, bent)
 		if site.is_empty():

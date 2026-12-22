@@ -405,6 +405,26 @@ static func mesh_from(arrays: Array) -> ArrayMesh:
 
 
 static var _materials := {}
+static var _grain: NoiseTexture2D
+
+
+## Texture de relief partagée : bosses douces et empreintes de pâte.
+static func clay_grain() -> NoiseTexture2D:
+	if _grain == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.frequency = 0.05
+		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_ADD
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = 2
+		_grain = NoiseTexture2D.new()
+		_grain.width = 256
+		_grain.height = 256
+		_grain.seamless = true
+		_grain.as_normal_map = true
+		_grain.bump_strength = 3.0
+		_grain.noise = n
+	return _grain
 
 
 ## Matériau mat partagé par couleur.
@@ -419,5 +439,13 @@ static func mat(color: Variant) -> StandardMaterial3D:
 		m.rim_enabled = true
 		m.rim = 0.3
 		m.rim_tint = 0.5
+		# Pâte à modeler (étape 20) : grain fin et irrégulier, comme modelé à la main, plaqué en
+		# projection sur l'objet (il suit la figurine ou la voiture), reflet un peu plus net.
+		m.normal_enabled = true
+		m.normal_texture = clay_grain()
+		m.normal_scale = 0.45
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3(2.2, 2.2, 2.2)
+		m.roughness = 0.36
 		_materials[key] = m
 	return _materials[key]

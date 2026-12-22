@@ -46,6 +46,23 @@ func check(cond: bool, what: String) -> void:
 		printerr("  ✗ ", what)
 
 
+## Chaque script du jeu se charge sans erreur (le jeu lui-même n'est pas lancé par les tests :
+## une erreur dans game.gd ou l'affichage passerait sinon inaperçue).
+func _test_scripts_compile() -> void:
+	var dirs := ["res://scripts", "res://data"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		var da := DirAccess.open(d)
+		if da == null:
+			continue
+		for sub in da.get_directories():
+			dirs.append(d + "/" + sub)
+		for f in da.get_files():
+			if f.ends_with(".gd"):
+				var sc := load(d + "/" + f) as GDScript
+				check(sc != null and sc.can_instantiate(), "le script %s/%s compile" % [d, f])
+
+
 func _initialize() -> void:
 	_run()
 
@@ -53,6 +70,7 @@ func _initialize() -> void:
 ## Les groupes de tests : [titre, fonction _test_…]. Tout est lancé par défaut ; « -- 2/4 » ne lance que
 ## le deuxième quart (quatre lancements en parallèle vont bien plus vite), « -- police jobs » ces groupes (ou « -- police,jobs »).
 const GROUPS := [
+	["Scripts qui compilent", "scripts_compile"],
 	["Carte du Carillon", "zone"],
 	["Sauvegarde", "save"],
 	["Formes", "shapes"],
@@ -99,6 +117,9 @@ const GROUPS := [
 	["La ferme", "farm"],
 	["Truffes", "truffles"],
 	["Maisons qui s'abaissent", "house_sink"],
+	["Missions, GPS et réputation", "missions"],
+	["Combat élargi", "combat_d"],
+	["Barrages, hélicoptère, gangs armés", "police_d"],
 ]
 
 
@@ -246,7 +267,19 @@ func _test_save() -> void:
 	var v2 := {"version": 2, "zone": "carillon", "player": {"x": 1, "y": 2, "facing": 0}, "driving": "", "vehicles": []}
 	var older := SaveManager.parse(JSON.stringify(v2))
 	check(older.player.money == preload("res://data/rules.gd").START_MONEY and older.player.weapons == ["fists"], "partie de l'étape 2 : argent de départ et poings")
+	# Écriture sûre (étape 20) : copie de secours relue si la partie est abîmée.
+	s.write({"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 7.0, "y": 2.0, "facing": 0.0, "money": 11}})
+	s.write({"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 8.0, "y": 2.0, "facing": 0.0, "money": 12}})
+	check(FileAccess.file_exists(path + ".bak") and not FileAccess.file_exists(path + ".tmp"), "garde une copie de secours, sans fichier temporaire")
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string("{coupé en pleine écri")
+	broken.close()
+	back = s.load_game()
+	check(not back.is_empty() and back.player.x == 7.0, "partie abîmée : relit la copie de secours")
+	check(SaveManager.summary(path).get("money", -1) == 11, "résumé de l'emplacement (écran titre)")
+	check(SaveManager.slot_path(1) == SaveManager.DEFAULT_PATH and SaveManager.slot_path(3) != SaveManager.DEFAULT_PATH, "trois emplacements, le premier garde l'ancien fichier")
 	s.clear()
+	check(not FileAccess.file_exists(path + ".bak") and SaveManager.summary(path).is_empty(), "effacer vide aussi la copie de secours")
 	check(s.load_game().is_empty(), "efface la partie")
 
 
@@ -483,7 +516,7 @@ func _test_combat() -> void:
 	for id in W.ORDER:
 		var w: Dictionary = W.WEAPONS[id]
 		check(w.has_all(["name", "kind", "price", "damage", "range", "arc", "cooldown"]), "arme complète : %s" % id)
-		if w.kind == "gun":
+		if w.kind in ["gun", "spray", "throw"]:
 			check(w.has_all(["ammo_start", "ammo_pack", "ammo_price"]), "munitions définies : %s" % id)
 	var scene := Node3D.new()
 	root.add_child(scene)
@@ -1485,7 +1518,7 @@ func _test_street_front() -> void:
 	check(over.is_empty(), "aucun bâtiment sur un trottoir ou une rue (%s)" % ", ".join(over.slice(0, 8)))
 	for it: Dictionary in ZONE.interiors:
 		# Le glacier est dans son jardin, les hangars sur le terre-plein du port.
-		if it.has("hangar") or it.id == "chamallow":
+		if it.has("hangar") or it.id == "chamallow" or it.get("on_square", false):
 			continue
 		var f := ShopSites.front(it)
 		var a: float = free.call(f.m - f.along * f.half * 0.8)
@@ -2642,7 +2675,8 @@ func _test_town_life() -> void:
 	check(birds.birds.is_empty(), "la nuit, plus d'oiseaux")
 	# Un personnage : une maille par morceau articulé (coudes et genoux compris), pas une par pièce.
 	var m := CharacterModel.new(Npc.random_look(npcs.npcs[0].rng))
-	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 12, "un passant se dessine en peu de morceaux")
+	# (et son ombre au sol).
+	check(m.find_children("*", "MeshInstance3D", true, false).size() <= 13, "un passant se dessine en peu de morceaux")
 	m.free()
 	await process_frame
 
@@ -3448,3 +3482,250 @@ func _test_bus() -> void:
 	traffic.fill(vs, player.pos2, true)
 	check(traffic.cars() > 0 and traffic.drivers.all(func(d): return d.has("halt") or d.lane < traffic.bus_ring * 2), "bus : sa boucle lui est réservée")
 	scene.queue_free()
+
+
+## Étape 20.6–20.8 : GPS, missions, réputation, sauvegarde v14.
+func _test_missions() -> void:
+	const MDATA := preload("res://data/missions.gd")
+	var w := ZoneWorld.new(ZONE)
+	var g := RoadGraph.new(ZONE.get("roads", []))
+	g.add_net(w.net)
+	var route := g.route(Vector2(-200, -150), Vector2(400, 300))
+	check(route.size() > 5, "le GPS trouve une route d'un bout à l'autre de la ville")
+	# Réputation.
+	var r := Reputation.new()
+	check(r.level("melon") == "neutre" and r.hostile_gangs().is_empty(), "au départ, neutre avec tout le monde")
+	check(r.change("melon", 35) == "apprécié" and r.liked("melon"), "rendre service fait monter la réputation")
+	check(r.change("lapins", -50) == "ennemi" and r.hostile_gangs() == ["lapins"], "frapper une bande la rend hostile")
+	r.change("lapins", -500)
+	check(r.get_rep("lapins") == -100, "la réputation reste entre -100 et 100")
+	# Données : chaque mission a un donneur connu, des étapes connues, des lieux valides.
+	var kinds := ["goto", "steal_car", "deliver", "lose_police", "wanted", "knock", "talk"]
+	for id: String in MDATA.MISSIONS:
+		var m: Dictionary = MDATA.MISSIONS[id]
+		var giver := String(m.giver)
+		check(Jobs.DATA.CONTACTS.has(giver) or (giver.begins_with("phone:") and MDATA.PHONE.has(giver.substr(6))), "mission %s : donneur connu" % id)
+		for st: Dictionary in m.steps:
+			check(kinds.has(st.kind), "mission %s : étape « %s » connue" % [id, st.kind])
+		for d: String in m.get("requires", {}).get("done", []):
+			check(MDATA.MISSIONS.has(d), "mission %s : la mission requise %s existe" % [id, d])
+	# Moteur : offre, début, étapes, fin.
+	var ms := Missions.new()
+	var spots := {}
+	ms.resolve = func(at) -> Vector2:
+		if not spots.has(str(at)):
+			spots[str(at)] = Vector2(spots.size() * 100.0, 0)
+		return spots[str(at)]
+	var rep0 := Reputation.new()
+	check(ms.offers("gaston", rep0) == ["melon_1"], "Gaston propose d'abord le colis")
+	var ev := ms.start("melon_1")
+	check(ev.size() == 1 and ev[0].kind == "step" and ms.target() != Vector2.INF, "la mission commence par un objectif")
+	check(ms.offers("gaston", rep0).is_empty(), "une seule mission à la fois")
+	var t := ms.target()
+	ev = ms.update(0.5, {"pos": t, "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "dialogue", "arrivé : un dialogue")
+	check(ms.update(0.5, {"pos": t, "vehicle": null, "stars": 0}).is_empty(), "le moteur attend la fin du dialogue")
+	ev = ms.dialogue_done()
+	check(ev[0].kind == "step", "puis l'objectif suivant")
+	ev = ms.update(0.5, {"pos": ms.target(), "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "done" and int(ev[0].reward.money) == 250 and ms.done.has("melon_1"), "mission réussie, récompense")
+	check(ms.offers("gaston", rep0).is_empty(), "la suite demande plus de réputation")
+	rep0.change("melon", 15)
+	check(ms.offers("gaston", rep0) == ["melon_2"], "avec la réputation, la suite s'ouvre")
+	# Temps limite.
+	ms.start("lapins_1")
+	ev = ms.update(999.0, {"pos": Vector2(-9999, 0), "vehicle": null, "stars": 0})
+	check(ev.size() == 1 and ev[0].kind == "failed" and ms.active.is_empty(), "trop tard : mission ratée")
+	# Étape « wanted » : la police est prévenue, puis il faut la semer.
+	var ms2 := Missions.new()
+	ms2.resolve = ms.resolve
+	ms2.done = ["lapins_1"]
+	ms2.start("lapins_2")
+	ev = ms2.update(0.1, {"pos": ms2.target(), "vehicle": null, "stars": 0})
+	check(ev.any(func(e): return e.kind == "wanted") and ms2.step_def().kind == "lose_police", "« fais du bruit » : la police arrive")
+	check(ms2.update(0.1, {"pos": Vector2.ZERO, "vehicle": null, "stars": 2}).is_empty(), "tant que la police suit, rien")
+	ev = ms2.update(0.1, {"pos": Vector2.ZERO, "vehicle": null, "stars": 0})
+	check(ev[0].kind == "done", "police semée : mission réussie")
+	# Téléphone.
+	check(ms.add_phone_contact("pivoine") and not ms.add_phone_contact("pivoine") and ms.messages.size() == 1, "un numéro arrive une fois, avec son message")
+	# Sauvegarde v14 (et relecture d'une partie v13).
+	var back := Missions.new()
+	back.from_save(SaveManager.parse(JSON.stringify({"version": 14, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "missions": ms.to_save(), "rep": {"melon": 40, "lapins": "x"}})).missions)
+	check(back.done.has("melon_1") and back.phone_contacts == ["pivoine"] and back.messages.size() == 1, "missions et téléphone se sauvegardent")
+	var parsed := SaveManager.parse(JSON.stringify({"version": 14, "zone": "carillon", "driving": "", "vehicles": [],
+		"player": {"x": 1, "y": 2, "facing": 0}, "rep": {"melon": 40, "lapins": "x"}}))
+	check(parsed.rep == {"melon": 40}, "la réputation se relit (valeurs bizarres ignorées)")
+	var v13 := SaveManager.parse(JSON.stringify({"version": 13, "zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}))
+	check(not v13.is_empty() and v13.missions.is_empty() and v13.rep.is_empty(), "une partie d'avant se relit (ni mission ni réputation)")
+
+
+## Lot D : nouvelles armes, bombe au poivre, fumigène, roulade, couverture, combo.
+func _test_combat_d() -> void:
+	var W = preload("res://data/weapons.gd")
+	check(W.ORDER.size() == 12 and W.ORDER.has("smg") and W.ORDER.has("sniper"), "12 armes (lot D)")
+	for id in W.ORDER:
+		check(W.WEAPONS.has(id), "arme décrite : %s" % id)
+		if id != "fists":
+			check(PlantKit.has("weapon_" + id), "arme modelée : %s" % id)
+	var world := ZoneWorld.new(ZONE)
+	var combat := Combat.new(world)
+	var nf := _nougat()
+	var from := nf + Vector2(6, 7.5)
+	# Bombe au poivre : tous ceux qui sont devant, pas ceux qui sont derrière.
+	var front := [Npc.new(11, from + Vector2(2.5, 0.4), ""), Npc.new(12, from + Vector2(3.2, -0.6), "")]
+	var back := Npc.new(13, from + Vector2(-2.0, 0), "")
+	var res := combat.strike(from, 0.0, "pepper", front + [back], [])
+	check(res.hits.size() == 2, "la bombe au poivre touche les deux passants devant (%d)" % res.hits.size())
+	check(res.hits.all(func(h): return h.npc != back), "pas celui de derrière")
+	# Fumigène : il tombe devant, pas à travers le mur de la supérette (au nord).
+	var t := combat.strike(nf + Vector2(2, 3), -PI / 2, "smoke", [], [])
+	check(t.has("land") and (t.land as Vector2).y > nf.y - 0.5, "le fumigène tombe avant le mur")
+	var t2 := combat.strike(from, 0.0, "smoke", [], [])
+	check(t2.has("land") and (t2.land as Vector2).distance_to(from) > 3.0 and (t2.land as Vector2).distance_to(from) <= 11.01, "il part à quelques mètres")
+	# Nuage : il cache ce qui est dedans et derrière, puis se dissipe.
+	var smoke := Smoke.new()
+	smoke.add(Vector2(10, 0), 5.0, 6.0)
+	smoke.update(2.0)
+	check(smoke.inside(Vector2(11, 1)) and smoke.blocks(Vector2(0, 0), Vector2(20, 0)), "le nuage cache le joueur")
+	check(not smoke.blocks(Vector2(0, 10), Vector2(20, 10)), "mais pas ce qui passe à côté")
+	smoke.update(5.0)
+	check(smoke.clouds.is_empty(), "le nuage se dissipe")
+	# Roulade et couverture : les balles passent à côté.
+	var p := Player.new()
+	p.pos2 = Vector2(0, 0)
+	check(p.exposure(Vector2(10, 0)) == 1.0, "à découvert, on peut être touché")
+	p.cover = true
+	p.cover_dir = Vector2(1, 0)
+	check(p.exposure(Vector2(10, 1)) < 0.2, "l'abri arrête les balles qui viennent de son côté")
+	check(p.exposure(Vector2(-10, 0)) == 1.0, "pas celles qui viennent de derrière")
+	p.cover = false
+	check(p.start_roll(Vector2(0, 1)) and p.exposure(Vector2(10, 0)) == 0.0, "en pleine roulade, rien ne touche")
+	check(not p.start_roll(Vector2(1, 0)), "pas deux roulades à la fois")
+	# Coups enchaînés : le troisième est un coup fort.
+	var hits := [p.combo_hit(), p.combo_hit(), p.combo_hit()]
+	check(hits == [false, false, true], "le troisième coup de suite est un coup fort")
+	p.combo_t = 5.0
+	check(not p.combo_hit(), "le combo retombe si on attend")
+	p.free()
+	for n in front + [back]:
+		n.free()
+
+
+## Lot D : barrages, herses, hélicoptère.
+func _test_police_d() -> void:
+	var R = preload("res://data/rules.gd")
+	var w := ZoneWorld.new(ZONE)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	w.build_physics(scene)
+	var npcs := NpcManager.new(w)
+	scene.add_child(npcs)
+	var cars: Array[Vehicle] = []
+	var add_car := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		cars.append(v)
+		scene.add_child(v)
+		return v
+	var remove_car := func(v: Vehicle) -> void:
+		cars.erase(v)
+		v.queue_free()
+	var police := Police.new(w, npcs, add_car, remove_car)
+	scene.add_child(police)
+	var player := Player.new()
+	scene.add_child(player)
+	var car: Vehicle = add_car.call({"id": "fuite", "kind": "extra", "style": "berline", "color": "#3f6fb0", "x": 0, "y": 0, "heading": 0})
+	player.vehicle = car
+	police.points = float(R.WANTED_STEPS[3])
+	# Barrage : on cherche une longue route droite et on se place 90 m avant.
+	var made := false
+	for e: Array in police.roads.edges:
+		var a: Vector2 = police.roads.nodes[e[0]].pos
+		var b: Vector2 = police.roads.nodes[e[1]].pos
+		if a.distance_to(b) < 2.0:
+			continue
+		var dir := (b - a).normalized()
+		var start := a.lerp(b, 0.5) - dir * 90.0
+		if not w.clear_path(start, a, 1.0):
+			continue
+		if w.blocked(start, 1.0):
+			continue
+		car.place(start, dir.angle())
+		if police.spawn_roadblock(car, cars):
+			made = true
+			break
+	check(made, "un barrage se pose devant la voiture en fuite")
+	var blocks := police.units.filter(func(u): return u.get("roadblock", false))
+	check(blocks.size() >= 1 and blocks.size() <= 2, "une ou deux voitures en travers (%d)" % blocks.size())
+	check(blocks.all(func(u): return u.state == "parked" and not u.crew.is_empty()), "avec un agent chacune")
+	check(police.spikes.size() == 1, "à 4 étoiles, une herse avant le barrage")
+	# Herse : une voiture qui passe dessus crève, pas la police.
+	if not police.spikes.is_empty():
+		var sp: Dictionary = police.spikes[0]
+		var mid: Vector2 = ((sp.a as Vector2) + (sp.b as Vector2)) / 2.0
+		car.place(mid, 0.0)
+		car.speed = 10.0
+		var ev := []
+		police._spikes(0.1, cars, ev)
+		check(car.flat.all(func(f): return f) and ev.size() == 1, "la herse crève les quatre pneus")
+		var cop: Vehicle = blocks[0].v
+		var keep: Vector2 = cop.pos2
+		cop.place(mid, 0.0)
+		cop.speed = 10.0
+		police._spikes(0.1, cars, [])
+		check(not cop.flat.has(true), "pas ceux de la police")
+		cop.place(keep, 0.0)
+		cop.speed = 0.0
+		car.speed = 0.0
+	# Hélicoptère : il arrive à 4 étoiles et voit le joueur dehors, pas dedans ni dans la fumée.
+	player.vehicle = null
+	player.pos2 = _street_pt(w, "ring_n", 0.5)
+	police.last_known = player.pos2
+	var events := []
+	for i in 30 * 12:
+		events.append_array(police.update(1.0 / 30, player, cars))
+	check(events.any(func(e): return e.kind == "heli") and not police.heli.is_empty(), "un hélicoptère arrive à 4 étoiles")
+	check(police.heli_sees(player.pos2), "il voit le joueur dehors (à %.0f m)" % (police.heli.pos as Vector2).distance_to(player.pos2))
+	var inside: Vector2 = (w.interiors[0].inner as Rect2).get_center()
+	check(not police.heli_sees(inside) or (police.heli.pos as Vector2).distance_to(inside) > R.HELI_SIGHT, "pas à l'intérieur")
+	police.smoke.add(player.pos2, 6.0, 10.0)
+	police.smoke.update(2.0)
+	check(not police.heli_sees(player.pos2), "pas dans la fumée")
+	police.clear()
+	check(police.heli.state == "leave" and police.spikes.is_empty(), "semé : l'hélicoptère s'en va, la herse est ramassée")
+	police.points = 0.0
+	for i in 30 * 15:
+		police.update(1.0 / 30, player, cars)
+	check(police.heli.is_empty(), "il disparaît au loin")
+
+	# Gangs armés : chaque membre a son arme ; un Chapeau-Melon au pistolet tire de loin.
+	var melons := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "melon")
+	check(melons.any(func(n): return n.get_meta("arm") == "pistol"), "des Chapeaux-Melon ont un pistolet")
+	var lapins := npcs.npcs.filter(func(n): return n.has_meta("gang") and n.get_meta("gang") == "lapins")
+	check(lapins.any(func(n): return n.get_meta("arm") == "bat"), "des Lapins ont une batte")
+	var gunman: Npc = melons.filter(func(n): return n.get_meta("arm") == "pistol")[0]
+	var st := w.net.street("ring_n")
+	var si := w.net.streets.find(st)
+	player.pos2 = w.net.point_at(si, float(st.length) * 0.5)
+	gunman.pos2 = w.net.point_at(si, float(st.length) * 0.5 + 8.0)
+	gunman.state = Npc.State.FIGHT
+	gunman.timer = 20.0
+	player.health = 100.0
+	var shots := 0
+	for i in 30 * 8:
+		var ev := []
+		npcs._fight(gunman, 1.0 / 30, player, ev)
+		shots += ev.filter(func(e): return e.get("kind") == "shot").size()
+		gunman.pos2 = w.net.point_at(si, float(st.length) * 0.5 + 8.0)
+	check(shots >= 3 and player.health < 100.0, "il tire à 8 m (%d coups, santé %.0f)" % [shots, player.health])
+	npcs.smoke = police.smoke
+	police.smoke.add(gunman.pos2.lerp(player.pos2, 0.5), 5.0, 10.0)
+	police.smoke.update(2.0)
+	shots = 0
+	for i in 30 * 4:
+		var ev := []
+		npcs._fight(gunman, 1.0 / 30, player, ev)
+		shots += ev.filter(func(e): return e.get("kind") == "shot").size()
+	check(shots == 0, "pas à travers la fumée")
+	scene.queue_free()
+	await process_frame

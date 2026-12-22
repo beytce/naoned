@@ -8,7 +8,8 @@ signal open_requested
 signal restart_confirmed
 signal outfit_requested
 signal face_requested
-signal quality_chosen(level: int) # -1 = automatique, 0 basse, 1 moyenne, 2 haute
+signal options_requested
+signal title_requested
 
 const C := preload("res://scripts/render/palette.gd")
 
@@ -17,6 +18,8 @@ var _confirm: PanelContainer
 var _resume: Button
 var _no: Button
 var is_open := false
+## Bloqué pendant l'écran titre, la création du personnage et les options (ils gèrent leurs touches).
+var locked := false
 
 
 func _init() -> void:
@@ -51,16 +54,16 @@ func _ready() -> void:
 	var face := _button("Changer de visage", Color.WHITE, C.INK)
 	face.pressed.connect(func(): face_requested.emit())
 	box.add_child(face)
-	var q := OptionButton.new()
-	for item in ["Qualité : automatique", "Qualité : haute", "Qualité : moyenne", "Qualité : basse"]:
-		q.add_item(item)
-	q.custom_minimum_size.y = 46
-	_style(q, Color.WHITE, C.INK)
-	q.item_selected.connect(func(i): quality_chosen.emit([-1, 2, 1, 0][i]))
-	box.add_child(q)
-	var restart := _button("Nouvelle partie", Color.WHITE, C.INK)
+	var opts := _button("Options", Color.WHITE, C.INK)
+	opts.pressed.connect(func(): options_requested.emit())
+	box.add_child(opts)
+	var restart := _button("Recommencer cette partie", Color.WHITE, C.INK)
 	restart.pressed.connect(_ask_confirm)
 	box.add_child(restart)
+	var title := _button("Écran titre", Color.WHITE, C.INK)
+	title.pressed.connect(func(): title_requested.emit())
+	box.add_child(title)
+	MenuKit.chain([_resume, opts, restart, title])
 	var note := Label.new()
 	note.text = "La partie se sauvegarde toute seule."
 	note.add_theme_font_size_override("font_size", 13)
@@ -75,7 +78,7 @@ func _ready() -> void:
 	cbox.custom_minimum_size.x = 300
 	_confirm.add_child(cbox)
 	var msg := Label.new()
-	msg.text = "Effacer la sauvegarde et recommencer à l'arrêt de bus ?"
+	msg.text = "Effacer cette partie et recommencer à l'arrêt de bus ?"
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.add_theme_font_size_override("font_size", 18)
 	msg.add_theme_color_override("font_color", C.INK)
@@ -155,6 +158,8 @@ func _close_confirm() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if locked:
+		return
 	# Le menu marche même quand le jeu est en pause.
 	if event.is_action_pressed("menu"):
 		if is_open:

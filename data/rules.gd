@@ -81,6 +81,38 @@ const POLICE_GUN_FROM := 3
 const POLICE_TASER := {"range": 6.0, "cooldown": 2.6, "chance": 0.6, "stun": 2.2}
 const POLICE_PISTOL := {"range": 15.0, "cooldown": 1.3, "chance": 0.45, "damage": 8.0, "car_damage": 5.0}
 
+# ————————————————————————— Police qui monte en puissance (lot D) —————————————————————————
+## Barrage (deux voitures en travers de la route, devant le joueur qui fuit en voiture) à partir
+## de 3 étoiles, au plus un toutes les ROADBLOCK_GAP secondes, entre 70 et 110 m devant lui.
+const ROADBLOCK_FROM := 3
+const ROADBLOCK_GAP := 28.0
+const ROADBLOCK_AHEAD := [70.0, 110.0]
+## Herse posée devant le barrage à partir de 4 étoiles : elle crève les pneus qui passent dessus.
+const SPIKES_FROM := 4
+const SPIKES_BEFORE := 14.0
+## Hélicoptère à partir de 4 étoiles : il tourne au-dessus du joueur et le voit de loin, sauf
+## à l'intérieur, sous un tunnel ou dans la fumée. Projecteur la nuit. À 5 étoiles, un tireur à bord.
+const HELI_FROM := 4
+const HELI_SPEED := 20.0
+const HELI_SIGHT := 32.0
+const HELI_ALT := 8.0
+const HELI_SNIPER := {"cooldown": 3.2, "chance": 0.3, "damage": 12.0, "car_damage": 6.0}
+## Les agents à pied se répartissent autour du joueur pour l'encercler (à plus de 6 m).
+const FLANK_FROM := 2
+## Gangs armés (lot D) : l'arme de chaque membre, tirée de cette liste selon son numéro.
+## « fists » = aux poings. Les membres armés d'un pistolet tirent aussi sur une voiture.
+const GANG_ARMS := {
+	"melon": ["pistol", "knife", "pistol", "fists"],
+	"lapins": ["bat", "knife", "pistol", "bat", "fists"],
+	"vigiles": ["taser", "fists", "taser", "fists"],
+}
+const GANG_PISTOL := {"range": 14.0, "cooldown": 1.5, "chance": 0.35, "damage": 7.0, "car_damage": 4.0}
+const GANG_TASER := {"range": 6.0, "cooldown": 2.8, "chance": 0.55, "stun": 2.0}
+## Coup avec une arme de corps à corps (batte, couteau) : dégâts du coup de poing × ce facteur.
+const GANG_MELEE := {"bat": 2.2, "knife": 2.6}
+## Un gang armé poursuit un joueur en voiture tant qu'il est à moins de cette distance.
+const GANG_CAR_CHASE := 22.0
+
 # ————————————————————————— Braquages (étape 5) —————————————————————————
 ## On menace le marchand avec une arme (autre que les poings) : il vide la caisse petit à petit.
 const ROBBERY_TIME := 8.0

@@ -281,7 +281,7 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 	# Boutiques : déplacées sans changer de taille (meubles, marchand et porte suivent).
 	for it: Dictionary in z.get("interiors", []):
 		groups.append({"rect": Rect2(it.x, it.y, it.w, it.h), "s": 1.0, "items": [], "interior": it,
-			"shift": _shop_shift(it, old_streets)})
+			"shift": Rect2(it.x, it.y, it.w, it.h).get_center() * (k - 1.0) if it.get("on_square", false) else _shop_shift(it, old_streets)})
 	var g_shop: Dictionary = z.get("chop_shop", {})
 	if not g_shop.is_empty():
 		groups.append({"rect": Rect2(g_shop.x, g_shop.y, g_shop.w, g_shop.h), "s": LANDMARK, "items": []})

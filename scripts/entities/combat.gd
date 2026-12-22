@@ -7,14 +7,32 @@ const WEAPONS := preload("res://data/weapons.gd").WEAPONS
 const CAR_RADIUS := 0.85
 
 var world: ZoneWorld
+var rng := RandomNumberGenerator.new()
 
 
 func _init(w: ZoneWorld) -> void:
 	world = w
+	rng.seed = 77
 
 
 static func def(id: String) -> Dictionary:
 	return WEAPONS.get(id, WEAPONS.fists)
+
+
+## L'arme se recharge (balles, charges, grenades) : elle a des munitions.
+static func uses_ammo(w: Dictionary) -> bool:
+	return w.has("ammo_pack")
+
+
+## Nom des munitions à l'écran (« balles » par défaut).
+static func ammo_unit(w: Dictionary) -> String:
+	return String(w.get("unit", "balles"))
+
+
+## Coups enchaînés (lot D) : le combo monte si le coup précédent a porté il y a moins de COMBO_GAP s.
+## Le troisième coup est un coup fort : dégâts ×1,8 et la cible tombe.
+const COMBO_GAP := 0.9
+const COMBO_HITS := 3
 
 
 ## Visée automatique : le passant le mieux placé devant soi (angle et distance), visible.
@@ -95,14 +113,41 @@ static func _ray_circle(o: Vector2, dir: Vector2, c: Vector2, r: float) -> float
 
 ## Un coup porté par le joueur. Renvoie {facing (direction finale), hits: [{npc|vehicle, damage, point}],
 ## traces: [[from, to]] (pour l'affichage des balles)}.
-func strike(from: Vector2, facing: float, weapon_id: String, npcs: Array, vehicles: Array, own_vehicle: Vehicle = null) -> Dictionary:
+func strike(from: Vector2, facing: float, weapon_id: String, npcs: Array, vehicles: Array, own_vehicle: Vehicle = null, locked: Npc = null) -> Dictionary:
 	var w := def(weapon_id)
-	var target := auto_target(from, facing, w, npcs)
+	# Visée verrouillée : la cible choisie passe avant les autres si elle est à portée.
+	var target: Npc = null
+	if locked and locked.alive and locked.pos2.distance_to(from) <= float(w.range) + Npc.RADIUS + 0.2:
+		target = locked
+	else:
+		target = auto_target(from, facing, w, npcs)
 	var aim := facing
 	if target:
 		aim = (target.pos2 - from).angle()
 	var result := {"facing": aim, "hits": [], "traces": []}
 	match w.kind:
+		"spray":
+			# Tout le monde dans le cône, sans mur entre les deux.
+			var reach: float = float(w.range) + Npc.RADIUS
+			var arc := deg_to_rad(float(w.arc))
+			result.traces.append([from, from + Vector2.from_angle(aim) * minf(float(w.range), wall_distance(from, Vector2.from_angle(aim), float(w.range)))])
+			for n: Npc in npcs:
+				if not n.alive or n.state == Npc.State.FIXED:
+					continue
+				var to := n.pos2 - from
+				if to.length() > reach or absf(angle_difference(aim, to.angle())) > arc:
+					continue
+				if not world.clear_path(from, n.pos2, 0.05) and to.length() > 0.9:
+					continue
+				result.hits.append({"npc": n, "vehicle": null, "damage": 0.0, "point": n.pos2})
+		"throw":
+			# Le fumigène tombe sur la cible, ou au bout de sa portée (avant le premier mur).
+			var dir := Vector2.from_angle(aim)
+			var d := minf(float(w.range), wall_distance(from, dir, float(w.range)) - 0.5)
+			if target:
+				d = minf(d, from.distance_to(target.pos2))
+			result.land = from + dir * maxf(1.5, d)
+			result.traces.append([from, result.land])
 		"melee", "stun":
 			if target == null:
 				return result
@@ -114,6 +159,9 @@ func strike(from: Vector2, facing: float, weapon_id: String, npcs: Array, vehicl
 			var spread := deg_to_rad(w.get("spread", 0))
 			for i in pellets:
 				var a := aim
+				# Rafale : chaque balle part un peu de travers.
+				if w.has("jitter"):
+					a += deg_to_rad(rng.randf_range(-1.0, 1.0) * float(w.jitter))
 				if pellets > 1:
 					a += lerpf(-spread / 2.0, spread / 2.0, float(i) / (pellets - 1))
 				var dir := Vector2.from_angle(a)

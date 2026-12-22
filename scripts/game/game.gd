@@ -38,6 +38,7 @@ var _country_view: CountryView
 var _smuggling_view: SmugglingView
 var birds: Birds
 var _birds_view: BirdsView
+var _police_view: PoliceView
 var _skids: SkidMarks
 ## Essais : accélérateur tenu (commande « gas 1 »).
 var _debug_gas := 0.0
@@ -56,6 +57,23 @@ var camera: CameraRig
 var hud: Hud
 var touch: TouchControls
 var menu: PauseMenu
+var options: OptionsMenu
+var title: TitleScreen
+## Carte plein écran et GPS (étape 20.6) : repère posé par le joueur, route par les rues.
+var city_map: CityMap
+var waypoint := Vector2.INF
+var _route := PackedVector2Array()
+var _route_t := 0.0
+var _route_goal := Vector2.INF
+## Missions, dialogues, téléphone, réputation (étapes 20.7 et 20.8).
+var missions := Missions.new()
+var rep := Reputation.new()
+var dialogue: DialogueBox
+var phone: Phone
+var _phone_t := 0.0
+## Que faire à la fin du dialogue en cours (Callable(choix)).
+var _after_dialogue: Callable
+var _mission_marks := {}
 var saves := SaveManager.new()
 var robbery := Robbery.new()
 ## Casses : bijouteries et banques (étape 17).
@@ -93,6 +111,7 @@ var city_audio: CityAudio
 var _decor: WorldBuilder
 var _sun: DirectionalLight3D
 var _tilt: ColorRect
+var _dust_t := 0.0
 var _interior = null
 var _horn_bubble := 0.0
 var _save_timer := 0.0
@@ -112,6 +131,10 @@ var _busted := -1.0
 func _ready() -> void:
 	_warm_models()
 	Controls.setup()
+	Engine.time_scale = 1.0
+	Settings.load_settings()
+	Settings.apply_audio()
+	saves = SaveManager.new(SaveManager.slot_path(Settings.slot))
 	world = ZoneWorld.new(ZONE)
 	_scale_ui()
 	get_tree().root.size_changed.connect(_scale_ui)
@@ -182,6 +205,12 @@ func _ready() -> void:
 	add_child(_birds_view)
 	_street_view = StreetPropsView.new(street, world, _decor.decor_material())
 	add_child(_street_view)
+	npcs.smoke = police.smoke
+	# Matériau à part pour l'hélicoptère : jamais effacé en pointillé (il passe entre la caméra et le joueur).
+	var heli_mat := _decor.decor_material().duplicate() as ShaderMaterial
+	_decor.glow_materials.append(heli_mat)
+	_police_view = PoliceView.new(heli_mat)
+	add_child(_police_view)
 	_heist_view = HeistView.new(heists, _decor.decor_material())
 	add_child(_heist_view)
 	_shop_doors = ShopDoors.new(world, heists.order)
@@ -214,18 +243,39 @@ func _ready() -> void:
 	hud.add_child(touch)
 	_minimap = Minimap.new(ZONE)
 	hud.add_minimap(_minimap)
+	wheel = WeaponWheel.new()
+	hud.add_child(wheel)
+	_lock_mark = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.28
+	cone.bottom_radius = 0.0
+	cone.height = 0.45
+	cone.radial_segments = 4
+	_lock_mark.mesh = cone
+	var lm := StandardMaterial3D.new()
+	lm.albedo_color = Palette.ACCENT
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.no_depth_test = true
+	lm.render_priority = 2
+	_lock_mark.material_override = lm
+	_lock_mark.visible = false
+	add_child(_lock_mark)
 	menu = PauseMenu.new()
 	add_child(menu)
 	menu.resumed.connect(_close_menu)
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
-	menu.quality_chosen.connect(_on_quality)
 	menu.outfit_requested.connect(func():
 		_close_menu()
 		_open_wardrobe("Ta tenue"))
 	menu.face_requested.connect(func():
 		_close_menu()
 		_open_face(false))
+	menu.options_requested.connect(_open_options)
+	menu.title_requested.connect(func():
+		_save()
+		_close_menu()
+		_open_title())
 	shop = ShopMenu.new()
 	add_child(shop)
 	shop.closed.connect(_close_shop)
@@ -249,6 +299,40 @@ func _ready() -> void:
 	clothes.bought.connect(_bought_clothes)
 	clothes.closed.connect(_close_clothes)
 	hud.menu_button.pressed.connect(func(): _close_menu() if menu.is_open else _open_menu())
+	title = TitleScreen.new()
+	add_child(title)
+	title.continue_slot.connect(_continue_slot)
+	title.new_game.connect(_new_game)
+	title.options_requested.connect(_open_options)
+	title.quit_requested.connect(func():
+		_save()
+		get_tree().quit())
+	city_map = CityMap.new(ZONE)
+	add_child(city_map)
+	city_map.waypoint_set.connect(func(at: Vector2):
+		waypoint = at
+		_route_t = 0.0)
+	city_map.closed.connect(func():
+		menu.locked = false
+		hud.visible = true
+		get_tree().paused = false)
+	dialogue = DialogueBox.new()
+	add_child(dialogue)
+	dialogue.finished.connect(_dialogue_finished)
+	phone = Phone.new()
+	add_child(phone)
+	phone.closed.connect(func():
+		if not dialogue.is_open:
+			_resume_from_overlay())
+	phone.call_contact.connect(_phone_call)
+	phone.abandon.connect(func():
+		_mission_events(missions.fail("Mission abandonnée.")))
+	missions.resolve = _resolve_place
+	# Les options en dernier : elles reçoivent les touches avant l'écran titre et le menu pause.
+	options = OptionsMenu.new()
+	add_child(options)
+	options.quality_chosen.connect(_on_quality)
+	options.closed.connect(_options_closed)
 
 	var restored := saves.load_game()
 	_reset_positions()
@@ -269,9 +353,6 @@ func _ready() -> void:
 	parked.update(0.0, player.pos2, vehicles, true)
 	camera.snap(player.pos2)
 	camera.current = true
-	if restored.is_empty() and not skip_creator and DisplayServer.get_name() != "headless":
-		# Un instant de jeu d'abord : la caméra et la ville sont en place derrière l'écran de création.
-		get_tree().create_timer(0.6).timeout.connect(_open_face.bind(true))
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
@@ -286,6 +367,22 @@ func _ready() -> void:
 		if JavaScriptBridge.eval("new URLSearchParams(location.search).has('debug')"):
 			_debug_cb = JavaScriptBridge.create_callback(_debug_command)
 			JavaScriptBridge.get_interface("window").pmDebug = _debug_cb
+			Settings.boot = "play"
+	if Settings.quality >= 0 and _quality_auto:
+		_on_quality(Settings.quality)
+	# Écran titre au lancement ; directement en jeu après un changement d'emplacement ;
+	# création du personnage pour une nouvelle partie.
+	match Settings.boot:
+		"play":
+			pass
+		"create":
+			# Un instant de jeu d'abord : la caméra et la ville sont en place derrière l'écran de création.
+			if not skip_creator:
+				get_tree().create_timer(0.6).timeout.connect(_open_face.bind(true))
+		_:
+			if not skip_creator:
+				_open_title()
+	Settings.boot = ""
 
 
 ## Prépare d'avance les formes des véhicules et des passants (et leurs versions allégées) : pas d'à-coup
@@ -320,6 +417,14 @@ func _debug_command(args: Array) -> void:
 				_exit_vehicle()
 			player.pos2 = Vector2(float(parts[1]), float(parts[2]))
 			_decor.build_around(player.pos2)
+		"tpin":
+			# Commande d'essai : entrer dans un intérieur par son id (tpin mairie).
+			for it: Dictionary in world.interiors:
+				if String(it.def.id) == parts[1]:
+					if player.vehicle:
+						_exit_vehicle()
+					player.pos2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 2.5
+					_decor.build_around(player.pos2)
 		"act":
 			_do_action()
 		"carto":
@@ -332,6 +437,47 @@ func _debug_command(args: Array) -> void:
 		"give":
 			player.give_weapon(parts[1], 24)
 			player.weapon = parts[1]
+		"rollpose":
+			# Commande d'essai : fige la roulade à mi-course (0 → 1) pour la voir.
+			_debug_roll = float(parts[1])
+		"smokeat":
+			_throw_smoke(player.pos2 + Vector2(float(parts[1]), float(parts[2])), WEAPONS.smoke)
+		"driveby":
+			_debug_driveby = true
+		"heli":
+			# Commande d'essai : « heli » (4 étoiles et l'hélicoptère juste au-dessus), « heli demo » (sans
+			# étoiles : il reste pour la photo), « heli off ».
+			if parts.size() > 1 and parts[1] == "off":
+				police.heli = {}
+				return
+			var demo := parts.size() > 1 and parts[1] == "demo"
+			if not demo:
+				police.points = float(RULES.WANTED_STEPS[3])
+			police.last_known = player.pos2
+			police.heli = {"pos": player.pos2 + Vector2(8, -6), "vel": Vector2(3, 0), "alt": RULES.HELI_ALT, "state": "chase", "sees": true, "gun": 5.0, "angle": 0.0, "demo": demo}
+		"roadblock":
+			# Commande d'essai : une voiture sur une longue rue, 4 étoiles, et un barrage 90 m devant.
+			police.points = float(RULES.WANTED_STEPS[3])
+			if player.vehicle == null:
+				var nv := _add_vehicle({"id": "rb%d" % vehicles.size(), "kind": "extra", "style": "berline", "color": "#3f6fb0",
+					"x": player.pos2.x, "y": player.pos2.y, "heading": 0.0})
+				_enter(nv, false)
+			for e: Array in police.roads.edges:
+				var a: Vector2 = police.roads.nodes[e[0]].pos
+				var b: Vector2 = police.roads.nodes[e[1]].pos
+				var dir := (b - a).normalized()
+				var start := a.lerp(b, 0.5) - dir * 90.0
+				if a.distance_to(b) < 2.0 or world.blocked(start, 1.2) or not world.clear_path(start, a, 1.2) or start.distance_to(player.pos2) > 400.0:
+					continue
+				player.vehicle.place(start, dir.angle())
+				if police.spawn_roadblock(player.vehicle, vehicles):
+					# On rapproche la voiture (essai : pour voir le barrage à l'écran).
+					var close := a.lerp(b, 0.5) - dir * float(parts[1] if parts.size() > 1 else "90")
+					if world.clear_path(close, a, 1.2):
+						player.vehicle.place(close, dir.angle())
+					police.last_known = player.vehicle.pos2
+					_decor.build_around(player.vehicle.pos2)
+					break
 		"crime":
 			police.crime(parts[1], player.pos2)
 		"wanted":
@@ -344,6 +490,44 @@ func _debug_command(args: Array) -> void:
 			clock.hour = fposmod(float(parts[1]), 24.0)
 		"zoom":
 			camera.zoom = float(parts[1])
+		"title":
+			_open_title()
+		"aim":
+			_debug_aim = parts[1] == "1"
+		"wp":
+			waypoint = Vector2(float(parts[1]), float(parts[2]))
+			_route_t = 0.0
+		"map":
+			_open_map()
+		"mission":
+			_mission_events(missions.start(parts[1]))
+		"offer":
+			_offer_mission(parts[1])
+		"phone":
+			missions.add_phone_contact("pivoine")
+			_open_phone(int(parts[1]) if parts.size() > 1 else 0)
+		"rep":
+			_rep_change(parts[1], int(parts[2]))
+		"wheel":
+			player.weapons = ["fists", "bat", "pistol"]
+			player.ammo["pistol"] = 24
+			wheel.open(player.weapons, player.ammo, player.weapon)
+			wheel.point(Vector2(1, 0.3))
+		"recap":
+			player.money += 320
+			hud.recap("K.-O.", ["Réveil au Dispensaire du Port.", "Frais de soins : 64 €"], Color("#d4475a"), 60.0)
+			hud.toast("Premier message", 60.0)
+			hud.toast("Deuxième message", 60.0)
+		"creator":
+			_open_face(true)
+		"options":
+			_open_options()
+		"play":
+			if wheel.is_open:
+				wheel.close()
+			for m in [title, options]:
+				m.close()
+			_hold(false)
 		"weather":
 			weather.force(parts[1] if parts.size() > 1 else "rain", true)
 		"yaw":
@@ -526,7 +710,7 @@ func _debug_command(args: Array) -> void:
 ## Taille de l'interface : lisible sur un téléphone comme sur un grand écran.
 func _scale_ui() -> void:
 	var s := Vector2(get_tree().root.size)
-	get_tree().root.content_scale_factor = clampf(minf(s.x, s.y) / 560.0, 1.0, 4.0)
+	get_tree().root.content_scale_factor = clampf(minf(s.x, s.y) / 560.0, 1.0, 4.0) * Settings.text_scale
 
 
 func _setup_environment() -> void:
@@ -597,10 +781,23 @@ func _physics_process(delta: float) -> void:
 		_knocked_out(delta)
 	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
+	if not (menu.is_open or shop.is_open or clothes.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
+		if Controls.just("map"):
+			_open_map()
+		elif Controls.just("phone"):
+			_open_phone()
 	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "":
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
+		# Roulade (lot D) : Ctrl, ou le bouton de course pendant qu'on vise.
+		if Controls.just("roll") or (Input.is_action_pressed("aim") and Input.is_action_just_pressed("run")):
+			if player.start_roll(camera.to_map(Controls.move())):
+				sound.play("roll", -6.0)
+				Controls.rumble(0.25, 0.0, 0.1)
+	elif player.alive and player.driven and _busted < 0:
+		_driveby_input()
+	police.smoke.update(delta)
 	if Controls.just("outfit") and _busted < 0:
 		_open_wardrobe("Ta tenue")
 	police.masked = player.mask_on
@@ -646,16 +843,34 @@ func _physics_process(delta: float) -> void:
 		_run_over_player()
 	street.update(player.pos2)
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
-	player.walk(delta, camera.to_map(move), Controls.running())
+	player.walk(delta, Vector2.ZERO if wheel.is_open else camera.to_map(move), Controls.running())
+	_update_cover(move)
+	_update_lock()
 	if player.vehicle == null and not harbor_side.busy():
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
-		# Un passant frappe le joueur.
-		player.hurt(RULES.NPC_PUNCH)
-		hud.flash_hurt()
-		sound.play("punch", -10.0)
-		effects.star(player.pos2)
-		player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+		match String(e.get("kind", "punch")):
+			"shot":
+				# Un membre de gang armé tire (lot D).
+				sound.play("pistol", -12.0)
+				effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
+				effects.tracer(e.from, e.to)
+				if e.hit:
+					hud.flash_hurt()
+					effects.star(player.pos2)
+			"zap":
+				sound.play("taser", -10.0)
+				effects.zap(e.from, e.to)
+				if e.hit:
+					hud.flash_hurt()
+			_:
+				# Un passant (ou un membre de gang) frappe le joueur.
+				player.hurt(float(e.get("damage", RULES.NPC_PUNCH)))
+				hud.flash_hurt()
+				_impact(0.04, 0.25)
+				sound.play("punch", -10.0)
+				effects.star(player.pos2)
+				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
 	for e in line.update(delta, player):
 		_bus_event(e)
 	if player.riding and player.alive and Controls.just("attack"):
@@ -673,6 +888,10 @@ func _physics_process(delta: float) -> void:
 	_garage(delta)
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
+	_mission_events(missions.update(delta, {"pos": player.pos2, "vehicle": player.vehicle, "stars": police.stars}))
+	for h in npcs.gang_hits:
+		_rep_change(String(h.gang), -15 if h.killed else -4)
+	npcs.gang_hits.clear()
 	var car := player.vehicle
 	if player.driven and car.wrecked and _wreck_told != car and not (car is Boat):
 		_wreck_told = car
@@ -682,14 +901,23 @@ func _physics_process(delta: float) -> void:
 			_break_pallet(car)
 		if car.last_hit > 5.0:
 			sound.play("crash", lerpf(-14.0, -2.0, clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)))
+			var hit_at := car.pos2 + car.forward * signf(car.speed if car.speed != 0.0 else 1.0) * 1.8
+			effects.sparks(hit_at, _ground_at(hit_at), clampf((car.last_hit - 5.0) / 10.0, 0.2, 1.0))
+			var k := clampf((car.last_hit - 5.0) / 12.0, 0.0, 1.0)
+			Controls.rumble(0.3 + 0.5 * k, k, 0.15 + 0.3 * k)
+			_impact(0.06 if car.last_hit > 11.0 else 0.0, 0.2 + k * 0.6)
+			if car.last_hit > 11.0:
+				effects.glass(hit_at, _ground_at(hit_at))
 		car.last_hit = 0.0
 
 	parked.update(delta, player.pos2, vehicles)
 	# Entretien, une fois par seconde : nouveaux habitants hors de la vue, passants partis, épaves en trop.
 	_upkeep += delta
+	_phone_t += delta
 	if _upkeep > 1.0:
 		_upkeep = 0.0
 		_set_district_life()
+		_reputation_tick()
 		traffic.fill(vehicles, player.pos2)
 		rentals.refill(vehicles, player.pos2)
 		var gone := traffic.thin(player.pos2)
@@ -738,17 +966,48 @@ func _physics_process(delta: float) -> void:
 
 # ————————————————————————— Combat —————————————————————————
 
+var _wheel_since := -1
+var wheel: WeaponWheel
+## Visée verrouillée : la cible, son repère au-dessus de la tête, et le stick droit déjà poussé.
+var _lock: Npc = null
+var _lock_mark: MeshInstance3D
+var _lock_flick := false
+var _debug_aim := false
+var _debug_roll := -1.0
+var _debug_driveby := false
+
+
 func _weapons_input() -> void:
 	var before := player.weapon
-	if Controls.just("weapon_next"):
+	# Arme suivante : un appui bref change d'arme ; maintenu, la roue s'ouvre et le temps ralentit.
+	var held := Input.is_action_pressed("weapon_next")
+	var just := Controls.just("weapon_next")
+	if held:
+		if _wheel_since < 0:
+			_wheel_since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - _wheel_since > 250 and not wheel.is_open and player.weapons.size() > 1:
+			wheel.open(player.weapons, player.ammo, player.weapon)
+			Engine.time_scale = 0.25
+		if wheel.is_open:
+			wheel.point(Controls.move())
+	elif _wheel_since >= 0:
+		_wheel_since = -1
+		if wheel.is_open:
+			var pick := wheel.close()
+			Engine.time_scale = 1.0
+			if pick != "":
+				player.weapon = pick
+		else:
+			player.cycle_weapon(1)
+	elif just:
+		# Appui venant de l'écran tactile.
 		player.cycle_weapon(1)
 	if Controls.just("weapon_prev"):
 		player.cycle_weapon(-1)
-	for i in 6:
-		if Controls.just("weapon_%d" % (i + 1)):
-			var id: String = preload("res://data/weapons.gd").ORDER[i]
-			if player.owns(id):
-				player.weapon = id
+	# Touches 1 à 9 puis 0 : la n-ième arme qu'on possède.
+	for i in 10:
+		if Controls.just("weapon_%d" % (i + 1)) and i < player.weapons.size():
+			player.weapon = player.weapons[i]
 	if player.weapon != before:
 		hud.toast(_weapon_text(), 1.2)
 		# Sortir une arme chez l'armurière : elle n'apprécie pas.
@@ -762,7 +1021,7 @@ func _weapons_input() -> void:
 
 func _weapon_text() -> String:
 	var w: Dictionary = WEAPONS[player.weapon]
-	if w.kind == "gun":
+	if Combat.uses_ammo(w):
 		return "%s · %d" % [w.name, player.ammo.get(player.weapon, 0)]
 	return w.name
 
@@ -771,12 +1030,15 @@ func _attack() -> void:
 	var id := player.weapon
 	var w: Dictionary = WEAPONS[id]
 	player.attack_cooldown = w.cooldown
-	if w.kind == "gun":
+	if Combat.uses_ammo(w):
 		if int(player.ammo.get(id, 0)) <= 0:
-			hud.toast("Plus de munitions : l'armurerie en vend.", 1.5)
+			hud.toast("Plus de %s : l'armurerie en vend." % Combat.ammo_unit(w), 1.5)
 			return
 		player.ammo[id] = int(player.ammo[id]) - 1
-	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles)
+	# On sort de sa cachette pour frapper ou tirer.
+	player.cover = false
+	_cover_pause = 0.6
+	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles, null, _lock)
 	player.facing = res.facing
 	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
 	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
@@ -786,6 +1048,9 @@ func _attack() -> void:
 	match w.kind:
 		"gun":
 			sound.play(id, -6.0)
+			Controls.rumble(0.3, 0.9 if id == "shotgun" else 0.45, 0.14 if id == "shotgun" else 0.07)
+			if id == "shotgun":
+				_shake = maxf(_shake, 0.25)
 			effects.muzzle(player.pos2 + Vector2.from_angle(player.facing) * 0.6)
 			for t in res.traces:
 				effects.tracer(t[0], t[1])
@@ -796,11 +1061,25 @@ func _attack() -> void:
 			police.crime("gunfire", player.pos2)
 		"stun":
 			sound.play("taser")
+			Controls.rumble(0.6, 0.1, 0.3)
 			for t in res.traces:
 				effects.zap(t[0], t[1])
+		"spray":
+			sound.play("pepper", -6.0)
+			Controls.rumble(0.3, 0.0, 0.25)
+			for t in res.traces:
+				effects.spray(t[0], t[1], _ground_at(t[0]))
+			if not res.hits.is_empty():
+				npcs.alarm(player.pos2, 8.0, NpcManager.LINES.brawl)
+		"throw":
+			sound.play("throw", -8.0)
+			_throw_smoke(res.land, w)
 		_:
 			if not res.hits.is_empty():
 				sound.play("punch")
+				# Micro-pause à l'impact : le coup « porte ».
+				Controls.rumble(0.3, 0.6, 0.12)
+				_impact(0.06 if w.kind == "melee" or id == "fists" else 0.04, 0.12)
 				effects.star(res.hits[0].point)
 				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	for h in res.hits:
@@ -810,9 +1089,156 @@ func _attack() -> void:
 			hud.toast("Garde assommé.", 1.5)
 			continue
 		if h.npc:
-			npcs.hurt(h.npc, h.damage, player.pos2, w.get("knock", false), w.get("stun", 0.0))
+			var dmg: float = h.damage
+			var knock: bool = w.get("knock", false)
+			# Coups enchaînés : le troisième coup de suite est un coup fort qui fait tomber.
+			if w.get("combo", false) and player.combo_hit():
+				dmg *= 1.8
+				knock = true
+				effects.star(h.point)
+				_impact(0.09, 0.3)
+				Controls.rumble(0.5, 0.9, 0.18)
+			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
 		elif h.vehicle:
 			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## Fumigène lancé : le nuage cache tout ce qui est dedans ou derrière (police, témoins).
+func _throw_smoke(at: Vector2, w: Dictionary) -> void:
+	police.smoke.add(at, float(w.smoke), float(w.smoke_time))
+	sound.play("smoke", -8.0)
+	effects.tracer(player.pos2, at, Color(0.85, 0.85, 0.88, 0.7), 1.4)
+
+
+var _smoke_puff_t := 0.0
+## Bouffées de fumée des nuages en cours (affichage).
+func _draw_smoke(delta: float) -> void:
+	_smoke_puff_t -= delta
+	if _smoke_puff_t > 0.0:
+		return
+	_smoke_puff_t = 0.22
+	for c in police.smoke.clouds:
+		var r := Smoke.radius_of(c)
+		if r < 0.4 or (c.pos as Vector2).distance_to(player.pos2) > 120.0:
+			continue
+		for k in 3:
+			var off := Vector2.from_angle(randf() * TAU) * randf() * r * 0.8
+			effects.smoke_puff(c.pos + off, _ground_at(c.pos + off), r * randf_range(0.45, 0.75))
+
+
+## À couvert (lot D) : immobile contre un mur ou une voiture pendant une poursuite (ou en visant),
+## le joueur s'accroupit ; l'abri arrête les balles qui viennent de son côté.
+var _cover_pause := 0.0
+var _cover_told := false
+func _update_cover(move: Vector2) -> void:
+	_cover_pause = maxf(0.0, _cover_pause - get_physics_process_delta_time())
+	var want := player.vehicle == null and player.alive and player.stun_time <= 0.0 and player.roll_time <= 0.0 \
+		and move.length() < 0.2 and _cover_pause <= 0.0 and (police.stars > 0 or Input.is_action_pressed("aim") or _gang_threat())
+	var dir := Vector2.ZERO
+	if want:
+		for k in 8:
+			var d := Vector2.from_angle(k * TAU / 8.0)
+			if world.blocked(player.pos2 + d * 0.85, 0.1):
+				dir += d
+		for v in vehicles:
+			if v == player.vehicle or v.two_wheels:
+				continue
+			for c in v.contact_circles():
+				var to: Vector2 = c - player.pos2
+				if to.length() < Combat.CAR_RADIUS + 0.9:
+					dir += to.normalized()
+	player.cover = want and dir.length() > 0.3
+	player.cover_dir = dir.normalized() if player.cover else Vector2.ZERO
+	if player.cover and not _cover_told:
+		_cover_told = true
+		hud.toast("À couvert : l'abri arrête les balles.", 2.0)
+
+
+## Un membre de gang se bat contre le joueur, tout près.
+func _gang_threat() -> bool:
+	for n in npcs.npcs:
+		if n.alive and n.state == Npc.State.FIGHT and n.pos2.distance_to(player.pos2) < 20.0:
+			return true
+	return false
+
+
+## Tir depuis la voiture (lot D) : le bouton de course (ou F) tire par la fenêtre avec un pistolet,
+## un revolver ou le pistolet-mitrailleur, sur la menace la plus proche (agents, gangs, voitures de police).
+func _driveby_input() -> void:
+	var car := player.vehicle
+	if car.two_wheels or not (Input.is_action_pressed("driveby") or _debug_driveby) or player.attack_cooldown > 0.0:
+		return
+	var id := player.weapon
+	if not WEAPONS[id].get("driveby", false):
+		id = ""
+		for k in ["smg", "revolver", "pistol"]:
+			if player.owns(k) and int(player.ammo.get(k, 0)) > 0:
+				id = k
+				break
+		if id == "":
+			if Controls.just("driveby"):
+				hud.toast("Pour tirer par la fenêtre : pistolet, revolver ou pistolet-mitrailleur.", 2.0)
+			return
+		player.weapon = id
+	var w: Dictionary = WEAPONS[id]
+	player.attack_cooldown = float(w.cooldown) * 1.15
+	if int(player.ammo.get(id, 0)) <= 0:
+		if Controls.just("driveby"):
+			hud.toast("Plus de balles.", 1.2)
+		return
+	player.ammo[id] = int(player.ammo[id]) - 1
+	var target: Variant = _driveby_target(float(w.range))
+	var aim: float = car.heading + PI / 2.0
+	var locked: Npc = null
+	if target is Npc:
+		locked = target
+		aim = (locked.pos2 - car.pos2).angle()
+	elif target is Vehicle:
+		aim = ((target as Vehicle).pos2 - car.pos2).angle()
+	# La balle part de la portière du côté visé.
+	var side := car.left_side() if car.left_side().dot(Vector2.from_angle(aim)) > 0 else -car.left_side()
+	var from := car.pos2 + side * 1.1
+	var res := combat.strike(from, aim, id, npcs.npcs, vehicles, car, locked)
+	sound.play(id, -6.0)
+	Controls.rumble(0.3, 0.4, 0.06)
+	effects.muzzle(from, 1.3)
+	for t in res.traces:
+		effects.tracer(t[0], t[1], Color(1.0, 0.95, 0.7, 0.9), 1.3)
+		effects.puff(t[1])
+		street.shot(t[0], t[1])
+	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
+	police.crime("gunfire", car.pos2)
+	for h in res.hits:
+		if h.npc:
+			npcs.hurt(h.npc, h.damage, from, w.get("knock", false))
+		elif h.vehicle:
+			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## La cible du tir par la fenêtre : un agent ou un membre de gang qui poursuit, sinon une voiture de
+## police, sinon le passant le plus proche dans l'axe. null si personne à portée.
+func _driveby_target(reach: float) -> Variant:
+	var car := player.vehicle
+	var best: Variant = null
+	var best_score := INF
+	for n: Npc in npcs.npcs:
+		if not n.alive or not n.visible or n.state == Npc.State.FIXED or n.state == Npc.State.KNOCKED:
+			continue
+		var d := n.pos2.distance_to(car.pos2)
+		if d > reach or d < 1.5 or not police.can_see(car.pos2, n.pos2):
+			continue
+		var threat := n.police and n.state == Npc.State.CHASE or n.state == Npc.State.FIGHT
+		var score := d * (0.4 if threat else 1.0) * (1.0 + 0.3 * absf(angle_difference(car.heading, (n.pos2 - car.pos2).angle())))
+		if score < best_score:
+			best_score = score
+			best = n
+	if best != null and (best as Npc).police or best != null and (best as Npc).state == Npc.State.FIGHT:
+		return best
+	for u in police.units:
+		var v: Vehicle = u.v
+		if is_instance_valid(v) and v != car and v.pos2.distance_to(car.pos2) < reach and police.can_see(car.pos2, v.pos2):
+			return v
+	return best
 
 
 ## Choc violent à vélo ou à trottinette : le joueur passe par-dessus le guidon.
@@ -831,6 +1257,8 @@ func _thrown_off() -> void:
 	player.stunned_by = "fall"
 	player.hurt(strength * 3.0)
 	hud.flash_hurt()
+	Controls.rumble(0.6, 1.0, 0.4)
+	_impact(0.08, 0.6)
 	sound.play("punch", -6.0)
 
 
@@ -853,9 +1281,74 @@ func _run_over_player() -> void:
 			player.stunned_by = "fall"
 			player.hurt((speed - 3.0) * RULES.RUN_OVER_DAMAGE * 0.6)
 			hud.flash_hurt()
+			Controls.rumble(0.6, 1.0, 0.4)
+			_impact(0.08, 0.6)
 			sound.play("punch", -4.0)
 			v.speed *= 0.85
 			return
+
+
+## Visée verrouillée (gâchette gauche ou C, à pied) : on garde la même cible, on lui fait face en se
+## déplaçant ; un coup sec du stick droit passe à la cible voisine à gauche ou à droite.
+func _update_lock() -> void:
+	var w: Dictionary = WEAPONS[player.weapon]
+	var reach: float = maxf(float(w.range) * 1.3, 8.0)
+	var aiming := (Input.is_action_pressed("aim") or _debug_aim) and player.vehicle == null and player.alive \
+		and player.stun_time <= 0.0 and not wheel.is_open
+	if not aiming:
+		_lock = null
+	else:
+		if _lock and (not _lock.alive or not _lock.visible or _lock.pos2.distance_to(player.pos2) > reach * 1.4):
+			_lock = null
+		var cands: Array = npcs.npcs.filter(func(n: Npc) -> bool:
+			return n.alive and n.visible and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < reach \
+				and world.clear_path(player.pos2, n.pos2, 0.05))
+		if _lock == null and not cands.is_empty():
+			var best_score := INF
+			for n: Npc in cands:
+				var to: Vector2 = n.pos2 - player.pos2
+				var score := to.length() * (1.0 + absf(angle_difference(player.facing, to.angle())))
+				if score < best_score:
+					best_score = score
+					_lock = n
+		# Changer de cible : stick droit poussé d'un coup (pas tenu).
+		var flick := Controls.cam_turn()
+		if _lock and absf(flick) > 0.7 and not _lock_flick:
+			var side := signf(flick)
+			var best: Npc = null
+			var best_d := INF
+			for n: Npc in cands:
+				if n == _lock:
+					continue
+				var lat: float = (n.pos2 - _lock.pos2).dot(camera.right2()) * side
+				if lat > 0.2 and lat < best_d:
+					best_d = lat
+					best = n
+			if best:
+				_lock = best
+				Controls.rumble(0.2, 0.0, 0.05)
+		_lock_flick = absf(flick) > 0.4
+		if _lock:
+			player.facing = (_lock.pos2 - player.pos2).angle()
+			player.model.rotation.y = -player.facing
+	_lock_mark.visible = _lock != null
+	if _lock:
+		_lock_mark.position = Vector3(_lock.pos2.x, _ground_at(_lock.pos2) + 2.45 + sin(_time * 6.0) * 0.08, _lock.pos2.y)
+		_lock_mark.rotation.y += 0.05
+
+
+## Choc ressenti : micro-pause (le temps ralentit presque à l'arrêt pendant stop secondes, en temps
+## réel) et secousse de la caméra. Les vibrations sont réglées à part (Controls.rumble).
+var _stopping := false
+func _impact(stop: float, shake: float) -> void:
+	_shake = maxf(_shake, shake)
+	if stop <= 0.0 or _stopping or get_tree().paused:
+		return
+	_stopping = true
+	Engine.time_scale = 0.06
+	await get_tree().create_timer(stop, true, false, true).timeout
+	Engine.time_scale = 1.0
+	_stopping = false
 
 
 ## Voitures en feu et explosions.
@@ -897,6 +1390,10 @@ func _explode(v: Vehicle) -> void:
 	effects.explosion(at, _ground_at(at))
 	sound.play("boom", 0.0)
 	_shake = 1.0 if player.pos2.distance_to(at) < 40.0 else 0.4
+	var near := clampf(1.0 - player.pos2.distance_to(at) / 60.0, 0.0, 1.0)
+	Controls.rumble(near, near, 0.3 + 0.5 * near)
+	if near > 0.6:
+		_impact(0.1, 1.0)
 	props.blast(at, radius * 1.4, 9.0)
 	street.blast(at, radius * 1.4, 9.0)
 	v.speed = 0.0
@@ -934,6 +1431,8 @@ func _explode(v: Vehicle) -> void:
 
 ## K.-O. : la figurine tombe, fondu au blanc, réveil au dispensaire (frais payés sur l'argent).
 func _knocked_out(delta: float) -> void:
+	if player.down_time < 0.05 and not missions.active.is_empty():
+		_mission_events(missions.fail("Tu es tombé·e K.-O."))
 	player.down_time += delta
 	if player.down_time > 1.6:
 		hud.blackout(true)
@@ -946,7 +1445,10 @@ func _knocked_out(delta: float) -> void:
 		player.since_hurt = 99.0
 		_wake_at(h)
 		var lost := player.drop_loot()
-		hud.toast("Réveil au %s. Frais : %d €%s" % [h.name, fee, " · butin perdu (%d €)" % lost if lost > 0 else ""], 4.0)
+		var lines := ["Réveil au %s." % h.name, "Frais de soins : %d €" % fee]
+		if lost > 0:
+			lines.append("Butin perdu : %d €" % lost)
+		hud.recap("K.-O.", lines, Color("#d4475a"))
 		_save()
 
 
@@ -1185,6 +1687,10 @@ func _sell_car() -> void:
 
 func _talk_contact(n: Npc) -> void:
 	n.facing = (player.pos2 - n.pos2).angle()
+	var offers := missions.offers(String(n.get_meta("contact")), rep)
+	if not offers.is_empty():
+		_offer_mission(offers[0])
+		return
 	var r := jobs.talk(n.get_meta("contact"), n.pos2,
 		func(from: Vector2, who: String): return npcs.add_debtor(player.pos2, who, Jobs.DATA.DEBT.talk))
 	n.say(r.line, 4.5, true)
@@ -1330,6 +1836,8 @@ func _job_event(e: Dictionary) -> void:
 			if e.has("boss") and npcs.contact(e.contact):
 				npcs.contact(e.contact).say(npcs.contact(e.contact).pick_line(e.boss), 4.0, true)
 			hud.toast("Boulot fait : +%d €" % e.pay, 2.5)
+			if String(e.get("contact", "")) == "gaston":
+				_rep_change("melon", 3)
 			_save()
 		"failed":
 			sound.play("punch", -16.0)
@@ -1355,7 +1863,10 @@ func _job_markers() -> void:
 			add_child(l)
 			_job_marks[c] = l
 		var mark: Label3D = _job_marks[c]
-		mark.visible = jobs.available(c)
+		# ★ : une mission à proposer (passe avant les petits boulots « ! »).
+		var offer := not missions.offers(c, rep).is_empty()
+		mark.text = "★" if offer else "!"
+		mark.visible = offer or jobs.available(c)
 		mark.position = who.position + Vector3(0, 3.0 + sin(_time * 4.0) * 0.12, 0)
 	if _job_arrow == null:
 		_job_arrow = MeshInstance3D.new()
@@ -1370,10 +1881,11 @@ func _job_markers() -> void:
 		m.no_depth_test = true
 		_job_arrow.material_override = m
 		add_child(_job_arrow)
-	var t := jobs.target()
+	var t := _objective()
 	_job_arrow.visible = t != Vector2.INF
 	if _job_arrow.visible:
-		var h := 3.0 if jobs.active.kind == "debt" else 1.6
+		var h := 3.0 if not jobs.active.is_empty() and jobs.active.kind == "debt" and jobs.target() == t else 1.6
+		h += _ground_at(t)
 		_job_arrow.position = Vector3(t.x, h + sin(_time * 3.0) * 0.2, t.y)
 		_job_arrow.rotation.y = _time * 2.0
 
@@ -1406,24 +1918,274 @@ func _daytime() -> void:
 	police.sight = RULES.NIGHT_SIGHT if night else 1.0
 
 
+## Le but du moment : celui du boulot en cours, sinon le repère posé sur la carte.
+func _objective() -> Vector2:
+	var m := missions.target()
+	if m != Vector2.INF:
+		return m
+	var t := jobs.target()
+	return t if t != Vector2.INF else waypoint
+
+
+func _open_map() -> void:
+	_update_minimap()
+	menu.locked = true
+	hud.visible = false
+	get_tree().paused = true
+	city_map.open(_minimap.state, waypoint)
+
+
+## GPS : la route par les rues jusqu'au but, recalculée chaque seconde (ou quand le but change) ;
+## arrivé à moins de 12 m du repère, il s'efface.
+func _update_route(delta: float) -> void:
+	var goal := _objective()
+	if goal == Vector2.INF:
+		_route = PackedVector2Array()
+		_route_goal = goal
+		return
+	if waypoint != Vector2.INF and goal == waypoint and player.pos2.distance_to(waypoint) < 12.0:
+		waypoint = Vector2.INF
+		_route = PackedVector2Array()
+		hud.toast("Tu es arrivé.", 2.0)
+		return
+	_route_t -= delta
+	if _route_t > 0.0 and goal == _route_goal:
+		return
+	_route_t = 1.0
+	_route_goal = goal
+	var pts := PackedVector2Array([player.pos2])
+	for p in police.roads.route(player.pos2, goal):
+		pts.append(p)
+	pts.append(goal)
+	_route = pts
+
+
+## Flèche au bord de l'écran vers le but quand il est hors de la vue, avec la distance.
+func _update_pointer() -> void:
+	var goal := _objective()
+	if goal == Vector2.INF or _interior != null:
+		hud.set_pointer(Vector2.INF, 0.0, 0.0)
+		return
+	var p3 := Vector3(goal.x, _ground_at(goal) + 1.5, goal.y)
+	var view := get_viewport().get_visible_rect().size
+	var sp := camera.unproject_position(p3)
+	var behind := camera.is_position_behind(p3)
+	if not behind and Rect2(Vector2.ZERO, view).grow(-40.0).has_point(sp):
+		hud.set_pointer(Vector2.INF, 0.0, 0.0)
+		return
+	# Direction sur l'écran : d'après la carte et l'angle de la vue (fiable même derrière la caméra).
+	var d := goal - player.pos2
+	var screen_dir := Vector2(d.dot(camera.right2()), -d.dot(camera.forward2())).normalized()
+	hud.set_pointer(screen_dir, screen_dir.angle(), d.length())
+
+
 func _update_minimap() -> void:
 	var car := player.vehicle
 	var contacts := []
 	for c: String in Jobs.DATA.CONTACTS:
 		var who := npcs.contact(c)
-		if who and jobs.available(c):
+		if who and (jobs.available(c) or not missions.offers(c, rep).is_empty()):
 			contacts.append(who.pos2)
 	_minimap.set_state({
 		"player": player.pos2,
 		"heading": car.heading if car else player.facing,
 		"officers": police.officers().filter(func(n): return n.alive).map(func(n): return n.pos2),
 		"units": police.units.filter(func(u): return is_instance_valid(u.v) and not (u.v as Vehicle).occupied).map(func(u): return (u.v as Vehicle).pos2),
+		"heli": police.heli.pos if not police.heli.is_empty() else Vector2.INF,
+		"spikes": police.spikes.map(func(sp): return [sp.a, sp.b]),
 		"contacts": contacts,
-		"target": jobs.target(),
+		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
 		"boats": harbor_side.boats.filter(func(b): return b != car and b.driver.is_empty() and b.sinking < 0.0).map(func(b): return b.pos2),
 		"yaw": camera.yaw,
+		"route": _route,
+		"waypoint": waypoint,
 	})
+
+
+# ————————————————————————— Missions, dialogues, téléphone, réputation —————————————————————————
+
+## Qui parle dans les dialogues : nom et apparence (pour le portrait).
+func _speakers() -> Dictionary:
+	var out := {"player": {"name": "Toi", "look": player.look}}
+	for c: String in Jobs.DATA.CONTACTS:
+		var who := npcs.contact(c)
+		out[c] = {"name": Jobs.DATA.CONTACTS[c].name, "look": who.look if who else {}}
+	for id: String in Missions.DATA.PHONE:
+		out[id] = {"name": Missions.DATA.PHONE[id].name, "look": Npc.LOOKS.NAMED.get(Missions.DATA.PHONE[id].name, Missions.DATA.PHONE[id].look)}
+	return out
+
+
+func _say(lines: Array, then: Callable = Callable()) -> void:
+	_after_dialogue = then
+	_pause_for_overlay()
+	dialogue.open(lines, _speakers())
+
+
+func _dialogue_finished(choice: String) -> void:
+	var then := _after_dialogue
+	_after_dialogue = Callable()
+	if not phone.is_open:
+		_resume_from_overlay()
+	if then.is_valid():
+		then.call(choice)
+
+
+func _pause_for_overlay() -> void:
+	menu.locked = true
+	hud.visible = false
+	get_tree().paused = true
+
+
+func _resume_from_overlay() -> void:
+	menu.locked = false
+	hud.visible = true
+	get_tree().paused = false
+
+
+## Proposer une mission : son introduction, puis « J'en suis » ou « Plus tard ».
+func _offer_mission(id: String) -> void:
+	var lines: Array = missions.intro(id).duplicate(true)
+	if lines.is_empty():
+		lines = [{"who": "player", "text": missions.title_of(id)}]
+	var last: Dictionary = lines[-1].duplicate()
+	last.choices = [["J'en suis.", "yes"], ["Plus tard.", "no"]]
+	lines[-1] = last
+	_say(lines, func(choice: String):
+		if choice == "yes":
+			_mission_events(missions.start(id))
+			hud.recap(missions.title_of(id), [missions.objective_text()], Color("#8a5cf0"), 3.0)
+			sound.play("buy", -14.0))
+
+
+func _mission_events(events: Array) -> void:
+	for e: Dictionary in events:
+		match e.kind:
+			"step":
+				hud.toast(String(e.text), 3.5)
+				sound.play("buy", -18.0)
+			"dialogue":
+				_say(e.lines, func(_c: String): _mission_events(missions.dialogue_done()))
+			"spawn":
+				var n := npcs.add_target(e.at, String(e.name), e.look)
+				missions.set_npc(n)
+			"wanted":
+				police.alarm("robbery" if int(e.stars) >= 2 else "assault", player.pos2)
+			"take_car":
+				var car := player.vehicle
+				if car:
+					_exit_vehicle()
+					car.set_meta("delivered", true)
+					_remove_vehicle(car)
+			"done":
+				var reward: Dictionary = e.reward
+				player.money += int(reward.get("money", 0))
+				for g: String in reward.get("rep", {}):
+					_rep_change(g, int(reward.rep[g]))
+				var lines := ["+%d €" % int(reward.get("money", 0))]
+				for g: String in reward.get("rep", {}):
+					var v := int(reward.rep[g])
+					lines.append("%s : %s%d" % [Reputation.NAMES.get(g, g), "+" if v >= 0 else "", v])
+				hud.recap("Mission réussie", [String(e.title)] + lines, Color("#3e9f62"))
+				sound.play("buy")
+				Controls.rumble(0.3, 0.2, 0.3)
+				if not (e.outro as Array).is_empty():
+					_say(e.outro)
+				_save()
+			"failed":
+				hud.recap("Mission ratée", [String(e.title), String(e.why)], Color("#d4475a"))
+				sound.play("punch", -12.0)
+
+
+## Lieux des missions : [x, y], « contact:<id> », « interior:<id> », « road:<quartier>:<n> »,
+## « road_away:<mètres> ».
+func _resolve_place(at: Variant) -> Vector2:
+	if at is Array:
+		return Vector2(float(at[0]), float(at[1]))
+	var parts := String(at).split(":")
+	match parts[0]:
+		"contact":
+			var who := npcs.contact(parts[1])
+			return who.pos2 if who else player.pos2
+		"interior":
+			for it in world.interiors:
+				if it.def.id == parts[1]:
+					return Vector2(it.def.x + it.def.w / 2.0, it.def.y + it.def.h / 2.0)
+		"road":
+			var area := Rect2()
+			for d in ZONE.get("districts", []):
+				if String(d.id) == parts[1]:
+					area = Rect2(d.x, d.y, d.w, d.h).grow(-10.0)
+			var ids: Array = police.roads.nodes.keys().filter(func(id): return area.has_point(police.roads.nodes[id].pos))
+			ids.sort()
+			if not ids.is_empty():
+				return police.roads.nodes[ids[(int(parts[2]) * 37) % ids.size()]].pos
+		"road_away":
+			var want := float(parts[1])
+			var best := player.pos2
+			var best_d := INF
+			for id in police.roads.nodes:
+				var p: Vector2 = police.roads.nodes[id].pos
+				var d := absf(p.distance_to(player.pos2) - want)
+				if d < best_d:
+					best_d = d
+					best = p
+			return best
+	return player.pos2
+
+
+func _open_phone(tab := 0) -> void:
+	_pause_for_overlay()
+	var msgs := []
+	for m: Dictionary in missions.messages:
+		msgs.append({"name": Missions.DATA.PHONE[m.from].name, "text": m.text})
+	var contacts := []
+	for id: String in missions.phone_contacts:
+		contacts.append({"id": id, "name": Missions.DATA.PHONE[id].name, "offer": not missions.offers("phone:" + id, rep).is_empty()})
+	var reps := []
+	for g: String in Reputation.NAMES:
+		reps.append({"name": Reputation.NAMES[g], "level": rep.level(g), "value": rep.get_rep(g)})
+	var m := {}
+	if not missions.active.is_empty():
+		m = {"title": missions.title_of(missions.active.id), "text": missions.objective_text()}
+	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m}, tab)
+
+
+func _phone_call(id: String) -> void:
+	var offers := missions.offers("phone:" + id, rep)
+	if offers.is_empty():
+		var line := "Rien pour toi en ce moment. Je te rappelle." if missions.active.is_empty() else "Finis d'abord ce que t'as en cours."
+		_say([{"who": id, "text": line}])
+	else:
+		_offer_mission(offers[0])
+
+
+func _rep_change(gang: String, amount: int) -> void:
+	var lvl := rep.change(gang, amount)
+	if lvl == "":
+		return
+	var name: String = Reputation.NAMES.get(gang, gang)
+	match lvl:
+		"ennemi":
+			hud.notify("Les %s veulent ta peau : ils t'attaqueront à vue." % name, Color("#d4475a"))
+		"apprécié":
+			hud.notify("Les %s t'apprécient. Nouvelles missions possibles." % name, Color("#3e9f62"))
+		"allié":
+			hud.notify("Tu es des leurs, chez les %s." % name, Color("#3e9f62"))
+		_:
+			hud.notify("%s : %s" % [name, lvl])
+
+
+## Une fois par seconde : les bandes qui détestent le joueur l'attaquent, les numéros arrivent.
+func _reputation_tick() -> void:
+	if player.alive and _interior == null:
+		npcs.gang_aggro(rep.hostile_gangs(), player.pos2)
+	for p in [["pivoine", 180.0], ["montclar", 420.0]]:
+		if _phone_t > float(p[1]) and missions.add_phone_contact(String(p[0])):
+			hud.notify("Nouveau message de %s (téléphone : %s)." % [Missions.DATA.PHONE[p[0]].name,
+				Controls.pad("phone") if Controls.last_device == "gamepad" else "T"], Color("#8a5cf0"))
+			sound.play("buy", -16.0)
+			Controls.rumble(0.2, 0.0, 0.15)
 
 
 # ————————————————————————— Police —————————————————————————
@@ -1447,13 +2209,29 @@ func _police_event(e: Dictionary) -> void:
 			if e.hit:
 				hud.flash_hurt()
 		"shot":
-			sound.play("pistol", -12.0)
-			effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
-			effects.tracer(e.from, e.to)
-			(e.npc as Npc).model.attack("gun")
+			if e.has("height"):
+				# Tireur de l'hélicoptère : la balle descend du ciel.
+				sound.play("sniper", -10.0)
+				var a3 := Vector3(e.from.x, _ground_at(e.from) + float(e.height) - 1.0, e.from.y)
+				effects.tracer3(a3, Vector3(e.to.x, _ground_at(e.to) + 1.0, e.to.y))
+			else:
+				sound.play("pistol", -12.0)
+				effects.muzzle(e.from + (e.to - e.from).normalized() * 0.6)
+				effects.tracer(e.from, e.to)
+			if e.get("npc") is Npc:
+				(e.npc as Npc).model.attack("gun")
 			if e.hit:
 				hud.flash_hurt()
 				effects.star(player.pos2)
+		"roadblock":
+			hud.toast("Barrage de police devant !", 2.5)
+		"spiked":
+			if e.v == player.vehicle:
+				hud.toast("Herse ! Tes pneus sont crevés.", 2.5)
+				sound.play("crash", -6.0)
+				Controls.rumble(0.6, 0.6, 0.3)
+		"heli":
+			hud.toast("Un hélicoptère de police arrive. Cache-toi sous un toit ou dans la fumée.", 3.5)
 		"busted":
 			if _busted < 0 and player.alive:
 				_busted = 0.0
@@ -1465,6 +2243,8 @@ func _police_event(e: Dictionary) -> void:
 
 ## Arrêté : fondu, puis on ressort du commissariat sans ses armes.
 func _arrested(delta: float) -> void:
+	if _busted < 0.05 and not missions.active.is_empty():
+		_mission_events(missions.fail("Arrêté·e par la police."))
 	_busted += delta
 	player.stun_time = maxf(player.stun_time, 0.2)
 	if _busted > 1.2:
@@ -1486,11 +2266,14 @@ func _arrested(delta: float) -> void:
 		player.confiscate()
 		# Le butin est saisi, le masque aussi.
 		var lost := player.drop_loot()
-		if lost > 0:
-			hud.toast("La police a saisi ton butin (%d €)." % lost, 4.0)
 		player.set_mask(false)
 		_wake_at(st)
-		hud.toast("Arrêté. %s%s" % [st.name, " : armes à la consigne (guichet)." if had else "."], 4.0)
+		var lines := ["Sortie du %s." % st.name]
+		if had:
+			lines.append("Armes à la consigne : rachetables au guichet pendant une journée.")
+		if lost > 0:
+			lines.append("Butin saisi : %d €" % lost)
+		hud.recap("Arrêté", lines, Color("#3f5f9f"))
 		_save()
 
 
@@ -1543,6 +2326,8 @@ func _open_face(create: bool) -> void:
 	if not player.alive or player.stun_time > 0:
 		return
 	clothes.open_face(player, create)
+	# Pour créer son personnage, on ne montre que lui.
+	hud.visible = not create
 	_fitting()
 
 
@@ -1578,6 +2363,7 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 ## nouvelle tenue fait perdre une étoile (décision du porteur).
 func _close_clothes() -> void:
 	clothes.close()
+	hud.visible = true
 	var had_mask := player.has_mask()
 	player.set_look(clothes.result())
 	player.set_mask(player.mask_on)
@@ -2183,8 +2969,14 @@ func _ground_at(p: Vector2) -> float:
 const DECOR_BUDGET := 5000
 
 
+var _last_health := -1.0
 func _process(delta: float) -> void:
 	var car := player.vehicle
+	# Chaque blessure se sent dans la manette (balles, coups, chutes…), plus fort si elle est grave.
+	if player.health < _last_health - 0.5:
+		var k := clampf((_last_health - player.health) / 30.0, 0.15, 1.0)
+		Controls.rumble(0.4 * k, k, 0.12 + 0.2 * k)
+	_last_health = player.health
 	# On construit d'abord là où l'on va (un peu devant le joueur).
 	var ahead := (car.forward * car.speed if car else player.vel2) * 2.0
 	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
@@ -2192,6 +2984,8 @@ func _process(delta: float) -> void:
 	_street_view.update(player.pos2)
 	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
 	_birds_view.update()
+	_police_view.update(police, _ground_at, clock.darkness(), delta)
+	sound.rotor(INF if police.heli.is_empty() else (police.heli.pos as Vector2).distance_to(player.pos2))
 	_heist_view.update(player.pos2, delta)
 	_smuggling_view.update(player)
 	_country_view.update(delta, player)
@@ -2204,6 +2998,16 @@ func _process(delta: float) -> void:
 	if _shop_doors.sound != "":
 		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
+	# Poussière (étape 20) : sous les pas quand on court, sous les pneus qui dérapent.
+	_dust_t -= delta
+	if _dust_t <= 0.0:
+		_dust_t = 0.16
+		if car == null and player.speed() > 5.0 and player.air <= 0.0:
+			effects.dust(player.pos2 - player.vel2.normalized() * 0.3, _ground_at(player.pos2))
+		for v in vehicles:
+			if not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":
+				var back: Vector2 = v.pos2 - v.forward * float(v.spec.length) * 0.4
+				effects.dust(back, _ground_at(back), Color(0.86, 0.85, 0.84, 0.85))
 	player.model.visible = car == null and port.cab.is_empty()
 	if not is_nan(player.deck_y):
 		player.model.position.y = player.deck_y + 0.05
@@ -2216,7 +3020,12 @@ func _process(delta: float) -> void:
 			fall = maxf(fall, 0.85)
 		if player.air > 0.0 or absf(player.tumble) > 0.01:
 			fall = maxf(fall, 0.85)
+		player.model.roll = 1.0 - player.roll_time / Player.ROLL_TIME if player.roll_time > 0.0 else 0.0
+		if _debug_roll >= 0.0:
+			player.model.roll = _debug_roll
+		player.model.crouch = lerpf(player.model.crouch, 1.0 if player.cover else 0.0, minf(1.0, delta * 10.0))
 		player.model.animate(player.speed(), delta, fall, 0.0, false, player.tumble)
+	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
 		n.model.position.y = n.ground(world) + 0.05 + n.air
@@ -2313,11 +3122,23 @@ func _process(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	if not (menu.is_open or shop.is_open or clothes.is_open):
 		# Vers la droite : on regarde plus à droite (la vue pivote dans le sens des aiguilles d'une montre).
-		camera.turn(-Controls.cam_turn(), delta)
+		if _lock == null:
+			camera.turn(-Controls.cam_turn(), delta)
 		if Controls.just("cam_reset"):
 			camera.recenter()
+		# Option : en roulant, la vue se replace doucement derrière la voiture (vite : plus franchement).
+		if car and player.driven and Settings.cam_follow_car and car.speed > 3.0:
+			camera.ease_yaw(CameraRig.yaw_behind(car.heading), clampf(car.speed / 12.0, 0.3, 1.6), delta)
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
+	if _tilt.visible:
+		# Le flou maquette garde le joueur net, où qu'il soit à l'écran.
+		var vs := get_viewport().get_visible_rect().size
+		var fp := camera.unproject_position(Vector3(player.pos2.x, _ground_at(player.pos2) + 1.0, player.pos2.y)) / vs
+		var tm := _tilt.material as ShaderMaterial
+		var pv: Variant = tm.get_shader_parameter("focus")
+		var prev: Vector2 = pv if pv is Vector2 else Vector2(0.5, 0.54)
+		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
 
 	# Interface
 	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
@@ -2327,7 +3148,7 @@ func _process(delta: float) -> void:
 	hud.set_prompt(prompt)
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
-	_update_help()
+	_update_help(delta)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
 		if n.bubble_text == "":
@@ -2385,26 +3206,53 @@ func _process(delta: float) -> void:
 			siren_d = minf(siren_d, (u.v as Vehicle).pos2.distance_to(player.pos2))
 	sound.siren(siren_d)
 	city_audio.update(delta, player, camera.yaw, vehicles, clock.darkness(), _interior != null)
+	_update_route(delta)
+	_update_pointer()
+	hud.set_objective(missions.objective_text())
+	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
 
 
-func _update_help() -> void:
+var _help_key := ""
+var _help_left := 0.0
+
+
+## Aide courte (étape 20) : seulement les commandes utiles dans la situation (à pied, en voiture),
+## affichée 14 s quand la situation ou la manette change, puis rangée (rappel dans le menu).
+func _update_help(delta := 0.0) -> void:
 	var special := harbor_side.help(Controls.last_device == "gamepad") if harbor_side and Controls.last_device != "touch" else ""
 	if special == "" and farm_side and Controls.last_device != "touch":
 		special = farm_side.help(Controls.last_device == "gamepad")
 	if special != "":
+		# Grues, bateaux, tracteur : leurs commandes restent affichées tant qu'on s'en sert.
 		hud.set_help(special)
+		_help_key = ""
 		return
-	match Controls.last_device:
-		"touch":
-			hud.set_help("")
-		"gamepad":
-			var p := func(k: String) -> String: return Controls.pad(k)
-			hud.set_help("Stick gauche : marcher / diriger · %s : courir · %s : action · %s ou %s : frapper / tirer · %s / %s : arme · %s : masque · %s : tenue\nStick droit : tourner la vue (clic : nord) · En voiture : %s accélérer · %s freiner · %s frein à main · %s klaxon · %s : menu" % [
-				p.call("run"), p.call("action"), p.call("attack"), p.call("rt"), p.call("lb"), p.call("rb"), p.call("horn"), p.call("outfit"),
-				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("menu")])
-		_:
-			hud.set_help("ZQSD / WASD / flèches : marcher · Maj : courir · E : action · Espace ou F : frapper / tirer · Tab ou 1-6 : arme · M : masque · V : tenue\nJ / L ou clic droit : tourner la vue · K : nord · En voiture : Espace frein à main · H klaxon · Échap : menu")
+	if player.riding:
+		hud.set_help("")
+		_help_key = ""
+		return
+	var mode := "car" if player.vehicle else "foot"
+	var key: String = Controls.last_device + ":" + mode
+	if key != _help_key:
+		_help_key = key
+		_help_left = 14.0
+	_help_left -= delta
+	if Controls.last_device == "touch" or _help_left <= 0.0:
+		hud.set_help("")
+		return
+	if Controls.last_device == "gamepad":
+		var p := func(k: String) -> String: return Controls.pad(k)
+		if mode == "car":
+			hud.set_help("%s accélérer · %s freiner · %s frein à main · %s klaxon · %s tirer par la fenêtre · %s sortir" % [
+				p.call("rt"), p.call("lt"), p.call("handbrake"), p.call("horn"), p.call("driveby"), p.call("action")])
+		else:
+			hud.set_help("%s action · %s frapper / tirer · %s viser (+ %s : roulade) · %s courir\n%s / %s arme (%s maintenu : roue) · Stick droit : vue · %s carte · %s téléphone · %s menu" % [
+				p.call("action"), p.call("attack"), p.call("lt"), p.call("run"), p.call("run"), p.call("lb"), p.call("rb"), p.call("rb"), p.call("map"), p.call("phone"), p.call("menu")])
+	elif mode == "car":
+		hud.set_help("Z / S : accélérer, freiner · Espace : frein à main · H : klaxon · F : tirer par la fenêtre · E : sortir")
+	else:
+		hud.set_help("ZQSD : marcher · Maj : courir · E : action · Espace : frapper / tirer · C : viser · Ctrl : roulade\nTab : arme (maintenu : roue) · V : carte · T : téléphone · O : tenue · J / L : vue · Échap : menu")
 
 
 # ————————————————————————— Qualité graphique —————————————————————————
@@ -2461,6 +3309,82 @@ func _close_menu() -> void:
 	get_tree().paused = false
 
 
+# ————————————————————————— Écran titre, options, création —————————————————————————
+
+## Met le jeu en pause derrière un écran plein (titre) : interface du jeu cachée.
+func _hold(on: bool) -> void:
+	menu.locked = on
+	hud.visible = not on
+	get_tree().paused = on
+	camera.process_mode = Node.PROCESS_MODE_ALWAYS
+	camera.showcase = on
+	# Dans les vues de menu, les maisons abaissées autour du joueur se relèvent toutes.
+	if on:
+		_decor.sink.raise_all()
+		_decor.clear_cutaway()
+
+
+func _open_title() -> void:
+	title.loaded_slot = Settings.slot
+	_hold(true)
+	camera.showcase_at = Vector3(player.pos2.x, _ground_at(player.pos2), player.pos2.y)
+	camera.showcase_dist = 78.0
+	camera.showcase_pitch = deg_to_rad(36.0)
+	camera.showcase_spin = 0.045
+	title.open()
+
+
+func _close_title() -> void:
+	title.close()
+	_hold(false)
+	camera.snap(player.pos2)
+
+
+func _continue_slot(n: int) -> void:
+	if n == Settings.slot:
+		_close_title()
+		return
+	Settings.slot = n
+	Settings.save_settings()
+	Settings.boot = "play"
+	_reload()
+
+
+func _new_game(n: int) -> void:
+	SaveManager.new(SaveManager.slot_path(n)).clear()
+	Settings.slot = n
+	Settings.save_settings()
+	Settings.boot = "create"
+	_reload()
+
+
+func _reload() -> void:
+	get_tree().paused = false
+	set_physics_process(false)
+	set_process(false)
+	get_tree().change_scene_to_file("res://scenes/loading.tscn")
+
+
+func _open_options() -> void:
+	menu.locked = true
+	menu.visible = false
+	title.visible = false
+	options.open()
+
+
+func _options_closed() -> void:
+	_scale_ui()
+	if title.is_open:
+		title.visible = true
+		title.open()
+	elif menu.is_open:
+		menu.visible = true
+		menu.locked = false
+		menu.open()
+	else:
+		menu.locked = false
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if player:
@@ -2498,6 +3422,8 @@ func snapshot() -> Dictionary:
 		"heists_wait": heists.snapshot(),
 		"weather": weather.snapshot(),
 		"home": home.snapshot(),
+		"missions": missions.to_save(),
+		"rep": rep.to_save(),
 	}
 
 
@@ -2544,6 +3470,8 @@ func _apply_save(s: Dictionary) -> void:
 	heists.apply_save(s.get("heists_wait", {}))
 	weather.apply_save(s.get("weather", {}))
 	home.apply_save(s.get("home", {}))
+	missions.from_save(s.get("missions", {}))
+	rep.from_save(s.get("rep", {}))
 	player.wardrobe = s.player.get("wardrobe", []).duplicate(true)
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
@@ -2566,9 +3494,8 @@ func _reset_positions() -> void:
 				v.place(Vector2(def.x, def.y), deg_to_rad(def.heading))
 
 
-## Nouvelle partie : la sauvegarde est effacée et la ville repart de zéro.
+## Nouvelle partie : la sauvegarde est effacée et la ville repart de zéro (création du personnage).
 func _restart() -> void:
 	saves.clear()
-	get_tree().paused = false
-	set_physics_process(false)
-	get_tree().reload_current_scene()
+	Settings.boot = "create"
+	_reload()

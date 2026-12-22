@@ -11,8 +11,14 @@ const SIZE := 118.0
 
 var zone: Dictionary
 ## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],
-##  target: Vector2 (ou INF), places: [{pos, letter, color}], yaw: float (rotation de la caméra)}
+##  target: Vector2 (ou INF), places: [{pos, letter, color}], yaw: float (rotation de la caméra),
+##  route: PackedVector2Array (chemin du GPS), center: Vector2 (centre de la vue, le joueur par défaut),
+##  cursor: Vector2 (curseur de la grande carte)}
 var state := {}
+## Mètres visibles d'un bord à l'autre (la grande carte change ce réglage pour zoomer).
+var span := SPAN
+## Grande carte : fond plus clair, pas de cadre ni de « N » (le nord est toujours en haut).
+var big := false
 var _t := 0.0
 var _font: Font
 
@@ -40,8 +46,11 @@ static func places_of(z: Dictionary) -> Array:
 			color = Color("#9fd38a")
 		# Étape 22 : les hangars du port.
 		if it.has("hangar"):
-			letter = "H"
+			letter = "D"
 			color = Color("#b9c2c6")
+		if String(it.get("id", "")) == "mairie":
+			letter = "H"
+			color = Color("#e8dfcc")
 		match String(it.get("heist", {}).get("kind", "")):
 			"bank":
 				letter = "B"
@@ -49,23 +58,29 @@ static func places_of(z: Dictionary) -> Array:
 			"jewelry":
 				letter = "◆"
 				color = Color("#f2c95a")
-		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color})
+		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color,
+			"name": String(it.get("name", ""))})
 	# Arrêts de bus (étape 22) : un repère par arrêt, entre les deux côtés de la rue.
 	var halts := {}
+	var names := {}
 	for s: Dictionary in z.get("bus_stops", []):
+		names[s.id] = s.name
 		halts[s.id] = halts.get(s.id, []) + [Vector2(s.x, s.y)]
 	for id in halts:
 		var mid := Vector2.ZERO
 		for p: Vector2 in halts[id]:
 			mid += p / halts[id].size()
-		out.append({"pos": mid, "letter": "7", "color": Color("#6fd0cf")})
+		out.append({"pos": mid, "letter": "7", "color": Color("#6fd0cf"), "name": "Bus 7 · " + String(names[id])})
 	var g: Dictionary = z.get("chop_shop", {})
 	if not g.is_empty():
-		out.append({"pos": Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0), "letter": "G", "color": Color("#ffb38a")})
+		out.append({"pos": Vector2(g.x + g.w / 2.0, g.y + g.h / 2.0), "letter": "G", "color": Color("#ffb38a"),
+			"name": String(g.get("name", "Garage"))})
 	if z.has("hospital"):
-		out.append({"pos": Vector2(z.hospital.x, z.hospital.y), "letter": "+", "color": Color("#ff9fb2")})
+		out.append({"pos": Vector2(z.hospital.x, z.hospital.y), "letter": "+", "color": Color("#ff9fb2"),
+			"name": String(z.hospital.get("name", ""))})
 	if z.has("police_station"):
-		out.append({"pos": Vector2(z.police_station.x, z.police_station.y), "letter": "P", "color": Color("#9fc8ff")})
+		out.append({"pos": Vector2(z.police_station.x, z.police_station.y), "letter": "P", "color": Color("#9fc8ff"),
+			"name": String(z.police_station.get("name", ""))})
 	return out
 
 
@@ -79,17 +94,19 @@ func _process(delta: float) -> void:
 
 
 func _scale() -> float:
-	return SIZE / SPAN
+	return size.x / span
 
 
 func _to_map(p: Vector2) -> Vector2:
-	var center: Vector2 = state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0))
-	return (p - center) * _scale() + size / 2.0
+	return (p - _center()) * _scale() + size / 2.0
 
 
 func _to_world(m: Vector2) -> Vector2:
-	var center: Vector2 = state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0))
-	return (m - size / 2.0) / _scale() + center
+	return (m - size / 2.0) / _scale() + _center()
+
+
+func _center() -> Vector2:
+	return state.get("center", state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0)))
 
 
 ## Point de la carte tourné comme la vue (pour les repères dessinés sans rotation du canevas).
@@ -176,7 +193,7 @@ func _draw() -> void:
 	# Le fond tourne avec la vue : le canevas pivote autour du centre (le joueur).
 	var yaw := _yaw()
 	draw_set_transform(size / 2.0 - (size / 2.0).rotated(yaw), yaw, Vector2.ONE)
-	var view := Rect2(_to_world(Vector2.ZERO), Vector2(SPAN, SPAN) * (size.x / SIZE)).grow(12.0 + SPAN * 0.22)
+	var view := Rect2(_to_world(Vector2.ZERO), size / _scale()).grow(12.0 + span * 0.22)
 	_draw_curved(view)
 	for g in zone.ground:
 		var col: Color = C.SIDEWALK
@@ -210,6 +227,12 @@ func _draw() -> void:
 	var g2: Dictionary = zone.get("chop_shop", {})
 	if not g2.is_empty():
 		draw_rect(_rect(g2.x, g2.y, g2.w, g2.h), Color("#d9cbe0"))
+	# Chemin du GPS : un trait violet par les rues jusqu'au but.
+	var route: PackedVector2Array = state.get("route", PackedVector2Array())
+	if route.size() >= 2:
+		var line := _poly(route)
+		draw_polyline(line, Color.WHITE, 6.0 if big else 4.5, true)
+		draw_polyline(line, Color("#8a5cf0"), 3.5 if big else 2.6, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	for p in state.get("places", []):
@@ -224,6 +247,15 @@ func _draw() -> void:
 		draw_rect(Rect2(c - Vector2(4, 4), Vector2(8, 8)), Color("#d4475a") if blink else Color("#6f86c9"))
 	for p: Vector2 in state.get("officers", []):
 		draw_circle(_pt(p), 3.2, Color("#3d4a73"))
+	# Lot D : hélicoptère (rond bleu avec son cercle de vue) et herses (trait jaune).
+	var heli: Vector2 = state.get("heli", Vector2.INF)
+	if heli != Vector2.INF:
+		var hc := _pt(heli)
+		draw_arc(hc, 32.0 * _scale(), 0, TAU, 32, Color(0.45, 0.6, 1.0, 0.55), 1.5)
+		draw_circle(hc, 5.0, Color("#2f55a8"))
+		draw_circle(hc, 2.0, Color("#d4475a") if blink else Color.WHITE)
+	for sp: Array in state.get("spikes", []):
+		draw_line(_pt(sp[0]), _pt(sp[1]), Color("#f2c230"), 3.0)
 
 	# But du boulot : un rond qui pulse, ou une flèche au bord s'il est hors de la carte.
 	var target: Vector2 = state.get("target", Vector2.INF)
@@ -240,8 +272,15 @@ func _draw() -> void:
 			var side := Vector2(-dir.y, dir.x)
 			draw_colored_polygon(PackedVector2Array([edge + dir * 7, edge - dir * 5 + side * 6, edge - dir * 5 - side * 6]), Color("#ffcf5a"))
 
+	# Repère posé sur la carte (GPS).
+	var wp: Vector2 = state.get("waypoint", Vector2.INF)
+	if wp != Vector2.INF:
+		var c := _pt(wp)
+		draw_line(c, c + Vector2(0, -14), C.INK, 2.0)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -14), c + Vector2(11, -10), c + Vector2(0, -6)]), Color("#8a5cf0"))
+		draw_circle(c, 2.5, C.INK)
 	# Le joueur : une flèche dans le sens où il regarde (ou roule).
-	var me := size / 2.0
+	var me := _pt(state.get("player", _center()))
 	var h: float = float(state.get("heading", 0.0)) + yaw
 	var f := Vector2(cos(h), sin(h))
 	var s := Vector2(-f.y, f.x)
@@ -249,6 +288,13 @@ func _draw() -> void:
 	draw_colored_polygon(pts, C.ACCENT)
 	pts.append(pts[0])
 	draw_polyline(pts, C.WHITE, 1.6, true)
+	if state.has("cursor"):
+		var cu := _pt(state.cursor)
+		draw_arc(cu, 11.0, 0, TAU, 32, C.INK, 2.5, true)
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			draw_line(cu + d * 7.0, cu + d * 16.0, C.INK, 2.0)
+	if big:
+		return
 	# Cadre
 	draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), Color(C.INK, 0.55), false, 2.0)
 	var north := size / 2.0 + Vector2(0, -(size.y / 2.0 - 9.0)).rotated(yaw)

@@ -5,6 +5,8 @@ render_mode specular_disabled, cull_back;
 // Passée deux fois en linéaire par le jeu : les surfaces transparentes ressortent trop claires sinon.
 uniform vec3 deep : source_color = vec3(0.03, 0.37, 0.58);
 uniform float strength = 1.0;
+uniform float night = 0.0;
+uniform float rain = 0.0;
 varying vec3 wpos;
 
 float hash(vec2 p) {
@@ -40,6 +42,11 @@ void fragment() {
 	vec3 c = deep * (1.0 + broad * 0.16);
 	c = mix(c, deep * 1.5 + vec3(0.05), crest * 0.5 * strength * far);
 	c *= 1.0 - hollow * 0.09 * strength * far;
+	// Scintillements de soleil : de petits points clairs qui s'allument et s'éteignent (jamais la nuit).
+	vec2 sg = p * 2.5;
+	float spot = 1.0 - smoothstep(0.08, 0.16, length(fract(sg) - 0.5));
+	float sparkle = step(0.991, hash(floor(sg) + floor(t * 1.5))) * spot * (1.0 - night) * (1.0 - rain) * far;
+	EMISSION = vec3(1.0, 0.97, 0.85) * sparkle * 0.7;
 	ALBEDO = c;
 	// Au large, le fond ne se voit plus du tout (le bord de la carte non plus).
 	float open_sea = max(smoothstep(322.0, 334.0, p.y), max(smoothstep(856.0, 868.0, p.x), 1.0 - smoothstep(-238.0, -226.0, p.x)));

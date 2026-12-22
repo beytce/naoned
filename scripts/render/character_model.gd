@@ -30,6 +30,8 @@ const HEAD_Y := 1.1
 ## Sommet du crâne (coiffure comprise), debout.
 const HEAD_TOP := 1.45
 const HAND := Vector3(0.03, -0.178, 0.0)
+## Ce qui se tient canon vers l'avant.
+const GUNS := ["pistol", "shotgun", "taser", "revolver", "smg", "sniper", "pepper"]
 
 var pivot := Node3D.new()
 var body := Node3D.new()
@@ -50,6 +52,9 @@ var _held: Node3D
 ## Animation de coup : 1 → 0 après une attaque. aim : bras tendu (arme à feu) tant que > 0.
 var swing := 0.0
 var aim := 0.0
+## Lot D : roulade (0 → 1 pendant la culbute) et accroupi à couvert (0 debout … 1 accroupi).
+var roll := 0.0
+var crouch := 0.0
 var _swing_kind := "melee"
 var _alpha := 1.0
 ## Écart des bras (corpulence) et rythme propre à chacun (respiration, clignements).
@@ -178,16 +183,9 @@ func _init(look: Dictionary, xray := false) -> void:
 	# — Tête —
 	head.position = Vector3(0, HEAD_Y, 0)
 	body.add_child(head)
-	var h: String = look.get("head", "a")
-	var face := ["head_" + h, "eyes_%s_%s" % [look.get("eyes", "open"), h], "brows_%s_%s" % [look.get("brows", "soft"), h], "mouth_%s_%s" % [look.get("mouth", "smile"), h]]
-	if String(look.get("beard", "")) != "":
-		face.append("beard_%s_%s" % [look.beard, h])
-	var g: Variant = look.get("glasses", false)
-	if (g is bool and g) or (g is String and g != ""):
-		face.append("glasses_" + (String(g) if g is String else "round"))
-	var face_colors := colors.duplicate()
-	face_colors["hair"] = Color(look.get("beard_color", look.get("hair", "#4a3326")))
-	_mesh(head, face, face_colors, {})
+	_look = look
+	_colors = colors
+	_put_face("")
 	var style: String = look.get("hair_style", "short")
 	style = HAIR_ALIAS.get(style, style)
 	var hc := colors.duplicate()
@@ -247,7 +245,51 @@ func _init(look: Dictionary, xray := false) -> void:
 	body.scale = Vector3(build, 1, build)
 	head.scale = Vector3(1.0 / build, 1, 1.0 / build)
 	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+	# Ombre de contact douce sous la figurine (posée au sol, ne suit pas le corps qui tombe).
+	shadow = BlobShadow.make(Vector2(0.62, 0.56) * build, 0.45)
+	add_child(shadow)
 	animate(0.0, 0.0)
+
+
+## Ombre au sol (cachée pour un conducteur assis dans sa voiture).
+var shadow: MeshInstance3D
+var _look := {}
+var _colors := {}
+var _face: MeshInstance3D
+var _shown := ""
+var _hop := 0.0
+var _lean := 0.0
+var _last_yaw := 0.0
+## Expression : "" (normale), "fear" (peur), "angry" (colère), "ko" (assommé). Le visage est remodelé
+## avec les yeux, sourcils et bouche qui vont avec ; un seul nouveau visage assemblé par image.
+var expression := ""
+const EXPRESSIONS := {"fear": {"eyes": "open", "brows": "worried", "mouth": "frown"},
+	"angry": {"brows": "stern", "mouth": "frown"}, "ko": {"eyes": "half", "mouth": "flat"}}
+static var _face_frame := -1
+
+
+func _face_parts(expr: String) -> Array:
+	var h: String = _look.get("head", "a")
+	var f: Dictionary = EXPRESSIONS.get(expr, {})
+	var out := ["head_" + h, "eyes_%s_%s" % [f.get("eyes", _look.get("eyes", "open")), h],
+		"brows_%s_%s" % [f.get("brows", _look.get("brows", "soft")), h], "mouth_%s_%s" % [f.get("mouth", _look.get("mouth", "smile")), h]]
+	if String(_look.get("beard", "")) != "":
+		out.append("beard_%s_%s" % [_look.beard, h])
+	var g: Variant = _look.get("glasses", false)
+	if (g is bool and g) or (g is String and g != ""):
+		out.append("glasses_" + (String(g) if g is String else "round"))
+	return out
+
+
+func _put_face(expr: String) -> void:
+	var face_colors := _colors.duplicate()
+	face_colors["hair"] = Color(_look.get("beard_color", _look.get("hair", "#4a3326")))
+	var made := _mesh(head, _face_parts(expr), face_colors, {})
+	if _face:
+		made.material_override = _face.material_override
+		_face.queue_free()
+	_face = made
+	_shown = expr
 
 
 ## Geste tenu par-dessus la marche : "" (aucun), "carry" (les bras portent), "check" (planche à pince),
@@ -519,6 +561,22 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
 	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
+	# Penche dans les virages (selon la vitesse à laquelle la figurine tourne).
+	if delta > 0.0:
+		var turn := angle_difference(_last_yaw, rotation.y) / delta
+		_last_yaw = rotation.y
+		_lean = lerpf(_lean, clampf(turn * 0.06 * moving, -0.3, 0.3), minf(1.0, delta * 8.0))
+		body.rotation.x += _lean
+	if expression != _shown and Engine.get_process_frames() != _face_frame:
+		_face_frame = Engine.get_process_frames()
+		if expression == "fear":
+			# Sursaut quand il prend peur.
+			_hop = 1.0
+		_put_face(expression)
+	if _hop > 0.0:
+		_hop = maxf(0.0, _hop - delta * 3.5)
+		body.position.y += sin(_hop * PI) * 0.22
+	body.scale.y = 1.0
 	if wave > 0.0:
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, 2.3, wave)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, -0.55, wave)
@@ -531,6 +589,27 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.9, fall)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.1, fall)
 		shin_l.rotation.z = lerpf(shin_l.rotation.z, -0.6, fall)
+	if roll > 0.0:
+		# Culbute en avant, roulé en boule (le corps tourne autour de son ventre).
+		var ball := sin(roll * PI)
+		pivot.rotation.z -= roll * TAU
+		pivot.position.y += ball * 0.45
+		body.scale.y = 1.0 - 0.25 * ball
+		for t: Array in [[leg_l, shin_l], [leg_r, shin_r]]:
+			(t[0] as Node3D).rotation.z = 1.7 * ball
+			(t[1] as Node3D).rotation.z = -1.9 * ball
+		for t: Array in [[arm_l, fore_l], [arm_r, fore_r]]:
+			(t[0] as Node3D).rotation.z = 0.9 * ball
+			(t[1] as Node3D).rotation.z = 1.4 * ball
+	if crouch > 0.01:
+		# Accroupi derrière l'abri : plus bas, genoux pliés, tête rentrée.
+		body.position.y -= 0.17 * crouch
+		body.rotation.z -= 0.12 * crouch
+		head.position.y -= 0.03 * crouch
+		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.35, crouch)
+		leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.75, crouch)
+		shin_l.rotation.z = lerpf(shin_l.rotation.z, -1.45, crouch)
+		shin_r.rotation.z = lerpf(shin_r.rotation.z, -1.7, crouch)
 	if sit > 0.0:
 		# Assis au bord du banc : cuisses à plat, mollets qui pendent et se balancent un peu.
 		var swing_feet := sin(_time * 1.3) * 0.12
@@ -567,7 +646,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		fore_r.rotation = Vector3(0.3, 0, 1.45)
 		head.rotation = Vector3(0, 0.0, -0.28)
 	# Coups et visée par-dessus la marche
-	var gun := weapon in ["pistol", "shotgun", "taser"]
+	var gun := weapon in GUNS
 	if swing > 0:
 		swing = maxf(0.0, swing - delta * 4.0)
 		# Bras armé en arrière, puis détente vers l'avant avec tout le buste.
@@ -581,7 +660,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		aim = maxf(0.0, aim - delta)
 		arm_r.rotation = Vector3(0.12, 0, 1.52)
 		fore_r.rotation = Vector3(0, 0, 0.05)
-		if weapon == "shotgun":
+		if weapon in ["shotgun", "smg", "sniper"]:
 			arm_l.rotation = Vector3(-0.5, 0, 1.25)
 			fore_l.rotation = Vector3(-0.5, 0, 0.35)
 	elif gun:

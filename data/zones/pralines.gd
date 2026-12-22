@@ -76,11 +76,42 @@ const ZONE := {
 
 	"buildings": [
 		# La mairie et sa tour de l'horloge.
-		{"id": "mairie", "x": -47.5, "y": -45.5, "w": 11, "h": 7, "height": 9, "color": "#e8dfcc", "roof": "hip", "roof_color": "#5e636b", "door": "s"},
-		{"id": "mairie_tour", "x": -43.7, "y": -47.2, "w": 3.4, "h": 3.4, "height": 17, "color": "#e8dfcc", "roof": "spire", "roof_color": "#55595f"},
+		# Le bâtiment de la mairie est un intérieur visitable (étape 20.8, plus bas dans « interiors »).
+		{"id": "mairie_tour", "x": -43.7, "y": -49.1, "w": 3.4, "h": 3.4, "height": 17, "color": "#e8dfcc", "roof": "spire", "roof_color": "#55595f"},
 	],
 
 	"interiors": [
+		# Étape 20.8 : la mairie, ouverte au public (8 h–18 h). Hall avec l'accueil, la maquette du projet
+		# « Mirabelle Nouvelle » sur sa table, des bancs ; le bureau du maire au fond (le maire n'est jamais là).
+		{
+			"id": "mairie",
+			"on_square": true,
+			"name": "Mairie de Port-Mirabelle",
+			"sign": "MAIRIE",
+			"x": -51, "y": -50.5, "w": 18, "h": 12,
+			"height": 6.5,
+			"color": "#e8dfcc",
+			"roof_color": "#5e636b",
+			"awning": false,
+			"door": {"side": "s", "at": 0.5, "width": 1.8},
+			"hours": [8, 18],
+			"no_robbery": "Une arme, dans la maison du peuple ? Sortez d'ici !",
+			"furniture": [
+				{"kind": "rug", "x": -45, "y": -44.5, "w": 6, "h": 4},
+				{"kind": "counter", "x": -43.5, "y": -44.0, "w": 3, "h": 0.8},
+				{"kind": "table", "x": -48.5, "y": -47.5, "w": 3, "h": 2},
+				{"kind": "bench", "x": -49, "y": -42, "w": 3, "h": 0.6},
+				{"kind": "bench", "x": -38, "y": -42, "w": 3, "h": 0.6},
+				{"kind": "wall", "x": -38.5, "y": -50.4, "w": 0.2, "h": 5},
+				{"kind": "desk", "x": -37, "y": -49, "w": 3, "h": 0.9},
+				{"kind": "sofa", "x": -35.6, "y": -46.6, "w": 2.4, "h": 0.9},
+				{"kind": "plant", "x": -50.4, "y": -49.9, "w": 0.8, "h": 0.8},
+				{"kind": "plant", "x": -50.4, "y": -39.9, "w": 0.8, "h": 0.8},
+				{"kind": "plant", "x": -33.8, "y": -39.9, "w": 0.8, "h": 0.8},
+			],
+			"keeper": {"x": -42, "y": -44.8, "facing": 90, "name": "Madame Nougatine", "greeting": "Mairie, bonjour. Monsieur le maire est en réunion. Pour Mirabelle Nouvelle, la maquette est là.",
+				"look": {"skin": "#f1c6a5", "shirt": "#8a9aa8", "pants": "#2e3038", "hair": "#b8b4b0", "hair_style": "bun", "scale": 0.95, "outfit": "coat", "coat": "#55624a", "glasses": true}},
+		},
 		{
 			"id": "perle",
 			"name": "Bijouterie Perle-de-Sucre",

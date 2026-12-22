@@ -82,6 +82,10 @@ var world_rng := RandomNumberGenerator.new()
 var npcs: Array[Npc] = []
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
+## Coups du joueur sur des membres de gang (étape 20.8, réputation) : [{gang, killed}], vidé par le jeu.
+var gang_hits: Array = []
+## Lot D : nuages de fumigène (donné par le jeu) ; les gangs ne voient pas à travers.
+var smoke: Smoke = null
 var _next_extra := EXTRA_ID
 ## Part des passants de jour (la nuit, moins de monde dehors).
 var crowd := 1.0
@@ -381,6 +385,9 @@ func _add_gang_member(g: Dictionary, player_pos: Vector2, initial := false) -> N
 		n.prev = node.id
 		n.brave = true
 		n.set_meta("gang", g.id)
+		# Lot D : son arme, selon son numéro.
+		var arms: Array = RULES.GANG_ARMS.get(String(g.id), ["fists"])
+		n.set_meta("arm", String(arms[n.id_number() % arms.size()]))
 		n.set_meta("turf", turf)
 		n.set_meta("talk_lines", g.talk)
 		n.set_meta("defend", g.get("defend", LINES.fight))
@@ -418,6 +425,32 @@ func add_debtor(player_pos: Vector2, who: String, lines: Array) -> Npc:
 		add_child(n)
 		return n
 	return null
+
+
+## Quelqu'un que cherche une mission (étape 20.7) : il apparaît sur le point de rue le plus proche
+## de « at » et s'y promène. Il ne se défend pas, il s'enfuit.
+func add_target(at: Vector2, who: String, look: Dictionary) -> Npc:
+	var best := ""
+	var bd := INF
+	for id in world.nodes:
+		var d: float = world.nodes[id].pos.distance_to(at)
+		if d < bd:
+			bd = d
+			best = id
+	if best == "":
+		return null
+	var node: Dictionary = world.nodes[best]
+	_next_extra += 1
+	var full: Dictionary = Npc.random_look(RandomNumberGenerator.new())
+	full.merge(look, true)
+	var n := Npc.new(_next_extra, node.pos, node.links[0] if not node.links.is_empty() else best, who, full)
+	n.prev = node.id
+	n.brave = false
+	n.set_meta("talk_lines", ["Qu'est-ce que tu me veux ?", "Laisse-moi tranquille."])
+	n.set_meta("mission", true)
+	npcs.append(n)
+	add_child(n)
+	return n
 
 
 func garage_keeper() -> Npc:
@@ -511,6 +544,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			if not n.visible or n.pos2.distance_squared_to(player.pos2) > 8100.0:
 				continue
 			n.model.rotation.y = -n.facing
+			n.model.expression = "fear" if n.has_meta("hands_up") else ""
 			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
@@ -550,6 +584,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			# Il titube : la figurine penche d'un côté puis de l'autre.
 			n.stagger -= delta
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
+		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else ""))
 		n.model.animate(speed, delta, n.fall, wave, false, tilt)
 	return events
 
@@ -574,16 +609,50 @@ func _update_body(n: Npc, delta: float) -> void:
 ## Se battre contre le joueur : s'approcher, frapper, abandonner s'il s'éloigne ou monte en voiture.
 func _fight(n: Npc, delta: float, player: Player, events: Array) -> void:
 	n.punch_cooldown = maxf(0.0, n.punch_cooldown - delta)
-	var d := n.pos2.distance_to(player.pos2)
-	if player.vehicle or d > 14.0 or n.timer <= 0 or not player.alive:
+	var arm := String(n.get_meta("arm", "fists"))
+	var at := player.vehicle.pos2 if player.vehicle else player.pos2
+	var d := n.pos2.distance_to(at)
+	# Armé d'un pistolet, il ne lâche pas un joueur en voiture tant qu'il est proche.
+	var keeps := arm == "pistol" and player.vehicle != null and d < RULES.GANG_CAR_CHASE
+	if (player.vehicle and not keeps) or d > (RULES.GANG_CAR_CHASE if arm == "pistol" else 14.0) or n.timer <= 0 or not player.alive:
 		n.say(n.pick_line(LINES.giveup), 2.0, true)
 		n.provoked = false
+		n.model.set_weapon("")
 		_flee(n, player.pos2, [], 2.0)
 		return
-	if d < 1.05 and n.punch_cooldown <= 0:
+	n.model.set_weapon(arm if arm != "fists" else "")
+	var sees := world.clear_path(n.pos2, at, 0.05) and (smoke == null or not smoke.blocks(n.pos2, at))
+	match arm:
+		"pistol":
+			var pg: Dictionary = RULES.GANG_PISTOL
+			if sees and d < float(pg.range) and d > 2.0 and n.punch_cooldown <= 0:
+				n.punch_cooldown = float(pg.cooldown) * (0.8 + n.rng.randf() * 0.4)
+				n.facing = (at - n.pos2).angle()
+				var hit: bool = n.rng.randf() < float(pg.chance) * (1.0 if player.vehicle else player.exposure(n.pos2))
+				if hit:
+					if player.vehicle:
+						player.vehicle.shot(float(pg.car_damage))
+					else:
+						player.hurt(float(pg.damage))
+				var miss := Vector2(n.rng.randf() - 0.5, n.rng.randf() - 0.5) * 3.0
+				n.model.attack("gun")
+				events.append({"npc": n, "kind": "shot", "from": n.pos2, "to": at if hit else at + miss, "hit": hit and player.vehicle == null})
+				return
+		"taser":
+			var tz: Dictionary = RULES.GANG_TASER
+			if sees and player.vehicle == null and d < float(tz.range) and d > 1.5 and n.punch_cooldown <= 0 and player.stun_time <= 0:
+				n.punch_cooldown = float(tz.cooldown)
+				n.facing = (at - n.pos2).angle()
+				var hit: bool = n.rng.randf() < float(tz.chance) * player.exposure(n.pos2)
+				if hit:
+					player.stun_time = float(tz.stun)
+					player.stunned_by = "taser"
+				events.append({"npc": n, "kind": "zap", "from": n.pos2, "to": at, "hit": hit})
+				return
+	if player.vehicle == null and d < 1.05 and n.punch_cooldown <= 0:
 		n.punch_cooldown = RULES.NPC_PUNCH_COOLDOWN
 		n.model.attack("melee")
-		events.append({"npc": n})
+		events.append({"npc": n, "kind": "punch", "damage": RULES.NPC_PUNCH * float(RULES.GANG_MELEE.get(arm, 1.0))})
 
 
 ## Un conducteur descend (ou est sorti) de sa voiture et s'enfuit en criant.
@@ -783,6 +852,8 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 	n.threat = from
 	if by_player:
 		n.provoked = true
+		if n.has_meta("gang"):
+			gang_hits.append({"gang": String(n.get_meta("gang")), "killed": n.health <= 0})
 	if n.health <= 0:
 		_die(n, from)
 		if by_player:
@@ -800,6 +871,24 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		return
 	n.vel2 = (n.pos2 - from).normalized() * 2.0
 	_react(n, from)
+
+
+## Réputation (étape 20.8) : un gang qui déteste le joueur l'attaque s'il traîne près d'un des siens.
+## Renvoie le nombre de membres qui passent à l'attaque.
+func gang_aggro(hostile: Array, player_pos: Vector2, reach := 11.0) -> int:
+	var count := 0
+	for n in npcs:
+		if not n.alive or not n.visible or not n.has_meta("gang") or not hostile.has(n.get_meta("gang")):
+			continue
+		if n.state in [Npc.State.FIGHT, Npc.State.KNOCKED, Npc.State.DEAD] or n.pos2.distance_to(player_pos) > reach:
+			continue
+		n.provoked = true
+		n.threat = player_pos
+		n.say(n.pick_line(n.get_meta("defend")), 1.8, true)
+		n.state = Npc.State.FIGHT
+		n.timer = 20.0
+		count += 1
+	return count
 
 
 ## Une alarme sonne chez eux : les membres du gang à portée accourent contre le joueur.
@@ -1026,6 +1115,12 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		var to := player.pos2 - n.pos2
 		want = to.normalized()
 		speed = 3.4 if to.length() > 0.85 else 0.0
+		# Armé (pistolet, taser) : il garde ses distances pour tirer.
+		match String(n.get_meta("arm", "fists")):
+			"pistol":
+				speed = 3.8 if to.length() > 9.0 else (-1.6 if to.length() < 4.0 else 0.0)
+			"taser":
+				speed = 3.6 if to.length() > 4.5 else 0.0
 		n.facing = rotate_toward(n.facing, want.angle(), 12.0 * delta)
 	elif n.state == Npc.State.WALK:
 		var t: Dictionary = world.nodes.get(n.target, {})

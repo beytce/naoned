@@ -256,6 +256,9 @@ func _init(color: Color, style := "citadine") -> void:
 		_model("taxi_sign", body, color, _vec(_rig.bar))
 	elif style == "bus":
 		_bus_signs()
+	# Ombre de contact douce sous la caisse (rectangle arrondi), à la taille du modèle dessiné.
+	var two_wheels: bool = spec.get("two_wheels", false)
+	add_child(BlobShadow.make(Vector2(float(_rig.length) * 1.06, float(_rig.width) * (0.8 if two_wheels else 1.08)), 0.5, 1.0 if two_wheels else 0.45))
 	_smoke = _make_smoke()
 	_smoke.position = _engine() + Vector3(0, 0.1, 0)
 	if spec.get("two_wheels", false):
@@ -645,6 +648,7 @@ func set_driver(look: Dictionary) -> void:
 	if look.is_empty():
 		return
 	_driver = CharacterModel.new(look, _ghost)
+	_driver.shadow.visible = false
 	if not _boat.is_empty():
 		# À la barre : assis dans la vedette, debout dans une timonerie.
 		_driver.position = _boat.seat

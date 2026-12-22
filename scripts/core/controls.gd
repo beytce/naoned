@@ -20,11 +20,11 @@ static var pad_family := "xbox"
 ## Noms des boutons par famille (position sur la manette : bas, droite, gauche, haut…).
 const PAD_LABELS := {
 	"xbox": {"action": "A", "run": "B", "attack": "X", "horn": "Y", "handbrake": "X",
-		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "outfit": "View"},
+		"lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View", "phone": "L3", "driveby": "B"},
 	"playstation": {"action": "Croix", "run": "Rond", "attack": "Carré", "horn": "Triangle", "handbrake": "Carré",
-		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "outfit": "Create"},
+		"lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile", "phone": "L3", "driveby": "Rond"},
 	"nintendo": {"action": "A", "run": "B", "attack": "Y", "horn": "X", "handbrake": "Y",
-		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "outfit": "−"},
+		"lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−", "phone": "clic du stick gauche", "driveby": "B"},
 }
 
 
@@ -49,19 +49,30 @@ static func setup(family := "xbox") -> void:
 	_action("attack", [KEY_SPACE, KEY_F], [JOY_BUTTON_X], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])
-	for i in 6:
-		_action("weapon_%d" % (i + 1), [KEY_1 + i], [], [])
+	for i in 10:
+		_action("weapon_%d" % (i + 1), [KEY_1 + i if i < 9 else KEY_0], [], [])
+	# Lot D : roulade (Ctrl ; à la manette, le bouton de course pendant qu'on vise) et tir par la
+	# fenêtre de la voiture (F, ou le bouton de course au volant).
+	_action("roll", [KEY_CTRL], [], [])
+	_action("driveby", [KEY_F], [back], [])
+	# À pied : gâchette gauche (ou C) tenue = visée verrouillée ; stick droit d'un coup sec = cible suivante.
+	_action("aim", [KEY_C], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 	_action("horn", [KEY_H], [JOY_BUTTON_Y], [])
 	# À pied, le même bouton met ou retire le masque (étape 17).
 	_action("mask", [KEY_M], [JOY_BUTTON_Y], [])
-	# Changer de tenue n'importe où (étape 23) : V, ou Create / View / −.
-	_action("outfit", [KEY_V], [JOY_BUTTON_BACK], [])
+	# Changer de tenue n'importe où (étape 29) : O au clavier ; à la manette, par le menu pause
+	# (son bouton d'avant ouvre maintenant la carte).
+	_action("outfit", [KEY_O], [], [])
 	_action("handbrake", [KEY_SPACE], [JOY_BUTTON_X], [])
 	# Caméra : rotation à l'horizontale (stick droit, J / L), retour au nord (clic du stick droit, K).
 	_action("cam_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])
 	_action("cam_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
 	_action("cam_reset", [KEY_K], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
+	# Carte plein écran (étape 20.6) : V, ou le bouton « Select » (View, pavé tactile, −).
+	_action("map", [KEY_V], [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [])
+	# Téléphone (étape 20.7) : T, ou clic du stick gauche.
+	_action("phone", [KEY_T], [JOY_BUTTON_LEFT_STICK], [])
 	_action("accelerate", [], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
 	_action("brake", [], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]])
 
@@ -107,9 +118,19 @@ static func move() -> Vector2:
 	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
 
 
+static var _run_on := false
+
+
 static func running() -> bool:
 	if touch_active:
 		return touch_stick.length() > 0.9
+	if Settings.run_mode == "toggle":
+		# Un appui lance la course, un autre l'arrête ; lâcher le stick l'arrête aussi.
+		if Input.is_action_just_pressed("run"):
+			_run_on = not _run_on
+		if move().length() < 0.2:
+			_run_on = false
+		return _run_on
 	return Input.is_action_pressed("run")
 
 
@@ -120,7 +141,8 @@ static func attacking() -> bool:
 
 ## Rotation de la caméra voulue (-1 vers la gauche … 1 vers la droite).
 static func cam_turn() -> float:
-	return Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
+	var t := Input.get_action_strength("cam_right") - Input.get_action_strength("cam_left")
+	return t * Settings.cam_speed * (-1.0 if Settings.cam_invert else 1.0)
 
 
 static func handbrake() -> bool:
@@ -133,6 +155,14 @@ static func throttle() -> float:
 	if absf(t) > 0.05:
 		return t
 	return -move().y
+
+
+## Vibration de la manette (weak : petit moteur, strong : gros moteur, 0…1), si activée dans les options.
+static func rumble(weak: float, strong: float, seconds: float) -> void:
+	if not Settings.rumble or last_device != "gamepad":
+		return
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
 
 
 ## Appui ponctuel venant de l'interface tactile.
