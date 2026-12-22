@@ -224,7 +224,8 @@ func _ready() -> void:
 	camera.snap(player.pos2)
 	camera.current = true
 	if restored.is_empty() and not skip_creator and DisplayServer.get_name() != "headless":
-		_open_face(true)
+		# Un instant de jeu d'abord : la caméra et la ville sont en place derrière l'écran de création.
+		get_tree().create_timer(0.6).timeout.connect(_open_face.bind(true))
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
