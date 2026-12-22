@@ -2047,6 +2047,9 @@ func _test_fixed_view() -> void:
 			speed = move_toward(speed, maxf(0.0, out.throttle) * 14.0, 8.0 / 60.0)
 		check(absf(angle_difference(heading, want)) < 0.12 and speed > 5.0, "stick vers %d° : il y va (%d°, %.0f km/h)" % [roundi(rad_to_deg(want)), roundi(rad_to_deg(heading)), speed * 3.6])
 	check(drive.steer(0.1, Vector2.ZERO, 0.4, 0.0, 5.0) == {"throttle": 0.4, "steer": 0.0}, "stick lâché : tout droit, à la gâchette")
+	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 30.0).throttle < -0.5, "virage serré à 108 km/h : il freine de lui-même")
+	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 8.0).throttle > 0.3, "le même à 29 km/h : il garde les gaz")
+	check(drive.steer(0.1, Vector2.from_angle(0.1), 0.0, 0.0, 30.0).throttle > 0.9, "presque droit : il ne freine pas")
 	# Nager, plonger, sortir.
 	var w := ZoneWorld.new(ZONE)
 	var sea := Vector2.INF

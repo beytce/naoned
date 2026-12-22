@@ -62,9 +62,17 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 			gas = clampf((3.6 - speed) * 0.5, 0.0, 0.7)
 		elif turn > BEHIND and not tight:
 			gas = -1.0
-		elif turn > 0.8 and speed > 13.0:
+		elif not tight and speed > safe_speed(turn):
+			# Trop vite pour tourner autant : on freine d'autant plus fort qu'on dépasse.
+			gas = -clampf((speed - safe_speed(turn)) / 5.0, 0.15, 1.0)
+		elif tight and turn > 0.8 and speed > 13.0:
 			gas = -0.5
 	return {"throttle": gas, "steer": clampf(off * 2.4, -1.0, 1.0), "pivot": clampf(off * 1.6, -1.0, 1.0) * smoothstep(0.12, 0.6, turn) * push}
+
+
+## Vitesse (m/s) à laquelle on peut encore tourner de « turn » radians sans sortir de la rue.
+static func safe_speed(turn: float) -> float:
+	return lerpf(34.0, 8.0, smoothstep(0.2, 1.0, turn))
 
 
 func _stuck_free() -> bool:

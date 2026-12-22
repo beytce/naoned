@@ -1,7 +1,7 @@
 extends SceneTree
 ## Essai de « le stick montre où aller » (étape 35) : un joueur simulé suit une route de la vraie ville en
 ## poussant le stick, comme on le fait à la main : une direction approximative, revue huit fois par seconde.
-## godot --headless --fixed-fps 60 --path . -s tools/preview/stick_test.gd -- ville|campagne berline [secondes au plus] [part de la boucle]
+## godot --headless --fixed-fps 60 --path . -s tools/preview/stick_test.gd -- ville|campagne berline [secondes au plus] [part de la boucle] [tirage]
 
 
 func _initialize() -> void:
@@ -44,16 +44,35 @@ func _run() -> void:
 		var k := 0
 		var t := 0
 		var hits := 0
+		var rolls := 0
+		var calm := 99
+		var was := 0.0
 		var off := 0
 		var slow := 0
 		var turned := -1
 		var sum := 0.0
 		var rng := RandomNumberGenerator.new()
-		rng.seed = 5
+		rng.seed = int(args[4]) if args.size() > 4 else 5
 		while k < path.size() - 6 and t < limit * 60.0:
 			await physics_frame
 			t += 1
+			# Un choc se lit aux dégâts (last_hit est vidé par le jeu avant qu'on le voie).
+			calm += 1
+			var s_was := was
+			was = absf(v.speed)
+			if v.health < 98.5:
+				if calm > 30:
+					hits += 1
+					if OS.has_environment("TRACE"):
+						var near: Array = g.vehicles.filter(func(o: Vehicle) -> bool: return o != v and o.pos2.distance_to(v.pos2) < 8.0)
+						print("choc à %s, %.0f km/h, dégâts %.0f, contre %s" % [v.pos2.round(), s_was * 3.6, 100.0 - v.health, "une voiture" if near else "le décor"])
+				calm = 0
 			v.health = 100.0
+			# Sur le toit : le joueur descendrait. On la remet sur ses roues, et on le compte.
+			if v.overturned:
+				rolls += 1
+				v.roll = 0.0
+				v.roll_v = 0.0
 			while k < path.size() - 6 and v.pos2.distance_to(path[k + 1]) < v.pos2.distance_to(path[k]) + 0.5:
 				k += 1
 			var s := absf(v.speed)
@@ -63,9 +82,6 @@ func _run() -> void:
 			if t % 8 == 0:
 				var goal: Vector2 = path[mini(path.size() - 1, k + 4 + int(s * 0.35))]
 				g._debug_push = (goal - v.pos2).normalized().rotated(rng.randf_range(-0.16, 0.16))
-			if v.last_hit > 3.0:
-				hits += 1
-				v.last_hit = 0.0
 			if v.pos2.distance_to(path[k]) > 5.5:
 				off += 1
 			if t % 60 == 0 and OS.has_environment("TRACE"):
@@ -73,5 +89,5 @@ func _run() -> void:
 			if s < 1.0:
 				slow += 1
 		g._debug_push = Vector2.ZERO
-		print("%-10s %d m en %d s, moyenne %.0f km/h, demi-tour %.1f s, chocs %d, hors route %.1f s, arrêté %.1f s" % [style, k * 2, t / 60, sum / t * 3.6, turned / 60.0, hits, off / 60.0, slow / 60.0])
+		print("%-10s %d m en %d s, moyenne %.0f km/h, demi-tour %.1f s, chocs %d, tonneaux %d, hors route %.1f s, arrêté %.1f s" % [style, k * 2, t / 60, sum / t * 3.6, turned / 60.0, hits, rolls, off / 60.0, slow / 60.0])
 	quit()
