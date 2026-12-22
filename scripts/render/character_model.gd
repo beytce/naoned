@@ -435,6 +435,10 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		"check":
 			arm_l.rotation.z = 1.0
 			arm_r.rotation.z = 0.85 + sin(phase * 1.3) * 0.12
+		"pick":
+			# Penché sur la terre ou sur le rang : les mains travaillent l'une après l'autre.
+			arm_l.rotation.z = 0.75 + sin(phase * 2.6) * 0.35
+			arm_r.rotation.z = 0.75 - sin(phase * 2.6) * 0.35
 		"guide":
 			# Grands signes : les deux bras montent et descendent ensemble.
 			arm_l.rotation.z = 2.1 + sin(phase * 0.55) * 0.55

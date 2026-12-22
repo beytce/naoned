@@ -51,6 +51,7 @@ func _init(relief: Dictionary, net: StreetNet, extra_flats: Array = []) -> void:
 			kinds.append(String(w.get("edges", {}).get(str(i), w.get("edge", "quay"))))
 		waters.append({"poly": poly, "kinds": kinds})
 	_hills(relief.get("hills", []))
+	_roll(relief.get("rolling", []))
 	if net != null and not net.is_empty():
 		_level_streets(net)
 	_carve_water()
@@ -64,6 +65,9 @@ func _init(relief: Dictionary, net: StreetNet, extra_flats: Array = []) -> void:
 		_carve_water()
 		for f: Dictionary in extra_flats:
 			_flatten(f)
+	# Au 64e de mètre près : invisible, et la ville préparée à l'avance se compresse bien mieux.
+	for i in h.size():
+		h[i] = roundf(h[i] * 64.0) / 64.0
 
 
 ## Relief déjà calculé (ville préparée à l'avance, voir data/city.gd) : on reprend la grille telle quelle.
@@ -100,16 +104,56 @@ func _pos(i: int, j: int) -> Vector2:
 # ———————————————————————— Construction ————————————————————————
 
 func _hills(hills: Array) -> void:
-	for j in rows:
-		for i in cols:
-			var p := _pos(i, j)
-			var best := 0.0
-			for hl: Dictionary in hills:
-				var sc: Array = hl.get("scale", [1.0, 1.0])
-				var d := Vector2((p.x - float(hl.x)) / float(sc[0]), (p.y - float(hl.y)) / float(sc[1])).length()
-				var t := clampf((d - float(hl.get("flat", 0.0))) / maxf(0.1, float(hl.radius) - float(hl.get("flat", 0.0))), 0.0, 1.0)
-				best = maxf(best, float(hl.top) * (1.0 - smoothstep(0.0, 1.0, t)))
-			h[_idx(i, j)] = best
+	# Chaque colline n'est calculée que sur son emprise (la carte est grande) ; la plus haute l'emporte.
+	for hl: Dictionary in hills:
+		var sc: Array = hl.get("scale", [1.0, 1.0])
+		var sx := float(sc[0])
+		var sy := float(sc[1])
+		var hx := float(hl.x)
+		var hy := float(hl.y)
+		var flat := float(hl.get("flat", 0.0))
+		var radius := float(hl.radius)
+		var span := maxf(0.1, radius - flat)
+		var top := float(hl.top)
+		var i0 := maxi(0, floori((hx - radius * sx - origin.x) / STEP))
+		var i1 := mini(cols - 1, ceili((hx + radius * sx - origin.x) / STEP))
+		var j0 := maxi(0, floori((hy - radius * sy - origin.y) / STEP))
+		var j1 := mini(rows - 1, ceili((hy + radius * sy - origin.y) / STEP))
+		for j in range(j0, j1 + 1):
+			var dy := (origin.y + j * STEP - hy) / sy
+			for i in range(i0, i1 + 1):
+				var dx := (origin.x + i * STEP - hx) / sx
+				var d := sqrt(dx * dx + dy * dy)
+				if d >= radius:
+					continue
+				var v := top * (1.0 - smoothstep(0.0, 1.0, (d - flat) / span))
+				var id := j * cols + i
+				if v > h[id]:
+					h[id] = v
+
+
+## Terrain vallonné de la campagne : {rect, amp (m), size (m), fade (m : s'efface vers le bord), seed}.
+func _roll(list: Array) -> void:
+	for n: Dictionary in list:
+		var noise := FastNoiseLite.new()
+		noise.seed = int(n.get("seed", 5))
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.frequency = 1.0 / float(n.size)
+		noise.fractal_octaves = 2
+		var r: Array = n.rect
+		var amp := float(n.amp)
+		var fade := float(n.get("fade", 60.0))
+		var i0 := maxi(0, ceili((float(r[0]) - origin.x) / STEP))
+		var i1 := mini(cols - 1, floori((float(r[0]) + float(r[2]) - origin.x) / STEP))
+		var j0 := maxi(0, ceili((float(r[1]) - origin.y) / STEP))
+		var j1 := mini(rows - 1, floori((float(r[1]) + float(r[3]) - origin.y) / STEP))
+		for j in range(j0, j1 + 1):
+			var y := origin.y + j * STEP
+			var ey := minf(y - float(r[1]), float(r[1]) + float(r[3]) - y)
+			for i in range(i0, i1 + 1):
+				var x := origin.x + i * STEP
+				var edge := minf(ey, minf(x - float(r[0]), float(r[0]) + float(r[2]) - x))
+				h[j * cols + i] += amp * (noise.get_noise_2d(x, y) * 0.5 + 0.5) * smoothstep(0.0, fade, edge)
 
 
 ## Chaque point près d'une rue prend la hauteur du milieu de la rue le plus proche (la rue ne penche
@@ -129,11 +173,14 @@ func _level_streets(net: StreetNet, profiles := {}) -> void:
 		var half: float = st.half
 		var reach := half + StreetNet.SIDEWALK + BANK
 		var prof: PackedFloat32Array = profiles.get(index, PackedFloat32Array())
-		for k in pts.size() - 1:
+		# Les longues routes de campagne : un tronçon tous les 4 m suffit (quatre fois moins de calcul).
+		var stride := 4 if st.rural or st.kind == "track" else 1
+		for k in range(0, pts.size() - 1, stride):
+			var k1 := mini(k + stride, pts.size() - 1)
 			var a := pts[k]
-			var b := pts[k + 1]
+			var b := pts[k1]
 			var ha := _sample(base, a) if prof.is_empty() else prof[k]
-			var hb := _sample(base, b) if prof.is_empty() else prof[k + 1]
+			var hb := _sample(base, b) if prof.is_empty() else prof[k1]
 			var i0 := maxi(0, floori((minf(a.x, b.x) - reach - origin.x) / STEP))
 			var i1 := mini(cols - 1, ceili((maxf(a.x, b.x) + reach - origin.x) / STEP))
 			var j0 := maxi(0, floori((minf(a.y, b.y) - reach - origin.y) / STEP))

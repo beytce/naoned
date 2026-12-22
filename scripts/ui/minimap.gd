@@ -102,6 +102,13 @@ func _poly(pts: PackedVector2Array) -> PackedVector2Array:
 ## Quartiers en courbes : la mer, les places et la plage, puis les rues (chaussées, ruelles, escaliers).
 ## Rectangle englobant (mis en cache) : on ne dessine que ce qui est dans la vue.
 var _boxes := {}
+var _areas: Array[Dictionary] = []
+## Bâtiments par case de 64 m.
+var _blocks := {}
+const COUNTRY := Color("#b7bb7c")
+const CROP_COLORS := {"crop_vine": Color("#9da358"), "crop_lavender": Color("#9a86c4"), "crop_wheat": Color("#dcbb62"), "crop_sunflower": Color("#e3c04a"),
+	"crop_plough": Color("#a67f5a"), "crop_stubble": Color("#dfca8c"), "crop_meadow": Color("#98b765"), "crop_olive": Color("#a9b07c"),
+	"crop_fruit": Color("#96b468"), "crop_salad": Color("#8fae62"), "crop_veg": Color("#8aa65e"), "farmyard": Color("#d9c9a6"), "gravel": Color("#e2d6ba")}
 
 
 func _box(key: Variant, pts: PackedVector2Array) -> Rect2:
@@ -118,16 +125,21 @@ func _draw_curved(view: Rect2) -> void:
 	var net: StreetNet = zone.get("net", null)
 	if terrain == null or net == null or not terrain.active():
 		return
-	var li := 0
-	for l: Dictionary in zone.get("landuse", []):
-		li += 1
-		var pts := PackedVector2Array()
-		for p in l.poly:
-			pts.append(Vector2(p[0], p[1]))
-		if not _box("l%d" % li, pts).intersects(view):
+	if _areas.is_empty():
+		for l: Dictionary in zone.get("landuse", []):
+			var pts := PackedVector2Array()
+			for p in l.poly:
+				pts.append(Vector2(p[0], p[1]))
+			_areas.append({"def": l, "pts": pts, "box": _box("l%d" % _areas.size(), pts)})
+	for area: Dictionary in _areas:
+		if not (area.box as Rect2).intersects(view):
+			continue
+		var l: Dictionary = area.def
+		var pts: PackedVector2Array = area.pts
+		if String(l.kind) == "burnt":
 			continue
 		var col: Color = {"plaza": C.PLAZA, "sand": C.SAND, "yard": Color("#d9d3e3"), "grass": C.GRASS, "boardwalk": C.WOOD,
-			"court": Color(l.get("color", C.COURT.to_html()))}.get(String(l.kind), C.STONE)
+			"court": Color(l.get("color", C.COURT.to_html()))}.get(String(l.kind), CROP_COLORS.get(String(l.kind), C.STONE))
 		draw_colored_polygon(_poly(pts), col)
 	for w in terrain.waters:
 		draw_colored_polygon(_poly(w.poly), C.WATER)
@@ -136,7 +148,7 @@ func _draw_curved(view: Rect2) -> void:
 		for st in net.streets:
 			if StreetNet.is_road(st) != road or not _box(st.id, st.points).intersects(view):
 				continue
-			var col := C.ASPHALT if road else (C.STONE if st.kind == "stairs" else Color("#f1dfcf"))
+			var col := C.ASPHALT if road else (C.STONE if st.kind == "stairs" else (Color("#d8bd8c") if st.kind == "track" else Color("#f1dfcf")))
 			draw_polyline(_poly(st.points), col, float(st.width) * k, true)
 
 
@@ -149,7 +161,9 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), C.WATER)
 	# Sols : la chaussée partout, puis les trottoirs, la place, l'eau.
 	for d in ZoneWorld.districts_of(zone):
-		draw_rect(_rect(d.x, d.y, d.w, d.h), C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
+		if d.get("inset", false):
+			continue
+		draw_rect(_rect(d.x, d.y, d.w, d.h), COUNTRY if d.get("rural", false) else C.SIDEWALK if int(d.get("format", 1)) == 2 else C.ASPHALT)
 	# Le fond tourne avec la vue : le canevas pivote autour du centre (le joueur).
 	var yaw := _yaw()
 	draw_set_transform(size / 2.0 - (size / 2.0).rotated(yaw), yaw, Vector2.ONE)
@@ -165,7 +179,17 @@ func _draw() -> void:
 			"court": col = Color(g.get("color", C.COURT))
 			"boardwalk": col = C.WOOD
 		draw_rect(_rect(g.x, g.y, g.w, g.h), col)
-	for b in zone.buildings:
+	if _blocks.is_empty():
+		for b: Dictionary in zone.buildings:
+			var key := Vector2i(floori(float(b.x) / 64.0), floori(float(b.y) / 64.0))
+			if not _blocks.has(key):
+				_blocks[key] = []
+			_blocks[key].append(b)
+	var near := []
+	for bx in range(floori(view.position.x / 64.0), floori(view.end.x / 64.0) + 1):
+		for by in range(floori(view.position.y / 64.0), floori(view.end.y / 64.0) + 1):
+			near.append_array(_blocks.get(Vector2i(bx, by), []))
+	for b: Dictionary in near:
 		if not view.has_point(Vector2(b.x, b.y)):
 			continue
 		if b.has("rot"):

@@ -48,7 +48,7 @@ func _init(w: ZoneWorld, skip: Array) -> void:
 
 func _build(d: Dictionary) -> void:
 	var g := Node3D.new()
-	g.position.y = world.relief_at(d.it.door_outside)
+	g.position.y = world.base_at(d.it.door_outside)
 	add_child(g)
 	d.group = g
 	var along: Vector2 = d.out.orthogonal()

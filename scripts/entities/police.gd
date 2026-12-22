@@ -58,6 +58,8 @@ var _clock := 0.0
 var _sight_timer := 0.0
 var _spawn_timer := 0.0
 var _patrol_timer := 0.0
+## Points de chemin de la ville (pas de patrouille à pied à la campagne ni au village).
+var _beats: Array = []
 var _next_officer := 5000
 var _next_car := 1
 
@@ -72,7 +74,9 @@ func _init(w: ZoneWorld, people: NpcManager, spawner: Callable, remover: Callabl
 	roads.add_net(w.net)
 	rng.seed = 404
 	var ids: Array = world.nodes.keys()
+	ids = ids.filter(func(id): return world.in_city(world.nodes[id].pos))
 	ids.sort()
+	_beats = ids
 	for i in int(w.zone.get("police", {}).get("patrols", 0)):
 		var node: Dictionary = world.nodes[ids[(i * 7 + 3) % ids.size()]]
 		_add_officer(node.pos, false)
@@ -354,7 +358,7 @@ func _keep_patrols(delta: float, player: Player) -> void:
 	var have := officers().filter(func(o): return not o.extra).size()
 	if have >= want or stars > 0:
 		return
-	var ids: Array = world.nodes.keys()
+	var ids := _beats
 	for k in 8:
 		var node: Dictionary = world.nodes[ids[rng.randi() % ids.size()]]
 		if node.pos.distance_to(player.pos2) > NpcManager.SPAWN_AWAY:

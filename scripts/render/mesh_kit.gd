@@ -122,6 +122,12 @@ func add_triangles(verts: PackedVector3Array, normals: PackedVector3Array, color
 		_indices.append(base + i)
 
 
+## Maillage destiné à une MultiMesh (voir decor.gdshader, UV2.y).
+func mark_instanced(how: float) -> void:
+	for i in _uv2s.size():
+		_uv2s[i].y = how
+
+
 func is_empty() -> bool:
 	return _verts.is_empty()
 

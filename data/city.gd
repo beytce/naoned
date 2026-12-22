@@ -18,6 +18,9 @@ const DISTRICTS := [
 	preload("res://data/zones/plage.gd"),
 	preload("res://data/zones/pralines.gd"),
 	preload("res://data/zones/port.gd"),
+	preload("res://data/zones/village.gd"),
+	preload("res://data/zones/campagne.gd"),
+	preload("res://data/zones/plaine.gd"),
 ]
 
 ## Échelle : les quartiers sont dessinés au tiers (une unité des fichiers = 3 m). À l'assemblage,
@@ -32,12 +35,12 @@ const LANDMARK_HEIGHT := 1.3
 const OLD_SIDEWALK := 1.8
 
 ## Listes mises bout à bout d'un quartier à l'autre.
-const LISTS := ["ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences"]
+const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences", "fields", "limits"]
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")
 ## Parties du relief mises bout à bout.
-const RELIEF := ["hills", "water", "flats"]
+const RELIEF := ["hills", "water", "flats", "rolling"]
 
 ## La ville complète, préparée la première fois qu'on la demande.
 static var MAP: Dictionary:
@@ -58,6 +61,8 @@ static func build(generate := true) -> Dictionary:
 	var old_streets := {}
 	var old_map := {"street_nodes": {}, "streets": []}
 	for zone: Dictionary in zones:
+		if zone.get("metres", false):
+			continue
 		for st: Dictionary in zone.get("streets", []):
 			old_streets[st.id] = st.duplicate(true)
 			old_map.streets.append(old_streets[st.id])
@@ -87,7 +92,8 @@ static func build(generate := true) -> Dictionary:
 	var height := 0.0
 	for src: Dictionary in zones:
 		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id))
-		var z: Dictionary = to_real(src, old_streets)
+		# La campagne est écrite en mètres réels (« metres ») ; la ville, au tiers.
+		var z: Dictionary = src if src.get("metres", false) else to_real(src, old_streets)
 		for key in LISTS:
 			city[key].append_array(z.get(key, []))
 		city.walk_nodes.merge(z.get("walk_nodes", {}))
@@ -97,7 +103,8 @@ static func build(generate := true) -> Dictionary:
 		var area: Dictionary = z.area
 		var format := 2 if z.has("streets") else 1
 		city.districts.append({"id": z.id, "name": z.name, "x": area.x, "y": area.y, "w": area.w, "h": area.h,
-			"format": format, "style": z.get("style", "")})
+			"format": format, "style": z.get("style", ""), "rural": z.get("rural", false), "inset": z.get("inset", false),
+			"people": float(z.get("people", 1.0)), "cars_near": float(z.get("cars_near", 1.0))})
 		if format == 2:
 			var r := Rect2(area.x, area.y, area.w, area.h)
 			curved = r if curved.size == Vector2.ZERO else curved.merge(r)
@@ -106,6 +113,8 @@ static func build(generate := true) -> Dictionary:
 		var t: Dictionary = z.get("traffic", {})
 		for lp: Dictionary in t.get("loops", []):
 			loops.append(lp)
+			if not lp.has("cruise") and z.get("rural", false):
+				lp.cruise = 12.0
 		if t.has("ring"):
 			rings.append(t.ring)
 			mixes.append(t.get("mix", {}))
@@ -141,6 +150,10 @@ static func build(generate := true) -> Dictionary:
 	city.traffic.rings = rings
 	# Mélange de modèles de chaque boucle (vide = mélange par défaut, data/vehicles.gd).
 	city.traffic.mixes = mixes
+	# Allure de chaque boucle (0 : celle de la ville) : on roule plus vite sur la nationale.
+	city.traffic.cruises = rings.map(func(_r): return 0.0)
+	for k in loops.size():
+		city.traffic.cruises[rings.size() - loops.size() + k] = float(loops[k].get("cruise", 0.0))
 	city.traffic.erase("ring")
 	city.traffic.cars = cars
 	city.npc_count = npc_count
@@ -412,7 +425,7 @@ static func _add_metric(city: Dictionary, m: Dictionary) -> void:
 		return
 	for key in ["buildings", "interiors", "props", "vehicles", "rentals"]:
 		city[key].append_array(m.get(key, []))
-	city.boats = m.get("boats", [])
+	city.boats = city.get("boats", []) + m.get("boats", [])
 	city.jobs.contacts.append_array(m.get("contacts", []))
 	city.jobs.drops.append_array(m.get("drops", []))
 	if m.has("port"):
@@ -444,7 +457,6 @@ static func _add_metric(city: Dictionary, m: Dictionary) -> void:
 
 ## Le quartier où se trouve un point ("" hors de la ville).
 static func district_at(map: Dictionary, p: Vector2) -> String:
-	for d in map.get("districts", []):
-		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
-			return d.name
-	return ""
+	var i := ZoneWorld.district_index(map, p)
+	var d: Dictionary = map.districts[i] if map.has("districts") else {}
+	return d.name if not d.is_empty() and Rect2(d.x, d.y, d.w, d.h).has_point(p) else ""

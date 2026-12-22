@@ -1,0 +1,255 @@
+## Val-Réglisse : la campagne au nord de la ville (étape 23). Une nationale bordée de platanes fait le
+## tour ; à l'intérieur, vignes, oliviers, blé, tournesols, lavande et un village perché
+## (data/zones/village.gd) ; au nord-ouest, le bois privé du Domaine des Truffières.
+##
+## Tout est écrit en MÈTRES RÉELS (« metres »), contrairement aux quartiers de la ville.
+## « terroirs » : zones de culture découpées en parcelles par scripts/world/rural_fill.gd ;
+## « woods_at » : bois ; ce qui reste est de la garrigue. « fields » : parcelles dessinées à la main.
+
+const ZONE := {
+	"id": "campagne",
+	"name": "Val-Réglisse",
+	"metres": true,
+	"rural": true,
+	"style": "campagne",
+	"area": {"x": -432, "y": -1296, "w": 1440, "h": 1056},
+	# Beaucoup moins de monde qu'en ville (part des passants et des voitures autour du joueur).
+	"people": 0.1,
+	"cars_near": 0.6,
+
+	"relief": {
+		"hills": [
+			# La crête calcaire qui ferme la vallée au nord.
+			{"x": -330, "y": -1330, "top": 52.0, "flat": 30, "radius": 150, "scale": [1.5, 1.0]},
+			{"x": -80, "y": -1345, "top": 60.0, "flat": 30, "radius": 165, "scale": [1.5, 1.0]},
+			{"x": 170, "y": -1350, "top": 56.0, "flat": 30, "radius": 160, "scale": [1.5, 1.0]},
+			{"x": 430, "y": -1345, "top": 64.0, "flat": 30, "radius": 165, "scale": [1.5, 1.0]},
+			{"x": 690, "y": -1330, "top": 58.0, "flat": 30, "radius": 175, "scale": [1.5, 1.0]},
+			{"x": 930, "y": -1310, "top": 50.0, "flat": 30, "radius": 170, "scale": [1.3, 1.0]},
+			# Le piton du village.
+			{"x": 235, "y": -706, "top": 30.0, "flat": 46, "radius": 178},
+			# Les coteaux de vigne, le bois des truffes, le plateau des lavandes, la colline du moulin.
+			{"x": -120, "y": -455, "top": 11.0, "flat": 20, "radius": 150, "scale": [1.3, 0.9]},
+			{"x": -190, "y": -860, "top": 17.0, "flat": 30, "radius": 170},
+			{"x": 270, "y": -950, "top": 13.0, "flat": 70, "radius": 150, "scale": [1.7, 0.9]},
+			{"x": 735, "y": -835, "top": 24.0, "flat": 14, "radius": 150},
+			{"x": 640, "y": -440, "top": 7.0, "flat": 30, "radius": 150, "scale": [1.3, 1.0]},
+			{"x": 60, "y": -290, "top": 6.0, "flat": 10, "radius": 90, "scale": [1.6, 0.7]},
+		],
+		"rolling": [
+			{"rect": [-432, -1296, 1440, 1056], "amp": 5.0, "size": 170.0, "fade": 45.0, "seed": 31},
+		],
+		# Les côtes, à l'ouest et à l'est : la mer entre par des calanques.
+		"water": [
+			{"edge": "rock", "poly": [[-440, -232], [-244, -232], [-248, -262], [-275, -292], [-322, -318], [-352, -366], [-388, -410], [-372, -480],
+				[-398, -540], [-376, -620], [-391, -700], [-370, -790], [-396, -880], [-377, -980], [-402, -1080], [-388, -1180], [-404, -1304], [-440, -1304]]},
+			{"edge": "rock", "poly": [[1016, -232], [864, -232], [872, -262], [905, -290], [928, -350], [952, -420], [940, -500], [968, -580], [950, -670],
+				[974, -760], [952, -850], [972, -960], [955, -1060], [978, -1160], [966, -1304], [1016, -1304]]},
+		],
+		"flats": [
+			{"rect": [436, -612, 92, 74], "h": 6.0, "blend": 14},
+			{"rect": [-206, -884, 62, 46], "blend": 12},
+			{"rect": [-122, -500, 62, 36], "blend": 12},
+			{"rect": [752, -802, 40, 26], "blend": 8},
+		],
+	},
+
+	# On ne grimpe pas sur la crête : falaise et gros rochers.
+	"limits": [[[-432, -1206], [-330, -1212], [-200, -1204], [-80, -1212], [60, -1202], [170, -1214], [300, -1206], [430, -1212], [560, -1200], [690, -1206], [820, -1196], [1008, -1204]]],
+
+	"street_nodes": {
+		"vr_s": [205, -312], "vr_w": [-248, -386], "vr_wv": [-288, -545], "vr_nw": [-300, -720], "vr_n1": [-70, -1028],
+		"vr_n2": [300, -1096], "vr_ne": [705, -1002], "vr_e": [890, -650], "vr_se": [838, -322], "vr_mid": [510, -292],
+		"vr_fig": [-80, -522], "vr_foot": [222, -552], "vr_mas": [432, -628], "vr_lav": [262, -905],
+		"t_bast": [-176, -834], "t_wood": [-60, -760], "t_moulin": [735, -842], "t_berg": [772, -770],
+		"t_vigne": [40, -420], "t_figue": [-92, -480], "t_ble": [640, -470], "t_ruche": [90, -940], "t_oliv": [40, -660],
+	},
+
+	"streets": [
+		# La nationale : le grand tour, bordé de platanes.
+		{"id": "nat1", "a": "vr_s", "b": "vr_w", "via": [[90, -338], [-40, -330], [-160, -352]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat2", "a": "vr_w", "b": "vr_wv", "via": [[-300, -440]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat3", "a": "vr_wv", "b": "vr_nw", "via": [[-318, -630]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat4", "a": "vr_nw", "b": "vr_n1", "via": [[-310, -860], [-245, -980], [-150, -1015]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat5", "a": "vr_n1", "b": "vr_n2", "via": [[60, -1075], [180, -1108]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat6", "a": "vr_n2", "b": "vr_ne", "via": [[430, -1068], [560, -1060]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat7", "a": "vr_ne", "b": "vr_e", "via": [[810, -940], [880, -800]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat8", "a": "vr_e", "b": "vr_se", "via": [[896, -520], [870, -400]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat9", "a": "vr_se", "b": "vr_mid", "via": [[760, -285], [630, -305]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		{"id": "nat10", "a": "vr_mid", "b": "vr_s", "via": [[400, -278], [300, -300]], "width": 8.4, "rural": true, "build": false, "trees": true, "name": "Nationale 7 bis"},
+		# Les portes de la ville.
+		{"id": "porte_n", "a": "n_e", "b": "vr_s", "via": [[198, -250]], "width": 8.0, "rural": true, "build": false, "trees": true, "name": "Route du Nord"},
+		{"id": "porte_o", "a": "h_nw", "b": "vr_w", "via": [[-206, -250], [-214, -320]], "width": 7.0, "rural": true, "build": false, "name": "Route de la Corniche"},
+		# Les petites routes qui serpentent vers le village.
+		{"id": "rte_s", "a": "vr_s", "b": "vr_foot", "via": [[178, -380], [236, -440], [200, -500]], "width": 6.0, "rural": true, "build": false, "name": "Route de Calisson"},
+		{"id": "rte_o1", "a": "vr_wv", "b": "vr_fig", "via": [[-210, -520], [-140, -545]], "width": 6.0, "rural": true, "build": false, "name": "Route des Vignes"},
+		{"id": "rte_o2", "a": "vr_fig", "b": "vr_foot", "via": [[10, -500], [80, -545], [150, -535]], "width": 6.0, "rural": true, "build": false, "name": "Route des Vignes"},
+		{"id": "rte_e1", "a": "v_e", "b": "vr_mas", "via": [[362, -640], [398, -642]], "width": 6.0, "rural": true, "build": false, "name": "Route du Mas"},
+		{"id": "rte_e2", "a": "vr_mas", "b": "vr_e", "via": [[520, -650], [610, -618], [700, -650], [800, -632]], "width": 6.0, "rural": true, "build": false, "name": "Route du Mas"},
+		{"id": "rte_b", "a": "vr_mas", "b": "vr_mid", "via": [[418, -560], [420, -480], [470, -410], [480, -340]], "width": 6.0, "rural": true, "build": false, "name": "Route des Blés"},
+		{"id": "rte_l1", "a": "v_e", "b": "vr_lav", "via": [[372, -712], [366, -790], [300, -840]], "width": 6.0, "rural": true, "build": false, "name": "Route des Lavandes"},
+		{"id": "rte_l2", "a": "vr_lav", "b": "vr_n2", "via": [[240, -970], [300, -1030]], "width": 6.0, "rural": true, "build": false, "name": "Route des Lavandes"},
+		# Les chemins de terre.
+		{"id": "ch_bast1", "a": "nat4@0.3", "b": "t_bast", "via": [[-250, -850], [-212, -826]], "width": 3.6, "kind": "track", "name": "Allée des Truffières"},
+		{"id": "ch_bast2", "a": "t_bast", "b": "t_wood", "via": [[-130, -812], [-96, -770]], "width": 3.4, "kind": "track", "name": "Chemin du Bois"},
+		{"id": "ch_bast3", "a": "t_wood", "b": "rte_o1@0.72", "via": [[-70, -690], [-120, -610]], "width": 3.4, "kind": "track", "name": "Chemin du Bois"},
+		{"id": "ch_oliv", "a": "t_wood", "b": "t_oliv", "via": [[-10, -720]], "width": 3.4, "kind": "track", "name": "Chemin des Oliviers"},
+		{"id": "ch_oliv2", "a": "t_oliv", "b": "rte_o2@0.6", "via": [[70, -600]], "width": 3.4, "kind": "track", "name": "Chemin des Oliviers"},
+		{"id": "ch_vig1", "a": "vr_fig", "b": "t_figue", "width": 3.6, "kind": "track", "name": "Allée de la Figue"},
+		{"id": "ch_vig2", "a": "t_figue", "b": "t_vigne", "via": [[-40, -440]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
+		{"id": "ch_vig3", "a": "t_vigne", "b": "rte_s@0.42", "via": [[120, -410]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
+		{"id": "ch_vig4", "a": "t_vigne", "b": "nat1@0.38", "via": [[24, -380]], "width": 3.4, "kind": "track", "name": "Chemin des Vignes"},
+		{"id": "ch_ble1", "a": "rte_e2@0.36", "b": "t_ble", "via": [[620, -560]], "width": 3.6, "kind": "track", "name": "Chemin des Blés"},
+		{"id": "ch_ble2", "a": "t_ble", "b": "nat9@0.52", "via": [[660, -380]], "width": 3.6, "kind": "track", "name": "Chemin des Blés"},
+		{"id": "ch_ble3", "a": "t_ble", "b": "nat8@0.55", "via": [[760, -480]], "width": 3.4, "kind": "track", "name": "Chemin des Blés"},
+		{"id": "ch_moul1", "a": "nat7@0.42", "b": "t_moulin", "via": [[800, -850]], "width": 3.4, "kind": "track", "name": "Chemin du Moulin"},
+		{"id": "ch_moul2", "a": "t_moulin", "b": "t_berg", "via": [[720, -800]], "width": 3.4, "kind": "track", "name": "Chemin du Moulin"},
+		{"id": "ch_moul3", "a": "t_berg", "b": "rte_e2@0.72", "via": [[770, -700]], "width": 3.4, "kind": "track", "name": "Chemin de la Bergerie"},
+		{"id": "ch_ruche", "a": "nat5@0.42", "b": "t_ruche", "via": [[100, -1020]], "width": 3.4, "kind": "track", "name": "Chemin des Ruches"},
+		{"id": "ch_ruche2", "a": "t_ruche", "b": "vr_lav", "via": [[170, -920]], "width": 3.4, "kind": "track", "name": "Chemin des Ruches"},
+	],
+
+	# Zones de culture. crops : ce qu'on y sème (poids) ; rot : sens des rangs (degrés) ; cell : taille
+	# d'une parcelle ; edge : ce qui sépare les parcelles (wall : pierre sèche, cypress, hedge, "").
+	"terroirs": [
+		{"id": "figue", "poly": [[-238, -402], [-100, -352], [60, -340], [168, -334], [176, -420], [190, -512], [60, -520], [-60, -500], [-180, -512], [-262, -516]],
+			"crops": {"vine": 8, "olive": 1}, "rot": 12, "cell": [62, 40], "edge": "wall"},
+		{"id": "olivettes", "poly": [[-268, -560], [-90, -556], [120, -556], [112, -720], [0, -745], [-90, -640], [-200, -690], [-286, -700]],
+			"crops": {"olive": 5, "vine": 3, "fruit": 2, "meadow": 1}, "rot": -8, "cell": [54, 46], "edge": "wall"},
+		{"id": "sud", "poly": [[222, -330], [300, -314], [410, -300], [490, -306], [462, -350], [400, -480], [404, -560], [410, -622], [330, -600], [240, -552], [216, -500], [252, -440], [196, -380]],
+			"crops": {"wheat": 4, "sunflower": 3, "stubble": 2, "meadow": 1}, "rot": 20, "cell": [70, 50], "edge": "hedge"},
+		{"id": "bles", "poly": [[530, -312], [640, -326], [760, -306], [826, -340], [860, -420], [876, -560], [800, -615], [700, -632], [610, -600], [540, -625], [534, -530], [436, -530], [440, -480], [500, -400]],
+			"crops": {"wheat": 6, "sunflower": 5, "stubble": 3, "plough": 1, "lavender": 1}, "rot": -14, "cell": [78, 56], "edge": "cypress"},
+		{"id": "lavandes", "poly": [[-40, -1010], [60, -1050], [180, -1086], [300, -1072], [430, -1046], [560, -1036], [640, -990], [560, -880], [440, -840], [380, -800], [250, -850], [120, -850], [40, -800], [-30, -860]],
+			"crops": {"lavender": 9, "wheat": 2, "meadow": 1}, "rot": 6, "cell": [72, 48], "edge": "wall"},
+		{"id": "est", "poly": [[440, -668], [540, -668], [620, -640], [690, -672], [680, -760], [600, -830], [470, -800], [396, -730], [394, -670]],
+			"crops": {"olive": 5, "fruit": 3, "meadow": 2, "vine": 2}, "rot": -20, "cell": [58, 44], "edge": "wall"},
+		{"id": "franges", "poly": [[-196, -262], [-60, -262], [60, -262], [180, -258], [186, -296], [80, -320], [-40, -314], [-150, -334], [-200, -318]],
+			"crops": {"fruit": 3, "meadow": 3, "olive": 3}, "rot": 3, "cell": [52, 40], "edge": "hedge"},
+		{"id": "franges_e", "poly": [[216, -246], [500, -246], [780, -246], [846, -262], [838, -296], [760, -270], [630, -286], [510, -276], [400, -262], [300, -284], [222, -296]],
+			"crops": {"meadow": 3, "fruit": 4, "sunflower": 2}, "rot": 0, "cell": [50, 34], "edge": "hedge"},
+	],
+
+	# Bois : density = mètres carrés par arbre ; mix : essences ; bush : part de sous-bois.
+	"woods_at": [
+		{"id": "truffieres", "poly": [[-292, -738], [-190, -712], [-92, -664], [-28, -772], [-50, -900], [-80, -1004], [-160, -996], [-238, -962], [-296, -858]],
+			"density": 62, "mix": {"oak": 7, "pine": 2}, "bush": 0.35, "truffles": 16},
+		{"id": "crete", "poly": [[-430, -1216], [-430, -1120], [-250, -1060], [-60, -1066], [180, -1140], [420, -1106], [700, -1040], [960, -1060], [1004, -1100], [1004, -1216]],
+			"density": 80, "mix": {"pine": 6, "oak": 2, "cypress": 1}, "bush": 0.4},
+		{"id": "falaise", "poly": [[-432, -1212], [1008, -1212], [1008, -1262], [-432, -1262]], "density": 70, "mix": {"pine": 5}, "bush": 0.5},
+		{"id": "moulin", "poly": [[700, -986], [800, -920], [856, -820], [800, -790], [760, -880], [680, -900], [610, -960]], "density": 150, "mix": {"pine": 5, "oak": 2, "olive": 1}, "bush": 0.5},
+		{"id": "piton", "poly": [[120, -580], [360, -600], [352, -830], [120, -830]], "density": 95, "mix": {"olive": 3, "pine": 3, "cypress": 3, "oak": 2}, "bush": 0.4},
+		{"id": "cote_o", "poly": [[-400, -400], [-262, -400], [-314, -540], [-338, -640], [-326, -860], [-262, -1000], [-400, -1100]], "density": 110, "mix": {"pine": 7, "olive": 1}, "bush": 0.5},
+		{"id": "cote_e", "poly": [[850, -330], [960, -330], [980, -900], [730, -1030], [900, -800], [912, -560]], "density": 130, "mix": {"pine": 7, "cypress": 1}, "bush": 0.5},
+	],
+
+	# Parcelles dessinées à la main : celles du travail à la ferme.
+	"fields": [
+		{"id": "labour", "kind": "stubble", "rot": 0, "poly": [[540, -604], [612, -590], [612, -548], [540, -548]]},
+		{"id": "paille", "kind": "stubble", "rot": 0, "poly": [[440, -532], [528, -532], [528, -478], [446, -478]]},
+	],
+
+	"landuse": [
+		# La cour du Mas des Tournesols.
+		{"kind": "farmyard", "poly": [[424, -606], [532, -610], [532, -540], [436, -538], [421, -566]]},
+		{"kind": "veg", "poly": [[514, -606], [530, -606], [530, -590], [514, -590]]},
+		# La bastide des Truffières et sa terrasse, le domaine de la Figue, la bergerie, le moulin.
+		{"kind": "gravel", "poly": [[-206, -872], [-146, -872], [-146, -838], [-206, -838]]},
+		{"kind": "farmyard", "poly": [[-124, -500], [-62, -500], [-62, -466], [-124, -466]]},
+		{"kind": "farmyard", "poly": [[752, -802], [790, -802], [790, -776], [752, -776]]},
+		{"kind": "farmyard", "poly": [[726, -858], [744, -858], [746, -838], [726, -838]]},
+	],
+
+	"buildings": [
+		# Le Mas des Tournesols.
+		{"id": "mas", "x": 494, "y": -603, "w": 17, "h": 9.5, "height": 6.6, "color": "#e6cfa4", "roof": "gable", "roof_color": "#c67c50", "door": "s"},
+		{"id": "mas_aile", "x": 511, "y": -601, "w": 8, "h": 8, "height": 3.6, "color": "#dcc294", "roof": "gable", "roof_color": "#cf8858", "door": ""},
+		# La bastide des Truffières.
+		{"id": "bastide", "x": -188, "y": -870, "w": 20, "h": 11, "height": 9.8, "color": "#efdfba", "roof": "hip", "roof_color": "#b96a42", "door": "s", "shutters": true},
+		{"id": "bastide_aile", "x": -168, "y": -868, "w": 9, "h": 8, "height": 4.0, "color": "#e2cda2", "roof": "gable", "roof_color": "#c67c50", "door": ""},
+		# Le Domaine de la Figue (la maison et le chai).
+		{"id": "figue", "x": -120, "y": -497, "w": 14, "h": 9, "height": 6.6, "color": "#e9c79a", "roof": "gable", "roof_color": "#c4774c", "door": "s"},
+		{"id": "chai", "x": -98, "y": -498, "w": 22, "h": 10, "height": 5.0, "color": "#d8c29a", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
+		# Un cabanon par-ci, un cabanon par-là.
+		{"id": "cab1", "x": 26, "y": -404, "w": 5, "h": 4.4, "height": 3.6, "color": "#dfc69a", "roof": "gable", "roof_color": "#cf8458", "door": "s"},
+		{"id": "cab2", "x": 56, "y": -652, "w": 5, "h": 4.4, "height": 3.6, "color": "#e4cfa6", "roof": "gable", "roof_color": "#b96a42", "door": "s"},
+		{"id": "cab3", "x": 276, "y": -900, "w": 5.4, "h": 4.6, "height": 3.6, "color": "#e6d3ac", "roof": "gable", "roof_color": "#c98a63", "door": "s"},
+		{"id": "cab4", "x": 648, "y": -478, "w": 5.4, "h": 4.6, "height": 3.6, "color": "#dcc294", "roof": "gable", "roof_color": "#c4774c", "door": "s"},
+	],
+
+	"props": [
+		# ——— La cour de la ferme : la grange (ouverte au sud), le hangar du tracteur, le puits, les poules.
+		{"type": "barn", "x": 456, "y": -596, "rot": 0},
+		{"type": "farm_shed", "x": 478, "y": -599, "rot": 0},
+		{"type": "farm_silo", "x": 440, "y": -600, "rot": 0},
+		{"type": "well", "x": 498, "y": -576, "rot": 0},
+		{"type": "hen_house", "x": 520, "y": -566, "rot": -90},
+		{"type": "dung", "x": 526, "y": -552, "rot": 0},
+		{"type": "hay_cart", "x": 474, "y": -548, "rot": 70},
+		{"type": "farm_trough", "x": 508, "y": -558, "rot": 0},
+		{"type": "milk_cans", "x": 491, "y": -594.4, "rot": 0},
+		{"type": "scarecrow", "x": 522, "y": -598, "rot": 20},
+		{"type": "firewood", "x": 508, "y": -592.6, "rot": 0},
+		{"type": "tree", "x": 488, "y": -580, "species": "tree_plane", "size": 1.35},
+		{"type": "tree", "x": 505, "y": -584, "species": "tree_plane", "size": 1.2},
+		{"type": "bench", "x": 497, "y": -590.8, "rot": 0},
+		# Bottes empilées, cageots, tas de bois et outils : une cour qui sert.
+		{"type": "bale", "x": 437, "y": -588, "rot": 10}, {"type": "bale", "x": 437.3, "y": -586, "rot": 5}, {"type": "bale", "x": 439.4, "y": -587, "rot": 90},
+		{"type": "wine_barrels", "x": 468.4, "y": -588.2, "rot": 80},
+		{"type": "firewood", "x": 511.4, "y": -592.6, "rot": 0},
+		{"type": "tree", "x": 444, "y": -560, "species": "tree_plane", "size": 1.5},
+		{"type": "tree", "x": 454, "y": -546, "species": "tree_olive", "size": 1.2},
+		{"type": "tree", "x": 494, "y": -546, "species": "tree_olive", "size": 1.1},
+		{"type": "tree", "x": 430, "y": -574, "species": "tree_olive", "size": 1.2},
+		{"type": "beehives", "x": 516, "y": -544, "rot": 5},
+		# ——— La bastide : allée de cyprès, terrasse.
+		{"type": "fountain", "x": -178, "y": -848, "size": 1.6},
+		{"type": "tree", "x": -194, "y": -852, "species": "tree_plane", "size": 1.3},
+		{"type": "tree", "x": -160, "y": -852, "species": "tree_plane", "size": 1.3},
+		{"type": "borie", "x": -120, "y": -876, "rot": 40},
+		# ——— Le Domaine de la Figue : tonneaux et charrette.
+		{"type": "wine_barrels", "x": -94, "y": -484, "rot": 0},
+		{"type": "wine_barrels", "x": -80, "y": -484.6, "rot": 12},
+		{"type": "hay_cart", "x": -70, "y": -474, "rot": 100},
+		{"type": "tree", "x": -110, "y": -476, "species": "tree_plane", "size": 1.3},
+		{"type": "farm_trough", "x": -116, "y": -470, "rot": 90},
+		# ——— La colline du moulin et la bergerie.
+		{"type": "windmill", "x": 735, "y": -850, "rot": 20},
+		{"type": "sheepfold", "x": 771, "y": -795, "rot": 0},
+		{"type": "farm_trough", "x": 758, "y": -782, "rot": 0},
+		{"type": "borie", "x": 690, "y": -780, "rot": 0},
+		# ——— Une chapelle sur la route des Lavandes, des ruches, des bories.
+		{"type": "chapel", "x": 330, "y": -870, "rot": -20},
+		{"type": "beehives", "x": 98, "y": -930, "rot": 10}, {"type": "beehives", "x": 106, "y": -926, "rot": -5}, {"type": "beehives", "x": 90, "y": -926, "rot": 20},
+		{"type": "borie", "x": 150, "y": -905, "rot": 90},
+		{"type": "borie", "x": 10, "y": -640, "rot": 200},
+		{"type": "borie", "x": 468, "y": -860, "rot": 20},
+		# ——— Bornes, calvaires et panneaux de la nationale.
+		{"type": "signpost", "x": 214.6, "y": -322, "rot": 0, "text": "Calisson-le-Haut"},
+		{"type": "signpost", "x": -278, "y": -536, "rot": 0, "text": "Domaine de la Figue"},
+		{"type": "signpost", "x": 519, "y": -301, "rot": 0, "text": "Mas des Tournesols"},
+		{"type": "signpost", "x": 881, "y": -641, "rot": 0, "text": "Mas des Tournesols"},
+		{"type": "signpost", "x": 309, "y": -1086, "rot": 0, "text": "Route des Lavandes"},
+		{"type": "signpost", "x": -259, "y": -402, "rot": 0, "text": "Port-Mirabelle"},
+	],
+
+	"walk_nodes": {}, "walk_links": [],
+	"npc_count": 0,
+
+	# Le fermier du Mas des Tournesols : du travail honnête (data/farm.gd).
+	"jobs": {"contacts": [
+		{"id": "honore", "x": 486.4, "y": -588.6, "facing": 90, "name": "Honoré",
+			"look": {"skin": "#c68c62", "shirt": "#c9d6dd", "pants": "#3f5f8a", "hair": "#d9d4c8", "hair_style": "sunhat", "outfit": "tee", "shoes": "#4a3626", "build": 1.18, "scale": 1.02}},
+	], "drops": []},
+
+	"traffic": {"loops": [
+		{"nodes": ["vr_s", "vr_w", "vr_wv", "vr_nw", "vr_n1", "vr_n2", "vr_ne", "vr_e", "vr_se", "vr_mid"], "cars": 8, "cruise": 19.0,
+			"mix": {"citadine": 3, "berline": 3, "camionnette": 2, "pickup": 3, "cabriolet": 1}},
+		{"nodes": ["vr_s", "vr_foot", "v_gate", "v_p", "v_e", "vr_mas", "vr_mid"], "cars": 3, "cruise": 11.0,
+			"mix": {"citadine": 3, "camionnette": 2, "pickup": 4, "tracteur": 2}},
+		{"nodes": ["vr_wv", "vr_fig", "vr_foot", "v_gate", "v_p", "v_e", "vr_lav", "vr_n2", "vr_n1", "vr_nw"], "cars": 3, "cruise": 12.0,
+			"mix": {"citadine": 3, "camionnette": 2, "pickup": 4, "tracteur": 2}},
+		{"nodes": ["n_e", "vr_s", "vr_w", "h_nw", "r_n", "h_ne", "n_w", "n_c"], "cars": 3, "cruise": 12.0,
+			"mix": {"citadine": 3, "berline": 3, "taxi": 1, "cabriolet": 2}},
+	]},
+}

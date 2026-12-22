@@ -24,6 +24,7 @@ const KINDS := {
 ## Sortes de commerces par style de quartier (une sorte peut revenir plusieurs fois : plus courante).
 const BY_STYLE := {
 	"panier": ["boulangerie", "cafe", "cafe", "pharmacie", "tabac", "pizzeria", "fleurs", "coiffure", "epicerie", "bar"],
+	"village": ["boulangerie", "cafe", "fleurs", "boucherie", "tabac", "coiffure"],
 	"port": ["cafe", "bar", "bar", "tabac", "pizzeria", "boucherie", "epicerie", "laverie"],
 	"dock": ["bar", "cafe", "tabac", "laverie"],
 	"cours": ["cafe", "cafe", "boulangerie", "pharmacie", "librairie", "tabac", "fleurs", "agence", "pizzeria"],
@@ -33,4 +34,4 @@ const BY_STYLE := {
 }
 
 ## Part des maisons sur rue qui ont un commerce en bas, par style.
-const SHARE := {"panier": 0.3, "port": 0.35, "dock": 0.7, "cours": 0.4, "biscuit": 0.2, "plage": 0.3, "pralines": 0.3}
+const SHARE := {"village": 0.22, "panier": 0.3, "port": 0.35, "dock": 0.7, "cours": 0.4, "biscuit": 0.2, "plage": 0.3, "pralines": 0.3}

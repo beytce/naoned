@@ -106,6 +106,10 @@ var cargo: Array = []
 var on_rails := false
 ## Fourches du chariot élévateur : 0 au sol … 1 levées.
 var forks := 0.0
+## Outil du tracteur montré (travail à la ferme) : "", "fork", "plough".
+var tool := ""
+## Hors des routes à la campagne : les voitures peinent dans les champs et l'herbe (0 route … 1 labour).
+var rough := 0.0
 
 
 func _init(def: Dictionary) -> void:
@@ -493,6 +497,8 @@ func drive(delta: float, controls: Dictionary) -> void:
 	if driven and flats_l != flats_r:
 		steer_in = clampf(steer_in + (flats_r - flats_l) * 0.16 * clampf(absf(speed) / 8.0, 0.0, 1.0), -1.0, 1.0)
 	var top: float = spec.max_speed * (0.55 + 0.45 * clampf(health / 40.0, 0.0, 1.0)) * (1.0 - 0.12 * (flats_l + flats_r))
+	if rough > 0.0 and not spec.get("offroad", false):
+		top *= 1.0 - (0.28 if style == "pickup" else 0.5) * rough
 	var before := speed
 	var heading_before := heading
 

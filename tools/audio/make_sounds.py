@@ -404,6 +404,96 @@ def port_beep():
 	return x * np.minimum(1.0, t / 0.008) * np.minimum(1.0, (0.32 - t) / 0.02)
 
 
+def amb_cicadas(sec):
+	"""Garrigue en plein soleil : trois cigales qui se répondent, vent léger dans les pins."""
+	t = t_axis(sec)
+	x = 0.35 * bandpass(noise(sec), 300, 1800) * (0.6 + 0.4 * np.sin(2 * np.pi * 0.17 * t))
+	for f, rate, slow in [(4300, 11.0, 0.13), (5100, 13.5, 0.21), (3700, 9.0, 0.09)]:
+		grain = bandpass(noise(sec), f - 700, f + 900)
+		beat = np.clip(np.sin(2 * np.pi * rate * t), 0, 1) ** 1.5
+		x += 0.75 * grain * beat * (0.45 + 0.55 * np.sin(2 * np.pi * slow * t + f) ** 2)
+	return loopify(x, 1.0)
+
+
+def voice(sec, pitch, formants, rough=0.0):
+	"""Gorge simple : dents de scie à la hauteur donnée (tableau), colorée par des résonances (Hz, largeur, force)."""
+	n = int(RATE * sec)
+	ph = np.cumsum(np.resize(pitch, n)) / RATE
+	src = 2.0 * (ph % 1.0) - 1.0 + rough * noise(sec)[:n]
+	x = np.zeros(n)
+	for f, w, a in formants:
+		x += a * bandpass(src, max(40, f - w), f + w)[:n]
+	return x
+
+
+def bark():
+	out = np.zeros(int(RATE * 0.62))
+	for k, at in enumerate([0.0, 0.3]):
+		n = int(RATE * 0.2)
+		t = np.arange(n) / RATE
+		p = 210 + 190 * np.exp(-((t - 0.05) / 0.045) ** 2) - 20 * k
+		place(out, voice(0.2, p, [(620, 260, 1.0), (1500, 500, 0.7), (260, 120, 0.5)], 0.7) * env_ad(n, 0.008, 0.06), int(at * RATE))
+	return out
+
+
+def dog_whine():
+	n = int(RATE * 0.7)
+	t = np.arange(n) / RATE
+	f = 1250 + 380 * np.sin(2 * np.pi * 3.2 * t) - 350 * t
+	ph = 2 * np.pi * np.cumsum(f) / RATE
+	return (np.sin(ph) + 0.35 * np.sin(2 * ph)) * np.sin(np.pi * t / 0.7) ** 0.8
+
+
+def bleat():
+	n = int(RATE * 0.95)
+	t = np.arange(n) / RATE
+	p = 285 - 40 * t + 14 * np.sin(2 * np.pi * 9.5 * t)
+	x = voice(0.95, p, [(720, 240, 1.0), (1750, 400, 0.6), (2700, 500, 0.25)], 0.12)
+	return x * (0.62 + 0.38 * np.sin(2 * np.pi * 9.5 * t)) * np.minimum(1.0, t / 0.05) * np.minimum(1.0, (0.95 - t) / 0.25)
+
+
+def hen():
+	out = np.zeros(int(RATE * 1.1))
+	for at, up in [(0.0, 0), (0.2, 0), (0.38, 0), (0.6, 1)]:
+		d = 0.3 if up else 0.1
+		n = int(RATE * d)
+		t = np.arange(n) / RATE
+		p = (430 + 260 * np.sin(np.pi * t / d)) if up else (390 + 60 * np.sin(np.pi * t / d))
+		place(out, voice(d, p, [(980, 300, 1.0), (2100, 500, 0.5)], 0.15) * np.sin(np.pi * t / d) ** 0.8 * (1.0 if up else 0.6), int(at * RATE))
+	return out
+
+
+def rooster():
+	out = np.zeros(int(RATE * 2.1))
+	for at, d, a, b in [(0.0, 0.2, 520, 640), (0.26, 0.16, 640, 700), (0.46, 0.3, 700, 860), (0.8, 1.15, 880, 520)]:
+		n = int(RATE * d)
+		t = np.arange(n) / RATE
+		p = a + (b - a) * (t / d) ** 1.4 + 12 * np.sin(2 * np.pi * 17 * t)
+		place(out, voice(d, p, [(1100, 350, 1.0), (2300, 600, 0.6), (3400, 600, 0.2)], 0.1) * np.minimum(1.0, t / 0.02) * np.minimum(1.0, (d - t) / (0.06 if d < 0.5 else 0.5)), int(at * RATE))
+	return out
+
+
+def church_bell(sec):
+	"""La cloche du village : partiels d'une cloche de bronze, qui s'éteignent chacun à leur vitesse."""
+	t = t_axis(sec)
+	x = np.zeros(len(t))
+	for r, a, d in [(0.5, 0.6, 2.2), (1.0, 1.0, 1.5), (1.19, 0.7, 1.1), (1.5, 0.45, 0.9), (2.0, 0.6, 0.7), (2.52, 0.3, 0.4), (3.01, 0.25, 0.3)]:
+		x += a * np.sin(2 * np.pi * 392 * r * t) * np.exp(-t / d)
+	x[:200] += 0.4 * noise(1.0)[:200]
+	return x * np.minimum(1.0, (sec - t) / 0.3)
+
+
+def dig(sec):
+	"""Terre grattée : deux coups secs et des mottes qui retombent."""
+	n = int(RATE * sec)
+	x = np.zeros(n)
+	for at in [0.0, 0.24]:
+		m = int(RATE * 0.24)
+		place(x, bandpass(noise(0.24), 500, 3200)[:m] * env_ad(m, 0.03, 0.07), int(at * RATE))
+	x += 0.35 * bandpass(noise(sec), 250, 1200)[:n] * env_ad(n, 0.25, 0.15)
+	return x
+
+
 def main():
 	save("engine_car", engine(38.0, 1.6, 0.35, [1.0, 0.55, 0.4, 0.22, 0.12, 0.08]), 0.8)
 	save("engine_diesel", engine(30.0, 1.6, 0.6, [1.0, 0.75, 0.5, 0.4, 0.25, 0.2]), 0.8)
@@ -435,6 +525,16 @@ def main():
 	save("port_beep", port_beep(), 0.45)
 	save("engine_boat", engine(52.0, 1.6, 0.5, [0.7, 0.9, 0.35, 0.5, 0.2, 0.25]), 0.8)
 	save("splash", splash(1.6), 0.8)
+	# La campagne (étape 23).
+	save("amb_cicadas", amb_cicadas(12.0), 0.6)
+	save("engine_tractor", engine(19.0, 1.6, 0.8, [1.0, 0.9, 0.7, 0.45, 0.4, 0.3]), 0.8)
+	save("bark", bark(), 0.8)
+	save("whine", dog_whine(), 0.7)
+	save("bleat", bleat(), 0.7)
+	save("hen", hen(), 0.6)
+	save("rooster", rooster(), 0.8)
+	save("bell", church_bell(3.6), 0.8)
+	save("dig", dig(0.7), 0.7)
 
 
 if __name__ == "__main__":

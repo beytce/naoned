@@ -4,16 +4,19 @@ extends RefCounted
 ## éléments de façade (tools/blender/buildings.py → assets/models/building_kit.glb), véhicules, personnages,
 ## mobilier urbain et intérieurs (tools/blender/street.py → assets/models/street_kit.glb), cours, jardins, toits
 ## et ruelles (tools/blender/city.py → assets/models/city_kit.glb), port de commerce (tools/blender/port.py →
-## assets/models/port_kit.glb).
+## assets/models/port_kit.glb), campagne (tools/blender/rural.py → assets/models/rural_kit.glb).
 ## Les modèles sont lus une fois puis ajoutés au maillage fusionné du décor (MeshKit) :
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
 const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building_kit.glb", "res://assets/models/vehicles.glb",
 	"res://assets/models/characters.glb", "res://assets/models/street_kit.glb",
-	"res://assets/models/city_kit.glb", "res://assets/models/port_kit.glb"]
+	"res://assets/models/city_kit.glb", "res://assets/models/port_kit.glb",
+	"res://assets/models/rural_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
-	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7}
+	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7,
+	# Campagne (tools/blender/rural.py)
+	"soil": 12, "rock": 9, "stonewall": 9, "concrete": 14, "straw": 0, "wool": 0, "film": 0, "corrugated": 15}
 
 ## nom → Array de {arrays, pattern, material}
 static var _models := {}

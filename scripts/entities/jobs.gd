@@ -7,9 +7,14 @@ extends RefCounted
 ##   delivery : porter un paquet à un endroit avant la fin du temps ;
 ##   debt     : secouer un débiteur (un coup suffit ; s'il meurt, c'est raté) ;
 ##   pallets  : au port, porter des palettes au chariot élévateur (payé à la pièce, honnête) ;
+##   plough, bales, market : à la ferme, labourer, rentrer les bottes, livrer les cageots (honnête, étape 23) ;
 ##   order    : amener au garage une voiture d'une couleur donnée (bonus sur la vente).
 
 const DATA := preload("res://data/jobs.gd")
+
+const FARM_KINDS := ["plough", "bales", "market"]
+## La ferme d'Honoré, réglée par le jeu.
+var farm: Farm
 
 var zone: Dictionary
 ## Boulot en cours : {kind, contact, pay, time_left, target (Vector2), place, debtor (Npc), color}.
@@ -89,10 +94,12 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 			job = _containers(from)
 		"smuggle_van", "smuggle_boat":
 			job = smuggling.start_job(kind.trim_prefix("smuggle_"), add_van)
+		"plough", "bales", "market":
+			job = farm.start(kind)
 	if job.is_empty():
 		return {"line": c.rest, "job": {}}
 	job.contact = id
-	if not kind in ["pallets", "containers", "smuggle_van", "smuggle_boat"]:
+	if not kind in ["pallets", "containers", "smuggle_van", "smuggle_boat"] + FARM_KINDS:
 		job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
 	active = job
 	return {"line": job.offer, "job": job}
@@ -107,6 +114,9 @@ func possible(kind: String) -> bool:
 			return port != null and not port.data.is_empty() and port.harbor.hours_left(0, hour) > 1.0
 		"smuggle_van", "smuggle_boat":
 			return smuggling != null and smuggling.can_start(kind.trim_prefix("smuggle_"))
+		"plough", "bales", "market":
+			# Les marchands du Carillon remballent à 19 h.
+			return farm != null and farm.exists() and (kind != "market" or hour < 18.0)
 	return true
 
 
@@ -140,6 +150,39 @@ func container_broken() -> Dictionary:
 	if active.broken >= int(DATA.CONTAINERS.broken_max):
 		return _fail(DATA.CONTAINERS.fired)
 	return {"kind": "container_broken", "cost": int(DATA.CONTAINERS.broken_cost)}
+
+
+## La parcelle est retournée : payé d'un coup.
+func plough_done() -> Dictionary:
+	if active.get("kind", "") != "plough":
+		return {}
+	var e := _pay()
+	e.boss = Farm.DATA.PLOUGH.thanks
+	return e
+
+
+## Une botte est rangée dans la grange : payée tout de suite, prime avec la dernière.
+func bale_done() -> Dictionary:
+	if active.get("kind", "") != "bales":
+		return {}
+	active.done += 1
+	var e := {"kind": "bale", "pay": int(active.pay), "done": active.done, "total": active.total, "contact": active.contact, "bonus": 0}
+	if active.done >= active.total:
+		e.bonus = int(Farm.DATA.BALES.bonus)
+		_finish()
+	return e
+
+
+## La camionnette est au marché : tant par cageot entier, et une prime s'ils y sont tous.
+func crates_delivered(count: int) -> Dictionary:
+	if active.get("kind", "") != "market":
+		return {}
+	active.pay = int(active.pay) * count + (int(Farm.DATA.MARKET.bonus) if count >= int(Farm.DATA.MARKET.crates) else 0)
+	return _pay()
+
+
+func farm_failed(reason: String) -> Dictionary:
+	return _fail(reason)
 
 
 func _delivery(from: Vector2) -> Dictionary:
@@ -240,6 +283,8 @@ func target() -> Vector2:
 			return _pallet_target()
 		"smuggle":
 			return active.get("goal", Vector2.INF)
+		"plough", "bales", "market":
+			return farm.target(active.kind, rider, rider.pos2 if rider else active.from)
 		"containers":
 			# La grue, puis (dans la cabine) le camion.
 			var c: Dictionary = port.gantries[0]
@@ -283,6 +328,14 @@ func update(delta: float, player_pos: Vector2) -> Array:
 				return [_fail("Tu as quitté le port : Marius a trouvé un autre grutier.")]
 			if active.time_left <= 0:
 				return [_fail("Fin du service : %d conteneurs sur %d. Pas de prime." % [active.done, active.total])]
+		"plough", "bales":
+			if player_pos.distance_to(active.from) > float(Farm.DATA[String(active.kind).to_upper()].leave):
+				return [_fail("Tu as quitté la ferme : Honoré finira sans toi.")]
+			if active.time_left <= 0:
+				return [_fail("Trop lent : la journée d'Honoré est fichue." if active.kind == "plough" else "L'orage est là : %d bottes sur %d à l'abri. Pas de prime." % [active.done, active.total])]
+		"market":
+			if active.time_left <= 0:
+				return [_fail("Trop tard : les marchands sont servis.")]
 		"debt":
 			var n = active.debtor
 			if not is_instance_valid(n) or not n.alive:

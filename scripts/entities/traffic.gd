@@ -84,11 +84,18 @@ func release(v: Vehicle) -> void:
 func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> void:
 	if not enabled():
 		return
+	if drivers.size() >= wanted():
+		return
+	# Seulement les bouts de voie du voisinage (les routes de campagne font des kilomètres).
+	var near := _near_lanes(away_from)
+	if near.is_empty():
+		return
 	var tries := 0
 	while drivers.size() < wanted() and tries < (1200 if initial else 400):
 		tries += 1
-		var lane := rng.randi() % lanes.lanes.size()
-		var s := rng.randf() * lanes.length(lane)
+		var pick: Array = near[rng.randi() % near.size()]
+		var lane: int = pick[0]
+		var s: float = pick[1] + rng.randf() * PICK_STEP
 		var p := lanes.point_at(lane, s)
 		var d := p.distance_to(away_from)
 		if d < (9.0 if initial else SPAWN_AWAY) or d > NEAR_MAX:
@@ -112,17 +119,50 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		_next_id += 1
 		var v: Vehicle = spawn_vehicle.call(def)
 		v.driver = Npc.random_look(rng)
-		v.speed = float(cfg.get("cruise", 8.0)) * 0.6
+		v.speed = minf(cruise_of(lane), v.spec.max_speed) * 0.6
 		drivers.append(_new_driver(v, lane))
+
+
+const PICK_STEP := 8.0
+const PICK_CELL := 64.0
+## Case de 64 m → bouts de voie [voie, distance].
+var _spots := {}
+
+
+func _near_lanes(p: Vector2) -> Array:
+	if _spots.is_empty():
+		for lane in lanes.lanes.size():
+			var s := 0.0
+			while s < lanes.length(lane):
+				var q := lanes.point_at(lane, s)
+				var key := Vector2i(floori(q.x / PICK_CELL), floori(q.y / PICK_CELL))
+				if not _spots.has(key):
+					_spots[key] = []
+				_spots[key].append([lane, s])
+				s += PICK_STEP
+	var out := []
+	for x in range(floori((p.x - NEAR_MAX) / PICK_CELL), floori((p.x + NEAR_MAX) / PICK_CELL) + 1):
+		for y in range(floori((p.y - NEAR_MAX) / PICK_CELL), floori((p.y + NEAR_MAX) / PICK_CELL) + 1):
+			out.append_array(_spots.get(Vector2i(x, y), []))
+	return out
 
 
 ## Nombre de voitures voulu (moins la nuit).
 ## Voitures autour du joueur (au plus) : la ville entière en compte plus, mais on ne fait rouler que le voisinage.
 const NEAR_COUNT := 18
+## Moins à la campagne (`cars_near` du quartier).
+var near_count := NEAR_COUNT
 
 
 func wanted() -> int:
-	return maxi(1, int(round(float(mini(int(cfg.get("cars", 0)), NEAR_COUNT)) * density)))
+	return maxi(1, int(round(float(mini(int(cfg.get("cars", 0)), near_count)) * density)))
+
+
+## Vitesse de croisière d'une voie (chaque boucle peut avoir la sienne : nationale, petites routes).
+func cruise_of(lane: int) -> float:
+	var own: Array = cfg.get("cruises", [])
+	var c := float(own[lane / 2]) if lane / 2 < own.size() else 0.0
+	return c if c > 0.0 else float(cfg.get("cruise", 8.0))
 
 
 ## Trop de voitures (la nuit tombe) : renvoie une voiture loin du joueur à retirer, ou null.
@@ -173,14 +213,19 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		here = lanes.project(lane, v.pos2)
 	d.s = here.s
 	var s: float = here.s
-	var cruise: float = cfg.get("cruise", 8.0)
+	var cruise := minf(cruise_of(lane), float(v.spec.max_speed) * 0.85)
 	var corner: float = cfg.get("corner", 4.5)
+	var slow_at := 12.0
+	if cruise > 10.0:
+		# Sur la nationale, on freine de plus loin ; les virages y sont plus larges.
+		slow_at = 24.0
+		corner = 6.5
 
 	# Vitesse voulue : vitesse en ville, moins dans les virages.
 	var target_v := cruise
 	var to_corner := lanes.to_next_corner(lane, s)
-	if to_corner < 12.0:
-		target_v = lerpf(corner, cruise, to_corner / 12.0)
+	if to_corner < slow_at:
+		target_v = lerpf(minf(corner, cruise), cruise, to_corner / slow_at)
 	if absf(here.lat - d.offset) > 1.5:
 		target_v = minf(target_v, 4.0)
 

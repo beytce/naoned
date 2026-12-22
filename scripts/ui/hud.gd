@@ -347,6 +347,9 @@ func bubble(camera: Camera3D, world_pos: Vector3, text: String, shout: bool) -> 
 		label.text = text
 		var width := minf(220.0, label.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 4)
 		label.custom_minimum_size.x = width
+		# Largeur donnée tout de suite : sinon la bulle neuve se croit très étroite, donc très haute.
+		label.size = Vector2(width, 0)
+		label.update_minimum_size()
 		b.reset_size()
 	if not _bubble_styles.has(shout):
 		_bubble_styles[shout] = round_box(Color("#fff1a8") if shout else C.PAPER, 16, 8)

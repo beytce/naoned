@@ -44,6 +44,8 @@ const CRIMES := {
 	"contraband_1": {"points": 30, "range": 14.0, "name": "Contrebande"},
 	"contraband_2": {"points": 60, "range": 14.0, "name": "Contrefaçon"},
 	"contraband_3": {"points": 115, "range": 16.0, "name": "Trafic d'armes"},
+	# Étape 23 : pris dans le bois aux truffes par le garde.
+	"poaching": {"points": 25, "range": 14.0, "name": "Vol de truffes"},
 	# Étape 17 : les casses.
 	"burglary": {"points": 30, "range": 12.0, "name": "Effraction"},
 	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},

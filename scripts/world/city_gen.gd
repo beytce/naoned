@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 8
+const VERSION := 9
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -55,6 +55,11 @@ const STYLES := {
 		"colors": ["#f6f0e2", "#f1e6cf", "#f5ead5", "#ece0c8", "#f3e5cc", "#f8f4ea", "#efdcbb"],
 		"roofs": ["hip", "hip", "flat", "gable"],
 		"roof_colors": ["#c4774c", "#5c6774", "#cf8458", "#687482", "#b96a42"]},
+	# Village perché : maisons de pierre serrées, tuiles anciennes.
+	"village": {"width": [5.0, 8.5], "depth": [6.5, 10.0], "height": [6.0, 10.8],
+		"colors": ["#e3cfa8", "#d9bf95", "#e8d9b8", "#cfae84", "#dcc6a0", "#ead7b0", "#e2b98c", "#efe2c6"],
+		"roofs": ["gable", "gable", "hip", "gable"],
+		"roof_colors": ["#c98a63", "#b96a42", "#d69468", "#c4774c", "#cf8458"]},
 	# Plage : villas basses et larges, toits à quatre pans.
 	"plage": {"width": [7.0, 11.0], "depth": [7.0, 10.0], "height": [5.0, 9.0],
 		"colors": ["#fbf6ec", "#f6ecd6", "#f5dfb2", "#f1cf98", "#e8efec", "#f3d1b0", "#f9eed2", "#ffffff", "#ecdcb9"],
@@ -166,11 +171,13 @@ func _init(z: Dictionary, n: StreetNet, t: Terrain) -> void:
 
 func run() -> void:
 	for d: Dictionary in zone.get("districts", [{"x": zone.area.x, "y": zone.area.y, "w": zone.area.w, "h": zone.area.h, "format": 2}]):
-		if int(d.get("format", 1)) == 2:
+		# La campagne a son propre remplissage (RuralFill) ; le village se remplit comme la ville.
+		if int(d.get("format", 1)) == 2 and not d.get("rural", false):
 			_areas.append(Rect2(d.x, d.y, d.w, d.h))
 	_reserve_hand_made()
 	_houses()
 	BlockFill.new(self).run()
+	RuralFill.new(self).run()
 	_walkways()
 	_drop_lonely_nodes()
 	_walk_segments()
@@ -368,6 +375,8 @@ func _in_areas(poly: PackedVector2Array) -> bool:
 
 ## Recul nécessaire depuis le milieu d'une rue pour ne pas déborder sur elle ni sur son trottoir.
 static func setback(st: Dictionary) -> float:
+	if st.get("rural", false) or st.kind == "track":
+		return float(st.half) + 1.3
 	return float(st.half) + (StreetNet.SIDEWALK if StreetNet.is_road(st) else 0.5)
 
 
@@ -413,7 +422,7 @@ func _houses() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		# Les rues de villas ont leurs parcelles (BlockFill).
-		if not st.build or st.kind == "stairs" or st.style == "villa":
+		if not st.build or st.kind in ["stairs", "track"] or st.style == "villa":
 			continue
 		var back := setback(st)
 		for side in [1.0, -1.0]:
@@ -563,7 +572,7 @@ func _terraces() -> void:
 func _street_props() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if not StreetNet.is_road(st):
+		if not StreetNet.has_sidewalk(st):
 			continue
 		var s0 := _trim(index, st.a) + 4.0
 		var s1: float = st.length - _trim(index, st.b) - 4.0
@@ -799,7 +808,7 @@ func _street_furniture() -> void:
 		var wide := false
 		for i: int in net.at_node[node]:
 			var st: Dictionary = net.streets[i]
-			if not StreetNet.is_road(st) or st.a == st.b:
+			if not StreetNet.has_sidewalk(st) or st.a == st.b:
 				continue
 			var from_a: bool = st.a == node
 			var s: float = _trim(i, node)
@@ -828,7 +837,7 @@ func _street_furniture() -> void:
 	# Panneau « passage piéton » à côté de chaque passage (sauf aux feux).
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if not StreetNet.is_road(st):
+		if not StreetNet.has_sidewalk(st):
 			continue
 		for f in st.crossings:
 			var s := float(f) * float(st.length)
@@ -861,7 +870,7 @@ func _sidewalk_extras() -> void:
 	var busy := _busy_streets()
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if not StreetNet.is_road(st):
+		if not StreetNet.has_sidewalk(st):
 			continue
 		var s0 := _trim(index, st.a) + 5.0
 		var s1: float = float(st.length) - _trim(index, st.b) - 5.0
@@ -967,7 +976,7 @@ func _parking() -> void:
 	var out := []
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if not StreetNet.is_road(st):
+		if not StreetNet.has_sidewalk(st):
 			continue
 		# Rue de circulation : 2 m au moins entre la voiture garée et l'axe de la voie.
 		var lane_off: float = float(zone.get("traffic", {}).get("lane_offset", 2.3))
@@ -1030,8 +1039,11 @@ func _walkways() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		var road := StreetNet.is_road(st)
+		# Route de campagne : on ne marche au bord que là où les données le disent (« walk »).
+		if st.rural and not st.walk:
+			continue
 		var sides: Array = [1.0, -1.0] if road else [0.0]
-		var offset := float(st.half) + SIDE_WALK if road else 0.0
+		var offset := float(st.half) + (0.65 if st.rural else SIDE_WALK) if road else 0.0
 		var s0 := _walk_trim(index, st.a)
 		var s1: float = st.length - _walk_trim(index, st.b)
 		if s1 - s0 < 0.5:
@@ -1118,7 +1130,9 @@ func _walk_trim(index: int, node: String) -> float:
 		if other == index:
 			continue
 		var o: Dictionary = net.streets[other]
-		if StreetNet.is_road(o):
+		if o.rural:
+			out = maxf(out, float(o.half) + 0.65)
+		elif StreetNet.is_road(o):
 			out = maxf(out, float(o.half) + SIDE_WALK)
 		else:
 			out = maxf(out, float(o.half) + 0.3)
@@ -1139,3 +1153,7 @@ func _inside_taken(p: Vector2) -> bool:
 		if _taken[index].solid and Geometry2D.is_point_in_polygon(p, _taken[index].poly):
 			return true
 	return false
+
+
+static func point_of(q: Variant) -> Vector2:
+	return Vector2(q[0], q[1])

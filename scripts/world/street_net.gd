@@ -6,7 +6,8 @@ extends RefCounted
 ## Ne dépend pas de l'affichage : sert au terrain, aux maisons, à la circulation, à la police, aux passants.
 ##
 ## Genres de rues : "road" (chaussée, voitures), "alley" (ruelle pavée, piétons et voitures du joueur),
-## "stairs" (escalier : piétons). Une rue a une largeur (chaussée) ; les trottoirs sont en plus.
+## "stairs" (escalier : piétons), "track" (chemin de terre, étape 23). Une rue a une largeur (chaussée) ;
+## les trottoirs sont en plus. « rural » : route de campagne, sans trottoir (un bas-côté à la place).
 
 const SAMPLE := 1.0
 ## Largeur de trottoir le long d'une chaussée.
@@ -43,7 +44,7 @@ func _init(zone: Dictionary) -> void:
 			"id": raw.id, "a": raw.a, "b": raw.b, "width": float(raw.get("width", 8.0)),
 			"half": float(raw.get("width", 8.0)) / 2.0, "kind": raw.get("kind", "road"),
 			"name": raw.get("name", ""), "style": raw.get("style", ""), "trees": raw.get("trees", false),
-			"build": raw.get("build", true), "crossings": raw.get("crossings", []), "points": pts,
+			"build": raw.get("build", true), "rural": raw.get("rural", false), "walk": raw.get("walk", false), "crossings": raw.get("crossings", []), "points": pts,
 		}
 		var cum := PackedFloat32Array()
 		var total := 0.0
@@ -78,6 +79,11 @@ func street(id: String) -> Dictionary:
 ## Une chaussée (les voitures y roulent) ; les ruelles et escaliers sont aux piétons.
 static func is_road(st: Dictionary) -> bool:
 	return st.kind == "road"
+
+
+## Une rue de ville, avec bordure et trottoir.
+static func has_sidewalk(st: Dictionary) -> bool:
+	return st.kind == "road" and not st.get("rural", false)
 
 
 # ———————————————————————— Courbes ————————————————————————

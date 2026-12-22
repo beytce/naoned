@@ -36,7 +36,7 @@ func update() -> void:
 		count[key] = 0
 	for b in birds.birds:
 		var flying: bool = b.h > 0.02 or b.state == "fly"
-		var ground := world.relief_at(b.pos) + CURB
+		var ground := world.base_at(b.pos) + CURB
 		# Le modèle regarde vers +Z.
 		var basis := Basis(Vector3.UP, PI / 2.0 - float(b.facing))
 		if not flying:

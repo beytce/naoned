@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 13
+const VERSION := 14
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -90,6 +90,8 @@ static func parse(text: String) -> Dictionary:
 		"weather": _weather(data.get("weather")),
 		# Version 13 : le studio (acheté ou non, coffre-fort).
 		"home": _home(data.get("home")),
+		# Version 14 : chênes truffiers déjà fouillés cette nuit.
+		"truffles_dug": (data.truffles_dug as Array).filter(func(i): return (i is float or i is int) and i >= 0 and i < 200).map(func(i): return int(i)) if data.get("truffles_dug") is Array else [],
 	}
 
 
@@ -215,6 +217,8 @@ static func _player(p: Dictionary) -> Dictionary:
 		"mask_on": p.get("mask_on") == true,
 		# Version 13 : vêtements achetés (garde-robe du studio) : [rayon, modèle, couleur].
 		"wardrobe": _wardrobe(p.get("wardrobe")),
+		# Version 14 : truffes en poche (grammes).
+		"truffles": clampi(int(p.truffles), 0, 20000) if _nums(p, ["truffles"]) else 0,
 	}
 
 

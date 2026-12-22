@@ -97,11 +97,21 @@ func add_net(net: StreetNet) -> void:
 			_link(id, best)
 
 
+var _by_cell := {}
+
+
 func _add(p: Vector2) -> String:
-	for id: String in nodes:
-		if nodes[id].pos.distance_to(p) < 0.5:
-			return id
+	# Rangés par case d'un mètre : on ne compare qu'aux points voisins.
+	var key := Vector2i(floori(p.x), floori(p.y))
+	for x in range(key.x - 1, key.x + 2):
+		for y in range(key.y - 1, key.y + 2):
+			for near: String in _by_cell.get(Vector2i(x, y), []):
+				if nodes[near].pos.distance_to(p) < 0.5:
+					return near
 	var id := "r%d" % nodes.size()
+	if not _by_cell.has(key):
+		_by_cell[key] = []
+	_by_cell[key].append(id)
 	nodes[id] = {"id": id, "pos": p, "links": []}
 	return id
 
@@ -154,6 +164,9 @@ func route(from: Vector2, to: Vector2) -> Array[Vector2]:
 		if done.has(cur):
 			continue
 		done[cur] = true
+		# Les deux bouts d'arrivée sont atteints : inutile de parcourir le reste de la carte.
+		if done.has(g.a) and done.has(g.b):
+			break
 		for nb: String in nodes[cur].links:
 			var nd: float = dist[cur] + (nodes[cur].pos as Vector2).distance_to(nodes[nb].pos)
 			if nd < dist.get(nb, INF):

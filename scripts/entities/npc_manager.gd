@@ -84,6 +84,8 @@ var crimes: Array = []
 var _next_extra := EXTRA_ID
 ## Part des passants de jour (la nuit, moins de monde dehors).
 var crowd := 1.0
+## Monde dans le quartier du joueur (`people` des données : la campagne est bien plus calme que la ville).
+var density := 1.0
 ## Pluie 0…1 (météo, étape 18) : parapluies ouverts, on presse le pas.
 var rain := 0.0
 const UMBRELLA_COLORS := ["#2f3a52", "#7a2f3a", "#2f5a48", "#3a3a3a", "#c9b27a", "#5a4a7a", "#b8433f", "#e8e4da"]
@@ -102,6 +104,7 @@ func _init(w: ZoneWorld) -> void:
 	rng.seed = 2026
 	var ids: Array = world.nodes.keys()
 	ids.sort()
+	ids = ids.filter(func(id): return not world.is_rural(world.nodes[id].pos))
 	for i in world.zone.npc_count:
 		var n: Dictionary = world.nodes[ids[rng.randi() % ids.size()]]
 		var p: Vector2 = n.pos + Vector2(rng.randf() - 0.5, rng.randf() - 0.5)
@@ -408,7 +411,7 @@ func add_debtor(player_pos: Vector2, who: String, lines: Array) -> Npc:
 	ids.shuffle()
 	for id in ids:
 		var node: Dictionary = world.nodes[id]
-		if node.pos.distance_to(player_pos) < 32.0:
+		if node.pos.distance_to(player_pos) < 32.0 or not world.in_city(node.pos):
 			continue
 		_next_extra += 1
 		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()], who)
@@ -754,7 +757,7 @@ func _regulars() -> Array:
 
 
 func _crowd_target() -> int:
-	return maxi(2, int(round(float(world.zone.npc_count) * crowd)))
+	return maxi(2, int(round(float(world.zone.npc_count) * crowd * density)))
 
 
 ## Montre ou cache un personnage fixe (marchand ou contact hors de ses horaires).

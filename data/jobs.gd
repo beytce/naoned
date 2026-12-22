@@ -43,6 +43,15 @@ const CONTACTS := {
 		"busy": "Tu fais quoi encore ici ? La marchandise n'attend pas.",
 		"rest": "Trop de monde ce soir. Repasse dans un moment.",
 	},
+	"honore": {
+		"name": "Honoré",
+		"kinds": ["plough", "bales", "market"],
+		## Le fermier du Mas des Tournesols : du travail honnête, en plein air (données : data/farm.gd).
+		"hours": [6, 19],
+		"closed": "La journée est finie. Reviens avec le coq, à six heures.",
+		"busy": "Alors, ce travail ? Les tournesols n'attendent pas.",
+		"rest": "Tu as bien mérité un verre d'eau fraîche. Repasse tout à l'heure.",
+	},
 	"gege": {
 		"name": "Gégé",
 		"kinds": ["order"],

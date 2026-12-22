@@ -57,16 +57,25 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 			if hv < Terrain.WET + 0.3:
 				continue
 			var sh := layer_at(p)
-			var top := hv + CURB
+			var top := hv + world.curb_at(p)
 			var kind := ""
 			if sh.is_empty():
 				# Sol nu : rien en ville (pierre, gravier…), garrigue sèche au-delà.
 				if ground_kind(p) == 0:
 					kind = "dry" if terrain.slope(p).length() > 0.55 or rng.randf() < 0.65 else "garden"
-					if rng.randf() < 0.3:
+					if world.is_rural(p):
+						# La campagne : touffes plus rares, plus vertes dans les creux.
+						kind = "dry" if rng.randf() < 0.45 + _dryness(p) * 0.5 else "meadow"
+						if rng.randf() < 0.45:
+							kind = ""
+					elif rng.randf() < 0.3:
 						kind = ""
-			elif sh.layer == "grass" or sh.layer == "lawn":
+			elif sh.layer in ["grass", "lawn"]:
 				kind = "garden"
+			elif sh.layer in ["crop_meadow", "crop_olive", "crop_fruit"]:
+				kind = "meadow" if rng.randf() < 0.8 else ""
+			elif sh.layer == "crop_stubble" or sh.layer == "verge":
+				kind = "stubble" if rng.randf() < 0.45 else ""
 			if kind == "" or world.blocked(p, 0.35) or world.interior_at(p) != null:
 				continue
 			out.append([Vector3(p.x, top, p.y), kind])
@@ -81,8 +90,10 @@ func grass_spots(r: Rect2, step := 1.05) -> Array:
 # Résultat : aucun chevauchement, des bords nets qui suivent les courbes, une seule hauteur par point.
 
 ## Ordre de priorité des surfaces (la première servie gagne).
-const LAYERS := ["road", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
-	"tiles", "gravel", "veg", "concrete", "tarmac", "lawn"]
+const LAYERS := ["road", "verge", "track", "shoulder", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
+	"tiles", "gravel", "veg", "concrete", "tarmac", "lawn",
+	"farmyard", "burnt", "crop_vine", "crop_lavender", "crop_wheat", "crop_sunflower", "crop_plough", "crop_stubble", "crop_meadow", "crop_olive",
+	"crop_fruit", "crop_salad", "crop_veg"]
 ## Largeur de la bordure de granit le long des chaussées.
 const CURBSTONE := 0.28
 const CURB_STONE_COLOR := Color("#d2c5ad")
@@ -137,15 +148,24 @@ func _build_shapes() -> void:
 			var k1 := mini(k0 + chunk, pts.size() - 1)
 			if road:
 				_add_shape(ribbon.call(k0, k1, half), "road")
+				if st.rural:
+					# Route de campagne : un bas-côté de gravier ; dans le village, des pavés.
+					_add_shape(ribbon.call(k0, k1, half + (1.3 if st.build else 0.6)), "alley" if st.build else "shoulder")
+					k0 = k1
+					continue
 				_add_shape(ribbon.call(k0, k1, half + CURBSTONE), "curbstone")
 				_add_shape(ribbon.call(k0, k1, half + StreetNet.SIDEWALK), "sidewalk")
+			elif st.kind == "track":
+				# Chemin de terre : deux ornières et l'herbe au milieu.
+				_add_shape(ribbon.call(k0, k1, half * 0.2), "verge")
+				_add_shape(ribbon.call(k0, k1, half), "track")
 			else:
 				_add_shape(ribbon.call(k0, k1, half), "stairs" if st.kind == "stairs" else "alley")
 			k0 = k1
 	for k in _corners:
 		_add_shape(k.fan, "road")
 		var arc: PackedVector2Array = k.arc
-		if arc.is_empty():
+		if arc.is_empty() or k.rural:
 			continue
 		# Bordure de granit qui suit l'arc du coin.
 		var band := PackedVector2Array(arc)
@@ -237,38 +257,69 @@ func ground_kind(p: Vector2) -> int:
 
 ## Sol nu (hors rues et zones) en p : [hauteur, couleur, motif]. En ville, pierre, gravier ou béton ;
 ## au-delà, garrigue plus sèche en montant ; rochers dans les pentes fortes ; sable puis fond marin sous l'eau.
-func _ground_look(p: Vector2, hv: float, slope := -1.0) -> Array:
+func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 	if hv < Terrain.WET:
 		return [hv, C.SAND_WET.lerp(SEABED, clampf((Terrain.WET - hv) / 1.6, 0.0, 1.0)), P.plain]
 	var kind := ground_kind(p)
 	if kind > 0:
-		return [hv + CURB, BARE[kind][0], BARE[kind][1]]
+		return [hv + curb, BARE[kind][0], BARE[kind][1]]
 	if (terrain.slope(p).length() if slope < 0.0 else slope) > 0.55:
-		return [hv + CURB, LIMESTONE, P.stone]
-	return [hv + CURB, C.GRASS.lerp(Color("#bcb26a"), clampf(0.35 + hv / 30.0, 0.0, 0.8)), P.grass]
+		return [hv + curb, LIMESTONE, P.stone]
+	if curb < CURB:
+		# Garrigue : herbe rase, tantôt verte, tantôt dorée, terre claire sur les hauteurs.
+		var dry := _dryness(p)
+		return [hv + curb, Color("#93a356").lerp(Color("#c9b57a"), dry).lerp(Color("#d8c493"), clampf((hv - 16.0) / 30.0, 0.0, 0.7)), P.grass]
+	return [hv + curb, C.GRASS.lerp(Color("#bcb26a"), clampf(0.35 + hv / 30.0, 0.0, 0.8)), P.grass]
 
 
-## Apparence d'une surface : [couleur, motif, hauteur au-dessus du terrain].
+var _dry_noise: FastNoiseLite
+
+
+## Sécheresse du sol de la garrigue (0 vert → 1 doré), par grandes taches.
+func _dryness(p: Vector2) -> float:
+	if _dry_noise == null:
+		_dry_noise = FastNoiseLite.new()
+		_dry_noise.seed = 9
+		_dry_noise.frequency = 1.0 / 70.0
+	return clampf(_dry_noise.get_noise_2dv(p) * 0.9 + 0.5, 0.0, 1.0)
+
+
+## Apparence d'une surface : [couleur, motif, 0 (chaussée) ou 1 (à hauteur de trottoir, voir ZoneWorld.curb_at)].
 func _layer_look(sh: Dictionary) -> Array:
 	match String(sh.layer):
 		"road": return [C.ASPHALT, P.asphalt, 0.0]
-		"curbstone": return [CURB_STONE_COLOR, P.stone, CURB]
-		"sidewalk": return [C.SIDEWALK, P.paving, CURB]
-		"alley": return [ALLEY, P.cobble, CURB]
-		"stairs": return [C.STONE, P.steps, CURB]
-		"plaza": return [C.PLAZA, P.cobble, CURB]
-		"sand": return [C.SAND, P.plain, CURB]
-		"yard": return [YARD, P.paving, CURB]
-		"grass": return [C.GRASS, P.grass, CURB]
-		"boardwalk": return [C.WOOD, P.wood, CURB]
-		"tiles": return [Color("#d99b74"), P.terracotta, CURB]
-		"gravel": return [Color("#e6d8b8"), P.gravel, CURB]
-		"veg": return [Color("#8a6444"), P.soil, CURB]
-		"concrete": return [Color("#bdb7ab"), P.slab, CURB]
-		"tarmac": return [Color("#8f908e"), P.asphalt, CURB]
-		"lawn": return [Color("#6fa348"), P.grass, CURB]
-		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.plain, CURB]
-	return [QUAY_FLOOR, P.stone, CURB]
+		"curbstone": return [CURB_STONE_COLOR, P.stone, 1.0]
+		"sidewalk": return [C.SIDEWALK, P.paving, 1.0]
+		"alley": return [ALLEY, P.cobble, 1.0]
+		"stairs": return [C.STONE, P.steps, 1.0]
+		"plaza": return [C.PLAZA, P.cobble, 1.0]
+		"sand": return [C.SAND, P.plain, 1.0]
+		"yard": return [YARD, P.paving, 1.0]
+		"grass": return [C.GRASS, P.grass, 1.0]
+		"boardwalk": return [C.WOOD, P.wood, 1.0]
+		"tiles": return [Color("#d99b74"), P.terracotta, 1.0]
+		"gravel": return [Color("#e6d8b8"), P.gravel, 1.0]
+		"veg": return [Color("#8a6444"), P.soil, 1.0]
+		"concrete": return [Color("#bdb7ab"), P.slab, 1.0]
+		"tarmac": return [Color("#8f908e"), P.asphalt, 1.0]
+		"lawn": return [Color("#6fa348"), P.grass, 1.0]
+		"shoulder": return [Color("#cdbb93"), P.gravel, 1.0]
+		"track": return [Color("#cfae7c"), P.gravel, 1.0]
+		"verge": return [Color("#a3a856"), P.grass, 1.0]
+		"farmyard": return [Color("#d9c198"), P.gravel, 1.0]
+		"burnt": return [Color("#a5895c"), P.soil, 1.0]
+		"crop_vine": return [Color("#bd9564"), P.soil, 1.0]
+		"crop_lavender": return [Color("#c2a47a"), P.soil, 1.0]
+		"crop_wheat": return [Color("#c79a3c"), P.soil, 1.0]
+		"crop_sunflower": return [Color("#a37b4c"), P.soil, 1.0]
+		"crop_plough": return [Color("#84593a"), P.soil, 1.0]
+		"crop_stubble": return [Color("#cdb684"), P.grass, 1.0]
+		"crop_meadow": return [Color("#8aa554"), P.grass, 1.0]
+		"crop_olive": return [Color("#b9ab6a"), P.grass, 1.0]
+		"crop_fruit": return [Color("#93a95a"), P.grass, 1.0]
+		"crop_salad", "crop_veg": return [Color("#94693f"), P.soil, 1.0]
+		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.plain, 1.0]
+	return [QUAY_FLOOR, P.stone, 1.0]
 
 
 ## Taille (en cases) des blocs de sol posés d'un coup quand une seule surface les couvre.
@@ -362,12 +413,12 @@ func _grid(i0: int, j0: int, ni: int, nj: int, sh: Dictionary) -> void:
 			var hv: float = vx[0]
 			nrm.append(vx[1])
 			if look.is_empty():
-				var g := _ground_look(q, hv, vx[2])
+				var g := _ground_look(q, hv, vx[2], vx[3])
 				pos.append(Vector3(q.x, g[0], q.y))
 				col.append(g[1])
 				pat.append(g[2])
 			else:
-				pos.append(Vector3(q.x, hv + float(look[2]), q.y))
+				pos.append(Vector3(q.x, hv + float(look[2]) * float(vx[3]), q.y))
 				col.append(look[0])
 				pat.append(look[1])
 	var verts := PackedVector3Array()
@@ -481,7 +532,7 @@ func _vertex(q: Vector2) -> Array:
 	else:
 		hv = terrain.height(q)
 		sl = terrain.slope(q)
-	var out := [hv, Vector3(-sl.x, 1.0, -sl.y).normalized(), sl.length()]
+	var out := [hv, Vector3(-sl.x, 1.0, -sl.y).normalized(), sl.length(), world.curb_at(q)]
 	_vcache[key] = out
 	return out
 
@@ -565,13 +616,13 @@ func _simple_piece(poly: PackedVector2Array, sh: Dictionary) -> void:
 		var hv: float = vx[0]
 		nrm[k] = vx[1]
 		if look.is_empty():
-			var g := _ground_look(poly[k], hv, vx[2])
+			var g := _ground_look(poly[k], hv, vx[2], vx[3])
 			ys[k] = g[0]
 			cols[k] = g[1]
 			if k == 0:
 				pat = g[2]
 		else:
-			ys[k] = hv + float(look[2])
+			ys[k] = hv + float(look[2]) * float(vx[3])
 			cols[k] = look[0]
 	if not look.is_empty():
 		pat = look[1]
@@ -626,7 +677,12 @@ func _curbs(poly: PackedVector2Array) -> void:
 			continue
 		var ha := terrain.height(a)
 		var hb := terrain.height(b)
-		_quad(Vector3(a.x, ha + CURB, a.y), Vector3(b.x, hb + CURB, b.y), Vector3(b.x, hb - 0.02, b.y), Vector3(a.x, ha - 0.02, a.y),
+		var ka := world.curb_at(a)
+		var kb := world.curb_at(b)
+		# À la campagne, le bas-côté est au ras de la route : pas de bordure.
+		if ka < 0.02 and kb < 0.02:
+			continue
+		_quad(Vector3(a.x, ha + ka, a.y), Vector3(b.x, hb + kb, b.y), Vector3(b.x, hb - 0.02, b.y), Vector3(a.x, ha - 0.02, a.y),
 			Vector3(-out.x, 0, -out.y), CURB_STONE_COLOR.darkened(0.08), P.plain)
 
 
@@ -654,7 +710,7 @@ func ground(r: Rect2, near: Dictionary) -> void:
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
 			var p := o + Vector2(i, j) * st
-			ys.append(_ground_look(p, terrain.at(i, j))[0])
+			ys.append(_ground_look(p, terrain.at(i, j), -1.0, world.curb_at(p))[0])
 	# Flancs de la maquette (bleu sous la mer, bord du plateau ailleurs).
 	for side in ["n", "s", "e", "w"]:
 		if near.get(side, false):
@@ -768,7 +824,7 @@ func _build_corners() -> void:
 			var box := Rect2(c, Vector2.ZERO)
 			for q in fan:
 				box = box.expand(q)
-			_corners.append({"node": id, "fan": fan, "arc": arc, "o": o, "r": r, "box": box})
+			_corners.append({"rural": net.streets[ai.index].rural or net.streets[aj.index].rural, "node": id, "fan": fan, "arc": arc, "o": o, "r": r, "box": box})
 
 
 ## Côté (1 : à gauche du sens de la rue, -1 : à droite) d'une normale n au bout d'une rue.
@@ -847,7 +903,7 @@ func shores(r: Rect2) -> void:
 				if land < Terrain.WET:
 					continue
 				if kind == "quay":
-					var top := land + CURB
+					var top := land + world.curb_at(p)
 					var c := p + into * 0.15
 					_kit_stone(c, t1 - t0 + 0.05, top, -dir.angle())
 					if k % 4 == 1:

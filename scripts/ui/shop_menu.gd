@@ -13,6 +13,9 @@ signal buy_tool(id: String)
 ## Contrebande (étape 22) : écouler les caisses ; offre du receleur {count, pay, parts}.
 signal sell_crates
 var crates := {}
+## Truffes en poche (étape 23) : {grams, pay}.
+signal sell_truffles
+var truffles := {}
 ## Coffre-fort du studio (étape 19) : id = une arme ou "loot" ; store = ranger (sinon reprendre).
 signal stash(id: String, store: bool)
 
@@ -258,6 +261,7 @@ func _fence_rows(player: Player) -> void:
 	sell.pressed.connect(func(): sell_loot.emit())
 	row.add_child(sell)
 	_crate_row()
+	_truffles_row()
 	_rows.add_child(_label("Outils", 18, C.INK))
 	var about := {"crowbar": "Force les portes fermées (entrée la nuit, porte du personnel).",
 		"drill": "Perce la porte d'un coffre de banque. Bruyante, elle se coince parfois.",
@@ -305,6 +309,25 @@ func _crate_row() -> void:
 	b.custom_minimum_size.x = 190
 	b.set_meta("key", "crates")
 	b.pressed.connect(func(): sell_crates.emit())
+	row.add_child(b)
+
+
+## Les truffes : La Fouine les prend, moins cher que le courtier du village.
+func _truffles_row() -> void:
+	if int(truffles.get("grams", 0)) <= 0:
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_rows.add_child(row)
+	var what := _label("Truffes : %d g (mieux payées au village, le matin)" % int(truffles.grams), 16, C.INK)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	what.custom_minimum_size.x = 200
+	row.add_child(what)
+	var b := _button("Écouler · %d €" % int(truffles.pay), C.ACCENT, Color.WHITE)
+	b.custom_minimum_size.x = 190
+	b.set_meta("key", "truffles")
+	b.pressed.connect(func(): sell_truffles.emit())
 	row.add_child(b)
 
 

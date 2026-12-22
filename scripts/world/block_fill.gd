@@ -16,7 +16,7 @@ extends RefCounted
 
 ## Pas de la grille d'analyse (m).
 const STEP := 2.0
-const GROUND := {"nature": 0, "panier": 1, "cours": 2, "port": 3, "biscuit": 4, "plage": 5, "pralines": 5, "villa": 5, "dock": 3}
+const GROUND := {"nature": 0, "panier": 1, "cours": 2, "port": 3, "biscuit": 4, "plage": 5, "pralines": 5, "villa": 5, "dock": 3, "village": 1}
 ## Largeur de ville derrière une rue qui n'entoure rien (bord de la ville).
 const EDGE := 27.0
 
@@ -24,6 +24,7 @@ const EDGE := 27.0
 const LOTS := {
 	"panier": {"depth": [4.0, 9.0], "uses": [["patio", 4], ["garden", 2], ["annex", 5], ["veg", 1]], "wall": "wall", "h": 2.0},
 	"cours": {"depth": [6.0, 12.0], "uses": [["patio", 3], ["garden", 2], ["annex", 4], ["court", 2]], "wall": "wall", "h": 2.2},
+	"village": {"depth": [4.0, 9.0], "uses": [["patio", 3], ["garden", 4], ["annex", 3], ["veg", 4]], "wall": "stone", "h": 1.5},
 	"port": {"depth": [6.0, 13.0], "uses": [["depot", 4], ["annex", 5], ["court", 2]], "wall": "wall", "h": 2.2},
 	"dock": {"depth": [6.0, 12.0], "uses": [["depot", 6], ["annex", 3], ["court", 2]], "wall": "wall", "h": 2.2},
 	"biscuit": {"depth": [6.0, 12.0], "uses": [["depot", 2], ["annex", 4], ["veg", 3], ["garden", 2], ["court", 2]], "wall": "wall", "h": 1.8},
@@ -105,6 +106,9 @@ func _survey() -> void:
 	# Distance aux rues, de proche en proche : chaque case essaie les segments de ses voisines.
 	var queue: Array[int] = []
 	for si in net.streets.size():
+		# Les routes de campagne et les chemins de terre n'entourent pas de ville.
+		if _country(net.streets[si]):
+			continue
 		var pts: PackedVector2Array = net.streets[si].points
 		for k in pts.size() - 1:
 			var c := _cell(pts[k])
@@ -145,10 +149,21 @@ func _survey() -> void:
 				flood.append(nb)
 	for c in n:
 		var p := _center(c)
-		if _street[c] < 0 or terrain.is_wet(p):
+		if _street[c] < 0 or terrain.is_wet(p) or not _in_town(p):
 			continue
-		if outside[c] == 0 or _dist[c] < EDGE or (gen._style_name(net.streets[_street[c]], p) in ["port", "dock"] and _dist[c] < 110.0):
+		if outside[c] == 0 or _dist[c] < (EDGE if _style(p) != "village" else 13.0) or (gen._style_name(net.streets[_street[c]], p) in ["port", "dock"] and _dist[c] < 110.0):
 			_kind[c] = GROUND.get(_style(p), 1)
+
+
+static func _country(st: Dictionary) -> bool:
+	return st.kind == "track" or (st.rural and not st.build)
+
+
+func _in_town(p: Vector2) -> bool:
+	for a in gen._areas:
+		if a.has_point(p):
+			return true
+	return false
 
 
 func _offer(c: int, si: int, k: int, queue: Array[int]) -> void:
@@ -249,11 +264,29 @@ func _lot(kind: String, poly: PackedVector2Array) -> void:
 	zone.lots.append({"kind": kind, "poly": pts})
 
 
+var _open: Array = []
+
+
+## Les places du village, avec un peu de marge.
+func _plazas() -> Array:
+	if _open.is_empty():
+		_open.append(PackedVector2Array())
+		for l: Dictionary in zone.get("landuse", []):
+			var at := CityGen.point_of(l.poly[0])
+			if l.kind == "plaza" and zone.districts.any(func(d): return d.get("inset", false) and Rect2(d.x, d.y, d.w, d.h).has_point(at)):
+				_open.append_array(Geometry2D.offset_polygon(PackedVector2Array(l.poly.map(func(q): return CityGen.point_of(q))), 7.0))
+	return _open
+
+
 ## Un morceau de clôture de a à b ; rien s'il y en a déjà un au même endroit (parcelles voisines).
 func _wall(a: Vector2, b: Vector2, h: float, kind: String) -> void:
 	if a.distance_to(b) < 0.5:
 		return
 	var mid := (a + b) / 2.0
+	# Pas de clôture en travers ni au bord d'une place.
+	for pl: PackedVector2Array in _plazas():
+		if Geometry2D.is_point_in_polygon(mid, pl):
+			return
 	for x in range(-1, 2):
 		for y in range(-1, 2):
 			for w: Dictionary in _wall_cells.get(Vector2i(floori(mid.x / 6.0) + x, floori(mid.y / 6.0) + y), []):
@@ -642,7 +675,7 @@ func _lot_first(kind: String, poly: PackedVector2Array) -> void:
 func _close_fronts() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if st.kind == "stairs":
+		if st.kind == "stairs" or _country(st):
 			continue
 		var back := CityGen.setback(st) + 0.25
 		for side: float in [1.0, -1.0]:
@@ -670,7 +703,10 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 	var style := _style(net.point_at(index, (s0 + s1) / 2.0) + StreetNet.left_of(net.dir_at(index, (s0 + s1) / 2.0)) * side * back)
 	var kind := "wall"
 	var h := 2.3
-	if style in ["plage", "pralines", "villa"]:
+	if style == "village":
+		kind = "stone"
+		h = 1.3
+	elif style in ["plage", "pralines", "villa"]:
 		kind = "hedge" if style != "plage" else "stone"
 		h = 1.5
 	elif style in ["biscuit", "port", "dock"] and s1 - s0 > 6.0:
@@ -689,7 +725,7 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 func _over_alleys() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if StreetNet.is_road(st):
+		if StreetNet.is_road(st) or st.kind == "track":
 			continue
 		var s := gen._trim(index, st.a) + 3.0
 		while s < float(st.length) - gen._trim(index, st.b) - 2.0:

@@ -33,12 +33,13 @@ void vertex() {
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	pat = UV.x;
 	glowf = UV.y;
-	groundy = UV2.x;
+	// Exemplaires répétés (MultiMesh, UV2.y > 0) : le sol est celui de chacun.
+	groundy = UV2.x + (UV2.y > 0.5 ? MODEL_MATRIX[3].y : 0.0);
 	// Vent : le feuillage (et les touffes d'herbe) se balance, d'autant plus qu'il est haut.
 	int vp = int(UV.x + 0.5);
 	float h = wpos.y - groundy;
 	if (vp == 8 || (vp == 4 && wnrm.y < 0.85 && h < 1.5)) {
-		float reach = vp == 8 ? clamp((h - 0.8) / 5.0, 0.0, 1.0) : clamp(h / 0.5, 0.0, 1.0) * 0.6;
+		float reach = vp == 8 ? (UV2.y > 1.5 ? clamp(h / 1.3, 0.0, 1.0) * 0.8 : clamp((h - 0.8) / 5.0, 0.0, 1.0)) : clamp(h / 0.5, 0.0, 1.0) * 0.6;
 		float ph = TIME * (1.1 + wind * 1.6) + wpos.x * 0.31 + wpos.z * 0.23;
 		float sway = (sin(ph) + 0.45 * sin(ph * 2.3 + 1.7)) * (0.03 + 0.16 * wind) * reach;
 		vec3 d = vec3(0.8, 0.0, 0.6) * sway;

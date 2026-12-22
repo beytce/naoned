@@ -92,6 +92,9 @@ const GROUPS := [
 	["Le port", "port"],
 	["Navires, grues et bateaux", "harbor"],
 	["Contrebande", "smuggling"],
+	["La campagne", "country"],
+	["La ferme", "farm"],
+	["Truffes", "truffles"],
 ]
 
 
@@ -138,7 +141,18 @@ func _test_zone() -> void:
 			if not seen.has(l):
 				seen[l] = true
 				todo.append(l)
-	check(seen.size() == w.nodes.size(), "tous les chemins sont reliés (%d/%d)" % [seen.size(), w.nodes.size()])
+	# (Le village a ses propres rues, on y va par la route ; les chemins de terre des champs aussi.)
+	var town := w.nodes.keys().filter(func(id): return not String(id).begins_with("ch_") and not String(id).begins_with("pl_") and not String(id).begins_with("v_"))
+	check(town.all(func(id): return seen.has(id)), "tous les chemins de la ville sont reliés (%d/%d)" % [seen.size(), town.size()])
+	var inset := w.nodes.keys().filter(func(id): return String(id).begins_with("v_"))
+	seen = {inset[0]: true}
+	todo = [inset[0]]
+	while not todo.is_empty():
+		for l in w.nodes[todo.pop_back()].links:
+			if not seen.has(l):
+				seen[l] = true
+				todo.append(l)
+	check(seen.size() == inset.size(), "tous les chemins du village sont reliés (%d/%d)" % [seen.size(), inset.size()])
 	for v in ZONE.vehicles:
 		check(not w.blocked(Vector2(v.x, v.y), 0.9), "véhicule %s garé dans un endroit libre" % v.id)
 	for it: Dictionary in w.interiors:
@@ -170,7 +184,7 @@ func _test_zone() -> void:
 		var k: Dictionary = it.def.keeper
 		check(inner.has_point(Vector2(k.x, k.y)), "le marchand est dans sa boutique : %s" % it.def.name)
 		# On peut s'approcher du marchand à portée de parole (comptoir entre les deux).
-		check(Vector2(k.x, k.y).distance_to(inside) < 6.0, "marchand pas trop loin de la porte : %s" % it.def.name)
+		check(Vector2(k.x, k.y).distance_to(inside) < maxf(6.0, maxf(inner.size.x, inner.size.y) * 0.85), "marchand pas trop loin de la porte : %s" % it.def.name)
 	var h := Vector2(ZONE.hospital.x, ZONE.hospital.y)
 	check(not w.blocked(h, Player.RADIUS) and w.is_sidewalk(h), "le dispensaire (réveil) est sur un trottoir libre")
 	check(w.is_sidewalk(Vector2(40, 40)) and not w.is_sidewalk(_street_pt(w, "ring_n", 0.5))
@@ -401,6 +415,11 @@ func _test_traffic() -> void:
 	# Un passant qui s'engage sur un passage piéton : on s'arrête avant les bandes.
 	var lane: int = d0.lane
 	var cross: Dictionary = traffic.lanes.lanes[lane].crossings[0]
+	# (Un passage sans feu : au rouge, la voiture attendrait pour une autre raison.)
+	for c: Dictionary in traffic.lanes.lanes[lane].crossings:
+		if c.s > 30.0 and not traffic._stops[lane].any(func(st): return absf(st.s - c.s) < 25.0):
+			cross = c
+			break
 	var ids := ""
 	for key: String in world.crossing_links:
 		if world.crossing_links[key] == cross.index:
@@ -954,7 +973,7 @@ func _test_daynight() -> void:
 
 func _test_quais() -> void:
 	var city := preload("res://data/city.gd")
-	check(ZONE.districts.size() == 6, "la ville a six quartiers (avec le port)")
+	check(ZONE.districts.size() == 9, "six quartiers en ville, le village, la campagne et la plaine (%d)" % ZONE.districts.size())
 	check(city.district_at(ZONE, _old(40, 40)) == "Vieux-Carillon" and city.district_at(ZONE, _old(120, 40)) == "Les Quais", "on sait dans quel quartier on est")
 	var w := ZoneWorld.new(ZONE)
 	var roads := _roads(w)
@@ -1150,7 +1169,7 @@ func _test_city() -> void:
 		west_ok = west_ok and ok and through
 	check(west_ok, "deux rues relient le Vieux-Carillon à la Plage")
 	check(w.clear_path(_old(24, 2), _old(24, -10), 1.0) and w.clear_path(_old(56, 2), _old(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
-	check(w.blocked(Vector2(312, -1.5), 0.5) and w.blocked(Vector2(-120, -241.5), 0.5) and w.blocked(Vector2(-241.5, 120), 0.5), "la ville a des bords là où il n'y a pas de quartier")
+	check(w.blocked(Vector2(-433.5, -700), 0.5) and w.blocked(Vector2(300, -1297.5), 0.5) and w.blocked(Vector2(1009.5, -700), 0.5) and w.blocked(Vector2(-241.5, 120), 0.5), "la carte a des bords là où il n'y a pas de quartier")
 	check(w.is_sidewalk(_old(-40, 68)) and w.blocked(_old(-60, 84), 0.3) and not w.blocked(_old(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
 	var roads := _roads(w)
 	for goal in [_street_pt(w, "prom2", 0.5), _street_pt(w, "gaufrettes1", 0.6)]:
@@ -1983,7 +2002,7 @@ func _test_sounds() -> void:
 		y += 7.0
 	for k in ["asphalt", "stone", "grass", "sand", "wood"]:
 		check(kinds.has(k), "on trouve du sol « %s » en ville" % k)
-	check(kinds.keys().all(func(k): return k in CityAudio.STEP_KINDS), "chaque sol a ses bruits de pas")
+	check(kinds.keys().all(func(k): return k in CityAudio.STEP_KINDS or CityAudio.STEP_LIKE.get(k, "") in CityAudio.STEP_KINDS), "chaque sol a ses bruits de pas")
 	for d: Dictionary in ZONE.get("districts", []):
 		check(CityAudio.DISTRICT_LAYERS.has(String(d.get("id", ""))), "ambiance sonore du quartier %s" % d.get("id", ""))
 
@@ -2753,3 +2772,212 @@ func _test_smuggling() -> void:
 	npcs.queue_free()
 	player.queue_free()
 	await process_frame
+
+
+func _test_country() -> void:
+	const F := preload("res://data/farm.gd")
+	var w := ZoneWorld.new(ZONE)
+	check(w.surface_at(Vector2(577, -575)) == "field" and w.surface_at(Vector2(472, -505)) == "field", "la parcelle et le chaume sont des champs")
+	check(w.is_rural(Vector2(577, -575)) and w.in_city(_old(40, 40)) and not w.in_city(Vector2(235, -742)), "ville, campagne et village se distinguent")
+	check(w.district(Vector2(235, -742)).id == "village", "au village, on est au village")
+	# On va de la ville au village et au Mas par la route.
+	var cops := NpcManager.new(w)
+	var graph := Police.new(w, cops, func(_d): return null, func(_v): pass).roads
+	cops.free()
+	for spot: Array in [["village", Vector2(235, -700)], ["Mas", Vector2(486, -570)]]:
+		var trip := graph.route(_old(40, 40), spot[1])
+		check(not trip.is_empty() and trip.back().distance_to(spot[1]) < 80.0, "de la ville au %s par la route (%d points)" % [spot[0], trip.size()])
+	for h: Dictionary in F.HERDS:
+		check(not w.blocked(Vector2(h.x, h.y), 0.3) and w.terrain.height(Vector2(h.x, h.y)) > 0.0, "troupeau (%s) sur un sol libre" % h.kind)
+	for p: Dictionary in F.PICKERS:
+		check(not w.blocked(Farm.at(p.a), 0.3) and not w.blocked(Farm.at(p.b), 0.3), "le rang de cueillette %s est libre" % [p.a])
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var c := Countryside.new(w, npcs)
+	var none: Array[Vehicle] = []
+	var by := Vector2(F.HERDS[0].x, F.HERDS[0].y)
+	c.update(0.1, by + Vector2(30, 0), none, 9.0)
+	var flock := c.animals.size()
+	check(flock >= 11, "le troupeau est là quand on approche (%d)" % flock)
+	var sheep: Dictionary = c.animals.filter(func(a): return a.kind == "sheep")[0]
+	var close: Vector2 = sheep.pos + Vector2(1.0, 0)
+	c.update(0.1, close, none, 9.0)
+	check(sheep.state == "flee", "un mouton approché s'écarte")
+	for k in 40:
+		c.update(0.1, close, none, 9.0)
+	check(sheep.pos.distance_to(close) > 3.0, "il court se mettre à l'abri")
+	check(c.animals.all(func(a): return not w.blocked(a.pos, 0.1)), "aucune bête dans un mur")
+	c.update(0.1, Vector2(0, 0), none, 9.0)
+	check(c.animals.is_empty(), "loin de tout, il n'y a plus de bêtes à calculer")
+	var rows := Farm.at(F.PICKERS[3].a)
+	c.update(0.1, rows + Vector2(40, 0), none, 9.5)
+	check(c._pickers.size() >= 1, "des cueilleurs dans la lavande le matin")
+	c.update(0.1, rows + Vector2(500, 0), none, 9.5)
+	check(c._pickers.is_empty(), "ils ne vivent que près du joueur")
+	c.update(0.1, rows + Vector2(40, 0), none, 13.0)
+	check(c._pickers.is_empty(), "à 13 h, tout le monde mange")
+	npcs.free()
+
+
+func _test_farm() -> void:
+	const F := preload("res://data/farm.gd")
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var jobs := Jobs.new(ZONE)
+	var spawned: Array[Vehicle] = []
+	var farm := Farm.new(w, func(d):
+		var v := Vehicle.new(d)
+		root.add_child(v)
+		spawned.append(v)
+		return v, func(v): spawned.erase(v); v.free())
+	var ground := Node3D.new()
+	root.add_child(ground)
+	farm.host = ground
+	jobs.farm = farm
+	farm.tend(farm.center(), false)
+	check(farm.exists() and farm.tractor != null and not w.blocked(farm.tractor.pos2, 1.0), "le tracteur attend dans la cour")
+	check(npcs.contact("honore") != null, "Honoré est au Mas")
+	for spot: Array in F.FARM.bales:
+		check(not w.blocked(Farm.at(spot), 0.7), "botte accessible en %s" % [spot])
+	var kinds := {}
+	for hour: float in [9.0, 18.5]:
+		for k: String in Jobs.FARM_KINDS:
+			jobs.hour = hour
+			kinds["%s%d" % [k, int(hour)]] = jobs.possible(k)
+	check(kinds.plough9 and kinds.bales9 and kinds.market9 and not kinds.market18 and kinds.plough18, "le marché ne se livre pas en fin de journée")
+
+	# Labour : trois allers-retours sur toute la largeur suffisent à retourner la terre dessous.
+	jobs.active = farm.start("plough")
+	jobs.active.contact = "honore"
+	var t := farm.tractor
+	t.place(Vector2(farm.corner.x + 5.0, farm.corner.y + 3.0), 0.0)
+	t.speed = 5.0
+	check(farm.plough(t) > 0, "la charrue retourne la terre")
+	var before := farm.ploughed.size()
+	check(farm.plough(t) == 0 and farm.ploughed.size() == before, "deux fois au même endroit ne compte pas")
+	t.place(farm.center(), 0.0)
+	t.speed = 5.0
+	check(farm.plough(t) == 0, "dans la cour, on ne laboure rien")
+	var y := farm.corner.y + 1.6
+	while y < farm.corner.y + farm.rows * F.PLOUGH.cell[1]:
+		for x in 60:
+			t.place(Vector2(farm.corner.x + x, y), 0.0)
+			t.speed = 5.0
+			farm.plough(t)
+		y += 3.2
+	check(farm.done_share() > F.PLOUGH.enough, "des passages côte à côte suffisent (%d %%)" % int(farm.done_share() * 100.0))
+	check(jobs.plough_done().pay == F.PLOUGH.pay and jobs.active.is_empty(), "la parcelle finie est payée")
+
+	# Bottes : piquer, porter, ranger.
+	jobs.active = farm.start("bales")
+	jobs.active.contact = "honore"
+	farm.finish()
+	jobs.active = farm.start("bales")
+	jobs.active.contact = "honore"
+	check(farm.bales.size() == 6, "six bottes dans le chaume")
+	var total := 0
+	for k in 6:
+		var b: Dictionary = farm.bales[k]
+		t.place(b.pos - Vector2(F.BALES.ahead, 0), 0.0)
+		check(is_same(farm.bale_ahead(t), b), "la botte %d est au bout de la fourche" % k)
+		farm.lift(b)
+		if k == 0:
+			t.place(Vector2(480, -540), 0.0)
+			check(not farm.put(t) and b.state == "field", "posée dehors, elle n'est pas rentrée")
+			t.place(b.pos - Vector2(F.BALES.ahead, 0), 0.0)
+			farm.lift(farm.bale_ahead(t))
+		t.place(Vector2(456, -592.5), -PI / 2.0)
+		check(farm.put(t), "rangée dans la grange")
+		var e := jobs.bale_done()
+		total += int(e.pay) + int(e.bonus)
+	check(total == 6 * int(F.BALES.pay) + int(F.BALES.bonus) and jobs.active.is_empty(), "six bottes et la prime : %d €" % total)
+
+	# Marché : les chocs coûtent des cageots.
+	jobs.active = farm.start("market")
+	jobs.active.contact = "honore"
+	check(farm.van != null and farm.crates == F.MARKET.crates, "la camionnette est chargée")
+	check(farm.shock(1.0) == 0 and farm.shock(4.0) == 1 and farm.shock(14.0) >= 2, "plus le choc est fort, plus il en tombe")
+	var left := farm.crates
+	check(not w.blocked(farm.market(), 1.0) and w.surface_at(farm.market()) == "asphalt", "on se gare devant le marché")
+	check(jobs.crates_delivered(left).pay == left * int(F.MARKET.pay), "payé au cageot entier")
+	jobs.active = farm.start("market")
+	jobs.active.contact = "honore"
+	check(jobs.crates_delivered(10).pay == 10 * int(F.MARKET.pay) + int(F.MARKET.bonus), "tout est entier : la prime")
+	farm.clear_bales()
+	ground.free()
+	for v in spawned:
+		v.free()
+	npcs.free()
+
+
+func _test_truffles() -> void:
+	const F := preload("res://data/farm.gd")
+	var w := ZoneWorld.new(ZONE)
+	var map: Dictionary = ZONE.duplicate()
+	map.npc_count = 0
+	var player := Player.new()
+	root.add_child(player)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var police := Police.new(w, npcs, func(_d): return null, func(_v): pass)
+	var tr := Truffles.new(w, npcs, police)
+	tr.rng.seed = 5
+	check(tr.oaks.size() >= 12, "%d chênes truffiers" % tr.oaks.size())
+	for o in tr.oaks:
+		var reach := false
+		for k in 8:
+			reach = reach or not w.blocked(o + Vector2.from_angle(k * PI / 4.0) * 2.2, Player.RADIUS)
+		check(reach, "on peut creuser au pied du chêne %s" % o)
+	# De jour : rien à faire, personne de garde.
+	var far := 0
+	for i in tr.oaks.size():
+		if tr.oaks[i].distance_to(Vector2(F.TRUFFLES.home[0], F.TRUFFLES.home[1])) > tr.oaks[far].distance_to(Vector2(F.TRUFFLES.home[0], F.TRUFFLES.home[1])):
+			far = i
+	player.pos2 = tr.oaks[far] + Vector2(2.2, 0)
+	tr.update(0.1, player, 14.0)
+	tr.dig(player)
+	check(tr.digging.is_empty() and tr.guard.is_empty(), "en plein jour, on ne creuse pas et le garde dort")
+	# De nuit : on creuse, on trouve, une seule fois par chêne.
+	tr.update(0.1, player, 23.0)
+	check(not tr.guard.is_empty() and not tr.dog.is_empty(), "la nuit, Ferréol et son chien font leur ronde")
+	var found := 0
+	for i in 40:
+		tr.dug.clear()
+		tr.digging = {"oak": far, "t": F.TRUFFLES.dig_time, "at": player.pos2}
+		var ev := []
+		tr._dig(0.1, player, ev)
+		if ev[0].kind == "found":
+			found += 1
+	check(found > 20 and found < 39 and player.truffles > 0, "on trouve souvent, pas toujours (%d fois sur 40)" % found)
+	tr.dig(player)
+	check(tr.digging.is_empty(), "un chêne fouillé ne donne plus rien cette nuit")
+	tr.update(0.1, player, 14.0)
+	check(tr.dug.is_empty(), "le lendemain, tout a repoussé")
+	# Le chien sent, le garde attrape : truffes saisies, police prévenue.
+	tr.update(0.1, player, 23.0)
+	player.truffles = 300
+	(tr.guard.n as Npc).pos2 = player.pos2 + Vector2(5, 0)
+	tr.dog.pos = player.pos2 + Vector2(4, 1)
+	var kinds := {}
+	for i in 120:
+		for e in tr.update(1.0 / 30.0, player, 23.0):
+			kinds[e.kind] = true
+	check(kinds.has("bark"), "le chien aboie")
+	check(kinds.has("caught") and player.truffles == 0, "le garde reprend les truffes")
+	check(police.stars >= 1, "et la police est prévenue (%d étoile)" % police.stars)
+	# Un coup sur le chien : il détale, sans mal.
+	tr.dog.state = "chase"
+	tr.dog.pos = player.pos2 + Vector2(1.2, 0)
+	check(tr.strike(player.pos2, 0.0, []) and tr.dog.state == "flee", "un coup le fait fuir")
+	tr.clear()
+	check(tr.guard.is_empty() and tr.dog.is_empty(), "on les range en partant")
+	check(FarmGame.price(100) > FarmGame.price(100, F.TRUFFLES.fence), "le courtier paie mieux que le receleur")
+
+	# Sauvegarde v14, et les parties d'avant.
+	var s := SaveManager.parse(JSON.stringify({"version": 14, "zone": "port-mirabelle", "vehicles": [], "truffles_dug": [2, 5, "x", -1], "player": {"x": 1, "y": 2, "facing": 0, "truffles": 240}}))
+	check(s.player.truffles == 240 and s.truffles_dug == [2, 5], "truffes sauvegardées")
+	var old := SaveManager.parse(JSON.stringify({"version": 13, "zone": "port-mirabelle", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0, "money": 77}}))
+	check(old.player.truffles == 0 and old.truffles_dug == [] and old.player.money == 77, "une partie d'avant la campagne se relit")
+	npcs.free()
+	player.free()

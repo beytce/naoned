@@ -32,6 +32,9 @@ var port: PortLife
 var _port_view: PortView
 ## Le port côté joueur (étape 22) : grues, navires, bateaux, contrebande.
 var harbor_side: PortGame
+## La campagne : ferme, truffes, bêtes (étape 23).
+var farm_side: FarmGame
+var _country_view: CountryView
 var _smuggling_view: SmugglingView
 var birds: Birds
 var _birds_view: BirdsView
@@ -92,6 +95,8 @@ var _time := 0.0
 var _quality_auto := true
 var _quality := 2
 var _perf := {"warm": 2.0, "t": 0.0, "frames": 0}
+## Compteur de tours (ce qui n'a pas besoin d'être recalculé à chaque tour).
+var _tick := 0
 var _upkeep := 0.0
 var _wreck_told: Vehicle = null
 var _debug_cb: JavaScriptObject
@@ -156,6 +161,9 @@ func _ready() -> void:
 	harbor_side = PortGame.new(self)
 	_smuggling_view = SmugglingView.new(harbor_side.smuggling, world, _decor.decor_material())
 	add_child(_smuggling_view)
+	farm_side = FarmGame.new(self)
+	_country_view = CountryView.new(farm_side, world, _decor.decor_material(), props)
+	add_child(_country_view)
 	_port_view.on_break = _container_crash
 	_port_view.on_splash = func(at: Vector2) -> void:
 		city_audio.play_at("splash", at, 0.0, player.pos2, 120.0)
@@ -212,6 +220,10 @@ func _ready() -> void:
 	shop.buy_tool.connect(_buy_tool)
 	shop.stash.connect(_stash)
 	shop.sell_crates.connect(_sell_crates)
+	shop.sell_truffles.connect(func():
+		farm_side.sell(FarmGame.DATA.TRUFFLES.fence)
+		shop.truffles = {}
+		shop.refresh(player))
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
@@ -234,6 +246,7 @@ func _ready() -> void:
 	_decor.build_around(player.pos2)
 	npcs.gather(player.pos2)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
+	_set_district_life()
 	traffic.fill(vehicles, player.pos2, true)
 	rentals.refill(vehicles, player.pos2, true)
 	parked.update(0.0, player.pos2, vehicles, true)
@@ -427,7 +440,7 @@ func _debug_command(args: Array) -> void:
 	for v in vehicles:
 		cars.append({"id": v.id, "kind": v.kind, "x": v.pos2.x, "y": v.pos2.y, "speed": v.speed,
 			"health": v.health, "driver": not v.driver.is_empty()})
-	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and not player.vehicle.kind in ["port", "boat", "mission"] else "",
+	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and not player.vehicle.kind in ["port", "boat", "mission", "farm"] else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
 		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
 		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "menu": menu.is_open, "pad": Controls.pad_family, "joy": Input.get_joy_name(0) if Input.get_connected_joypads().size() > 0 else "", "device": Controls.last_device, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
@@ -552,7 +565,11 @@ func _physics_process(delta: float) -> void:
 			controls = {"throttle": Controls.throttle() + _debug_gas, "steer": move.x, "handbrake": Controls.handbrake()}
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
+		if absf(v.speed) > 1.0 and (_tick + v.get_instance_id()) % 12 == 0:
+			v.rough = _roughness(v.pos2) if v == player.vehicle else 0.0
 		v.drive(delta, controls)
+	_tick += 1
+	farm_side.physics(delta)
 	_vehicle_damage()
 	_thrown_off()
 	if not harbor_side.busy():
@@ -598,6 +615,7 @@ func _physics_process(delta: float) -> void:
 	_upkeep += delta
 	if _upkeep > 1.0:
 		_upkeep = 0.0
+		_set_district_life()
 		traffic.fill(vehicles, player.pos2)
 		rentals.refill(vehicles, player.pos2)
 		var gone := traffic.thin(player.pos2)
@@ -686,6 +704,7 @@ func _attack() -> void:
 		player.ammo[id] = int(player.ammo[id]) - 1
 	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles)
 	player.facing = res.facing
+	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
 	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 		_heist_event(e)
 	player.model.rotation.y = -player.facing
@@ -766,6 +785,24 @@ func _run_over_player() -> void:
 
 
 ## Voitures en feu et explosions.
+## Un quartier calme (campagne, village) a moins de passants et de voitures que la ville.
+func _set_district_life() -> void:
+	var d := world.district(player.pos2)
+	npcs.density = float(d.get("people", 1.0))
+	traffic.near_count = int(round(Traffic.NEAR_COUNT * float(d.get("cars_near", 1.0))))
+
+
+## Hors des routes de campagne : l'herbe freine un peu les voitures, les champs beaucoup.
+func _roughness(p: Vector2) -> float:
+	if not world.is_rural(p):
+		return 0.0
+	match world.surface_at(p):
+		"field": return 1.0
+		"grass": return 0.55
+		"dirt": return 0.12
+	return 0.0
+
+
 func _vehicle_damage() -> void:
 	var car := player.vehicle
 	if car and car.burning and _fire_told != car:
@@ -847,6 +884,7 @@ func _wake_at(spot: Dictionary) -> void:
 	if player.vehicle:
 		_exit_vehicle()
 	harbor_side.reset(_busted_with_goods)
+	farm_side.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
@@ -982,6 +1020,7 @@ func _open_fence(n: Npc) -> void:
 		return
 	n.say("Fais voir ce que t'as…", 2.0, true)
 	shop.crates = harbor_side.offer()
+	shop.truffles = {"grams": player.truffles, "pay": FarmGame.price(player.truffles, FarmGame.DATA.TRUFFLES.fence)}
 	shop.open(n.person_name + " · receleur", player, "fence")
 	get_tree().paused = true
 
@@ -1151,6 +1190,12 @@ func _job_title() -> String:
 			return "palettes %d/%d" % [jobs.active.done, jobs.active.total]
 		"containers":
 			return "conteneurs %d/%d" % [jobs.active.done, jobs.active.total]
+		"plough":
+			return "labour %d %%" % int(100.0 * minf(1.0, farm_side.farm.done_share() / FarmGame.DATA.PLOUGH.enough))
+		"bales":
+			return "bottes %d/%d" % [jobs.active.done, jobs.active.total]
+		"market":
+			return "%d cageots à livrer %s" % [farm_side.farm.crates, jobs.active.place]
 		"smuggle":
 			return "marchandise à livrer %s" % jobs.active.place
 		"delivery":
@@ -1186,6 +1231,17 @@ func _job_event(e: Dictionary) -> void:
 			else:
 				hud.toast("Conteneur %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
 			_save()
+		"bale":
+			player.money += int(e.pay) + int(e.bonus)
+			sound.play("buy", -8.0)
+			if e.bonus > 0:
+				hud.toast("Tout est à l'abri : +%d € et %d € de prime" % [e.pay, e.bonus], 3.5)
+				var farmer := npcs.contact(e.contact)
+				if farmer:
+					farmer.say(farmer.pick_line(Farm.DATA.BALES.thanks), 4.0, true)
+			else:
+				hud.toast("Botte %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
+			_save()
 		"container_broken":
 			player.money = maxi(0, player.money - int(e.cost))
 			hud.toast("Conteneur perdu : −%d €. Encore un et Marius te renvoie." % e.cost, 3.0)
@@ -1197,6 +1253,8 @@ func _job_event(e: Dictionary) -> void:
 			sound.play("buy")
 			if e.has("npc") and is_instance_valid(e.npc):
 				(e.npc as Npc).say(e.line, 2.5, true)
+			if e.has("boss") and npcs.contact(e.contact):
+				npcs.contact(e.contact).say(npcs.contact(e.contact).pick_line(e.boss), 4.0, true)
 			hud.toast("Boulot fait : +%d €" % e.pay, 2.5)
 			_save()
 		"failed":
@@ -1641,6 +1699,9 @@ func _context() -> Array:
 		return ours
 	if harbor_side.busy():
 		return []
+	ours = farm_side.context()
+	if not ours.is_empty():
+		return ours
 	if player.vehicle:
 		var fork := _fork_context()
 		if not fork.is_empty():
@@ -1652,7 +1713,7 @@ func _context() -> Array:
 	if free and free.kind == "rental":
 		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
 	if free:
-		return ["Monter", ("Monter sur " if free.two_wheels or free.style == "chariot" else "Monter dans ") + free.label]
+		return ["Monter", ("Monter sur " if free.two_wheels or free.style in ["chariot", "tracteur"] else "Monter dans ") + free.label]
 	if _nearest_jackable():
 		return ["Voler", "Voler le chariot" if _nearest_jackable().style == "chariot" else "Voler la voiture"]
 	if not robbery.active.is_empty():
@@ -1685,6 +1746,8 @@ func _do_action() -> void:
 		_sell_car()
 		return
 	if harbor_side.action():
+		return
+	if farm_side.action():
 		return
 	if player.vehicle:
 		if not _fork_context().is_empty():
@@ -1836,6 +1899,7 @@ func _process(delta: float) -> void:
 	_birds_view.update()
 	_heist_view.update(player.pos2, delta)
 	_smuggling_view.update(player)
+	_country_view.update(delta, player)
 	_port_view.update(delta, player.pos2)
 	var walkers: Array[Vector2] = []
 	for n in npcs.npcs:
@@ -1984,6 +2048,8 @@ func _process(delta: float) -> void:
 	elif not heists.progress().is_empty():
 		var pr := heists.progress()
 		hud.set_status("%s %d %%" % [pr[0], int(pr[1] * 100.0)])
+	elif farm_side.truffles.progress() >= 0.0 or not farm_side.truffles.dog.is_empty() and farm_side.truffles.dog.state == "chase":
+		hud.set_status(farm_side.status()[0], farm_side.status()[1])
 	elif not harbor_side.smuggling.work.is_empty():
 		hud.set_status(harbor_side.status()[0])
 	elif _heist_status() != "":
@@ -1997,6 +2063,8 @@ func _process(delta: float) -> void:
 	elif not harbor_side.status().is_empty():
 		var hs := harbor_side.status()
 		hud.set_status(hs[0], hs[1])
+	elif not farm_side.status().is_empty():
+		hud.set_status(farm_side.status()[0], farm_side.status()[1])
 	elif car:
 		hud.set_status("En panne" if car.wrecked else "État %s : %d %%" % [car.of_label(), ceili(car.health)], car.health < Vehicle.SMOKE_AT)
 	elif player.loot_total() > 0:
@@ -2019,6 +2087,8 @@ func _process(delta: float) -> void:
 
 func _update_help() -> void:
 	var special := harbor_side.help(Controls.last_device == "gamepad") if harbor_side and Controls.last_device != "touch" else ""
+	if special == "" and farm_side and Controls.last_device != "touch":
+		special = farm_side.help(Controls.last_device == "gamepad")
 	if special != "":
 		hud.set_help(special)
 		return
@@ -2098,7 +2168,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission"]:
+		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission", "farm"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
@@ -2111,7 +2181,8 @@ func snapshot() -> Dictionary:
 			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
-			"wardrobe": player.wardrobe},
+			"wardrobe": player.wardrobe, "truffles": player.truffles},
+		"truffles_dug": farm_side.truffles.dug.duplicate(),
 		"driving": player.vehicle.id if player.vehicle and player.vehicle.kind != "port" else "",
 		"vehicles": list,
 		"shops_empty": robbery.cooldowns.duplicate(),
@@ -2161,6 +2232,8 @@ func _apply_save(s: Dictionary) -> void:
 	player.set_look(s.player.get("look", Player.LOOK))
 	player.loot = s.player.get("loot", {"jewels": 0, "cash": 0, "gold": 0}).duplicate()
 	player.gold_piles = int(s.player.get("gold_piles", 0))
+	player.truffles = int(s.player.get("truffles", 0))
+	farm_side.truffles.dug = s.get("truffles_dug", []).duplicate()
 	player.tools = s.player.get("tools", []).duplicate()
 	player.set_mask(bool(s.player.get("mask_on", false)))
 	heists.apply_save(s.get("heists_wait", {}))

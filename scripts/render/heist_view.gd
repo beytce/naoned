@@ -93,7 +93,7 @@ func update(focus: Vector2, delta: float) -> void:
 func _build(site: Dictionary) -> Node3D:
 	var g := Node3D.new()
 	# La boutique est posée sur le relief au niveau de sa porte (comme WorldBuilder).
-	g.position.y = heists.world.relief_at(site.it.door_outside)
+	g.position.y = heists.world.base_at(site.it.door_outside)
 	var def: Dictionary = site.it.def
 	var inner: Rect2 = site.it.inner
 	var middle := inner.get_center()
@@ -302,7 +302,8 @@ func _lamps(site: Dictionary) -> void:
 			lamp.light_energy = 3.0
 			lamp.spot_range = Heists.RULES.GUARD_SIGHT + 2.0
 			lamp.spot_angle = rad_to_deg(Heists.RULES.GUARD_HALF_ANGLE)
-			lamp.position = Vector3(0, 1.3, 0)
 			n.add_child(lamp)
+		# (À hauteur de main, sur le relief.)
+		lamp.position = Vector3(0, n.model.position.y + 1.3, 0)
 		lamp.visible = n.alive and n.state != Npc.State.KNOCKED
 		lamp.basis = Basis(Vector3.UP, -n.facing) * Basis.looking_at(Vector3(1, -0.3, 0))

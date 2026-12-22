@@ -16,13 +16,18 @@ const DISTRICT_LAYERS := {
 	"biscuit": {"industry": 0.9, "city": 0.45},
 	"plage": {"beach": 1.0, "city": 0.3},
 	"pralines": {"birds": 1.0, "city": 0.35},
+	"campagne": {"cicadas": 1.0, "birds": 0.45},
+	"plaine": {"cicadas": 0.7, "birds": 0.6},
+	"village": {"birds": 0.8, "cicadas": 0.4, "city": 0.2},
 }
 ## Couches qui se taisent la nuit (les autres restent).
-const DAY_LAYERS := ["city", "birds", "industry"]
+const DAY_LAYERS := ["city", "birds", "industry", "cicadas"]
 ## Niveau maximal (dB) de chaque couche d'ambiance.
-const LAYER_DB := {"city": -15.0, "port": -14.0, "beach": -12.0, "birds": -17.0, "industry": -18.0, "docks": -15.0,
+const LAYER_DB := {"city": -15.0, "port": -14.0, "beach": -12.0, "birds": -17.0, "industry": -18.0, "docks": -15.0, "cicadas": -19.0,
 	"night": -16.0, "indoor": -20.0, "rain": -8.0, "wind": -12.0}
 const STEP_KINDS := ["stone", "asphalt", "grass", "sand", "wood", "tile", "puddle"]
+## Sols de la campagne : ils empruntent les pas d'un sol voisin.
+const STEP_LIKE := {"field": "grass", "dirt": "sand"}
 ## Voitures proches qu'on entend (en plus de la sienne).
 const NEAR_CARS := 4
 const NEAR_RANGE := 42.0
@@ -130,6 +135,7 @@ func play_at(file: String, at: Vector2, volume_db: float, ear: Vector2, reach :=
 static func district_id(map: Dictionary, p: Vector2) -> String:
 	for d in map.get("districts", []):
 		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
+			# (Le village, posé dans la campagne, est rangé avant elle.)
 			return String(d.get("id", ""))
 	return ""
 
@@ -202,6 +208,8 @@ static func engine_of(style: String) -> String:
 			return "engine_boat"
 		"chalutier", "remorqueur":
 			return "engine_diesel"
+		"tracteur":
+			return "engine_tractor"
 		"cabriolet", "police":
 			return "engine_sport"
 		"velo":
@@ -303,7 +311,7 @@ func _near_vehicles(player: Player, vehicles: Array[Vehicle]) -> void:
 
 ## Variante de pas pour un sol, mouillé ou non (une fois sur trois une flaque sous la pluie).
 func step_file(surface: String, wet_amount: float) -> String:
-	var kind := surface if surface in STEP_KINDS else "stone"
+	var kind: String = STEP_LIKE.get(surface, surface if surface in STEP_KINDS else "stone")
 	if wet_amount > 0.4 and surface in ["stone", "asphalt"] and _rng.randf() < wet_amount * 0.45:
 		kind = "puddle"
 	return "step_%s_%d" % [kind, _rng.randi() % 3]

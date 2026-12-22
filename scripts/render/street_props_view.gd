@@ -48,7 +48,7 @@ func make_node(it: Dictionary) -> Node3D:
 
 
 func _xf(it: Dictionary) -> Transform3D:
-	var base := Vector3(it.pos.x, world.relief_at(it.pos) + CURB + (0.7 if it.stack else 0.0), it.pos.y)
+	var base := Vector3(it.pos.x, world.base_at(it.pos) + CURB + (0.7 if it.stack else 0.0), it.pos.y)
 	return Transform3D((it.tilt as Basis) * Basis(Vector3.UP, it.ry).scaled_local(it.scale), base)
 
 

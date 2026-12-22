@@ -97,6 +97,10 @@ func add_loot(kind: String, value: int) -> int:
 	return v
 
 
+## Truffes en poche (grammes) : étape 23.
+var truffles := 0
+
+
 ## Arrêté ou K.-O. : le butin est perdu.
 func drop_loot() -> int:
 	var had := loot_total()

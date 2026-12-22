@@ -21,6 +21,9 @@ const STYLES := {
 	# Le chariot élévateur du port (étape 21) : lent, braque très court ; bouton d'action = fourches.
 	"chariot": {"label": "le chariot élévateur", "max_speed": 5.6, "max_reverse": 4.2, "accel": 5.0, "brake": 13.0,
 		"reverse_accel": 5.0, "turn_rate": 2.5, "length": 2.6, "width": 1.1},
+	# Le tracteur (étape 23) : lent, passe partout ; bouton d'action = fourche ou charrue pendant un travail.
+	"tracteur": {"label": "le tracteur", "max_speed": 9.5, "max_reverse": 4.0, "accel": 4.0, "brake": 13.0,
+		"reverse_accel": 4.0, "turn_rate": 2.0, "length": 3.6, "width": 1.9, "color": "#c23b2c", "offroad": true},
 	# Petits bateaux (étape 22, scripts/entities/boat.gd). keel : à quelle vitesse la coque suit l'étrave.
 	"vedette": {"label": "la vedette", "max_speed": 19.0, "max_reverse": 4.0, "accel": 6.5, "brake": 7.0,
 		"reverse_accel": 3.0, "turn_rate": 1.25, "length": 7.5, "width": 2.5, "boat": true, "keel": 1.5},

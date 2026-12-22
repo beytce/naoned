@@ -29,6 +29,11 @@ var interiors: Array[Dictionary] = []
 var _walkable: Array[Rect2] = []
 ## Quartiers de format 2 (le trottoir y est partout hors des chaussées).
 var _curved: Array[Rect2] = []
+## Campagne (pas de trottoir : le sol est au ras de la route) et ville.
+var _rural: Array[Rect2] = []
+var _town: Array[Rect2] = []
+## Quartiers à trottoirs (la ville sans le village perché).
+var _kerbed: Array[Rect2] = []
 ## Index des obstacles et des points de chemin par case de CELL mètres.
 var _cells := {}
 var _node_cells := {}
@@ -40,12 +45,20 @@ func _init(zone_def: Dictionary) -> void:
 	terrain = zone.get("terrain", Terrain.new({}, null))
 	signals = TrafficSignals.new(zone.get("signals", []))
 	for d in districts_of(zone):
-		if int(d.get("format", 2 if zone.has("streets") else 1)) == 2:
+		if int(d.get("format", 2 if zone.has("streets") else 1)) == 2 and not d.get("inset", false):
 			_curved.append(Rect2(d.x, d.y, d.w, d.h))
+		if d.get("rural", false):
+			_rural.append(Rect2(d.x, d.y, d.w, d.h))
+		else:
+			_town.append(Rect2(d.x, d.y, d.w, d.h))
+			if not d.get("inset", false):
+				_kerbed.append(Rect2(d.x, d.y, d.w, d.h))
 	# Bords de la ville : un mur invisible partout où un côté de quartier ne touche pas un autre quartier.
 	var list := districts_of(zone)
 	for d in list:
 		var r := Rect2(d.x, d.y, d.w, d.h)
+		if d.get("inset", false):
+			continue
 		for side in ["n", "s", "w", "e"]:
 			var horizontal: bool = side == "n" or side == "s"
 			var length: float = r.size.x if horizontal else r.size.y
@@ -79,6 +92,13 @@ func _init(zone_def: Dictionary) -> void:
 				"rot": deg_to_rad(float(b.rot)), "tag": "building"})
 		else:
 			_add_rect(Rect2(b.x, b.y, b.w, b.h), "building")
+	# Limites dessinées (la crête au nord de la campagne) : on ne passe pas.
+	for line: Array in zone.get("limits", []):
+		for i in line.size() - 1:
+			var a := Vector2(line[i][0], line[i][1])
+			var b := Vector2(line[i + 1][0], line[i + 1][1])
+			colliders.append({"kind": "obox", "x": (a.x + b.x) / 2.0, "y": (a.y + b.y) / 2.0, "hw": a.distance_to(b) / 2.0 + 0.5, "hh": 1.0,
+				"rot": (b - a).angle(), "tag": "bounds"})
 	_water_walls()
 	# Clôtures des cours et des jardins.
 	for w: Dictionary in zone.get("walls", []):
@@ -91,6 +111,14 @@ func _init(zone_def: Dictionary) -> void:
 			_add_rect(Rect2(g.x, g.y, g.w, g.h), "water")
 		elif g.kind in ["sidewalk", "plaza", "grass", "sand", "court", "boardwalk"]:
 			_walkable.append(Rect2(g.x, g.y, g.w, g.h))
+	# Arbres des bois et des vergers de la campagne (listes compactes, RuralFill).
+	for family: String in zone.get("woods", {}):
+		var flat: PackedFloat32Array = zone.woods[family]
+		var trunk: float = RuralFill.TRUNK.get(family, 0.3)
+		if trunk <= 0.0:
+			continue
+		for i in range(0, flat.size(), 4):
+			colliders.append({"kind": "circle", "x": flat[i], "y": flat[i + 1], "r": trunk * flat[i + 2], "tag": "tree"})
 	for i in zone.props.size():
 		for c in prop_colliders(zone.props[i]):
 			c.prop = i
@@ -385,6 +413,9 @@ const PORT_BOXES := {
 	"big_bags": [2.1, 1.0], "pallet_pile": [1.25, 1.05], "truck": [13.0, 2.6], "fishing_nets": [2.6, 1.4], "fish_crates": [2.2, 0.6], "jersey": [2.9, 0.62],
 	"container": [6.06, 2.44],
 }
+const RURAL_BOXES := {"farm_shed": [9.0, 0.5, 0.0, -3.4], "sheepfold": [18.0, 7.0], "hen_house": [2.3, 1.7], "hay_cart": [3.4, 2.0],
+	"farm_trough": [2.4, 0.8], "firewood": [1.9, 0.6], "wine_barrels": [3.2, 1.2], "beehives": [3.2, 0.8], "greenhouse": [8.2, 26.2], "chapel": [6.2, 11.6, 0.0, -0.8]}
+const RURAL_ROUND := {"farm_silo": 1.75, "windmill": 3.35, "borie": 2.15, "well": 1.15, "dung": 1.9, "scarecrow": 0.2, "signpost": 0.15, "bale": 0.72, "milk_cans": 0.5}
 const PORT_ROUND := {"silo": 3.6, "big_tank": 5.8, "light_mast": 0.7, "big_bollard": 0.42}
 
 
@@ -396,6 +427,18 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 	if PORT_BOXES.has(p.type):
 		var size: Array = PORT_BOXES[p.type]
 		out.append(_obox(c, size[0], size[1], rot, "port"))
+		return out
+	if RURAL_BOXES.has(p.type):
+		var rb: Array = RURAL_BOXES[p.type]
+		out.append(_obox(c + (rotate_local(Vector2(rb[2], rb[3]), rot) if rb.size() > 2 else Vector2.ZERO), rb[0], rb[1], rot, "farm"))
+		return out
+	if RURAL_ROUND.has(p.type):
+		out.append({"kind": "circle", "x": c.x, "y": c.y, "r": float(RURAL_ROUND[p.type]) * float(p.get("size", 1.0)), "tag": "farm"})
+		return out
+	if p.type == "barn":
+		# Grange ouverte au sud : le mur du fond, les deux pignons et les piliers.
+		for part: Array in [[0.0, -5.25, 18.0, 0.5], [-8.75, 0.0, 0.5, 10.8], [8.75, 0.0, 0.5, 10.8], [-3.0, 5.05, 0.7, 0.7], [3.0, 5.05, 0.7, 0.7]]:
+			out.append(_obox(c + rotate_local(Vector2(part[0], part[1]), rot), part[2], part[3], rot, "farm"))
 		return out
 	if PORT_ROUND.has(p.type):
 		out.append({"kind": "circle", "x": c.x, "y": c.y, "r": PORT_ROUND[p.type], "tag": "port"})
@@ -571,11 +614,16 @@ static func neighbours(z: Dictionary, d: Dictionary) -> Dictionary:
 ## Index du quartier qui contient p (0 s'il n'y en a pas).
 static func district_index(z: Dictionary, p: Vector2) -> int:
 	var list := districts_of(z)
+	var found := -1
 	for i in list.size():
 		var d: Dictionary = list[i]
 		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
-			return i
-	return 0
+			# Un village posé dans la campagne passe avant elle.
+			if d.get("inset", false):
+				return i
+			if found < 0:
+				found = i
+	return maxi(0, found)
 
 
 func is_sidewalk(p: Vector2) -> bool:
@@ -617,12 +665,24 @@ func surface_at(p: Vector2) -> String:
 			_landuse.append({"kind": String(l.kind), "poly": pts, "box": box})
 		if _landuse.is_empty():
 			_landuse.append({"kind": "", "poly": PackedVector2Array(), "box": Rect2()})
-	for l: Dictionary in _landuse:
+	if _landuse_cells.is_empty():
+		for i in _landuse.size():
+			var b: Rect2 = _landuse[i].box
+			for x in range(floori(b.position.x / 32.0), floori(b.end.x / 32.0) + 1):
+				for y in range(floori(b.position.y / 32.0), floori(b.end.y / 32.0) + 1):
+					if not _landuse_cells.has(Vector2i(x, y)):
+						_landuse_cells[Vector2i(x, y)] = []
+					_landuse_cells[Vector2i(x, y)].append(i)
+	for li: int in _landuse_cells.get(Vector2i(floori(p.x / 32.0), floori(p.y / 32.0)), []):
+		var l: Dictionary = _landuse[li]
+		if String(l.kind).begins_with("crop_") and (l.box as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, l.poly):
+			return "field"
 		if (l.box as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, l.poly):
 			match l.kind:
 				"boardwalk": return "wood"
 				"sand": return "sand"
-				"grass", "yard": return "grass"
+				"grass", "yard", "burnt": return "grass"
+				"farmyard", "gravel": return "dirt"
 	for g in zone.ground:
 		if Rect2(g.x, g.y, g.w, g.h).has_point(p):
 			match String(g.kind):
@@ -632,11 +692,15 @@ func surface_at(p: Vector2) -> String:
 	if is_curved(p):
 		if net.on_street(p):
 			return "asphalt"
+		if is_rural(p):
+			return "dirt" if net.on_street(p, 0.0, true) else "grass"
 		return "stone" if in_town(p) else "grass"
 	return "stone" if is_sidewalk(p) else "asphalt"
 
 
 var _landuse: Array = []
+## Case de 32 m → zones (indices de _landuse).
+var _landuse_cells := {}
 
 
 ## Sol de ville (rues, trottoirs, cours) ou nature au-delà (BlockFill, zone.urban).
@@ -651,7 +715,57 @@ func in_town(p: Vector2) -> bool:
 
 ## Hauteur du sol où l'on pose les pieds (trottoir compris).
 func ground_at(p: Vector2) -> float:
-	return relief_at(p) + (CURB if is_sidewalk(p) else 0.0)
+	return relief_at(p) + (curb_at(p) if is_sidewalk(p) else 0.0)
+
+
+## Hauteur du trottoir et du sol hors des rues au-dessus de la chaussée : 15 cm en ville, rien à la
+## campagne (raccord en douceur aux portes de la ville).
+func curb_at(p: Vector2) -> float:
+	var out := false
+	for r in _rural:
+		if r.has_point(p):
+			out = true
+			break
+	if not out:
+		return CURB
+	var d := INF
+	# (Le village n'est pas dans _kerbed : ses ruelles sont au ras du sol, comme les champs autour.)
+	for r in _kerbed:
+		d = minf(d, p.distance_to(Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))))
+		if d < 0.01:
+			break
+	return CURB * clampf(1.0 - d / 12.0, 0.0, 1.0)
+
+
+## Le relief, corrigé pour ce qui est modelé « posé sur un trottoir » (tout le décor) : au ras du sol à la campagne.
+func base_at(p: Vector2) -> float:
+	return relief_at(p) - CURB + curb_at(p)
+
+
+## Dans la ville proprement dite (ni campagne ni village) ? Sans campagne dans les données : partout.
+func in_city(p: Vector2) -> bool:
+	if _rural.is_empty():
+		return true
+	for r in _kerbed:
+		if r.has_point(p):
+			return true
+	return false
+
+
+## Hors de la ville et du village ?
+func is_rural(p: Vector2) -> bool:
+	for r in _town:
+		if r.has_point(p):
+			return false
+	for r in _rural:
+		if r.has_point(p):
+			return true
+	return false
+
+
+## Le quartier où l'on est (données), {} hors de la carte.
+func district(p: Vector2) -> Dictionary:
+	return districts_of(zone)[district_index(zone, p)]
 
 
 ## Hauteur du terrain nu (0 dans les anciens quartiers, plats).

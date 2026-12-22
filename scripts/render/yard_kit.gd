@@ -20,20 +20,23 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 	var b := Vector2(w.bx, w.by)
 	var length := a.distance_to(b)
 	var kind := String(w.kind)
-	var slope := absf(world.relief_at(a) - world.relief_at(b)) / maxf(0.1, length)
-	var n := maxi(1, ceili(length / (1.3 if kind == "hedge" else (2.2 if slope > 0.06 else 6.0))))
+	var slope := absf(world.base_at(a) - world.base_at(b)) / maxf(0.1, length)
+	var n := maxi(1, ceili(length / (1.3 if kind in ["hedge", "drystone"] else (2.2 if slope > 0.06 else 6.0))))
 	var step := length / n
 	var ry := -(b - a).angle()
 	var h: float = w.h
 	var roll := absi(hash(Vector2(roundf(a.x / 12.0), roundf(a.y / 12.0))))
 	for k in n:
 		var p := a.lerp(b, (k + 0.5) / n)
-		var p0 := world.relief_at(a.lerp(b, float(k) / n))
-		var p1 := world.relief_at(a.lerp(b, float(k + 1) / n))
+		var p0 := world.base_at(a.lerp(b, float(k) / n))
+		var p1 := world.base_at(a.lerp(b, float(k + 1) / n))
 		var lo := minf(p0, p1)
 		var hi := maxf(p0, p1)
 		kit.ground = lo
 		match kind:
+			"drystone":
+				PlantKit.place(kit, "drystone_%d" % (absi(hash(p)) % 2), Vector3(p.x, lo + CURB - 0.06, p.y), ry,
+					Vector3(step * 1.02, h + hi - lo, 1.0), 0.93 + float(absi(hash(p)) % 15) / 100.0)
 			"hedge":
 				PlantKit.place(kit, "hedgerow_%d" % (absi(hash(p)) % 2), Vector3(p.x, lo + CURB - 0.05, p.y), ry,
 					Vector3(step * 1.02, h + hi - lo, 1.0), 0.92 + float(absi(hash(p)) % 17) / 100.0)
@@ -94,7 +97,7 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 			var n := maxi(1, roundi(size))
 			for k in n:
 				var o := Vector2(-size / 2.0 + (k + 0.5) * size / n, 0).rotated(-ry)
-				var rel := world.relief_at(Vector2(p.x, p.y) + o) - world.relief_at(Vector2(p.x, p.y))
+				var rel := world.base_at(Vector2(p.x, p.y) + o) - world.base_at(Vector2(p.x, p.y))
 				PlantKit.place(kit, "veg_%d" % (int(p.get("crop", 0)) % 4), at + Vector3(o.x, rel, o.y), ry + (PI if k % 2 else 0.0), Vector3(size / n, 1, 1), tint)
 		"pool":
 			_pool(kit, world, p, ry)
@@ -119,7 +122,7 @@ static func _pool(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float) -> v
 	# La margelle est au niveau du point le plus haut du tour.
 	var top := 0.0
 	for q in CityGen.obox_poly(p.x, p.y, w + 0.6, d + 0.6, rad_to_deg(-ry)):
-		top = maxf(top, world.relief_at(q) - world.relief_at(c))
+		top = maxf(top, world.base_at(q) - world.base_at(c))
 	var y := CURB + top
 	for e: Array in [[0.0, -d / 2.0 - 0.18, w + 0.72, 0.36], [0.0, d / 2.0 + 0.18, w + 0.72, 0.36], [-w / 2.0 - 0.18, 0.0, 0.36, d], [w / 2.0 + 0.18, 0.0, 0.36, d]]:
 		var o := Vector2(e[0], e[1]).rotated(-ry)
