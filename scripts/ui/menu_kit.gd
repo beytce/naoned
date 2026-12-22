@@ -47,8 +47,9 @@ static func style(b: Button, bg: Color, fg: Color) -> void:
 	var focus := Hud.round_box(bg.lerp(C.ACCENT, 0.12), 14)
 	focus.border_color = C.ACCENT if bg != C.ACCENT else C.INK
 	focus.set_border_width_all(3)
-	for state in ["normal", "hover", "pressed"]:
+	for state in ["normal", "hover", "pressed", "disabled"]:
 		b.add_theme_stylebox_override(state, normal)
+	b.add_theme_color_override("font_disabled_color", fg)
 	b.add_theme_stylebox_override("focus", focus)
 
 

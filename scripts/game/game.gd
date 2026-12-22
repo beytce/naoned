@@ -2970,6 +2970,7 @@ const DECOR_BUDGET := 5000
 
 
 var _last_health := -1.0
+var _ctx := []
 func _process(delta: float) -> void:
 	var car := player.vehicle
 	# Chaque blessure se sent dans la manette (balles, coups, chutes…), plus fort si elle est grave.
@@ -3141,7 +3142,12 @@ func _process(delta: float) -> void:
 		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
 
 	# Interface
-	var ctx := [] if (menu.is_open or shop.is_open or clothes.is_open or not player.alive) else _context()
+	# Ce qu'on peut faire ici : recalculé une image sur trois (cherche parmi toutes les voitures et les gens).
+	if menu.is_open or shop.is_open or clothes.is_open or not player.alive:
+		_ctx = []
+	elif Engine.get_process_frames() % 3 == 0:
+		_ctx = _context()
+	var ctx := _ctx
 	var prompt := ""
 	if not ctx.is_empty() and Controls.last_device != "touch":
 		prompt = ("(%s) " % Controls.pad("action") if Controls.last_device == "gamepad" else "E · ") + ctx[1]
