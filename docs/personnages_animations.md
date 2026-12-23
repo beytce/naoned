@@ -255,6 +255,8 @@ Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chape
 
 **Écarts avec le plan.** Le rideau de fer, la vitrine et la passerelle, prévus au parcours témoin, sont ici. La cabine d'essayage est devenue une cabine à mi-hauteur : fermée jusqu'en haut, sa tête passait à travers. Deux anciens défauts corrigés au passage : dans toutes les boutiques les semelles s'enfonçaient de dix centimètres dans le plancher, et la tête du pilote sortait du toit des bateaux à cabine. On barre maintenant ces bateaux debout sur le pont, à une vraie roue, où l'on se voit.
 
+**Vu en filmant, pas corrigé (hors périmètre : les sols).** Quand un arbre se perce devant le joueur, le sol autour de lui perd ses nuances d'un coup, puis les retrouve. C'était déjà là avant cette étape : dans `WorldBuilder.build`, la matière percée (`_cut_mat`) ne reçoit pas la trame des sols (`ground_tex`) que reçoit `_decor_mat`. À corriger avec le feu vert du porteur.
+
 ## 7. Garanties
 
 - **Rien d'autre ne bouge.** Les commandes, la marche, les dégâts, les étoiles, les prix, les missions et la carte gardent leurs valeurs. Les vérifications automatiques doivent rester au vert.
