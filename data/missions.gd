@@ -24,6 +24,8 @@ extends RefCounted
 ## (devant la porte), « road:<quartier>:<n> » (un point de rue du quartier, n = tirage fixe),
 ## « road_away:<mètres> » (un point de rue à peu près à cette distance du joueur).
 
+const LOOKS := preload("res://data/looks.gd")
+
 const PHONE := {
 	"pivoine": {"name": "Pivoine", "gang": "lapins",
 		"look": {"skin": "#dcaa80", "shirt": "#e39aa8", "pants": "#2e3038", "hair": "#e39aa8", "hair_style": "bun", "outfit": "hoodie"},
@@ -72,7 +74,7 @@ const MISSIONS := {
 		],
 		"steps": [
 			{"kind": "knock", "at": "road:biscuit:4", "name": "Coursier lapin", "spare": true, "text": "Donne une leçon au coursier des Lapins",
-				"look": {"shirt": "#e9e6e0", "pants": "#3a4a6a", "hair": "#241e1c", "hair_style": "bunny", "outfit": "hoodie"}},
+				"look": LOOKS.LAPINS},
 			{"kind": "lose_police", "text": "Fais-toi oublier de la police"},
 		],
 		"outro": [{"who": "gaston", "text": "Les Lapins vont grincer des dents. Toi, t'es des nôtres maintenant."}],

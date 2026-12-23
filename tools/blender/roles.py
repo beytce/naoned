@@ -1,6 +1,8 @@
 # Les habitants « trois formes » (étape 40, parcours témoin) : l'agent, le Chapeau-Melon, le marchand et trois
 # passants. Mêmes règles que le héros (people.py, qui appelle ce module) : grandes masses lisses, cinq couleurs au
 # plus, un seul accessoire de rôle, porté sur la tête ou les épaules. Repère : x devant, y à sa gauche, z en haut.
+from types import SimpleNamespace
+
 from clay import *  # noqa: F403
 import figures as F
 from figures import sph, scalp, put, PARTS, CRANIUM, above, below, front, pair, BODIES, BLO, BHI
@@ -18,7 +20,9 @@ def slab(p0, half, r, k=None):
 
 # ————————————————————— Bustes —————————————————————
 
-def torsos(bk):
+def tailor(bk):
+	"""Les outils du tailleur pour une carrure : le corps, et de quoi l'habiller."""
+	t = SimpleNamespace()
 	body, chest = chest_of(bk)
 	S = lambda f, tris=900, step=0.0105, lo=BLO, hi=BHI: sculpt(f, lo, hi, step, tris)
 
@@ -30,12 +34,20 @@ def torsos(bk):
 	def ring(z, h, t, k=0.014):
 		return both(shell(body, -0.01, t), lambda p: np.abs(p[..., 2] - z) - h, k)
 	pelvis = union(both(grow(body, 0.012), below(0.47), 0.01), mirror(sphere((0, 0.078, 0.35), 0.082)), k=0.03)
-	P = lambda: ("pants", S(pelvis, 340))
-	neck = ("skin", S(union(cone((-0.012, 0, 0.77), (-0.02, 0, 0.93), 0.066, 0.068), both(body, above(0.72)), k=0.03), 220))
 	near = [F.HEAD_A.mirrored().moved(0, 0, 1.1)]
-	done = lambda name, pieces: put("torso_%s_%s_c" % (name, bk), pieces, near, 0.2, 0.8)
-	at = lambda f, y, z: hit(f, np.array([float(y)]), np.array([float(z)]))[0]
-	collar = lambda R=0.108, r=0.026, z=0.845: both(cut(torus((-0.012, 0, z), R, r, (0.26, 0, 1), 0.98, 1.1), lambda p: np.maximum(np.abs(p[..., 1]) - 0.03, 0.03 - p[..., 0]), 0.012), below(0.9), 0.01)
+	t.body, t.chest, t.S, t.wear, t.ring, t.pelvis = body, chest, S, wear, ring, pelvis
+	t.P = lambda: ("pants", S(pelvis, 340))
+	t.neck = lambda: ("skin", S(union(cone((-0.012, 0, 0.77), (-0.02, 0, 0.93), 0.066, 0.068), both(body, above(0.72)), k=0.03), 220))
+	t.done = lambda name, pieces: put("torso_%s_%s_c" % (name, bk), pieces, near, 0.2, 0.8)
+	t.at = lambda f, y, z: hit(f, np.array([float(y)]), np.array([float(z)]))[0]
+	t.collar = lambda R=0.108, r=0.026, z=0.845: both(cut(torus((-0.012, 0, z), R, r, (0.26, 0, 1), 0.98, 1.1), lambda p: np.maximum(np.abs(p[..., 1]) - 0.03, 0.03 - p[..., 0]), 0.012), below(0.9), 0.01)
+	return t
+
+
+def torsos(bk):
+	t = tailor(bk)
+	body, chest, S, wear, ring, P, done, at, collar = t.body, t.chest, t.S, t.wear, t.ring, t.P, t.done, t.at, t.collar
+	neck = t.neck()
 
 	# — Agent : chemise épaisse, gros ceinturon et son étui, insigne, cravate, radio à l'épaule gauche.
 	sh = wear(0.03, 0.37, 0.018)
@@ -149,10 +161,10 @@ def limbs():
 	arm = cone((0, 0, 0), (0.026, 0.004, -0.14), 0.052, 0.034)
 	bare = A(union(arm, hand_of(), k=0.016), 640, (-0.09, -0.09, -0.31), (0.13, 0.09, 0.07), 0.0072, red)
 	sides("fore_bare", [("skin", bare)])
-	roll = both(cone((0.0, 0, 0.02), (0.012, 0.002, -0.045), 0.072, 0.066), lambda p: np.abs(p[..., 2] + 0.012) - 0.034, 0.02)
+	roll = both(union(cone((0.0, 0, 0.02), (0.012, 0.002, -0.05), 0.079, 0.071), sphere((0, 0, 0.0), 0.078), k=0.01), lambda p: np.maximum(-0.056 - p[..., 2], p[..., 2] - 0.07), 0.018)
 	sides("fore_roll", [("skin", bare), ("rib", A(roll, 260))])
 	puff = both(cone((0, 0.004, 0.0), (0, -0.012, -0.095), 0.078, 0.08), above(-0.085), 0.016)
-	sides("upper_short", [("cloth", A(puff, 260)), ("skin", A(cone((0, -0.006, -0.05), (0, -0.02, -0.15), 0.054, 0.05), 180))])
+	sides("upper_short", [("cloth", A(puff, 260)), ("skin", A(cone((0, -0.006, -0.05), (0, -0.018, -0.146), 0.054, 0.04), 180))])
 	Lg = lambda f, tris, step=0.009: sculpt(f, (-0.14, -0.14, -0.26), (0.2, 0.14, 0.12), step, tris)
 	put("thigh_bare_c", [("skin", Lg(cone((0, 0, 0.0), (0.003, 0, -0.17), 0.068, 0.056), 200))], dist=0.1, strength=0.6)
 	put("shin_bare_c", [("skin", Lg(union(cone((0, 0, 0.0), (-0.002, 0, -0.15), 0.055, 0.042), ellipsoid((-0.01, 0, -0.06), (0.05, 0.05, 0.06)), k=0.02), 240))], dist=0.1, strength=0.6)
@@ -196,9 +208,10 @@ def under(long):
 	L = []
 	if long:
 		for s in (1, -1):
-			for az in (88, 114, 140, 166):
-				x0, y0, _ = sph(s * az, 0, 1.06)
-				L.append(lock([sph(s * az, 4, 0.96), (x0 * 1.02, y0 * 1.02, -0.03), (x0 * 1.08, y0 * 1.08, -0.16), (x0 * 0.94, y0 * 0.94, -0.3)], 0.1, n=9, tip=0.45, peak=0.5))
+			# Au ras de la joue devant, plus fourni derrière, le bout qui rentre sous la mâchoire.
+			for az, r, z1 in ((86, 0.062, -0.27), (108, 0.082, -0.32), (134, 0.09, -0.34), (163, 0.092, -0.35)):
+				x0, y0, _ = sph(s * az, 0, 1.03)
+				L.append(lock([sph(s * az, 8, 0.96), (x0 * 1.04, y0 * 1.04, -0.03), (x0 * 1.05, y0 * 1.05, -0.17), (x0 * 0.82, y0 * 0.82, z1)], r, n=9, tip=0.24, peak=0.45))
 	else:
 		for az in (112, 146, 180, 214, 248):
 			L.append(lock([sph(az, 20, 1.0), sph(az, 0, 1.1), sph(az + 4, -26, 1.07), sph(az + 6, -42, 1.12)], 0.084, n=9, tip=0.16))

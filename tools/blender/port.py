@@ -1186,7 +1186,7 @@ def buoy():
 
 
 # ———————————————————————— Tenue des dockers ————————————————————————
-# Mêmes repères que characters.py : avant en +x ; hair_* dans le repère de la tête, le reste dans
+# Mêmes repères que figures.py : avant en +x ; hair_* dans le repère de la tête, le reste dans
 # celui du corps (sol) ; clipboard et carry_crate se tiennent devant la poitrine.
 
 def docker_gear():

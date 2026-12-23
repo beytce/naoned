@@ -17,12 +17,12 @@ const WALK := 6.4
 const RUN := 9.4
 
 ## Étape 40 : blouson bleu pétrole sur marinière, jean sombre retroussé, baskets brique, et sa signature, un foulard
-## garance noué sur la nuque (« neck », « » : sans). « clay » : figurine en pâte mate, en grandes masses (people.py).
+## garance noué sur la nuque (« neck », « » : sans).
 const LOOK := {
 	"skin": "#d9a077", "shirt": "#5ec4b6", "pants": "#2c3448", "hair": "#22150f",
 	"hair_style": "masses", "hair_base": "masses", "scale": 1.0,
 	"outfit": "jacket", "coat": "#153f49", "under": "#efe6d2", "under_pattern": "stripe", "shoes": "#7a2f26", "legs": "cuff",
-	"head": "j", "eyes": "set", "iris": "#5f7f94", "brows": "set", "mouth": "set", "neck": "#b3322a", "clay": true,
+	"head": "j", "eyes": "set", "iris": "#5f7f94", "brows": "set", "mouth": "set", "neck": "#b3322a",
 }
 ## Quelques affaires pour commencer : tee-shirt blanc, sweat gris, pantalon noir, bermuda beige,
 ## baskets blanches, casquette marine.

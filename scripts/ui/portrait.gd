@@ -44,12 +44,11 @@ func show_look(look: Dictionary, masked := false) -> void:
 		_model.queue_free()
 	_model = CharacterModel.new(look)
 	_model.set_mask(masked)
-	if _model.clay:
-		# Le héros garde sa posture et respire, sans gestes qui cacheraient ce qu'on essaie.
-		_model.supple = true
-		_model.vital().calm = false
+	# Il garde sa posture et respire, sans gestes qui cacheraient ce qu'on essaie.
+	_model.supple = true
+	_model.vital().calm = false
 	_view.add_child(_model)
-	for i in (20 if _model.clay else 0):
+	for i in 20:
 		_model.animate(0.0, 0.05)
 	_place(0.0)
 

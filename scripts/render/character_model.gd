@@ -18,21 +18,21 @@ const XRAY_SHADER := preload("res://scripts/render/figure_ghost.gdshader")
 
 ## Matières du shader (voir figure.gdshader) selon le nom donné dans Blender.
 const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny": 3, "metal": 5, "gold": 5, "button": 3, "eye": 9, "iris": 9, "stubble": 12, "fade": 1,
-	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "tail": 0, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "hat": 0}
+	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "tail": 0, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "steel": 5, "pearl": 3, "lamp": 4, "hat": 0}
 ## Couleurs fixes ; les autres viennent de l'apparence.
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
-	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "canvas": "#6b6350", "note": "#7fa37a", "paper": "#cfa978"}
+	"inner": "#d98d9c", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "canvas": "#6b6350", "note": "#7fa37a", "paper": "#cfa978",
+	"steel": "#aeb3ba", "tape": "#d9b03c", "line2": "#2b2620", "pearl": "#f0e6d6", "green": "#3f7a4c", "lamp": "#ffe9b0"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
 const HAIR_ALIAS := {"short": "crop"}
-const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet"]
-const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "overalls", "apron", "uniform", "vest", "tank"]
+const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet", "commando", "customs"]
+const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "overalls", "apron", "uniform", "vest", "tank", "hivis", "hoodup", "bomber"]
 ## Manches de chaque tenue : [haut du bras, avant-bras, matière des manches].
-const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
-	"coat": ["thick", "coat", "cloth2"], "suit": ["long", "suit", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
-	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
-## Figurines refaites (étape 40) : manches longues gonflées, manches roulées du marchand, manches courtes de la robe.
-const SLEEVES_CLAY := {"uniform": ["thick", "rib", "cloth"], "suit": ["thick", "rib", "cloth"], "apron": ["thick", "roll", "cloth"], "coat": ["thick", "rib", "cloth2"]}
+const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["thick", "roll", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
+	"coat": ["thick", "rib", "cloth2"], "suit": ["thick", "rib", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
+	"apron": ["thick", "roll", "cloth"], "uniform": ["thick", "rib", "cloth"], "vest": ["thick", "rib", "cloth"], "tank": ["bare", "bare", "cloth"],
+	"hivis": ["thick", "roll", "cloth"], "hoodup": ["thick", "rib", "cloth"], "bomber": ["thick", "rib", "cloth2"]}
 const HIP := Vector3(0, 0.36 * SQUAT, 0.082 * STOUT)
 const SHOULDER := Vector3(0, 0.752 * SQUAT, 0.178 * STOUT)
 ## Longueurs des segments : cuisse, mollet, bras, avant-bras.
@@ -88,12 +88,8 @@ var _time := randf() * 20.0
 static var _merged := {}
 static var _mat_plain: ShaderMaterial
 static var _mat_xray: ShaderMaterial
-## Les mêmes en pâte mate (étape 40).
-static var _clay_plain: ShaderMaterial
-static var _clay_xray: ShaderMaterial
-## Navigateur seulement : les mêmes, pour les pièces au repos (voir _move_piece).
+## Navigateur seulement : la même, pour les pièces au repos (voir _move_piece).
 static var _plain_still: ShaderMaterial
-static var _clay_still: ShaderMaterial
 static var _sky := Color(0.72, 0.84, 0.95)
 
 ## Bras et jambes allongés pour atteindre un guidon ou des pédales (voir _bend).
@@ -109,8 +105,6 @@ const SWAY_BY_SPEED := 0.013
 const SWAY_STIFF := 150.0
 const SWAY_DAMP := 11.0
 var _hem := 0.45
-## Étape 40 : figurine refaite (« clay » dans l'apparence) : pâte mate, pièces « _c » de people.py quand elles existent.
-var clay := false
 ## Foulard : le nœud est l'origine des pans, qui se couchent dans le vent (voir FigureLife).
 const KNOT := {"m": Vector3(-0.175, 0.836, -0.012), "b": Vector3(-0.205, 0.836, -0.012), "f": Vector3(-0.155, 0.836, -0.012)}
 var tails: MeshInstance3D
@@ -145,13 +139,14 @@ var _hides_hair := false
 var pieces: Array = []
 
 
+## Les pièces sont celles de people_kit.glb (« _c », étape 40) quand elles existent, sinon les anciennes.
 ## look : {skin, shirt, pants, hair, hair_style, scale, outfit?, coat?, tie?, shoes?, backpack?, bag?, phone?, build?}
 ## et le visage : {head: a…e, eyes, iris, brows, mouth, beard, glasses: true/"round"/"square"/"shades"},
+## gear : outils de métier portés sur lui (« tape », « pencil »… : gear_* et headgear_*) ; torch : une lampe en main gauche ;
 ## la silhouette : {body: m/b/f, hat, hat_hair: "long", legs: pants/cuff/wide/shorts/bare, footwear, pattern: stripe/checks/dots}.
 ## xray : visible à travers les murs.
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
-	clay = look.get("clay", false)
 	role = look.get("role", "")
 	add_child(pivot)
 	pivot.add_child(body)
@@ -176,7 +171,9 @@ func _init(look: Dictionary, xray := false) -> void:
 		kinds["cloth"] = {"stripe": 6, "checks": 10, "dots": 11}.get(pattern, 0)
 	if look.get("denim", pants.b > pants.r * 1.15):
 		kinds["pants"] = 7
-	if outfit in ["jacket", "vest"]:
+	if outfit == "bomber":
+		colors["rib"] = coat.darkened(0.3)
+	elif outfit in ["jacket", "vest"]:
 		# Sous le blouson, un maillot (marinière si « under_pattern »).
 		colors["rib"] = coat.darkened(0.2)
 		if outfit == "jacket":
@@ -223,17 +220,28 @@ func _init(look: Dictionary, xray := false) -> void:
 		if _plain_still:
 			_dress(self, _material())
 
+	# — Outils de métier (étape 40) —
+	var tools: Array = look.get("gear", [])
+	var gear_colors := colors.duplicate()
+	gear_colors["band"] = Color(look.get("gear_color", "#a8433a"))
+	gear_colors["tie"] = Color(look.get("gear_color", "#a8433a"))
+	for t: String in tools:
+		if PlantKit.has("gear_%s_%s" % [t, shape]):
+			_mesh(body, ["gear_%s_%s" % [t, shape]], gear_colors, {}, TRUNK)
+		else:
+			_mesh(head, ["headgear_" + t], gear_colors, {})
+
 	# — Bras —
-	var sl: Array = SLEEVES_CLAY.get(outfit, SLEEVES[outfit]) if clay else SLEEVES[outfit]
+	var sl: Array = SLEEVES[outfit]
 	var sleeve: Color = coat if sl[2] == "cloth2" else shirt
 	var arm_colors := colors.duplicate()
 	arm_colors["cloth"] = sleeve
-	arm_colors["rib"] = Color("#e9e0cc") if clay and outfit == "suit" else sleeve.darkened(0.2)
+	arm_colors["rib"] = Color("#e9e0cc") if outfit == "suit" else sleeve.darkened(0.2)
 	var arm_kinds := kinds.duplicate()
 	if outfit == "jacket":
 		arm_kinds.erase("cloth")
 	_spread = {"b": 0.2, "f": -0.05}.get(shape, 0.06)
-	if outfit in ["coat", "hoodie", "jacket", "vest"]:
+	if outfit in ["coat", "hoodie", "jacket", "vest", "bomber", "hoodup"]:
 		_spread += 0.05
 	for t: Array in [[arm_l, fore_l, -1.0, "l"], [arm_r, fore_r, 1.0, "r"]]:
 		var arm: Node3D = t[0]
@@ -261,7 +269,7 @@ func _init(look: Dictionary, xray := false) -> void:
 	match style:
 		"bowler":
 			hc.merge({"hat": Color(look.get("hat", "#26222c")), "band": Color(look.get("band", "#6e3a44"))}, true)
-		"beret":
+		"beret", "commando":
 			hc["cloth2"] = Color(look.get("cap", look.get("coat", "#3f4a6a")))
 			hc["rib"] = Color(hc["cloth2"]).darkened(0.35)
 			hk["cloth2"] = 8
@@ -274,35 +282,46 @@ func _init(look: Dictionary, xray := false) -> void:
 			hk = {"cloth2": 8, "white": 8}
 		"scarf":
 			hc["cloth2"] = Color(look.get("cap", "#b8433f"))
-			hk["cloth2"] = 11 if look.get("scarf_dots", true) else 0
+			hk["cloth2"] = 11 if look.get("scarf_dots", false) else 0
 		"helmet":
 			# Casque de chantier (docker), modelé avec le port.
-			hc["hat"] = Color(look.get("helmet", "#e9b83a"))
+			hc["hat"] = Color(look.get("helmet", "#d9a33c"))
+			hc["band"] = Color(hc["hat"]).darkened(0.45)
+		"customs":
+			hc["band"] = Color(look.get("band", "#8d2f2f"))
+			hc["shiny"] = Color("#181b20")
 		"police":
 			hc["cloth"] = Color(look.get("cap", shirt))
 			hc["cloth2"] = Color("#1d2233")
 			hc["metal"] = Color("#e2c063")
-	if style in HATS and look.get("hat_hair", "") == "long" and PlantKit.has("hair_%s_long" % style):
+	if style in HATS and look.get("hat_hair", "") == "long" and has_piece("hair_%s_long" % style):
 		style += "_long"
-	if not PlantKit.has("hair_" + style):
+	if not has_piece("hair_" + style):
 		style = "tousled"
 	_hair = Node3D.new()
 	head.add_child(_hair)
 	_locks = _mesh(_hair, ["hair_" + style], hc, hk)
 	# Masque (étape 17) : posé sur la tête, visible seulement quand on le met (set_mask).
 	var mask: String = look.get("mask", "")
-	if mask != "" and PlantKit.has("mask_" + mask):
+	var made := "mask_%s_%s" % [mask, look.get("head", "a")]
+	if not has_piece(made):
+		made = "mask_" + mask
+	if mask != "" and has_piece(made):
 		_mask = Node3D.new()
 		_mask.visible = false
 		_hides_hair = mask == "balaclava"
 		head.add_child(_mask)
 		var mc := Color(look.get("mask_color", "#2e2f35"))
-		_mesh(_mask, ["mask_" + mask], {"cloth": mc, "trim": mc.lightened(0.3), "gold": Color("#d8b45a")}, {"cloth": 8 if mask == "balaclava" else 0})
+		_mesh(_mask, [made], {"cloth": mc, "trim": mc.lightened(0.3), "gold": Color("#d8b45a")}, {"cloth": 8 if mask == "balaclava" else 0})
 	if look.get("phone", false):
 		_phone = Node3D.new()
 		_phone.position = Vector3(0.0, 0.12, 0)
 		fore_r.add_child(_phone)
 		_mesh(_phone, ["phone_0"], {"case": Color("#2f2a3a"), "screen": Color("#8fd6ff")}, {})
+	if look.get("torch", false):
+		# La lampe est dans la main gauche : la droite reste libre.
+		var torch := _mesh(fore_l, ["torch_0"], {}, {})
+		torch.position = Vector3(0.03, -0.215, 0.0) * 0.95
 	if look.get("clipboard", false):
 		_mesh(body, ["clipboard_0"], GEAR_COLORS, {}, TRUNK)
 		pose = "check"
@@ -329,11 +348,7 @@ var gaze := Vector2.ZERO
 ## Expression : "" (normale), "fear" (peur), "angry" (colère), "ko" (assommé), "pain" (coup reçu), "effort" (il frappe). Le visage est remodelé
 ## avec les yeux, sourcils et bouche qui vont avec ; un seul nouveau visage assemblé par image.
 var expression := ""
-const EXPRESSIONS := {"fear": {"eyes": "open", "brows": "worried", "mouth": "frown"},
-	"angry": {"brows": "stern", "mouth": "frown"}, "ko": {"eyes": "half", "mouth": "flat"},
-	"pain": {"eyes": "half", "brows": "stern", "mouth": "frown"}, "effort": {"brows": "stern"}}
-## Pour le regard décidé (yeux « set », étape 40) : les mêmes traits, déformés.
-const EXPRESSIONS_SET := {"fear": {"eyes": "setwide", "brows": "setfear", "mouth": "setopen"}, "angry": {"brows": "setangry", "mouth": "setgrit"},
+const EXPRESSIONS := {"fear": {"eyes": "setwide", "brows": "setfear", "mouth": "setopen"}, "angry": {"brows": "setangry", "mouth": "setgrit"},
 	"ko": {"eyes": "setshut", "mouth": "set"}, "pain": {"eyes": "setshut", "brows": "setangry", "mouth": "setgrit"},
 	"effort": {"brows": "setangry", "mouth": "setgrit"}}
 static var _face_frame := -1
@@ -341,7 +356,7 @@ static var _face_frame := -1
 
 func _face_parts(expr: String) -> Array:
 	var h: String = _look.get("head", "a")
-	var f: Dictionary = (EXPRESSIONS_SET if _look.get("eyes", "") == "set" else EXPRESSIONS).get(expr, {})
+	var f: Dictionary = EXPRESSIONS.get(expr, {})
 	var out := ["head_" + h, "eyes_%s_%s" % [f.get("eyes", _look.get("eyes", "open")), h],
 		"brows_%s_%s" % [f.get("brows", _look.get("brows", "soft")), h], "mouth_%s_%s" % [f.get("mouth", _look.get("mouth", "smile")), h]]
 	if String(_look.get("beard", "")) != "":
@@ -452,10 +467,13 @@ func set_mask(on: bool) -> void:
 		_hair.visible = not (on and _hides_hair)
 
 
+static func has_piece(id: String) -> bool:
+	return PlantKit.has(id + "_c") or PlantKit.has(id)
+
+
 ## Assemble des pièces en un seul maillage. colors : matériau → couleur ; kinds : matériau → matière.
 func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary, stretch := Vector3.ONE) -> MeshInstance3D:
-	if clay:
-		names = names.map(func(n: String) -> String: return n + "_c" if PlantKit.has(n + "_c") else n)
+	names = names.map(func(n: String) -> String: return n + "_c" if PlantKit.has(n + "_c") else n)
 	pieces.append_array(names)
 	var key := "%s|%.2f" % [",".join(names), snappedf(_rhythm, 0.25)]
 	var used := {}
@@ -479,9 +497,15 @@ func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary, 
 	return mi
 
 
+## Matières sans couleur, rencontrées en assemblant (les essais vérifient qu'il n'y en a pas).
+static var strays := {}
+
+
 static func _color_of(m: String, colors: Dictionary) -> Color:
 	if colors.has(m):
 		return colors[m]
+	if not FIXED.has(m):
+		strays[m] = true
 	return Color(FIXED.get(m, "#888888"))
 
 
@@ -557,33 +581,24 @@ func _material() -> ShaderMaterial:
 		var ghost := ShaderMaterial.new()
 		ghost.shader = XRAY_SHADER
 		_mat_xray.next_pass = ghost
-		_clay_plain = _mat_plain.duplicate() as ShaderMaterial
-		_clay_xray = _mat_xray.duplicate() as ShaderMaterial
-		for m: ShaderMaterial in [_clay_plain, _clay_xray]:
-			m.set_shader_parameter("clay", 1.0)
+		for m: ShaderMaterial in [_mat_plain, _mat_xray]:
 			m.set_shader_parameter("deep", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 			var still := Shader.new()
 			still.code = marked.code.replace("#include", "#define STILL\n#include")
 			_plain_still = _mat_plain.duplicate() as ShaderMaterial
-			_clay_still = _clay_plain.duplicate() as ShaderMaterial
 			_plain_still.shader = still
-			_clay_still.shader = still
 		set_sky(_sky)
 	if _plain_still and not _xray and tails == null:
-		return _clay_still if clay else _plain_still
-	if clay:
-		return _clay_xray if _xray else _clay_plain
+		return _plain_still
 	return _mat_xray if _xray else _mat_plain
 
 
 ## Donne à une pièce ce qui la déforme (figure_move.gdshaderinc). Dans le navigateur, une pièce au repos rend sa place.
 func _move_piece(piece: MeshInstance3D, v: Vector4) -> void:
 	if _plain_still and not _xray and tails == null:
-		var at_rest := _clay_still if clay else _plain_still
-		var moving := _clay_plain if clay else _mat_plain
-		if piece.material_override == at_rest or piece.material_override == moving:
-			piece.material_override = at_rest if Vector3(v.x, v.y, v.z).length_squared() < 1e-6 else moving
+		if piece.material_override == _plain_still or piece.material_override == _mat_plain:
+			piece.material_override = _plain_still if Vector3(v.x, v.y, v.z).length_squared() < 1e-6 else _mat_plain
 	piece.set_instance_shader_parameter("sway", v)
 
 
@@ -631,7 +646,7 @@ func _mute(n: Node) -> void:
 static func set_sky(c: Color) -> void:
 	_sky = c
 	if _mat_plain:
-		for m: ShaderMaterial in [_mat_plain, _mat_xray, _clay_plain, _clay_xray, _plain_still, _clay_still]:
+		for m: ShaderMaterial in [_mat_plain, _mat_xray, _plain_still]:
 			if m == null:
 				continue
 			m.set_shader_parameter("sky", c)
@@ -681,7 +696,7 @@ func hands() -> FigureTasks:
 
 ## Le héros, et les habitants refaits (« role ») : posture, regard, petits gestes (FigureLife).
 var alive: bool:
-	get: return supple and clay or role != ""
+	get: return supple or role != ""
 var role := ""
 var _hands_up := false
 ## Il a déjà eu une arme : FigureActs la sort, la porte et la range, comme pour le héros.
@@ -1007,7 +1022,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
 	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
-	if alive and clay:
+	if alive:
 		body.position.x = 0.0
 		body.position.z = 0.0
 	if supple:

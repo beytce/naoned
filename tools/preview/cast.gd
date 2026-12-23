@@ -1,16 +1,36 @@
 extends SceneTree
-## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|row|game|idle|face|roll> <sortie.png> [rôle,rôle…]
+## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|row|game|idle|act|face|roll> <sortie.png> [rôle,rôle…]
 ## ou -- hands <sortie.png> <geste,geste…> [rôle] [angle] : chaque geste utile (FigureTasks) en trois instants.
+
+const CLOTHES := preload("res://data/clothes.gd")
+const SALON := preload("res://data/salon.gd")
 
 var cam := Camera3D.new()
 
 
+## Tous les rôles : les équipes (deux visages chacune), les personnages nommés (par leur nom), vingt passants (p0 … p19).
 static func looks() -> Dictionary:
 	var L := Npc.LOOKS
 	var r := RandomNumberGenerator.new()
 	r.seed = 11
-	return {"hero": Player.LOOK, "police": L.officer(1, L.POLICE), "police2": L.officer(4, L.POLICE), "melon": L.member(r, L.MELON), "melon2": L.member(r, L.MELON), "keeper": L.NAMED["Monsieur Nougat"],
-		"lady": L.WALKERS[0], "elder": L.WALKERS[1], "young": L.WALKERS[2]}
+	var out := {"hero": Player.LOOK, "police": L.officer(1, L.POLICE), "police2": L.officer(4, L.POLICE), "melon": L.member(r, L.MELON), "melon2": L.member(r, L.MELON),
+		"lapin": L.member(r, L.LAPINS), "lapin2": L.member(r, L.LAPINS), "vigile": L.member(r, L.VIGILES), "vigile2": L.member(r, L.VIGILES),
+		"douanier": L.officer(2, L.CUSTOMS), "douanier2": L.officer(3, L.CUSTOMS), "docker": L.docker(0), "docker2": L.docker(1), "docker3": L.docker(2),
+		"marin": L.member(r, L.SAILORS[0]), "marin2": L.member(r, L.SAILORS[1]), "marin3": L.member(r, L.SAILORS[2]),
+		"marchand": L.worker(r, "apron", "sunhat"), "marchand2": L.worker(r, "apron", "scarf"), "cueilleur": L.worker(r, "overalls", "sunhat"),
+		"keeper": L.NAMED["Monsieur Nougat"], "lady": L.WALKERS[0], "elder": L.WALKERS[1], "young": L.WALKERS[2]}
+	out.merge(L.NAMED)
+	for i in 20:
+		out["p%d" % i] = L.random(r)
+	# Le héros devant l'armoire et chez le coiffeur : « top3 », « hat5 », « hair12 », « beard4 », « eyes2 »…
+	for sec: Dictionary in CLOTHES.SECTIONS:
+		for m in sec.models.size():
+			var c: int = (m * 3 + 4) % maxi(1, sec.colors.size())
+			out[sec.id + str(m)] = CLOTHES.apply(Player.LOOK, sec.id, m, c)
+	for sec: Dictionary in SALON.HAIR_SECTIONS + SALON.FACE_SECTIONS:
+		for m in sec.models.size():
+			out[sec.id + str(m)] = SALON.apply(Player.LOOK, sec.id, m)
+	return out
 
 
 func _initialize() -> void:
@@ -49,7 +69,7 @@ func _run() -> void:
 	root.add_child(post)
 	await process_frame
 	var all := looks()
-	var who: Array = Array(args[2].split(",")) if args.size() > 2 else all.keys()
+	var who: Array = Array(args[2].replace("_", " ").split(",")) if args.size() > 2 else all.keys().slice(0, 12)
 	match args[0]:
 		"turn", "face":
 			var angles := [80.0, 35.0, -90.0] if args[0] == "turn" else [80.0, 45.0]
@@ -59,9 +79,12 @@ func _run() -> void:
 			cam.size = 9.0 if args[0] == "turn" else 5.6
 			_aim(0.62)
 		"row":
+			# Par rangées de huit.
+			var rows := ceili(who.size() / 8.0)
 			for i in who.size():
-				_person(all[who[i]], Vector3((i - (who.size() - 1) / 2.0) * 1.9, 0, 0), 68.0)
-			cam.size = 3.3
+				var n := mini(8, who.size() - i / 8 * 8)
+				_person(all[who[i]], Vector3((i % 8 - (n - 1) / 2.0) * 1.95, 0, (i / 8 - (rows - 1) / 2.0) * 4.6), 68.0)
+			cam.size = maxf(3.3 + (rows - 1) * 2.7, minf(8, who.size()) * 1.95 / 2.35)
 			_aim(0.5)
 			cam.v_offset = 0.33
 		"game":
@@ -85,6 +108,18 @@ func _run() -> void:
 						for k in int(60 * [0.45, 0.8][t]):
 							m.animate(0.0, 1.0 / 60.0)
 			cam.size = 2.75 * who.size()
+			_aim(0.7)
+		"act":
+			# Un petit geste d'attente en six instants, par rôle : docker:brow,vigile:neck…
+			for i in who.size():
+				var one: PackedStringArray = who[i].split(":")
+				for t in 6:
+					var m := _person(all[one[0]], Vector3((t - 2.5) * 2.0, 0, (i - (who.size() - 1) / 2.0) * 3.2), 55.0)
+					m.vital().begin(one[1])
+					var d: Array = FigureLife.DATA.IDLE[one[1]]
+					for k in int(60.0 * (d[0] + d[1] + d[2]) * (t + 0.5) / 6.0):
+						m.animate(0.0, 1.0 / 60.0)
+			cam.size = 2.6 * who.size() + 0.4
 			_aim(0.7)
 		"roll":
 			# La roulade, image par image, de profil.
@@ -168,11 +203,12 @@ func _crate(m: CharacterModel, k: float) -> void:
 
 func _person(look: Dictionary, at: Vector3, deg: float) -> CharacterModel:
 	var m := CharacterModel.new(look)
-	m.supple = not look.has("role")
+	m.supple = look.get("role", "") == ""
 	m.position = at
 	m.rotation.y = deg_to_rad(deg - 180.0 if deg < 0.0 else deg - 180.0 + 180.0) - PI
 	m.rotation.y = -deg_to_rad(deg)
 	root.add_child(m)
+	m.set_mask(true)
 	m.vital().calm = false
 	for i in 50:
 		m.animate(0.0, 1.0 / 60.0)

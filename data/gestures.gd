@@ -100,16 +100,18 @@ const IDLE_EVERY := [5.0, 9.0]
 const IDLE := {"scarf": [0.2, 0.8, 0.3], "look": [0.25, 1.3, 0.3], "hips": [0.25, 2.2, 0.3], "cuff": [0.2, 0.9, 0.25],
 	"toe": [0.2, 0.9, 0.25], "shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2],
 	"radio": [0.15, 1.1, 0.25], "belt": [0.2, 0.7, 0.25], "lapel": [0.2, 0.8, 0.25], "knuckles": [0.2, 0.7, 0.25], "wipe": [0.25, 1.9, 0.3],
-	"lock": [0.2, 0.7, 0.25], "ache": [0.3, 1.1, 0.35], "nod": [0.2, 2.0, 0.3], "watch": [0.2, 1.0, 0.25]}
+	"lock": [0.2, 0.7, 0.25], "ache": [0.3, 1.1, 0.35], "nod": [0.2, 2.0, 0.3], "watch": [0.2, 1.0, 0.25],
+	"bounce": [0.15, 1.4, 0.25], "neck": [0.25, 1.3, 0.3], "sweep": [0.35, 2.2, 0.35], "brow": [0.25, 0.9, 0.3], "wring": [0.2, 1.4, 0.25], "measure": [0.25, 1.4, 0.3],
+	"snip": [0.2, 1.2, 0.25], "inspect": [0.3, 1.7, 0.3], "tap": [0.2, 1.1, 0.2], "rub": [0.2, 1.1, 0.25], "call": [0.2, 1.3, 0.3]}
 const IDLE_CUT := 0.08
 
 ## Regard : les yeux partent d'abord, la tête suit (degrés au plus, à l'arrêt et en marchant).
 const GAZE_TURN := 60.0
 const GAZE_WALK := 32.0
 
-# ————————————————————————— Étape 40 : les rôles du parcours témoin —————————————————————————
+# ————————————————————————— Étape 40 : les rôles —————————————————————————
 
-## Chaque rôle a sa posture (rest : où vont ses mains quand il ne fait rien ; lean : buste, + en arrière, degrés ;
+## Chaque habitant a un rôle (data/looks.gd), chaque rôle sa posture (rest : où vont ses mains quand il ne fait rien ; lean : buste, + en arrière, degrés ;
 ## chin : menton, + levé ; feet : écart des pieds) et ses petits gestes d'attente.
 const ROLES := {
 	"police": {"rest": "belt", "lean": 2.0, "chin": 2.0, "feet": 1.25, "idle": ["look", "radio", "belt", "look"]},
@@ -118,6 +120,25 @@ const ROLES := {
 	"lady": {"rest": "bag", "lean": 1.0, "chin": 0.0, "feet": 0.6, "idle": ["look", "lock", "watch"]},
 	"elder": {"rest": "sides", "lean": -9.0, "chin": 6.0, "feet": 0.9, "idle": ["look", "ache", "watch"]},
 	"young": {"rest": "pockets", "lean": -3.0, "chin": -2.0, "feet": 1.0, "idle": ["nod", "toe", "look"]},
+	# Bandes et uniformes.
+	"rabbit": {"rest": "belly", "lean": -9.0, "chin": -6.0, "feet": 1.15, "idle": ["bounce", "look", "toe"]},
+	"guard": {"rest": "arms", "lean": 3.0, "chin": 1.0, "feet": 1.4, "idle": ["look", "neck"]},
+	"customs": {"rest": "torch", "lean": -2.0, "chin": 1.0, "feet": 1.25, "idle": ["sweep", "look", "sweep"]},
+	"docker": {"rest": "straps", "lean": 5.0, "chin": 3.0, "feet": 1.3, "idle": ["brow", "ache", "look"]},
+	# Métiers.
+	"farmer": {"rest": "straps", "lean": 4.0, "chin": 3.0, "feet": 1.2, "idle": ["brow", "look", "ache"]},
+	"mechanic": {"rest": "hips", "lean": 2.0, "chin": 1.0, "feet": 1.25, "idle": ["wring", "look", "knuckles"]},
+	"tailor": {"rest": "counter", "lean": -3.0, "chin": 3.0, "feet": 0.8, "idle": ["measure", "look", "lock"]},
+	"barber": {"rest": "counter", "lean": -1.0, "chin": 5.0, "feet": 0.9, "idle": ["snip", "look"]},
+	"gunsmith": {"rest": "counter", "lean": 1.0, "chin": 0.0, "feet": 1.25, "idle": ["look", "wipe", "neck"]},
+	"jeweler": {"rest": "counter", "lean": -6.0, "chin": 2.0, "feet": 0.8, "idle": ["inspect", "wipe", "look"]},
+	"clerk": {"rest": "counter", "lean": -2.0, "chin": 2.0, "feet": 0.8, "idle": ["tap", "look", "watch"]},
+	"director": {"rest": "crossed", "lean": 3.0, "chin": 3.0, "feet": 1.0, "idle": ["watch", "lapel", "look"]},
+	"seller": {"rest": "joined", "lean": -4.0, "chin": 5.0, "feet": 0.9, "idle": ["rub", "lapel", "look"]},
+	"shady": {"rest": "sides", "lean": -5.0, "chin": -3.0, "feet": 0.9, "idle": ["look", "rub", "look"]},
+	"trader": {"rest": "hips", "lean": 1.0, "chin": 3.0, "feet": 1.1, "idle": ["call", "wring", "look"]},
+	# Un passant ordinaire : les bras le long du corps.
+	"adult": {"rest": "", "lean": 1.0, "chin": 0.0, "feet": 0.95, "idle": ["look", "watch", "dust", "shrug"]},
 }
 ## Un passant regarde le héros qui le croise (m), une seconde et demie, pas plus d'une fois toutes les… s.
 const NOTICE := 5.5

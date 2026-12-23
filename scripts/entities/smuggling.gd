@@ -6,8 +6,7 @@ extends RefCounted
 ## data/zones/port.gd ; réglages : data/contraband.gd.
 
 const DATA := preload("res://data/contraband.gd")
-const CUSTOMS_LOOK := {"skin": "#cf9a73", "shirt": "#2b3a52", "pants": "#2b3a52", "hair": "#2a2320", "hair_style": "cap", "coat": "#7a2f35",
-	"outfit": "coat", "shoes": "#1f2024", "build": 1.08}
+const CUSTOMS_LOOK: Dictionary = Npc.LOOKS.CUSTOMS
 
 var world: ZoneWorld
 var npcs: NpcManager
@@ -548,7 +547,7 @@ func _cutter(delta: float, player: Player, events: Array) -> void:
 		_steer(cutter.base, 7.0)
 		return
 	if cutter.driver.is_empty():
-		cutter.driver = CUSTOMS_LOOK
+		cutter.driver = Npc.LOOKS.officer(77, CUSTOMS_LOOK)
 	if not chase:
 		_hold = 0.0
 		var to := _v(data.sea_patrol[_leg % data.sea_patrol.size()])

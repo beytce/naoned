@@ -119,6 +119,7 @@ const GROUPS := [
 	["Météo", "weather"],
 	["Boutiques vivantes", "shop_life"],
 	["Le héros", "hero"],
+	["Tous les personnages", "people"],
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Le studio", "home"],
@@ -1622,7 +1623,7 @@ func _test_figurines() -> void:
 	check(not ParkedCars.MIX.has("bus"), "pas de bus sur les places de stationnement")
 	for one in ["police_bar", "taxi_sign", "crank_velo"]:
 		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
-	for one in ["phone_0", "umbrella_0", "mask_balaclava", "mask_bandana", "mask_carnival"]:
+	for one in ["phone_0", "umbrella_0", "mask_balaclava_c"]:
 		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
 	# Toutes les pièces demandées par une apparence existent (visage, coiffure, tenue, accessoires).
 	var asked := {}
@@ -1984,10 +1985,10 @@ func _test_salon_and_face() -> void:
 	for h: String in SALON.ids("head"):
 		for k: String in ["eyes", "brows", "mouth", "beard"]:
 			for id: String in SALON.ids(k):
-				if id != "" and not PlantKit.has("%s_%s_%s" % [k, id, h]):
+				if id != "" and not CharacterModel.has_piece("%s_%s_%s" % [k, id, h]):
 					bad.append("pièce %s_%s_%s" % [k, id, h])
 	for id: String in SALON.ids("hair"):
-		if not PlantKit.has("hair_" + String(CharacterModel.HAIR_ALIAS.get(id, id))):
+		if not CharacterModel.has_piece("hair_" + String(CharacterModel.HAIR_ALIAS.get(id, id))):
 			bad.append("coupe " + id)
 	check(bad.is_empty(), "visages et coupes : tout s'applique, se sauvegarde et existe %s" % str(bad))
 	# Sous un chapeau : la coupe change, le chapeau reste.
@@ -2312,7 +2313,7 @@ func _test_weapons_held() -> void:
 	for one: Array in [["officer", "pistol"], ["officer", "taser"], ["member", "bat"], ["member", "knife"]]:
 		var r := RandomNumberGenerator.new()
 		r.seed = 5
-		var look: Dictionary = Npc.LOOKS.officer(3, NpcManager.POLICE_LOOK) if one[0] == "officer" else Npc.LOOKS.member(r, ZONE.gangs.filter(func(g: Dictionary) -> bool: return g.id == "lapins")[0].look)
+		var look: Dictionary = Npc.LOOKS.officer(3, NpcManager.POLICE_LOOK) if one[0] == "officer" else Npc.LOOKS.member(r, Npc.LOOKS.LAPINS)
 		var n := CharacterModel.new(look)
 		root.add_child(n)
 		for i in 20:
@@ -2337,6 +2338,132 @@ func _test_weapons_held() -> void:
 			n.animate(0.0, 0.0167)
 		check(n._held == null or n.weapon == "fists", "%s : rangée quand il renonce" % one[1])
 		n.free()
+
+
+## Tous les personnages (étape 40, morceau 3) : chacun a son rôle, ses pièces et son poids ; la garde-robe entière existe.
+func _test_people() -> void:
+	const G := preload("res://data/gestures.gd")
+	const CLOTHES := preload("res://data/clothes.gd")
+	const SALON := preload("res://data/salon.gd")
+	var L := Npc.LOOKS
+	var r := RandomNumberGenerator.new()
+	r.seed = 40
+	var all := {}
+	for name: String in L.NAMED:
+		all[name] = L.NAMED[name]
+	for i in L.WALKERS.size():
+		all["passant témoin %d" % i] = L.WALKERS[i]
+	for i in 12:
+		for gang: String in L.GANGS:
+			all["%s %d" % [gang, i]] = L.member(r, L.GANGS[gang])
+		all["agent %d" % i] = L.officer(i, L.POLICE)
+		all["douanier %d" % i] = L.officer(i, L.CUSTOMS)
+		all["docker %d" % i] = L.docker(i)
+		all["marin %d" % i] = L.member(r, L.SAILORS[i % L.SAILORS.size()])
+		all["marché %d" % i] = L.worker(r, "apron", ["sunhat", "scarf"][i % 2])
+	for i in 200:
+		all["passant %d" % i] = L.random(r)
+	var lost := {}
+	var no_role := []
+	var heavy := []
+	var total := 0
+	CharacterModel.strays.clear()
+	for name: String in all:
+		var look: Dictionary = all[name]
+		if not G.ROLES.has(String(look.get("role", ""))):
+			no_role.append(name)
+		var m := CharacterModel.new(look)
+		var tris := 0
+		var wanted := m.pieces.duplicate()
+		for n: String in wanted:
+			if not PlantKit.has(n):
+				lost[n] = name
+			for part: Dictionary in PlantKit.parts(n):
+				tris += (part.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		for expr: String in CharacterModel.EXPRESSIONS:
+			for n: String in m._face_parts(expr):
+				if not CharacterModel.has_piece(n):
+					lost[n] = name
+		total += tris
+		if tris > 15000:
+			heavy.append("%s %d %s" % [name, tris, wanted])
+		m.free()
+	check(no_role.is_empty(), "chacun a un rôle : posture et petits gestes %s" % [no_role])
+	check(lost.is_empty(), "aucune pièce ne manque %s" % [lost])
+	check(heavy.is_empty(), "personne au-dessus de 15 000 triangles %s" % [heavy])
+	check(total / all.size() < 13000, "un habitant pèse %d triangles en moyenne (%d habitants)" % [total / all.size(), all.size()])
+	# Toute la garde-robe et tout le salon, sur les trois silhouettes et les sept visages.
+	lost.clear()
+	for body: String in SALON.ids("body"):
+		var base := Player.LOOK.duplicate(true)
+		base.body = body
+		for sec: Dictionary in CLOTHES.SECTIONS:
+			for i in sec.models.size():
+				var look := CLOTHES.apply(base, sec.id, i, 0)
+				var m := CharacterModel.new(look)
+				for n: String in m.pieces:
+					if not PlantKit.has(n):
+						lost[n] = "%s %s" % [sec.id, sec.models[i][0]]
+				if sec.id == "hat" and i > 0:
+					check(m.pieces.any(func(n): return String(n).begins_with("hair_" + sec.models[i][0])), "le chapeau « %s » se porte" % sec.models[i][1])
+				m.free()
+	for h: String in SALON.ids("head"):
+		for sec_id: String in ["eyes", "brows", "mouth", "beard"]:
+			for id: String in SALON.ids(sec_id):
+				if id != "" and not CharacterModel.has_piece("%s_%s_%s" % [sec_id, id, h]):
+					lost["%s_%s_%s" % [sec_id, id, h]] = "visage"
+		for id: String in ["bandana", "carnival"]:
+			if not CharacterModel.has_piece("mask_%s_%s" % [id, h]):
+				lost["mask_%s_%s" % [id, h]] = "masque"
+	for id: String in SALON.ids("hair"):
+		if not CharacterModel.has_piece("hair_" + String(CharacterModel.HAIR_ALIAS.get(id, id))):
+			lost["hair_" + id] = "coupe"
+	check(lost.is_empty(), "la garde-robe et le salon sont complets %s" % [lost])
+	check(CharacterModel.strays.is_empty(), "chaque matière a sa couleur %s" % [CharacterModel.strays.keys()])
+	# Chaque rôle : une posture qui tient, et des petits gestes qui bougent puis reviennent, les pieds au sol.
+	var dull := []
+	var adrift := []
+	for role: String in G.ROLES:
+		var look := Player.LOOK.duplicate(true)
+		look.role = role
+		if role == "customs":
+			look.torch = true
+		var m := CharacterModel.new(look)
+		root.add_child(m)
+		var life := m.vital()
+		life.calm = false
+		for i in 60:
+			m.animate(0.0, 0.0167)
+		var hands := func() -> Array:
+			return [m.fore_l.global_position, m.fore_r.global_position, m.fore_l.global_transform * Vector3(0, -0.17, 0), m.fore_r.global_transform * Vector3(0, -0.17, 0), m.head.global_transform * Vector3(0.3, 0.2, 0), m.shin_r.global_transform * Vector3(0, -0.18, 0)]
+		for act: String in G.ROLES[role].idle:
+			if not G.IDLE.has(act):
+				dull.append(act)
+				continue
+			var rest: Array = hands.call()
+			life.calm = true
+			life.begin(act)
+			var moved := 0.0
+			var d: Array = G.IDLE[act]
+			for i in int((d[0] + d[1] + d[2]) * 60.0) + 40:
+				m.animate(0.0, 0.0167)
+				var now: Array = hands.call()
+				for k in now.size():
+					moved = maxf(moved, (now[k] as Vector3).distance_to(rest[k]))
+				var sole := 9.0
+				for shin: Node3D in [m.shin_l, m.shin_r]:
+					for at: Vector3 in FigureLife.SOLE:
+						sole = minf(sole, (m.global_transform.affine_inverse() * (shin.global_transform * at)).y)
+				if sole < -0.03 or sole > 0.06:
+					adrift.append("%s/%s %.3f" % [role, act, sole])
+			life.calm = false
+			for i in 30:
+				m.animate(0.0, 0.0167)
+			if moved < 0.03:
+				dull.append("%s/%s" % [role, act])
+		m.queue_free()
+	check(dull.is_empty(), "chaque petit geste existe et se voit %s" % [dull])
+	check(adrift.is_empty(), "les pieds restent au sol %s" % [adrift.slice(0, 6)])
 
 
 func _test_hero() -> void:
@@ -4059,7 +4186,7 @@ func _test_port() -> void:
 		total += int(c.held != "")
 	check(total == 12, "aucun conteneur perdu (%d)" % total)
 	check(port.crew.filter(func(d): return d.n != null).size() >= 7, "les dockers sont à leur poste")
-	check(npcs.npcs.filter(func(n): return n.has_meta("worker") and n.look.has("vest")).size() >= 7, "ils portent le gilet")
+	check(npcs.npcs.filter(func(n): return n.has_meta("worker") and n.look.outfit == "hivis" and n.look.hair_style == "helmet").size() >= 7, "ils portent le gilet et le casque")
 
 	# Quelqu'un sous la charge : la grue attend.
 	var g1: Dictionary = port.gantries[0]

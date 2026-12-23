@@ -1,5 +1,5 @@
 # Objets tenus par les personnages : armes, téléphone, parapluie. Modelés dans Blender par script,
-# ajoutés à characters.glb par figures.py.
+# → assets/models/held_kit.glb. Lancer : tools/blender/build.sh (ou : python accessories.py <sortie.glb>)
 # Repères du jeu (Godot (x, y, z) = Blender (x, -z, y)) : phone_0 : repère du bras ; umbrella_0 : au sol ;
 # weapon_* : repère de la main (le bras pend vers -z, avant = +x).
 # Matériaux : wood, grip, metal, blade, accent, case, screen, cloth, strap.
@@ -7,6 +7,7 @@ import math
 import random
 import sys
 
+import bpy  # noqa: F401 (avant bmesh)
 import bmesh
 from mathutils import Vector, Matrix, noise
 
@@ -248,3 +249,12 @@ def build():
 	phone()
 	umbrella()
 	weapons()
+
+
+if __name__ == "__main__":
+
+	from clay import save
+
+	bpy.ops.wm.read_factory_settings(use_empty=True)
+	build()
+	save(sys.argv[-1])

@@ -16,10 +16,6 @@ const LAND_REACH := 5.0
 const BOAT_FORGET := 170.0
 const SAILORS := ["Le vent se lève. On sera secoués ce soir.", "Touche pas aux amarres, moussaillon.",
 	"Trois mois que je n'ai pas vu ma fille. Belle ville, la vôtre.", "Le capitaine dort. Moi, je veille."]
-const SAILOR_LOOKS := [
-	{"skin": "#c98f66", "shirt": "#2f4a63", "pants": "#3c4048", "hair": "#2a2320", "hair_style": "beanie", "outfit": "coat", "coat": "#2f4a63", "shoes": "#26272b"},
-	{"skin": "#8a5a3c", "shirt": "#d9cdb8", "pants": "#4a4f58", "hair": "#1d1a19", "hair_style": "short", "shoes": "#26272b"},
-	{"skin": "#e8bf9a", "shirt": "#a8433a", "pants": "#3c4048", "hair": "#8a5a34", "hair_style": "beanie", "shoes": "#26272b"}]
 
 var g
 var port: PortLife
@@ -604,8 +600,8 @@ func status() -> Array:
 	return []
 
 
-## Chaque marin a son visage ; la tenue vient de SAILOR_LOOKS.
+## Chaque marin a son visage ; la tenue vient de data/looks.gd.
 func _sailor_look(i: int) -> Dictionary:
 	var r := RandomNumberGenerator.new()
 	r.seed = 7100 + i * 31
-	return Npc.LOOKS.member(r, SAILOR_LOOKS[i % SAILOR_LOOKS.size()])
+	return Npc.LOOKS.member(r, Npc.LOOKS.SAILORS[i % Npc.LOOKS.SAILORS.size()])

@@ -259,6 +259,26 @@ func _rest(delta: float, speed: float, busy: bool) -> void:
 			pair.call(Vector3(a.ahead(0.42, 0.17) - 0.02, 0.43, 0.2), Vector3(-0.8, 0.1, 1.0))
 		"pockets":
 			pair.call(Vector3(a.ahead(0.48, 0.09) - 0.01, 0.49, 0.1), Vector3(-0.5, -0.3, 1.0))
+		"belly":
+			# Les deux mains dans la poche ventrale du sweat.
+			pair.call(Vector3(a.ahead(0.47, 0.06) + 0.005, 0.475, 0.06), Vector3(-0.4, -0.2, 1.0))
+		"arms":
+			# Bras croisés haut sur la poitrine, coudes larges.
+			a.reach(true, Vector3(a.ahead(0.58) + 0.06, 0.585, -0.05), k, Vector3(0.1, -0.5, 1.0))
+			a.reach(false, Vector3(a.ahead(0.55) + 0.02, 0.545, 0.05), k, Vector3(0.1, -0.5, -1.0))
+		"torch":
+			# La lampe basse devant lui, l'autre pouce au ceinturon.
+			a.reach(false, Vector3(a.ahead(0.44, -0.1) + 0.1, 0.44, -0.13), k, Vector3(-0.5, 0.0, -1.0))
+			a.reach(true, Vector3(a.ahead(0.42, 0.13) - 0.005, 0.44, 0.15), k, out)
+		"straps":
+			# Pouces passés dans le gilet ou les bretelles.
+			pair.call(Vector3(a.ahead(0.6, 0.09) + 0.02, 0.6, 0.095), Vector3(-0.3, -0.5, 1.0))
+		"hips":
+			pair.call(Vector3(0.05, 0.4, 0.235), Vector3(-0.5, 0.1, 1.0))
+		"joined":
+			a.reach(true, Vector3(a.ahead(0.54) + 0.05, 0.54, 0.03), k, out)
+			a.reach(false, Vector3(a.ahead(0.54) + 0.05, 0.54, -0.03), k, out * Vector3(1, 1, -1))
+
 
 func _cut() -> void:
 	_still = 0.0
@@ -427,6 +447,81 @@ func _pose(what: String, u: float, k: float) -> void:
 			var brush := sin(u * PI * 5.0) * 0.045
 			a.reach(true, Vector3(0.2, 0.55 + brush, -0.03), k, Vector3(-0.3, -0.6, 1.0))
 			m.head.rotation.z -= 0.2 * k
+		"bounce":
+			# Il rebondit d'un pied sur l'autre, les mains dans la poche.
+			var beat := absf(sin(u * PI * 5.0))
+			var way := 1.0 if int(u * 5.0) % 2 == 0 else -1.0
+			m.body.position.y += beat * 0.045 * k
+			m.body.rotation.x += way * beat * 0.09 * k
+			m.head.rotation.x -= way * beat * 0.07 * k
+			for t: Array in [[m.leg_l, m.shin_l, 1.0], [m.leg_r, m.shin_r, -1.0]]:
+				var up := beat * maxf(0.0, way * float(t[2])) * k
+				(t[0] as Node3D).rotation.z += 0.5 * up
+				(t[1] as Node3D).rotation.z -= 0.95 * up
+		"neck":
+			# La nuque raide : la tête roule d'une épaule à l'autre.
+			m.head.rotation.x += sin(u * TAU) * 0.3 * k
+			m.head.rotation.z += 0.12 * k
+		"sweep":
+			# La lampe balaie devant lui, d'un côté puis de l'autre ; la tête suit le rond de lumière.
+			var way := sin(u * TAU) * _act_dir
+			a.reach(false, Vector3(a.ahead(0.5, -0.06) + 0.13, 0.5, -0.09 + way * 0.07), k, Vector3(-0.4, -0.2, -1.0))
+			m.body.rotation.y -= way * 0.3 * k
+			m.head.rotation.y -= way * 0.3 * k
+			m.leg_l.rotation.y += way * 0.3 * k
+			m.leg_r.rotation.y += way * 0.3 * k
+		"brow":
+			# Il s'éponge le front du revers du bras.
+			var pass_by := smoothstep(0.15, 0.85, u)
+			# Les bras sont courts, la tête grosse : c'est elle qui se penche vers la main.
+			a.reach(true, Vector3(0.36, 0.86, 0.17 - pass_by * 0.12), k, Vector3(0.0, -0.4, 1.0))
+			m.head.rotation.z -= 0.3 * k
+			m.head.rotation.x += lerpf(-0.2, 0.16, pass_by) * k
+		"wring":
+			# Il s'essuie les mains à un chiffon.
+			var twist := sin(u * TAU * 3.0) * 0.03
+			a.reach(true, Vector3(a.ahead(0.52) + 0.08, 0.52 + twist, 0.045), k, Vector3(-0.3, -0.4, 1.0))
+			a.reach(false, Vector3(a.ahead(0.52) + 0.08, 0.52 - twist, -0.045), k, Vector3(-0.3, -0.4, -1.0))
+			m.hold_prop("rag_0", k > 0.5)
+			m.head.rotation.z -= 0.16 * k
+		"measure":
+			# Elle tend un mètre imaginaire entre ses mains, puis juge d'un coup d'œil.
+			var wide := smoothstep(0.1, 0.5, u) * 0.17
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(a.ahead(0.6) + 0.1, 0.6, side * (0.05 + wide)), k, Vector3(-0.3, -0.5, side))
+			m.head.rotation.x += 0.16 * smoothstep(0.5, 0.7, u) * k
+			m.head.rotation.z -= 0.08 * k
+		"snip":
+			# Deux doigts en ciseaux près de l'oreille : clic, clic, clic.
+			var clip := absf(sin(u * PI * 4.0))
+			a.reach(true, Vector3(0.27 + clip * 0.03, 0.83, 0.26), k, Vector3(-0.2, -0.7, 1.0))
+			m.head.rotation.x -= (0.1 + clip * 0.05) * k
+			m.head.rotation.y += 0.14 * k
+		"inspect":
+			# Une pierre à la lumière : la main monte devant l'œil, il se penche.
+			a.reach(true, Vector3(0.4, 0.86 + sin(u * TAU) * 0.015, 0.09), k, Vector3(-0.1, -0.8, 1.0))
+			m.head.rotation.x += 0.16 * k
+			m.head.rotation.y += 0.1 * k
+			m.body.rotation.z -= 0.05 * k
+		"tap":
+			# Les doigts pianotent sur le comptoir.
+			var beat := absf(sin(u * PI * 6.0)) * 0.035
+			a.reach(true, Vector3(0.3, 0.5 + beat, 0.17), k, Vector3(-0.4, -0.1, 1.0))
+			m.head.rotation.x += 0.12 * _act_dir * k
+		"rub":
+			# Il se frotte les mains.
+			var slide := sin(u * TAU * 3.0) * 0.025
+			a.reach(true, Vector3(a.ahead(0.56) + 0.08 + slide, 0.56, 0.02), k, Vector3(-0.3, -0.4, 1.0))
+			a.reach(false, Vector3(a.ahead(0.56) + 0.08 - slide, 0.56, -0.02), k, Vector3(-0.3, -0.4, -1.0))
+			m.body.rotation.z -= 0.05 * k
+			m.head.rotation.y += _act_dir * 0.18 * k
+		"call":
+			# Une main en porte-voix, il appelle le client.
+			a.reach(true, Vector3(0.3, 0.8, 0.17), k, Vector3(-0.2, -0.7, 1.0))
+			m.head.rotation.z += (0.12 + 0.06 * absf(sin(u * PI * 3.0))) * k
+			m.body.rotation.y += _act_dir * 0.18 * k
+			m.leg_l.rotation.y -= _act_dir * 0.18 * k
+			m.leg_r.rotation.y -= _act_dir * 0.18 * k
 
 
 # ————————————————————————— Regard —————————————————————————

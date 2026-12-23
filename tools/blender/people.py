@@ -9,6 +9,7 @@
 #   upper_*_c, fore_*_c, thigh_*_c, shin_*_c, shoe_*_c.
 import math
 import multiprocessing as mp
+import pickle
 import os
 import sys
 
@@ -19,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clay import *  # noqa: E402,F403
 import figures as F  # noqa: E402
 import roles as R  # noqa: E402
+import folk as K  # noqa: E402
 from figures import sph, scalp, put, PARTS, CRANIUM, above, below, front, pair, BODIES, BLO, BHI, SH_Y, SH_Z  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "people_kit.glb"
@@ -41,9 +43,9 @@ def face_j(ears=True, nose=True):
 	return f
 
 
-_volume = F.face_volume
 F.HEADS["j"] = {"jaw": (0.036, -0.118, 0.208, 0.214, 0.155), "chin": (0.165, -0.226, 0.05), "cheek": (0.15, 0.115, -0.095, 0.07), "nose": "button", "ear": 1.0}
-F.face_volume = lambda kind, ears=True, nose_on=True: face_j(ears, nose_on) if kind == "j" else _volume(kind, ears, nose_on)
+_folk_face = F.face_volume
+F.face_volume = lambda kind, ears=True, nose_on=True: face_j(ears, nose_on) if kind == "j" else _folk_face(kind, ears, nose_on)
 
 
 def warm(p):
@@ -56,8 +58,6 @@ def warm(p):
 def head_j():
 	full = union(face_j(), F.NECK, k=0.03)
 	put("head_j", [("skin", sculpt(full, (-0.32, -0.36, -0.36), (0.4, 0.36, 0.33), 0.0115, 1600, warm))], dist=0.16, strength=0.8)
-	# Tous les autres yeux, sourcils, bouches et barbes existent aussi pour cette tête (choix du visage).
-	F.features("j", None, face_j(False, False))
 
 
 def traits(kind):
@@ -237,21 +237,33 @@ def sneaker():
 def job(arg):
 	name, key = arg
 	PARTS.clear()
-	F._head_a()
+	F.shade_head()
 	{"head": head_j, "traits": lambda: traits(key), "hair": hair_masses, "torso": lambda: torsos([key]), "limbs": limbs,
-		"roles": lambda: R.torsos(key), "rlimbs": R.limbs, "hats": R.hats, "things": R.things, "hairs": R.hairs, "moods": lambda: R.traits(key)}[name]()
+		"roles": lambda: R.torsos(key), "rlimbs": R.limbs, "hats": R.hats, "things": R.things, "hairs": R.hairs, "moods": lambda: R.traits(key),
+		"faces": lambda: (K.head(key, warm) if key != "j" else None, K.traits(key), K.beards(key), K.cover(key), F.stubble(key)), "folkhair": lambda: K.hair(key), "folkhats": K.hats, "folkwear": lambda: K.torsos(key),
+		"folkbits": lambda: (K.limbs(), K.glasses(), K.masks(), K.headgear(), K.things())}[name]()
 	return dict(PARTS)
 
 
 def main():
 	todo = [("head", "")] + [("traits", k) for k in "abcdehj"] + [("hair", "")] + [("torso", k) for k in BODIES] + [("limbs", "")]
 	todo += [("roles", k) for k in BODIES] + [("rlimbs", ""), ("hats", ""), ("hairs", ""), ("things", "")] + [("moods", k) for k in "abcdehj"]
-	if ONLY:
-		todo = [t for t in todo if t[0] in ONLY.split(",")]
+	todo += [("folkwear", k) for k in BODIES] + [("folkhats", ""), ("folkbits", "")] + [("folkhair", k) for k in K.HAIRS] + [("faces", k) for k in "abcdehj"]
 	parts = {}
+	# ONLY=folkhats,hats : ne refait que ces ateliers ; les autres viennent de KEEP (dossier de brouillon), s'il est donné.
+	keep = os.environ.get("KEEP", "")
+	if ONLY:
+		for t in [t for t in todo if t[0] not in ONLY.split(",")]:
+			if keep:
+				with open("%s/%s_%s.pickle" % ((keep,) + t), "rb") as f:
+					parts.update(pickle.load(f))
+		todo = [t for t in todo if t[0] in ONLY.split(",")]
 	with mp.get_context("fork").Pool(min(4, os.cpu_count() or 1), maxtasksperchild=1) as pool:
-		for r in pool.imap_unordered(job, todo, chunksize=1):
+		for t, r in zip(todo, pool.imap(job, todo, chunksize=1)):
 			parts.update(r)
+			if keep:
+				with open("%s/%s_%s.pickle" % ((keep,) + t), "wb") as f:
+					pickle.dump(r, f)
 	bpy.ops.wm.read_factory_settings(use_empty=True)
 	for n in sorted(parts):
 		export(n, parts[n])
