@@ -22,7 +22,7 @@ const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny"
 ## Couleurs fixes ; les autres viennent de l'apparence.
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
-	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8"}
+	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "note": "#7fa37a", "paper": "#cfa978"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
 const HAIR_ALIAS := {"short": "crop"}
 const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet"]
@@ -31,6 +31,8 @@ const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "o
 const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
 	"coat": ["thick", "coat", "cloth2"], "suit": ["long", "suit", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
 	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
+## Figurines refaites (étape 40) : manches longues gonflées, manches roulées du marchand, manches courtes de la robe.
+const SLEEVES_CLAY := {"uniform": ["thick", "rib", "cloth"], "suit": ["thick", "rib", "cloth"], "apron": ["thick", "roll", "cloth"], "coat": ["thick", "rib", "cloth2"]}
 const HIP := Vector3(0, 0.36 * SQUAT, 0.082 * STOUT)
 const SHOULDER := Vector3(0, 0.752 * SQUAT, 0.178 * STOUT)
 ## Longueurs des segments : cuisse, mollet, bras, avant-bras.
@@ -142,6 +144,7 @@ var pieces: Array = []
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
 	clay = look.get("clay", false)
+	role = look.get("role", "")
 	add_child(pivot)
 	pivot.add_child(body)
 	var outfit: String = look.get("outfit", "tee")
@@ -158,7 +161,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		"under": Color(look.get("under", "#f1e8d6")), "tie": Color(look.get("tie", "#b8433f")), "iris": Color(look.get("iris", "#7a4a26")),
 		"lips": Color(look.get("lips", "#c2474f")), "line": skin.darkened(0.42), "stubble": skin.lerp(hair, 0.24), "fade": hair.lerp(skin.darkened(0.3), 0.22), "belt2": coat.darkened(0.22), "apron": Color(look.get("apron", "#f0e8d8")),
 		"button": shirt.darkened(0.45) if shirt.v > 0.55 else Color("#e9dfc8"), "strap": coat, "frame": Color(look.get("frame", "#2b2530")),
-		"hat": Color(look.get("hat", "#e8c98a")), "band": Color(look.get("band", "#b8433f")), "rib": shirt.darkened(0.12)}
+		"hat": Color(look.get("hat", "#e8c98a")), "band": Color(look.get("band", "#b8433f")), "rib": shirt.darkened(0.12), "towel": Color(look.get("towel", "#b8433f"))}
 	var kinds := {}
 	var pattern: String = look.get("pattern", "")
 	if pattern != "":
@@ -211,11 +214,11 @@ func _init(look: Dictionary, xray := false) -> void:
 		tails.position = KNOT[shape] * TRUNK
 
 	# — Bras —
-	var sl: Array = SLEEVES[outfit]
+	var sl: Array = SLEEVES_CLAY.get(outfit, SLEEVES[outfit]) if clay else SLEEVES[outfit]
 	var sleeve: Color = coat if sl[2] == "cloth2" else shirt
 	var arm_colors := colors.duplicate()
 	arm_colors["cloth"] = sleeve
-	arm_colors["rib"] = sleeve.darkened(0.2)
+	arm_colors["rib"] = Color("#e9e0cc") if clay and outfit == "suit" else sleeve.darkened(0.2)
 	var arm_kinds := kinds.duplicate()
 	if outfit == "jacket":
 		arm_kinds.erase("cloth")
@@ -247,7 +250,7 @@ func _init(look: Dictionary, xray := false) -> void:
 	hc["cloth2"] = Color(hc["cloth"]).darkened(0.28)
 	match style:
 		"bowler":
-			hc.merge({"hat": Color("#26222c"), "band": Color("#6e3a44")}, true)
+			hc.merge({"hat": Color(look.get("hat", "#26222c")), "band": Color(look.get("band", "#6e3a44"))}, true)
 		"beret":
 			hc["cloth2"] = Color(look.get("cap", look.get("coat", "#3f4a6a")))
 			hc["rib"] = Color(hc["cloth2"]).darkened(0.35)
@@ -371,6 +374,30 @@ func set_load(model: String, on: bool) -> void:
 		_load_model = model
 	if _load:
 		_load.visible = on
+
+
+## Petit objet tenu dans la main droite (torchon, billets, sachet…) : modèle « xxx_0 », ou rien.
+var _prop: MeshInstance3D
+var _prop_id := ""
+
+
+func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
+	if not on:
+		if _prop and _prop_id == id:
+			_prop.visible = false
+		return
+	if _prop_id != id or _prop == null:
+		if _prop:
+			_prop.queue_free()
+		_prop = _mesh(fore_r, [id], {"cloth": tint, "plain": tint}, {})
+		_prop.position = Vector3(0.03, -0.215, 0.0) * 0.95
+		_prop_id = id
+	_prop.visible = true
+
+
+## Ses mains sont prises (parapluie, téléphone, caisse, mains en l'air).
+func hands_full() -> bool:
+	return _hands_up or _umbrella and _umbrella.visible or _phone and _phone.visible or _load and _load.visible
 
 
 ## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
@@ -585,6 +612,11 @@ func set_gaze(to: Vector2) -> void:
 		_face.set_instance_shader_parameter("sway", Vector4(to.x, to.y, 0, 3))
 
 
+## Le héros, et les habitants refaits (« role ») : posture, regard, petits gestes (FigureLife).
+var alive: bool:
+	get: return supple and clay or role != ""
+var role := ""
+var _hands_up := false
 ## Il a déjà eu une arme : FigureActs la sort, la porte et la range, comme pour le héros.
 var handy := false
 
@@ -892,13 +924,16 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
 	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
+	if alive and clay:
+		body.position.x = 0.0
+		body.position.z = 0.0
 	if supple:
-		if clay:
-			body.position.x = 0.0
-			body.position.z = 0.0
 		_lively(speed, moving, run, delta)
-		if clay:
-			vital().stance(delta, moving)
+	if alive:
+		vital().stance(delta, moving)
+		if supple:
+			expression = life.face()
+		elif life.face() != "":
 			expression = life.face()
 	if expression != _shown and Engine.get_process_frames() != _face_frame:
 		_face_frame = Engine.get_process_frames()
@@ -1048,18 +1083,22 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation = Vector3(0.75, 0, 2.5 - shake)
 		fore_l.rotation = Vector3(0, 0, 0.45)
 		fore_r.rotation = Vector3(0, 0, 0.45)
+	_hands_up = hands_up
 	if acts and (supple or not acts.idle()):
 		acts.joints(delta)
 	if life:
 		life.over(delta, speed)
 	_drift(delta)
-	if supple or handy or acts and acts.striking():
+	if alive or handy or acts and acts.striking():
 		_settle(delta, 55.0)
 	elif not _joints.is_empty():
 		_joints.clear()
 		_pose.clear()
 	if acts:
 		acts.lay()
+	if _prop and _prop.visible:
+		# Ce qu'il tient reste d'aplomb, quoi que fasse son bras.
+		_prop.basis = (arm_r.basis * fore_r.basis).orthonormalized().inverse() * body.basis.orthonormalized().inverse()
 
 
 ## À la nage : le corps presque droit dans l'eau, la tête dehors, les bras qui ouvrent la brasse ;

@@ -1,5 +1,5 @@
-# Figurines « trois formes » (étape 40, voir docs/personnages_animations.md) : le héros d'abord, les autres
-# après validation du porteur. Lancer : python people.py <sortie.glb>  (voir build.sh)
+# Figurines « trois formes » (étape 40, voir docs/personnages_animations.md) : le héros ici, les habitants du
+# parcours témoin dans roles.py. Lancer : python people.py <sortie.glb>  (voir build.sh)
 #
 # Principes : une coiffe, un buste, des jambes ; de grandes masses lisses, presque aucun détail ; tout doit se lire
 # à la distance du jeu. Les pièces portent le nom de celles de figures.py avec « _c » à la fin : CharacterModel les
@@ -18,6 +18,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from clay import *  # noqa: E402,F403
 import figures as F  # noqa: E402
+import roles as R  # noqa: E402
 from figures import sph, scalp, put, PARTS, CRANIUM, above, below, front, pair, BODIES, BLO, BHI, SH_Y, SH_Z  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "people_kit.glb"
@@ -237,12 +238,14 @@ def job(arg):
 	name, key = arg
 	PARTS.clear()
 	F._head_a()
-	{"head": head_j, "traits": lambda: traits(key), "hair": hair_masses, "torso": lambda: torsos([key]), "limbs": limbs}[name]()
+	{"head": head_j, "traits": lambda: traits(key), "hair": hair_masses, "torso": lambda: torsos([key]), "limbs": limbs,
+		"roles": lambda: R.torsos(key), "rlimbs": R.limbs, "hats": R.hats, "things": R.things, "hairs": R.hairs, "moods": lambda: R.traits(key)}[name]()
 	return dict(PARTS)
 
 
 def main():
 	todo = [("head", "")] + [("traits", k) for k in "abcdehj"] + [("hair", "")] + [("torso", k) for k in BODIES] + [("limbs", "")]
+	todo += [("roles", k) for k in BODIES] + [("rlimbs", ""), ("hats", ""), ("hairs", ""), ("things", "")] + [("moods", k) for k in "abcdehj"]
 	if ONLY:
 		todo = [t for t in todo if t[0] in ONLY.split(",")]
 	parts = {}

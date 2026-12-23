@@ -17,8 +17,9 @@ const HATS := ["#c2473c", "#2f4468", "#e0ae3f", "#3f8076", "#33343c", "#8e4a62",
 
 const NAMED := {
 	# — Vieux-Carillon —
-	"Monsieur Nougat": {"skin": "#efbf9a", "shirt": "#e58f9f", "pants": "#6a5a7a", "hair": "#e9e3da", "hair_style": "bald", "head": "d", "eyes": "happy",
-		"brows": "bushy", "mouth": "grin", "beard": "moustache", "body": "b", "outfit": "apron", "apron": "#f3ead6", "scale": 1.0},
+	"Monsieur Nougat": {"skin": "#e9b48e", "shirt": "#c9606f", "pants": "#453b52", "hair": "#e4ded2", "hair_style": "bald", "head": "d", "eyes": "set",
+		"brows": "setsoft", "mouth": "setsmile", "beard": "moustache", "body": "b", "outfit": "apron", "apron": "#efe4cc", "towel": "#f7f1e4", "shoes": "#3a2a26",
+		"scale": 1.0, "clay": true, "role": "keeper"},
 	"Monsieur Bigoudi": {"skin": "#c98d62", "shirt": "#f1ece0", "pants": "#33363f", "hair": "#d9688f", "hair_style": "quiff", "head": "c", "eyes": "open",
 		"brows": "thin", "mouth": "smile", "beard": "moustache", "beard_color": "#2a2020", "body": "m", "outfit": "vest", "coat": "#7a56a8", "legs": "pants",
 		"footwear": "dress", "shoes": "#26222c", "glasses": "round", "scale": 1.0},
@@ -78,6 +79,29 @@ const NAMED := {
 	"Ferréol": {"skin": "#c98f66", "shirt": "#5a6a3a", "pants": "#4a4230", "hair": "#6a5a4a", "hair_style": "cap", "cap": "#4f5f38", "head": "c", "eyes": "half", "brows": "stern",
 		"mouth": "frown", "beard": "moustache", "body": "m", "outfit": "jacket", "coat": "#4f5f38", "footwear": "boot", "shoes": "#2b241c", "scale": 1.06},
 }
+
+## Étape 40, parcours témoin : figurines « trois formes » (modèles : tools/blender/roles.py). Cinq couleurs au plus,
+## un accessoire par rôle, le même visage simple pour tous ; « role » donne la posture et les petits gestes
+## (data/gestures.gd, ROLES). Les autres habitants suivront une fois le parcours validé.
+const POLICE := {
+	"shirt": "#19244a", "pants": "#131a33", "hair_style": "police", "cap": "#f2e8d0", "outfit": "uniform", "shoes": "#1d1e26", "tie": "#161c33",
+	"clay": true, "role": "police", "eyes": "set", "brows": "set", "mouth": "set", "glasses": false,
+}
+const MELON := {
+	"shirt": "#341d3e", "pants": "#21142a", "hair": "#241a22", "hair_style": "bowler", "hat": "#231a29", "band": "#8d2436", "outfit": "suit", "tie": "#8d2436",
+	"shoes": "#1c161f", "scale": 1.05, "clay": true, "role": "melon", "eyes": "set", "brows": "setbushy", "mouth": "setgrim", "glasses": false,
+}
+## Tenue refaite d'une bande (les autres gardent celle de leur quartier).
+const GANGS := {"melon": MELON}
+## Trois passants, un ton en dessous des rôles : la dame au chignon, le vieux monsieur au béret, le jeune à capuche.
+const WALKERS := [
+	{"skin": "#d9a077", "shirt": "#8c6672", "pants": "#6b4a56", "hair": "#3a251d", "hair_style": "bun", "head": "a", "eyes": "set", "brows": "setsoft", "mouth": "setsmile",
+		"body": "f", "outfit": "dress", "footwear": "flat", "shoes": "#4a332c", "bag": "#8f6745", "scale": 0.97, "clay": true, "role": "lady"},
+	{"skin": "#e2b48e", "shirt": "#e6ddc9", "coat": "#7b7058", "pants": "#4b463f", "hair": "#cfcac0", "hair_style": "beret", "cap": "#4d5a52", "head": "e", "eyes": "set",
+		"brows": "setbushy", "mouth": "set", "beard": "moustache", "body": "m", "outfit": "coat", "footwear": "dress", "shoes": "#3a2c24", "scale": 0.96, "clay": true, "role": "elder"},
+	{"skin": "#7d4e33", "shirt": "#6d7f6c", "pants": "#3f4a5c", "hair": "#1f1719", "hair_style": "curly", "head": "c", "eyes": "set", "brows": "setsoft", "mouth": "set",
+		"body": "m", "outfit": "hoodie", "legs": "pants", "footwear": "sneaker", "shoes": "#b9b2a2", "scale": 1.0, "clay": true, "role": "young"},
+]
 
 ## Clés qui dépendent de la tenue : à effacer quand on impose une autre tenue (gang, uniforme).
 const OUTFIT_KEYS := ["legs", "footwear", "pattern", "coat", "under", "under_pattern", "hat_hair", "tie", "backpack", "bag", "cap", "shoes"]

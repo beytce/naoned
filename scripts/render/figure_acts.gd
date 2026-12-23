@@ -413,6 +413,22 @@ func _girth() -> float:
 
 
 ## Jusqu'où va son vêtement (ou son sac) dans une direction, là où ce filtre le demande.
+## Jusqu'où va son habit devant lui (ou derrière) à cette hauteur ; z : à droite (+) ou à gauche (−).
+func ahead(y: float, z := 0.0) -> float:
+	return _depth(y, z, Vector3(1, 0, 0))
+
+
+func behind(y: float, z := 0.0) -> float:
+	return _depth(y, z, Vector3(-1, 0, 0))
+
+
+func _depth(y: float, z: float, way: Vector3) -> float:
+	var key := "%.2f|%.2f|%d" % [y, absf(z), int(way.x)]
+	if not _places.has(key):
+		_places[key] = Transform3D(Basis(), Vector3(_skin(func(q: Vector3) -> bool: return absf(q.y - y) < 0.05 and absf(q.z - z) < 0.06, way), 0, 0))
+	return _places[key].origin.x
+
+
 func _skin(near: Callable, way: Vector3) -> float:
 	var most := 0.0
 	for c in m.body.get_children():

@@ -98,9 +98,28 @@ const SHIFT := [3.2, 6.0]
 const IDLE_AFTER := 2.0
 const IDLE_EVERY := [5.0, 9.0]
 const IDLE := {"scarf": [0.2, 0.8, 0.3], "look": [0.25, 1.3, 0.3], "hips": [0.25, 2.2, 0.3], "cuff": [0.2, 0.9, 0.25],
-	"toe": [0.2, 0.9, 0.25], "shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2]}
+	"toe": [0.2, 0.9, 0.25], "shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2],
+	"radio": [0.15, 1.1, 0.25], "belt": [0.2, 0.7, 0.25], "lapel": [0.2, 0.8, 0.25], "knuckles": [0.2, 0.7, 0.25], "wipe": [0.25, 1.9, 0.3],
+	"lock": [0.2, 0.7, 0.25], "ache": [0.3, 1.1, 0.35], "nod": [0.2, 2.0, 0.3], "watch": [0.2, 1.0, 0.25]}
 const IDLE_CUT := 0.08
 
 ## Regard : les yeux partent d'abord, la tête suit (degrés au plus, à l'arrêt et en marchant).
 const GAZE_TURN := 60.0
 const GAZE_WALK := 32.0
+
+# ————————————————————————— Étape 40 : les rôles du parcours témoin —————————————————————————
+
+## Chaque rôle a sa posture (rest : où vont ses mains quand il ne fait rien ; lean : buste, + en arrière, degrés ;
+## chin : menton, + levé ; feet : écart des pieds) et ses petits gestes d'attente.
+const ROLES := {
+	"police": {"rest": "belt", "lean": 2.0, "chin": 2.0, "feet": 1.25, "idle": ["look", "radio", "belt", "look"]},
+	"melon": {"rest": "crossed", "lean": 5.0, "chin": 7.0, "feet": 1.35, "idle": ["look", "lapel", "knuckles"]},
+	"keeper": {"rest": "counter", "lean": -5.0, "chin": 3.0, "feet": 1.0, "idle": ["wipe", "look", "wipe"]},
+	"lady": {"rest": "bag", "lean": 1.0, "chin": 0.0, "feet": 0.6, "idle": ["look", "lock", "watch"]},
+	"elder": {"rest": "sides", "lean": -9.0, "chin": 6.0, "feet": 0.9, "idle": ["look", "ache", "watch"]},
+	"young": {"rest": "pockets", "lean": -3.0, "chin": -2.0, "feet": 1.0, "idle": ["nod", "toe", "look"]},
+}
+## Un passant regarde le héros qui le croise (m), une seconde et demie, pas plus d'une fois toutes les… s.
+const NOTICE := 5.5
+const NOTICE_FOR := 1.5
+const NOTICE_EVERY := 9.0

@@ -112,6 +112,8 @@ static func random_look(r: RandomNumberGenerator) -> Dictionary:
 		_cue += 1
 		return _cast[_cue % _cast.size()].duplicate(true)
 	var l := LOOKS.random(r)
+	if _cast.size() % 12 == 4 and _cast.size() / 12 < LOOKS.WALKERS.size():
+		l = LOOKS.WALKERS[_cast.size() / 12]
 	_cast.append(l)
 	return l.duplicate(true)
 

@@ -73,9 +73,7 @@ const BODY_TIME := 4.0
 const FADE_TIME := 2.0
 
 ## Uniforme des agents : bleu nuit, casquette crème à visière sombre — on les reconnaît de loin, même la nuit.
-const POLICE_LOOK := {
-	"shirt": "#34508c", "pants": "#26355a", "hair_style": "police", "cap": "#f2ead6", "outfit": "uniform", "shoes": "#22242c",
-}
+const POLICE_LOOK: Dictionary = Npc.LOOKS.POLICE
 
 var world: ZoneWorld
 ## Tirage des visages (gangs).
@@ -378,7 +376,7 @@ func _add_gang_member(g: Dictionary, player_pos: Vector2, initial := false) -> N
 		if not initial and node.pos.distance_to(player_pos) < SPAWN_AWAY:
 			continue
 		_next_extra += 1
-		var look := Npc.LOOKS.member(world_rng, g.look)
+		var look := Npc.LOOKS.member(world_rng, Npc.LOOKS.GANGS.get(String(g.id), g.look))
 		var inside: Array = node.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
 		if inside.is_empty():
 			continue

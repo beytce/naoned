@@ -53,7 +53,7 @@ func _init(model: CharacterModel) -> void:
 
 
 func _free_hands() -> bool:
-	return m.weapon == "fists" and m.pose == "" and (m.acts == null or m.acts.quiet())
+	return m.weapon == "fists" and m.pose == "" and not m.hands_full() and (m.acts == null or m.acts.quiet())
 
 
 # ————————————————————————— Posture —————————————————————————
@@ -71,6 +71,7 @@ func stance(delta: float, moving: float) -> void:
 	_side = lerpf(_side, _side_goal, 1.0 - exp(-3.6 * delta))
 	var breath := sin(m._time * lerpf(1.9, 4.6, _wound))
 	if k > 0.001:
+		var own: Dictionary = DATA.ROLES.get(m.role, {})
 		var hip := _side * 0.02 * k
 		var tilt := -_side * 0.035 * k
 		m.body.position.z += hip
@@ -89,6 +90,15 @@ func stance(delta: float, moving: float) -> void:
 			leg.rotation.z += (0.04 + 0.05 * out + 0.2 * free + 0.12 * _wound) * k
 			shin.rotation.z -= (0.08 + 0.34 * free) * k
 		m._step_squash += breath * lerpf(0.007, 0.018, _wound) * k
+		if not own.is_empty():
+			# Sa façon à lui de se tenir : buste, menton, écart des pieds ; les mains : voir _rest.
+			var lean := deg_to_rad(float(own.lean))
+			m.body.rotation.z += lean * k
+			m.head.rotation.z += (deg_to_rad(float(own.chin)) - lean * 0.8) * k
+			for i in 2:
+				var leg: Node3D = [m.leg_l, m.leg_r][i]
+				leg.rotation.z -= lean * k
+				leg.rotation.x += 0.2 * (float(own.feet) - 1.0) * (1.0 - 2.0 * i) * k
 		m.arm_l.rotation += Vector3(0.27 + breath * 0.025, 0, -0.1) * k
 		m.arm_r.rotation += Vector3(-0.27 - breath * 0.025, 0, 0.04) * k
 		m.fore_l.rotation.z += 0.3 * k
@@ -113,7 +123,8 @@ func stance(delta: float, moving: float) -> void:
 # ————————————————————————— Par-dessus tout le reste —————————————————————————
 
 func over(delta: float, speed: float) -> void:
-	var busy := m.swing > 0.0 or m.aim > 0.0 or m.roll > 0.0 or m.airborne or m.swim > 0.01 or lying > 0.0
+	var busy := m.swing > 0.0 or m.aim > 0.0 or m.roll > 0.0 or m.airborne or m.swim > 0.01 or lying > 0.0 or m.pivot.rotation.z > 0.2
+	_rest(delta, speed, busy)
 	_wait(delta, speed, busy)
 	if _wound > 0.01 and _free_hands() and not busy and _act == "":
 		# Une main sur les côtes.
@@ -211,6 +222,44 @@ func feel(what: String) -> void:
 
 # ————————————————————————— Attente —————————————————————————
 
+var _rest_k := 0.0
+
+
+## Où vont les mains d'un habitant à l'arrêt, selon son rôle : au ceinturon, croisées devant, sur le comptoir…
+func _rest(delta: float, speed: float, busy: bool) -> void:
+	var own: Dictionary = DATA.ROLES.get(m.role, {})
+	if own.is_empty():
+		return
+	var on := speed < 0.3 and not busy and m.sit < 0.01 and m.crouch < 0.01 and _free_hands()
+	_rest_k = move_toward(_rest_k, 1.0 if on else 0.0, delta / 0.3)
+	var k := smoothstep(0.0, 1.0, _rest_k)
+	if k <= 0.0:
+		return
+	var a := m.gestures()
+	var out := Vector3(-0.3, -0.2, 1.0)
+	var pair := func(at: Vector3, pole: Vector3) -> void:
+		a.reach(true, at, k, pole)
+		a.reach(false, at * Vector3(1, 1, -1), k, pole * Vector3(1, 1, -1))
+	match String(own.rest):
+		"belt":
+			# Pouces dans le ceinturon, coudes larges.
+			pair.call(Vector3(a.ahead(0.42, 0.13) - 0.005, 0.44, 0.15), out)
+		"crossed":
+			a.reach(true, Vector3(a.ahead(0.4) + 0.035, 0.41, 0.035), k, out)
+			a.reach(false, Vector3(a.ahead(0.4) + 0.06, 0.43, -0.03), k, out * Vector3(1, 1, -1))
+		"counter":
+			pair.call(Vector3(0.29, 0.5, 0.21), Vector3(-0.4, -0.1, 1.0))
+		"bag":
+			a.reach(true, Vector3(a.ahead(0.46) + 0.03, 0.46, 0.04), k, out)
+			a.reach(false, Vector3(a.ahead(0.46) + 0.045, 0.48, -0.03), k, out * Vector3(1, 1, -1))
+		"back":
+			pair.call(Vector3(-a.behind(0.42) - 0.03, 0.42, 0.045), Vector3(-0.5, 0.0, 1.0))
+		"sides":
+			# Les mains dans les poches du manteau, coudes décollés.
+			pair.call(Vector3(a.ahead(0.42, 0.17) - 0.02, 0.43, 0.2), Vector3(-0.8, 0.1, 1.0))
+		"pockets":
+			pair.call(Vector3(a.ahead(0.48, 0.09) - 0.01, 0.49, 0.1), Vector3(-0.5, -0.3, 1.0))
+
 func _cut() -> void:
 	_still = 0.0
 	if _act != "":
@@ -254,6 +303,13 @@ func begin(what: String) -> void:
 
 
 func _choose() -> String:
+	var own: Dictionary = DATA.ROLES.get(m.role, {})
+	if not own.is_empty():
+		var mine: Array = own.idle
+		if not _free_hands():
+			mine = ["look"]
+		var other := mine.filter(func(a: String) -> bool: return a != _last_act)
+		return mine[0] if other.is_empty() else other.pick_random()
 	var list := ["look", "toe"]
 	if _free_hands() and _wound < 0.1:
 		list.append_array(["hips", "cuff", "shrug"])
@@ -305,6 +361,67 @@ func _pose(what: String, u: float, k: float) -> void:
 			m.arm_r.rotation = m.arm_r.rotation.lerp(Vector3(-0.5, 0, 0.15), k)
 			m.body.position.y += 0.014 * sin(u * PI) * k
 			m.head.rotation.x += 0.2 * _act_dir * cos(u * PI) * k
+		"radio":
+			# La main gauche à la radio de l'épaule, la tête s'incline pour parler, puis elle écoute.
+			a.reach(false, Vector3(a.ahead(0.72, -0.12) + 0.02, 0.72, -0.13), k, Vector3(-0.2, -0.6, -1.0))
+			m.head.rotation.y += 0.34 * k
+			m.head.rotation.x -= (0.16 + sin(u * 26.0) * 0.02 * (1.0 - smoothstep(0.5, 0.6, u))) * k
+			m.head.rotation.z -= 0.14 * k
+		"belt":
+			# Il remonte son ceinturon d'un petit coup.
+			var up := sin(clampf(u * 1.6 - 0.2, 0.0, 1.0) * PI)
+			m.body.position.y += 0.02 * up * k
+			m.body.rotation.x += sin(u * TAU) * 0.06 * k
+			m.head.rotation.z += 0.08 * up * k
+		"lapel":
+			# Il tire sur ses revers, le menton haut.
+			var pull := sin(clampf(u * 1.5 - 0.2, 0.0, 1.0) * PI)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(a.ahead(0.64, 0.07) + 0.02 + pull * 0.03, 0.64 - pull * 0.04, side * 0.075), k, Vector3(-0.2, -0.6, side))
+			m.body.rotation.z += 0.06 * pull * k
+			m.head.rotation.z += 0.12 * k
+			m.head.rotation.x += sin(u * TAU) * 0.1 * k
+		"knuckles":
+			# Un poing dans la paume.
+			var press := absf(sin(u * PI * 2.0)) * 0.05
+			a.reach(true, Vector3(a.ahead(0.56) + 0.08, 0.56, 0.07 - press), k, Vector3(-0.2, -0.4, 1.0))
+			a.reach(false, Vector3(a.ahead(0.56) + 0.08, 0.56, -0.07 + press * 0.4), k, Vector3(-0.2, -0.4, -1.0))
+			m.head.rotation.y += _act_dir * 0.2 * sin(u * PI) * k
+		"wipe":
+			# Il essuie son comptoir en larges ronds, le nez dessus.
+			var turn := u * TAU * 3.0
+			a.reach(true, Vector3(0.31 + sin(turn) * 0.035, 0.5, 0.08 + cos(turn) * 0.13), k, Vector3(-0.3, -0.1, 1.0))
+			m.hold_prop("rag_0", k > 0.5)
+			m.body.rotation.y += cos(turn) * 0.1 * k
+			m.body.rotation.z -= 0.08 * k
+			m.head.rotation.z -= 0.2 * k
+		"lock":
+			# Elle remet une mèche derrière l'oreille.
+			var back := smoothstep(0.2, 0.8, u)
+			a.reach(true, Vector3(0.2 - back * 0.17, 0.86 + back * 0.03, 0.3 + back * 0.05), k, Vector3(-0.1, -0.7, 1.0))
+			m.head.rotation.x -= 0.14 * k
+			m.head.rotation.y += 0.2 * k
+		"ache":
+			# Les mains sur les reins, il se redresse.
+			var up := sin(u * PI)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(-a.behind(0.48) + 0.02, 0.49, side * 0.12), k, Vector3(-0.4, 0.2, side))
+			m.body.rotation.z += 0.3 * up * k
+			m.head.rotation.z += 0.14 * up * k
+			for leg: Node3D in [m.leg_l, m.leg_r]:
+				leg.rotation.z -= 0.3 * up * k
+		"nod":
+			# Une chanson en tête.
+			var beat := sin(u * TAU * 5.0)
+			m.head.rotation.z += (beat * 0.09 - 0.04) * k
+			m.body.position.y -= absf(beat) * 0.012 * k
+			m.shin_r.rotation.z -= absf(beat) * 0.12 * k
+			m.leg_r.rotation.z += absf(beat) * 0.07 * k
+		"watch":
+			# L'heure à son poignet.
+			a.reach(false, Vector3(a.ahead(0.58) + 0.06, 0.6, -0.02), k, Vector3(0.1, -0.3, -1.0))
+			m.head.rotation.z -= 0.26 * k
+			m.head.rotation.y += 0.05 * k
 		"dust":
 			# Il s'époussette.
 			var brush := sin(u * PI * 5.0) * 0.045
