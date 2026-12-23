@@ -6,7 +6,7 @@ extends "res://tools/preview/parcours.gd"
 
 const SPOTS := {"bateau": [Vector2(792.0, 95.0), 11.0, 0.62], "eau": [Vector2(361.0, 140.4), 11.0, 0.45], "studio": [Vector2.INF, 10.0, 0.42],
 	"coiffeur": [Vector2.INF, 11.0, 0.42], "cabine": [Vector2.INF, 11.0, 0.42], "grue": [Vector2(691.0, 226.0), 14.0, 0.62], "passerelle": [Vector2(668.0, 222.0), 11.9, 0.8],
-	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(112.0, 110.9), 11.0, 0.5], "plage": [Vector2(-110.0, 262.0), 17.2, 0.5],
+	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(112.0, 110.9), 11.0, 0.5], "plage": [Vector2(-196.0, 214.0), 17.2, 0.5],
 	"champ": [Vector2.INF, 17.0, 0.5], "police": [Vector2(116.0, 87.5), 11.0, 0.85]}
 
 
@@ -64,10 +64,13 @@ func _place(id: String, zoom: float) -> void:
 		"champ":
 			at = _open_ground("field", Vector2(180.0, -420.0), 160.0)
 		"plage":
-			at = _open_ground("sand", at + Vector2(-30.0, 6.0), 12.0)
+			at = _open_ground("sand", at, 10.0)
 	put(at, PI / 2.0)
 	g.camera.snap(p.pos2)
-	g._decor.build_around(p.pos2)
+	# Tout le décor de la scène d'avance : il se construit d'ordinaire pendant qu'on marche.
+	for x: float in [-45.0, 45.0, 0.0]:
+		for y: float in [-45.0, 45.0, 0.0]:
+			g._decor.build_around(at + Vector2(x, y))
 	for i in 110:
 		await process_frame
 	g.traffic.near_count = 0

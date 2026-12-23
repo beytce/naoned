@@ -1,8 +1,9 @@
 // Empreintes et flaques laissées au sol (étape 40, morceau 4). Chaque exemplaire porte sa naissance (INSTANCE_CUSTOM.x),
 // sa durée (.y) et sa forme (.z : 0 semelle, 1 flaque) ; COLOR : ce par quoi le sol est multiplié, et sa force (.a).
-// Multiplier plutôt que peindre : la trace reste juste au soleil comme à l'ombre. Rien n'est recalculé ensuite.
+// La trace assombrit le sol au lieu de le peindre (un voile presque noir, plus ou moins épais) : elle reste juste au
+// soleil comme à l'ombre. Pas de « blend_mul » : dans le navigateur, il donne des rectangles noirs.
 shader_type spatial;
-render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform float now = 0.0;
 
@@ -36,5 +37,18 @@ void fragment() {
 		shape = 1.0 - smoothstep(r - 0.12, r, length(p) + 0.35 * age);
 	}
 	vec3 mark = mix(tint.rgb, vec3(1.14), edge * 0.8 * (1.0 - who.z));
-	ALBEDO = mix(vec3(1.0), mark, clamp(shape * fade * tint.a, 0.0, 1.0));
+	vec3 times = mix(vec3(1.0), mark, clamp(shape * fade * tint.a, 0.0, 1.0));
+	float low = min(times.r, min(times.g, times.b));
+	if (low < 1.0) {
+		ALBEDO = (times - low) * 0.35;
+		ALPHA = 1.0 - low;
+		if (OUTPUT_IS_SRGB) {
+			// Le navigateur mélange des couleurs déjà encodées.
+			ALPHA = 1.0 - pow(low, 1.0 / 1.5);
+		}
+	} else {
+		// Plus claire que le sol (semelle qui chasse l'eau, bord éclairé) : un voile blanc léger.
+		ALBEDO = vec3(0.8);
+		ALPHA = (times.g - 1.0) * 0.55;
+	}
 }

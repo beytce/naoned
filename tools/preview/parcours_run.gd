@@ -248,8 +248,16 @@ func _radio() -> void:
 	cop.facing = PI
 	await ticks(20)
 	g.police.points = 40.0
-	var t := await until(func() -> bool: return cop.model.hands().what == "radio", 2.5)
-	ok(t >= 0.0, "l'agent qui le voit parle à sa radio (%.2f s)" % t)
+	var mate: Npc = g.npcs.add_officer(p.pos2 + Vector2(11.0, -1.0), 998, true)
+	mate.facing = PI
+	# Le premier qui le voit crie « Halte ! » (étape 40, morceau 4), son collègue prévient par radio.
+	var did := {}
+	var t := await until(func() -> bool:
+		for c: Npc in [cop, mate]:
+			if c.model.hands().what in ["halt", "radio"]:
+				did[c.model.hands().what] = c
+		return did.size() == 2 and did.halt != did.radio, 3.5)
+	ok(t >= 0.0, "l'un crie halte, l'autre parle à sa radio (%.2f s)" % t)
 	ok(cop.state == Npc.State.CHASE, "sans cesser de courir")
 	clear()
 	# Il descend de sa voiture par la portière.
