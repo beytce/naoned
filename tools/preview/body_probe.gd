@@ -117,7 +117,10 @@ static func points(id: String) -> PackedVector3Array:
 	if _points.has(id):
 		return _points[id]
 	var seen := {}
-	for part: Dictionary in PlantKit.parts("weapon_" + id):
+	var parts: Array = []
+	for name: String in CharacterModel.weapon_parts(id):
+		parts.append_array(PlantKit.parts(name))
+	for part: Dictionary in parts:
 		var v: PackedVector3Array = part.arrays[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = part.arrays[Mesh.ARRAY_INDEX]
 		for t in range(0, idx.size(), 3):

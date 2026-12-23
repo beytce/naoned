@@ -84,9 +84,16 @@ static func _along(dir: Vector2) -> float:
 	return -dir.angle()
 
 
+const SHUTTER_TOP := 2.2
+
+
 func update(focus: Vector2, delta: float) -> void:
 	_alarm_t += delta
 	var changed := heists.version != _built_version
+	if _cracked > 0.0:
+		_cracked -= delta
+		changed = changed or _cracked <= 0.0
+	_fall(delta)
 	_built_version = heists.version
 	for id: String in heists.order:
 		var site: Dictionary = heists.sites[id]
@@ -137,7 +144,16 @@ func _build(site: Dictionary) -> Node3D:
 			ry = 0.0 if middle.y > c.y else PI
 		else:
 			ry = PI / 2 if middle.x > c.x else -PI / 2
-		_put(g, "rm_showcase_1" if sc.broken else "rm_showcase_0",
+		# La vitre se fend d'abord, puis tombe : deux images de plus avec la vitre entière et ses fentes.
+		var whole_key := "%s|%d" % [site.id, site.showcases.find(sc)]
+		if not sc.broken:
+			_whole[whole_key] = true
+		elif _whole.has(whole_key):
+			_whole.erase(whole_key)
+			_cracks(g, Transform3D(Basis(Vector3.UP, ry), Vector3(c.x, FLOOR, c.y)), long, depth)
+			_cracked = GESTURES.CRACK
+		var broken: bool = sc.broken and not g.has_node("Fentes_%d_%d" % [roundi(c.x * 10.0), roundi(c.y * 10.0)])
+		_put(g, "rm_showcase_1" if broken else "rm_showcase_0",
 			Transform3D(Basis(Vector3.UP, ry).scaled_local(Vector3(long, 1, depth)), Vector3(c.x, FLOOR, c.y)), {"paint": Color(String(Rooms.D.of(def).paint))})
 		if not sc.broken:
 			_box(g, Vector3(c.x, FLOOR + 1.06, c.y), Vector3(r.size.x - 0.02, 0.39, r.size.y - 0.02), _glass)
@@ -187,7 +203,9 @@ func _build(site: Dictionary) -> Node3D:
 		var bp2: Vector2 = site.origin + Heists._v(site.cfg.backup)
 		_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(Vector2(-1, 0))), Vector3(bp2.x + 0.55, FLOOR, bp2.y)))
 	if site.shutter:
-		_iron_curtain(g, heists.door_rect(site, "gate"))
+		_iron_curtain(g, heists.door_rect(site, "gate"), String(site.id))
+	else:
+		_falls.erase(String(site.id))
 	# Boîtier électrique sur la façade, côté rue.
 	var out := _outward(def)
 	var fp: Vector2 = site.fuse - out * 0.45
@@ -304,8 +322,67 @@ func _crown(g: Node3D, p: Vector2, there: bool) -> void:
 	g.add_child(light)
 
 
-## Le rideau de fer baissé dans l'entrée : des lames de tôle.
-func _iron_curtain(g: Node3D, r: Rect2) -> void:
+## Vitrines encore entières à la dernière construction ; et le temps qu'il reste avant que les morceaux tombent.
+var _whole := {}
+var _cracked := 0.0
+
+
+## Des fentes claires en étoile sur le dessus et le devant de la vitrine.
+func _cracks(g: Node3D, at: Transform3D, long: float, depth: float) -> void:
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.97, 1.0, 1.0, 0.95)
+	white.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	white.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var star := Node3D.new()
+	star.name = "Fentes_%d_%d" % [roundi(at.origin.x * 10.0), roundi(at.origin.z * 10.0)]
+	star.transform = at
+	g.add_child(star)
+	for k in 9:
+		var a := k * TAU / 9.0 + 0.3 * sin(k * 2.7)
+		var l := (0.22 + 0.2 * absf(sin(k * 1.9))) * minf(1.0, long)
+		for face in 2:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(l, 0.006, 0.012) if face == 0 else Vector3(l, 0.012, 0.006)
+			mi.mesh = bm
+			mi.material_override = white
+			mi.position = Vector3(cos(a) * l * 0.5, 1.12, sin(a) * l * 0.5 * depth) if face == 0 else Vector3(cos(a) * l * 0.5, 0.95 + sin(a) * l * 0.3, depth * 0.5 + 0.01)
+			mi.rotation = Vector3(0, -a, 0) if face == 0 else Vector3(0, 0, a)
+			star.add_child(mi)
+
+
+## Rideaux en train de tomber : agence → {node, t}. Il se déroule du linteau, frappe le sol, rebondit à peine.
+var _falls := {}
+
+
+func _fall(delta: float) -> void:
+	for id: String in _falls:
+		var f: Dictionary = _falls[id]
+		if f.t > 3.0 or not is_instance_valid(f.node):
+			continue
+		f.t += delta
+		var d: Array = GESTURES.SHUTTER
+		var u := clampf((float(f.t) - float(d[0])) / float(d[1]), 0.0, 1.0)
+		var after := clampf((float(f.t) - float(d[0]) - float(d[1])) / float(d[2]), 0.0, 1.0)
+		var hop := absf(sin(after * PI * 2.0)) * (1.0 - after) * GESTURES.SHUTTER_BOUNCE
+		(f.node as Node3D).scale.y = maxf(0.03, u * u * (1.0 - hop))
+		if not f.told and u >= 1.0:
+			f.told = true
+			if on_swing.is_valid():
+				on_swing.call("shutter", f.at, true)
+
+
+## Le rideau de fer baissé dans l'entrée : des lames de tôle, pendues au linteau.
+func _iron_curtain(group: Node3D, r: Rect2, id: String) -> void:
+	var g := Node3D.new()
+	g.position.y = FLOOR + SHUTTER_TOP
+	group.add_child(g)
+	# Déjà baissé quand on arrive : on ne le voit pas tomber.
+	if not _falls.has(id):
+		var seen: bool = _groups.has(id)
+		_falls[id] = {"t": 0.0 if seen else 9.0, "told": not seen, "at": r.get_center()}
+	_falls[id]["node"] = g
+	g.scale.y = 1.0 if float(_falls[id].t) > 1.0 else 0.03
 	var tin := StandardMaterial3D.new()
 	tin.albedo_color = Color("#9aa3aa")
 	tin.metallic = 0.5
@@ -313,8 +390,8 @@ func _iron_curtain(g: Node3D, r: Rect2) -> void:
 	var edge := tin.duplicate() as StandardMaterial3D
 	edge.albedo_color = Color("#727b83")
 	for k in 9:
-		_box(g, Vector3(r.get_center().x, FLOOR + 0.12 + k * 0.24, r.get_center().y), Vector3(r.size.x + 0.1, 0.2, 0.12), tin)
-		_box(g, Vector3(r.get_center().x, FLOOR + 0.24 + k * 0.24, r.get_center().y), Vector3(r.size.x + 0.1, 0.04, 0.16), edge)
+		_box(g, Vector3(r.get_center().x, 0.12 + k * 0.24 - SHUTTER_TOP, r.get_center().y), Vector3(r.size.x + 0.1, 0.2, 0.12), tin)
+		_box(g, Vector3(r.get_center().x, 0.24 + k * 0.24 - SHUTTER_TOP, r.get_center().y), Vector3(r.size.x + 0.1, 0.04, 0.16), edge)
 
 
 func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
@@ -337,7 +414,7 @@ func _leaf(parent: Node3D, key: String, model: String, hinge: Vector2, leaf: Vec
 	var node := _put(parent, model, Transform3D())
 	var l := {"node": node, "shut": _along(leaf), "open": _along(wide), "scale": scale, "pos": Vector3(hinge.x, FLOOR, hinge.y), "wheel": null, "at": hinge + leaf * scale.x * 0.5}
 	if model == "vault_door_0":
-		l.wheel = _put(node, "vault_wheel_0", Transform3D(Basis(), Vector3(1.4, 1.25, 0.2)))
+		l.wheel = _put(node, "vault_handwheel_0", Transform3D(Basis(), Vector3(1.4, 1.25, 0.2)))
 	_leaves[key] = l
 	if not _swings.has(key):
 		_swings[key] = {"open": open, "t": 99.0, "times": GESTURES.DOOR, "hard": false, "told": true}

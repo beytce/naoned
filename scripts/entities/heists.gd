@@ -420,7 +420,7 @@ func _shutter(site: Dictionary, delta: float, player: Player, here: bool, events
 	site.shutter_t = -1.0
 	site.shutter = true
 	version += 1
-	events.append({"kind": "sound", "name": "crash", "db": -4.0})
+	# (Le fracas arrive quand il touche le sol : HeistView, étape 40.)
 	if here:
 		events.append({"kind": "toast", "text": "Le rideau de fer est tombé ! Il faut le relever pour sortir.", "time": 3.0})
 

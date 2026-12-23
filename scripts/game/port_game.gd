@@ -139,7 +139,7 @@ func action() -> bool:
 				_smuggle_act([] as Array[Vehicle])
 		return true
 	if p.vehicle is Boat:
-		g._exit_vehicle()
+		g.gestures.leave()
 		return true
 	if p.vehicle or context().is_empty():
 		return false
@@ -152,7 +152,7 @@ func action() -> bool:
 		if b == smuggling.cutter and not b.has_meta("stolen"):
 			b.set_meta("stolen", true)
 			g.police.crime("steal_police", b.pos2)
-		g._enter(b)
+		g.gestures.board(b)
 		_told_pilot(b)
 		return true
 	var i := _near_gangway()
@@ -207,17 +207,21 @@ func _carry(on: bool) -> void:
 		p.deck_y = NAN
 
 
+## Il monte à l'échelle, puis on est aux commandes.
 func _enter_cab(found: Dictionary) -> void:
-	port.enter_cab(found)
-	_carry(true)
-	g.hud.toast("Aux commandes de la grue.", 2.0)
+	g.days.up_ladder(found, func() -> void:
+		port.enter_cab(found)
+		_carry(true)
+		g.hud.toast("Aux commandes de la grue.", 2.0))
 
 
 func leave_cab() -> void:
 	if port.cab.is_empty():
 		return
+	var was := port.cab
 	port.leave_cab()
 	_carry(false)
+	g.days.down_ladder(was)
 
 
 func _drive_crane(delta: float) -> void:

@@ -76,7 +76,7 @@ func _time(k: String) -> float:
 ## Va à la portière la plus proche et monte. victim : apparence du conducteur à sortir ; smash : vitre à
 ## casser ; sure : déjà payé ou déjà commis, on ne renonce plus.
 func board(v: Vehicle, victim := {}, smash := false, sure := false) -> void:
-	if v is Boat or g.heists.touch():
+	if g.heists.touch():
 		g._enter(v)
 		return
 	stop()
@@ -90,8 +90,62 @@ func board(v: Vehicle, victim := {}, smash := false, sure := false) -> void:
 	_seat_local = v.model.global_transform.affine_inverse() * v.model.seat_transform(p.look)
 	p.acting = true
 	p.vel2 = Vector2.ZERO
+	if v is Boat:
+		_leap_aboard()
+		return
 	_choose_side()
 	_go("walk")
+
+
+## Sur l'eau, pas de portière : d'un bond, du quai (ou de l'eau) jusqu'à la barre.
+func _leap_aboard() -> void:
+	_path = []
+	_sure = true
+	side = 0 if car.to_local2(p.pos2).y < 0.0 else 1
+	var seat := car.model.global_transform * _seat_local
+	var gap := Vector2(seat.origin.x, seat.origin.z).distance_to(p.pos2)
+	_leap_time(gap)
+	p.facing = lerp_angle(p.facing, (car.pos2 - p.pos2).angle(), 1.0)
+	p.model.hands().begin("leap", Vector3.INF, Callable(), 0.0, _leap)
+	_go("sit")
+	_sit_now()
+
+
+## Durées du saut en cours : [appui, saut, réception].
+var _leap: Array = DATA.TASK.leap
+
+
+func _leap_time(gap: float) -> void:
+	var d: Array = DATA.TASK.leap
+	_leap = [d[0], clampf(gap / DATA.LEAP_SPEED, d[1], DATA.LEAP_MAX), d[2]]
+
+
+## Entre le quai et le pont : il n'est ni dans l'eau, ni à terre.
+func afloat() -> bool:
+	return is_instance_valid(car) and car is Boat and (what == "board" or what == "leave")
+
+
+## Durée du trajet du corps jusqu'au siège.
+func _sit_time() -> float:
+	if car is Boat:
+		return _leap[0] + _leap[1]
+	return _time("sit") if car.model.has_door(side) else DATA.STRADDLE
+
+
+## Où en est le corps entre le sol et le siège (0 … 1) : sur un bateau, il prend d'abord son élan.
+func _way_there(from_seat := false) -> float:
+	if car is Boat:
+		return clampf((t - float(_leap[0])) / float(_leap[1]), 0.0, 1.0)
+	return clampf(t / (_out_time if from_seat else _sit_time()), 0.0, 1.0)
+
+
+## La coque prend son poids, l'eau clapote.
+func _rock(v: Vehicle, weight: float) -> void:
+	v.model.settle(-1.0 if side == 0 else 1.0, weight)
+	var rail: Vector2 = v.pos2 + (v.left_side() if side == 0 else -v.left_side()) * float(v.spec.width) * 0.5
+	g.effects.droplets(rail, Terrain.WATER, 0.3)
+	g.sound.play("boat_step", -9.0, 0.08)
+	Controls.rumble(0.25, 0.0, 0.08)
 
 
 ## Côté le plus proche où l'on peut se tenir ; à défaut, on grimpe de là où l'on est.
@@ -169,6 +223,9 @@ func stop() -> void:
 		_officer = null
 	if p.model.shadow:
 		p.model.shadow.visible = true
+	if is_instance_valid(car) and car.model:
+		# Lâché avant d'être en selle, un vélo relevé retombe.
+		car.model.lifted = false
 	p.acting = false
 	what = ""
 	phase = ""
@@ -208,7 +265,7 @@ func _board_step(delta: float) -> void:
 		else:
 			_give_up()
 		return
-	if phase in ["walk", "open"] and not _sure:
+	if phase in ["walk", "open", "raise"] and not _sure:
 		# Pousser le stick ailleurs après l'appui : il renonce.
 		var s := Controls.move()
 		if s.length() < 0.3:
@@ -225,13 +282,22 @@ func _board_step(delta: float) -> void:
 				_hand(a, car.model.door_point(side, 0.88, 0.55, 0.03))
 			if _path.is_empty():
 				p.vel2 = Vector2.ZERO
-				_go("smash" if _smash else ("open" if doors else ("pull" if not _victim_look.is_empty() else "sit")))
+				_go("smash" if _smash else ("open" if doors else ("pull" if not _victim_look.is_empty() else ("raise" if car.two_wheels and car.fallen else "sit"))))
+				if phase == "raise":
+					car.model.lifted = true
+					p.model.hands().begin("raise", Vector3.INF, Callable(), 0.0, [0.06, DATA.RAISE * (0.75 if _quick else 1.0) - 0.06, 0.1])
+					g.sound.play("cupboard", -16.0, 0.08)
 				if phase == "open":
 					_open_now(_time("open"))
 				elif phase == "pull":
 					_pull_out()
 				elif phase == "sit":
 					_sit_now()
+		"raise":
+			_face((car.pos2 - p.pos2).angle(), delta)
+			if t >= DATA.RAISE * (0.75 if _quick else 1.0):
+				_go("sit")
+				_sit_now()
 		"smash":
 			a.goal_l = Vector3.INF
 			a.goal_r = Vector3.INF
@@ -268,8 +334,8 @@ func _board_step(delta: float) -> void:
 				_go("sit")
 				_sit_now()
 		"sit":
-			var dur: float = _time("sit") if car.model.has_door(side) else DATA.STRADDLE
-			var k := clampf(t / dur, 0.0, 1.0)
+			var dur := _sit_time()
+			var k := _way_there()
 			# La vue glisse avec lui vers la voiture.
 			p.pos2 = _stood.lerp(car.pos2, smoothstep(0.0, 1.0, k))
 			_sit_pose(a, k)
@@ -283,7 +349,10 @@ func _board_step(delta: float) -> void:
 					p.model.shadow.visible = true
 				var v := car
 				g._enter(v)
-				v.model.settle(-1.0 if side == 0 else 1.0)
+				if v is Boat:
+					_rock(v, 0.5)
+				else:
+					v.model.settle(-1.0 if side == 0 else 1.0)
 				if not doors:
 					stop()
 				else:
@@ -386,7 +455,7 @@ func _pull_out() -> void:
 
 func leave() -> void:
 	var v := p.vehicle
-	if v == null or v is Boat:
+	if v == null:
 		g._exit_vehicle()
 		return
 	stop()
@@ -395,6 +464,11 @@ func leave() -> void:
 	_stick = Controls.move()
 	var spot: Vector2 = g._door_spot(v)
 	side = 0 if v.to_local2(spot).y < 0.0 else 1
+	if v is Boat:
+		what = "leave"
+		p.acting = true
+		_leap_ashore()
+		return
 	_seat_local = v.model.global_transform.affine_inverse() * v.model.seat_transform(p.look)
 	what = "leave"
 	p.acting = true
@@ -433,6 +507,23 @@ func _out(jump: bool) -> void:
 		p.model.shadow.visible = false
 
 
+## Il quitte la barre d'un bond : sur le quai s'il y en a un, sinon à l'eau.
+func _leap_ashore() -> void:
+	var v := car
+	_seat_local = v.model.global_transform.affine_inverse() * v.model.seat_transform(p.look)
+	var seat := v.model.global_transform * _seat_local
+	g._exit_vehicle()
+	car = v
+	_leap_time(Vector2(seat.origin.x, seat.origin.z).distance_to(p.pos2))
+	_stood = p.pos2
+	_out_time = _leap[0] + _leap[1]
+	p.model.hands().begin("leap", Vector3.INF, Callable(), 0.0, _leap)
+	_go("out")
+	_rock(v, 0.4)
+	if p.model.shadow:
+		p.model.shadow.visible = false
+
+
 func side_is_near(at: Vector2) -> bool:
 	return at.distance_to(p.pos2) < 2.4
 
@@ -453,13 +544,19 @@ func _leave_step() -> void:
 			if t >= DATA.LEAVE.open:
 				_out(false)
 		"out":
-			var k := clampf(t / _out_time, 0.0, 1.0)
-			_sit_pose(a, 1.0 - k)
+			_sit_pose(a, 1.0 - _way_there(true))
 			if t >= _out_time:
 				a.seat = 0.0
 				a.duck = 0.0
 				if p.model.shadow:
 					p.model.shadow.visible = true
+				if car is Boat:
+					var sea: bool = g.world.is_sea(p.pos2)
+					stop()
+					if not sea:
+						g.effects.dust(p.pos2, g._ground_at(p.pos2))
+						g.sound.play("body_fall", -20.0, 0.1)
+					return
 				var doors: bool = car.model.has_door(side) and not car.doors[side].lost
 				# En fuite, ou s'il part déjà : la portière reste ouverte derrière lui.
 				if not doors or not p.acting or g.police.stars > 0 or Controls.move().length() > 0.3 or p.stun_time > 0.0:
@@ -623,10 +720,9 @@ func draw() -> void:
 	if what == "" or not is_instance_valid(car):
 		return
 	if phase == "sit":
-		var dur: float = _time("sit") if car.model.has_door(side) else DATA.STRADDLE
-		_place(_from, clampf(t / dur, 0.0, 1.0))
+		_place(_from, _way_there())
 	elif phase == "out":
-		_place(p.model.global_transform, 1.0 - clampf(t / _out_time, 0.0, 1.0))
+		_place(p.model.global_transform, 1.0 - _way_there(true))
 
 
 ## k : 0 debout à côté, 1 assis. Le corps passe par l'ouverture, pas à travers la tôle.
@@ -639,7 +735,7 @@ func _place(ground: Transform3D, k: float) -> void:
 		var q := car.pos2 + car.forward * lerpf(span.x, span.y, 0.62) + (car.left_side() if side == 0 else -car.left_side()) * (span.z + 0.12)
 		via = Vector3(q.x, lerpf(ground.origin.y, seat.origin.y, 0.35), q.y)
 	else:
-		via.y = maxf(ground.origin.y, seat.origin.y) + 0.3
+		via.y = maxf(ground.origin.y, seat.origin.y) + (1.1 if car is Boat else 0.3)
 	var out := _blend(ground, seat, e, Vector3.ZERO)
 	out.origin = ground.origin * (1.0 - e) * (1.0 - e) + via * 2.0 * e * (1.0 - e) + seat.origin * e * e
 	p.model.global_transform = out

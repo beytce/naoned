@@ -74,6 +74,18 @@ def stripes(b, x0, x1, y0, y1, z0, z1, n=4):
 GANTRY_Z = 14.0
 
 
+def rungs(b, x, y, z0, z1):
+	"""Échelle du grutier (étape 40), devant une jambe, côté sud (Blender -y) : c'est par là qu'il monte à sa cabine."""
+	for s in (-0.24, 0.24):
+		b.add(bx(x + s - 0.03, x + s + 0.03, y - 0.03, y + 0.03, z0, z1), "metal", solid(WHITE))
+		for z in (z0 + 0.3, z1 - 0.3):
+			b.add(bx(x + s - 0.02, x + s + 0.02, y, y + 0.2, z - 0.03, z + 0.03), "metal", solid(WHITE))
+	n = int((z1 - z0) / 0.3)
+	for k in range(n):
+		z = z0 + 0.2 + k * 0.3
+		b.add(bx(x - 0.24, x + 0.24, y - 0.022, y + 0.022, z - 0.022, z + 0.022), "metal", solid(WHITE))
+
+
 def gantry():
 	"""Portique à conteneurs : rails écartés de 12 m (y = ±6), pieds à x = ±7,5 ; flèche au-dessus de l'eau
 	(y de +11 à -27, à 14 m de haut) ; le chariot (crane_trolley_0) roule dessous."""
@@ -83,6 +95,7 @@ def gantry():
 		for y in (-6.0, 6.0):
 			b.add(bx(x - 0.45, x + 0.45, y - 0.4, y + 0.4, 1.5, GANTRY_Z + 0.4), "paint", P)
 			stripes(b, x - 0.48, x + 0.48, y - 0.43, y + 0.43, 1.5, 3.3)
+			rungs(b, x, y - 0.58, 0.2, 5.6)
 			# Bogies et roues sur le rail.
 			b.add(soft(x - 1.7, x + 1.7, y - 0.35, y + 0.35, 0.55, 1.5, 0.1), "paint", solid(scale_col(W, 0.8)))
 			for wx in (-1.2, -0.4, 0.4, 1.2):
@@ -174,6 +187,8 @@ def jib_base():
 			b.add(tube((x, y, 0.6), (x * 0.55, y * 0.55, 6.0), 0.3, 6), "paint", P)
 			b.add(soft(x - 0.9, x + 0.9, y - 0.32, y + 0.32, 0.12, 0.8, 0.08), "plain", solid(DARK))
 			stripes(b, x - 0.36, x + 0.36, y - 0.36, y + 0.36, 0.8, 1.7, 3)
+			if y < 0:
+				rungs(b, x, y - 0.5, 0.2, 5.6)
 	for s in (-1, 1):
 		b.add(tube((-2.6, s * 2.6, 2.9), (2.6, s * 2.6, 2.9), 0.15, 5), "paint", P)
 		b.add(tube((s * 2.6, -2.6, 2.9), (s * 2.6, 2.6, 2.9), 0.15, 5), "paint", P)

@@ -3,7 +3,7 @@ extends RefCounted
 ## Le joueur dans l'eau (étape 35) : profondeur sous lui, remontée sur un quai, éclaboussures, ronds dans
 ## l'eau et bulles. La nage elle-même (vitesses, souffle, plongée) est dans Player.
 
-const CLIMB_TIME := 0.32
+const DATA := preload("res://data/gestures.gd")
 ## Il pousse contre un quai pendant ce temps : il se hisse tout seul.
 const PUSH_TIME := 0.22
 ## Hauteur des pieds sous la surface : la tête et les épaules dépassent.
@@ -42,13 +42,16 @@ func wet() -> bool:
 func before(delta: float) -> void:
 	var p: Player = g.player
 	if not _climb.is_empty():
-		_climb.t += delta / CLIMB_TIME
-		var k := smoothstep(0.0, 1.0, minf(1.0, _climb.t))
-		p.pos2 = (_climb.from as Vector2).lerp(_climb.to, k)
+		# Il monte d'abord le long du quai, puis passe par-dessus le bord.
+		_climb.t += delta / (float(DATA.TASK.climb[0]) + float(DATA.TASK.climb[1]))
+		p.pos2 = (_climb.from as Vector2).lerp(_climb.to, smoothstep(0.42, 1.0, minf(1.0, _climb.t)))
 		if _climb.t >= 1.0:
 			_climb = {}
 			p.leave_water()
-			g.city_audio.play("step_puddle_0", -8.0)
+			_soaked()
+		return
+	if g.gestures.afloat():
+		p.sea = 0.0
 		return
 	p.sea = 0.0 if p.vehicle or p.carried or p.air > 0.0 else maxf(0.0, g.world.sea_depth(p.pos2))
 	if p.carrying != "" and p.sea > 0.5:
@@ -107,8 +110,41 @@ func climb(to: Vector2) -> bool:
 	p.swimming = false
 	p.diving = false
 	p.facing = (to - p.pos2).angle()
-	_climb = {"from": p.pos2, "to": to, "t": 0.0}
+	# Où poser les mains : là où l'eau s'arrête.
+	var edge := p.pos2
+	while edge.distance_to(to) > 0.06 and g.world.is_sea(edge):
+		edge = edge.move_toward(to, 0.06)
+	var top: float = g._ground_at(to) + 0.05
+	_climb = {"from": p.pos2, "to": to, "t": 0.0, "top": top}
+	p.model.hands().begin("climb", Vector3(edge.x, top, edge.y))
+	g.sound.play("climb_out", -11.0, 0.05)
 	return true
+
+
+## Sorti de l'eau : il ruisselle, s'ébroue s'il a le temps, et ses pas restent mouillés un moment.
+var drip := 0.0
+var _drip_t := 0.0
+
+
+func _soaked() -> void:
+	drip = DATA.DRIP
+	g.prints.soak(DATA.WET_FEET)
+	g.prints.puddle(g.player.pos2)
+	g.city_audio.play("step_puddle_0", -8.0)
+	if Controls.move().length() < 0.3:
+		g.player.model.hands().then("shake")
+
+
+func _dripping(delta: float) -> void:
+	if drip <= 0.0:
+		return
+	drip -= delta
+	_drip_t -= delta
+	if _drip_t <= 0.0 and not wet() and g.player.vehicle == null:
+		_drip_t = lerpf(0.16, 0.05, clampf(drip / DATA.DRIP, 0.0, 1.0))
+		var m: CharacterModel = g.player.model
+		var fast: bool = m.tasks != null and m.tasks.what == "shake"
+		g.effects.drip(m.global_position + Vector3(randf_range(-0.25, 0.25), randf_range(0.5, 1.2), randf_range(-0.2, 0.2)), g._ground_at(g.player.pos2), 2.4 if fast else 0.4)
 
 
 func _splash(force: float) -> void:
@@ -144,7 +180,9 @@ func help(pad: bool) -> String:
 func feet(ground: float) -> float:
 	var p: Player = g.player
 	if p.climbing:
-		return lerpf(Terrain.WATER - FLOAT, ground, smoothstep(0.0, 0.8, float(_climb.get("t", 1.0)))) + sin(clampf(float(_climb.get("t", 1.0)), 0.0, 1.0) * PI) * 0.3
+		return lerpf(Terrain.WATER - FLOAT, float(_climb.get("top", ground)), smoothstep(0.12, 0.8, float(_climb.get("t", 1.0))))
+	if g.gestures.afloat():
+		return maxf(ground, Terrain.WATER - FLOAT) if g.world.is_sea(p.pos2) else ground
 	if p.swimming or (p.jumping and p.sea > Player.SWIM_FROM):
 		return maxf(ground, Terrain.WATER - (UNDER if p.diving else FLOAT))
 	return ground
@@ -154,6 +192,7 @@ func feet(ground: float) -> float:
 func draw(delta: float) -> void:
 	var p: Player = g.player
 	var m := p.model
+	_dripping(delta)
 	m.swim = lerpf(m.swim, (2.0 if p.diving else 1.0) if p.swimming else 0.0, 1.0 - exp(-9.0 * delta))
 	var on: bool = p.sea > 0.08 and p.vehicle == null and not p.jumping and p.alive
 	_rings.visible = on

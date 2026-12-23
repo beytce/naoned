@@ -350,7 +350,7 @@ var gaze := Vector2.ZERO
 var expression := ""
 const EXPRESSIONS := {"fear": {"eyes": "setwide", "brows": "setfear", "mouth": "setopen"}, "angry": {"brows": "setangry", "mouth": "setgrit"},
 	"ko": {"eyes": "setshut", "mouth": "set"}, "pain": {"eyes": "setshut", "brows": "setangry", "mouth": "setgrit"},
-	"effort": {"brows": "setangry", "mouth": "setgrit"}}
+	"effort": {"brows": "setangry", "mouth": "setgrit"}, "asleep": {"eyes": "setshut"}, "happy": {"mouth": "smile"}}
 static var _face_frame := -1
 
 
@@ -417,7 +417,7 @@ func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
 	if _prop_id != id or _prop == null or _prop.get_parent() != arm:
 		if _prop:
 			_prop.queue_free()
-		_prop = _mesh(arm, [id], {"cloth": tint, "plain": tint}, {})
+		_prop = _mesh(arm, [id], {"cloth": tint, "plain": tint, "case": Color("#2f2a3a"), "screen": Color("#8fd6ff"), "blade": Color("#dfe3e6"), "accent": Color("#c5352c")}, {})
 		_prop.position = Vector3(0.03, -0.215, 0.0) * 0.95
 		_prop_id = id
 	_prop.visible = true
@@ -428,15 +428,58 @@ func hands_full() -> bool:
 	return _hands_up or tasks and tasks.busy() or _prop and _prop.visible and _prop_id != "rag_0" or _umbrella and _umbrella.visible or _phone and _phone.visible or _load and _load.visible
 
 
-## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
+## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile. Il se déploie d'un coup, et se referme après
+## avoir été secoué (étape 40).
 func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
 	if on and _umbrella == null:
 		_umbrella = Node3D.new()
 		_umbrella.position = Vector3(-0.06, 0.12, -0.05)
 		body.add_child(_umbrella)
-		_mesh(_umbrella, ["umbrella_0"], {"cloth": color, "strap": Color("#2b2833")}, {})
-	if _umbrella:
-		_umbrella.visible = on
+		var tint := {"cloth": color, "strap": Color("#2b2833")}
+		_mesh(_umbrella, ["umbrella_0"], tint, {})
+		_canopy = Node3D.new()
+		_canopy.position = Vector3(0.08, 1.86, 0.07)
+		_umbrella.add_child(_canopy)
+		_mesh(_canopy, ["umbrella_top_0"], tint, {})
+		_open_canopy()
+	if _umbrella == null:
+		return
+	if on:
+		_umbrella.visible = true
+	if on != _sheltered:
+		_sheltered = on
+		_shaken = 0.0
+		popped = on
+
+
+var _canopy: Node3D
+var _sheltered := false
+var _spread_out := 0.0
+var _shaken := 0.0
+## Il vient de s'ouvrir : le jeu fait entendre le claquement (HandWork).
+var popped := false
+
+
+func _open_canopy() -> void:
+	var k := smoothstep(0.0, 1.0, _spread_out) + 0.09 * sin(clampf((_spread_out - 0.7) / 0.3, 0.0, 1.0) * PI)
+	_canopy.scale = Vector3(lerpf(0.15, 1.0, k), lerpf(1.9, 1.0, k), lerpf(0.15, 1.0, k))
+
+
+func _umbrella_step(delta: float) -> void:
+	var was := _spread_out
+	if _sheltered:
+		_spread_out = minf(1.0, _spread_out + delta / (GESTURES.UMBRELLA[0] + GESTURES.UMBRELLA[1]))
+	elif _shaken < GESTURES.UMBRELLA_SHAKE and _spread_out > 0.0:
+		_shaken += delta
+	else:
+		_spread_out = maxf(0.0, _spread_out - delta / 0.32)
+		if _spread_out <= 0.0:
+			_umbrella.visible = false
+	if was != _spread_out:
+		_open_canopy()
+	var shake := sin(_shaken * 42.0) * 0.12 if not _sheltered and _shaken < GESTURES.UMBRELLA_SHAKE else 0.0
+	_umbrella.rotation = Vector3(shake, 0, shake * 0.6)
+	arm_r.rotation.z += 0.22 * sin(_spread_out * PI) + shake
 
 
 ## Sac de butin en travers du dos (étape 40) : 0 rien, sinon sa grosseur.
@@ -766,21 +809,46 @@ func _hold(id: String) -> void:
 	_held = Node3D.new()
 	_held.position = HAND
 	fore_r.add_child(_held)
-	_weapon_mesh(_held, id)
+	moving = _weapon_mesh(_held, id, true)
 
 
-func _weapon_mesh(parent: Node3D, id: String) -> void:
-	if PlantKit.has("weapon_" + id):
-		var tint := {}
-		for k: String in WEAPON_COLORS:
-			tint[k] = Color(WEAPON_COLORS[k])
-		_mesh(parent, ["weapon_" + id], tint, {"grip": 3})
+## Pièce mobile de l'arme en main (culasse, pompe, barillet) : FigureActs la fait reculer ou tourner.
+var moving: MeshInstance3D
+
+
+## apart : la pièce mobile est à part, et c'est elle qu'on renvoie (null si l'arme n'en a pas).
+func _weapon_mesh(parent: Node3D, id: String, apart := false) -> MeshInstance3D:
+	if not PlantKit.has("weapon_" + id):
+		return null
+	var tint := {}
+	for k: String in WEAPON_COLORS:
+		tint[k] = Color(WEAPON_COLORS[k])
+	var names := weapon_parts(id)
+	if not apart:
+		_mesh(parent, names, tint, {"grip": 3})
+		return null
+	_mesh(parent, [names[0]], tint, {"grip": 3})
+	return _mesh(parent, [names[1]], tint, {"grip": 3}) if names.size() > 1 else null
+
+
+## Où est sa main droite, dans le monde.
+func hand_point() -> Vector3:
+	return fore_r.global_transform * HAND
+
+
+static func weapon_parts(id: String) -> Array:
+	return ["weapon_" + id, "weapon_%s_move" % id] if PlantKit.has("weapon_%s_move" % id) else ["weapon_" + id]
 
 
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
 func attack(kind: String, heavy := false, away := INF) -> void:
 	_swing_kind = kind
-	if kind == "melee":
+	if kind == "throw":
+		# Lancé par-dessus l'épaule (étape 40) : la main part vide, il en reprend un ensuite.
+		if acts and not acts.in_hand():
+			acts.ready_now()
+		hands().begin("toss")
+	elif kind == "melee":
 		gestures().strike(weapon, heavy, away)
 	else:
 		aim = 0.7
@@ -825,6 +893,8 @@ func _dress(n: Node, m: Material) -> void:
 ## le buste se penche, les mains tiennent le guidon.
 func _ride() -> void:
 	var lean := 0.3 if riding else 0.1
+	if _foot_shown > 0.01:
+		lean *= 1.0 - 0.45 * _foot_shown
 	body.rotation = Vector3(0, 0, -lean)
 	# Le buste se penche autour des hanches, qui restent sur la selle.
 	body.position = Vector3(-HIP.y * sin(lean), HIP.y * (1.0 - cos(lean)), 0)
@@ -833,11 +903,13 @@ func _ride() -> void:
 	if scooting:
 		body.position.y -= 0.012
 		feet = [Vector2(0.1, 0.0), Vector2(-0.09, 0.0)]
+	# À l'arrêt, un pied par terre du côté où l'on penche (étape 40).
+	feet[0] = (feet[0] as Vector2).lerp(Vector2(0.06, foot_floor + 0.02), _foot_shown)
 	for i in 2:
 		var leg: Node3D = [leg_l, leg_r][i]
 		var shin: Node3D = [shin_l, shin_r][i]
 		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), THIGH, SHIN, leg)
-		leg.rotation = Vector3(0, 0, a.x + a.y)
+		leg.rotation = Vector3(0.3 * _foot_shown if i == 0 else 0.0, 0, a.x + a.y)
 		shin.rotation = Vector3(0, 0, -a.y - a.z)
 	for i in 2:
 		var arm: Node3D = [arm_l, arm_r][i]
@@ -845,6 +917,15 @@ func _ride() -> void:
 		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), UPPER, FORE, arm)
 		arm.rotation = Vector3(0, 0, a.x - a.y)
 		fore.rotation = Vector3(0, 0, a.y + a.z)
+
+
+## Pied à terre (0 : sur la pédale, 1 : au sol) et hauteur du sol sous ses pieds (échelle du personnage).
+var foot_down := 0.0:
+	set(v):
+		foot_down = v
+		_foot_shown = smoothstep(0.0, 1.0, v)
+var _foot_shown := 0.0
+var foot_floor := 0.0
 
 
 ## Point (pieds, échelle du personnage) → repère du corps penché.
@@ -1174,6 +1255,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		# Sous le parapluie : bras droit plié devant, il ne balance plus ; pas de téléphone.
 		arm_r.rotation = Vector3(-0.05, 0, 0.35)
 		fore_r.rotation = Vector3(0, 0, 0.95)
+		_umbrella_step(delta)
 		if fall > 0.1 or sit > 0.5:
 			_umbrella.visible = false
 	if _phone:
@@ -1282,7 +1364,7 @@ static func icon(id: String) -> Node3D:
 	var tint := {}
 	for k: String in WEAPON_COLORS:
 		tint[k] = Color(WEAPON_COLORS[k])
-	var names: Array = ["weapon_" + id]
+	var names: Array = weapon_parts(id)
 	if id == "fists":
 		names = ["fore_rib_r"]
 		tint = {"skin": Color("#e9b48b"), "rib": Color("#23796f"), "cloth": Color("#2fae9f"), "cloth2": Color("#2fae9f")}

@@ -44,6 +44,8 @@ var birds: Birds
 var _birds_view: BirdsView
 var _police_view: PoliceView
 var _skids: SkidMarks
+## Empreintes, flaques, herbe qui s'écarte (étape 40).
+var prints: GroundTouch
 ## Essais : accélérateur tenu (commande « gas 1 »).
 var _debug_gas := 0.0
 var _debug_steer := 0.0
@@ -94,6 +96,8 @@ var _shop_doors: ShopDoors
 ## Gestes mis en scène (étape 39) : portières, menottes, paroles.
 var gestures: Gestures
 var hands: HandWork
+## Téléphone, coffre, lit, coiffeur, cabine (étape 40, morceau 4).
+var days: DayScenes
 var chop := ChopShop.new(ZONE)
 var jobs := Jobs.new(ZONE)
 ## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
@@ -197,6 +201,9 @@ func _ready() -> void:
 	add_child(effects)
 	_skids = SkidMarks.new(world)
 	add_child(_skids)
+	prints = GroundTouch.new(world)
+	prints.materials.assign(_decor.glow_materials.slice(0, 2))
+	add_child(prints)
 	props = PhysicsProps.new(world)
 	add_child(props)
 	VehicleModel.debris_sink = props.add_debris
@@ -246,8 +253,10 @@ func _ready() -> void:
 	add_child(_shop_doors)
 	gestures = Gestures.new(self)
 	hands = HandWork.new(self)
+	days = DayScenes.new(self)
 	_heist_view.on_swing = _door_swung
 	_port_view.on_boom = func(at: Vector2) -> void: city_audio.play_at("boom_gate", at, -13.0, player.pos2, 26.0)
+	_port_view.on_chain = func(at: Vector2) -> void: city_audio.play_at("chain", at, -8.0, player.pos2, 40.0)
 	street.on_bend = func(it: Dictionary) -> void:
 		if it.kind == "lamp":
 			NightLights.forget(_decor.near_lamps(), it.pos)
@@ -969,13 +978,13 @@ func _physics(delta: float) -> void:
 		# Un geste de casse est en cours : le bouton d'action est dans ses mains ; Rond lâche tout.
 		if Controls.just("roll") or player.stun_time > 0:
 			heists.cancel()
-	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy():
+	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy() and not days.busy():
 		_do_action()
 	if not (menu.is_open or shop.is_open or clothes.is_open or deals.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
 		if Controls.just("map"):
 			_open_map()
-		elif Controls.just("phone"):
-			_open_phone()
+		elif Controls.just("phone") and not days.busy():
+			days.phone(_open_phone)
 	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet() and not heists.touch() and not player.acting:
 		_weapons_input(delta)
 		if Controls.just("mask"):
@@ -989,7 +998,7 @@ func _physics(delta: float) -> void:
 		_driveby_input()
 	_refill_gun(delta)
 	police.smoke.update(delta)
-	if Controls.just("outfit") and _busted < 0:
+	if Controls.just("outfit") and _busted < 0 and not days.busy():
 		_open_wardrobe("Ta tenue")
 	police.masked = player.mask_on
 	var horn := false
@@ -1338,6 +1347,8 @@ func _attack() -> void:
 			if id == "shotgun":
 				_shake = maxf(_shake, 0.25)
 			effects.muzzle(player.pos2 + Vector2.from_angle(player.facing) * 0.6)
+			if id == "shotgun":
+				hands.later(0.16, func() -> void: sound.play("pump", -11.0, 0.04))
 			if id != "revolver":
 				effects.shell(player.pos2 + Vector2.from_angle(player.facing) * 0.35, player.facing, _floor_y + 1.2)
 			for t in res.traces:
@@ -1445,9 +1456,17 @@ func _refill_gun(delta: float) -> void:
 
 ## Fumigène lancé : le nuage cache tout ce qui est dedans ou derrière (police, témoins).
 func _throw_smoke(at: Vector2, w: Dictionary) -> void:
+	# Pour le jeu, le nuage est là tout de suite ; à l'écran, la boîte vole, rebondit deux fois et se met à fumer.
 	police.smoke.add(at, float(w.smoke), float(w.smoke_time))
-	sound.play("smoke", -8.0)
-	effects.tracer(player.pos2, at, Color(0.85, 0.85, 0.88, 0.7), 1.4)
+	var leaves := float(FigureTasks.DATA.TASK.toss[0]) + float(FigureTasks.DATA.TASK.toss[1]) * 0.5
+	hands.later(leaves, func() -> void:
+		var box := Node3D.new()
+		player.model._weapon_mesh(box, "smoke")
+		effects.can(box, player.model.hand_point(), Vector3(at.x, _ground_at(at), at.y), float(w.smoke_time), func(k: int) -> void:
+			city_audio.play_at("can_bounce", at, -6.0 - 6.0 * k, player.pos2, 26.0)
+			effects.dust(at, _ground_at(at))))
+	_smoke_puff_t = maxf(_smoke_puff_t, leaves + Effects.LOB)
+	hands.later(leaves + Effects.LOB, func() -> void: sound.play("smoke", -8.0))
 
 
 var _smoke_puff_t := 0.0
@@ -2090,7 +2109,13 @@ func _toggle_mask() -> void:
 ## Une porte de casse vient de bouger : le coup sec du pied-de-biche, ou le souffle du coffre.
 func _door_swung(kind: String, at: Vector2, hard: bool) -> void:
 	var y := world.relief_at(at)
-	if kind == "vault_door":
+	if kind == "shutter":
+		sound.play("crash", -6.0)
+		city_audio.play_at("shutter", at, -4.0, player.pos2, 40.0)
+		for k in 5:
+			effects.dust(at + Vector2(randf_range(-1.0, 1.0), randf_range(-0.1, 0.4)), y)
+		_shake = maxf(_shake, 0.15)
+	elif kind == "vault_door":
 		sound.play("vault_open", -8.0)
 		for k in 4:
 			effects.dust(at + Vector2(randf_range(-0.9, 0.9), randf_range(-0.4, 0.4)), y)
@@ -2984,8 +3009,12 @@ func _close_clothes() -> void:
 	if _new_outfit and police.stars > 0 and not police.seen:
 		police.drop_star()
 		hud.toast("Nouvelle allure : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
+	var where := "" if not _new_outfit or not is_instance_valid(hands.keeper) else String(hands.keeper.get_meta("shop", ""))
 	_new_outfit = false
-	hands.settle_up()
+	days.close_furniture()
+	# Neuf : on le voit dans le fauteuil ou sortir de la cabine, puis il règle au comptoir.
+	if not where in ["salon", "clothes"] or not days.after_shopping(where, hands.keeper, hands.settle_up):
+		hands.settle_up()
 	_save()
 
 
@@ -3051,12 +3080,16 @@ func _home_action() -> void:
 		return
 	match home.furniture_at(player.pos2):
 		"bed":
-			_sleep()
+			if police.stars > 0 and police.seen:
+				hud.toast("Impossible de dormir : la police est sur tes talons.", 2.5)
+				return
+			days.to_bed(_sleep)
 		"wardrobe":
-			_open_wardrobe("Ton armoire")
+			days.open_furniture("wardrobe", _open_wardrobe.bind("Ton armoire"))
 		"safe":
-			shop.open("Coffre-fort", player, "safe", home.stash)
-			get_tree().paused = true
+			days.open_furniture("safe", func() -> void:
+				shop.open("Coffre-fort", player, "safe", home.stash)
+				get_tree().paused = true)
 
 
 ## Ranger ou reprendre une arme ou le butin (coffre-fort).
@@ -3082,9 +3115,6 @@ func _stash(id: String, store: bool) -> void:
 ## Dormir : le temps passe jusqu'au matin (7 h) ou au soir (20 h), la santé revient, la police
 ## perd ta trace si elle ne te voit pas, la voiture du garage est réparée.
 func _sleep() -> void:
-	if police.stars > 0 and police.seen:
-		hud.toast("Impossible de dormir : la police est sur tes talons.", 2.5)
-		return
 	var hours := Home.sleep_hours(clock.hour)
 	hud.blackout(true)
 	get_tree().paused = true
@@ -3101,6 +3131,7 @@ func _sleep() -> void:
 	get_tree().paused = false
 	hud.blackout(false)
 	hud.toast("Tu as dormi jusqu'à %d h. En pleine forme." % int(round(clock.hour)), 3.0)
+	days.wake()
 	_save()
 
 
@@ -3165,6 +3196,7 @@ func _close_shop() -> void:
 	if shop.mode == "safe":
 		hud.toast(String(WEAPONS[player.weapon].name), 1.2)
 	get_tree().paused = false
+	days.close_furniture()
 	hands.settle_up()
 
 
@@ -3681,6 +3713,7 @@ func _process(delta: float) -> void:
 	if _shop_doors.sound != "":
 		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
+	prints.update(delta, player, npcs.npcs, vehicles, weather.wet, _quality)
 	# Poussière (étape 20) : sous les pas quand on court, sous les pneus qui dérapent.
 	_dust_t -= delta
 	if _dust_t <= 0.0:
@@ -3729,9 +3762,11 @@ func _process(delta: float) -> void:
 		if _debug_roll >= 0.0:
 			player.model.roll = _debug_roll
 		player.model.crouch = lerpf(player.model.crouch, 1.0 if player.cover else 0.0, minf(1.0, delta * 10.0))
+		var pace := days.update(delta)
 		hands.update(delta)
 		player.model.position += Vector3(hands.stand.x, 0, hands.stand.y)
-		player.model.animate(maxf(player.speed(), hands.stride), delta, _lying, 0.0, false, player.tumble)
+		days.place()
+		player.model.animate(maxf(maxf(player.speed(), hands.stride), pace), delta, _lying, 0.0, false, player.tumble)
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
@@ -3749,6 +3784,7 @@ func _process(delta: float) -> void:
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
 	hands.crowd(delta)
+	days.place_others()
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -3763,6 +3799,11 @@ func _process(delta: float) -> void:
 		if v.model.boot_shut:
 			v.model.boot_shut = false
 			city_audio.play_at("boot_close", v.pos2, -9.0, player.pos2, 30.0)
+		if v.model.puffs > 0:
+			if _quality > 0 and v.pos2.distance_to(player.pos2) < 30.0:
+				var tail: Array = v.model.tail()
+				effects.exhaust(tail[0], tail[1], v.model.puffs > 1)
+			v.model.puffs = 0
 		var aside := (v.glide.pos - v.pos2).rotated(-v.heading)
 		v.model.position.x = aside.x
 		v.model.position.z = aside.y

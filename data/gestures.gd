@@ -152,7 +152,11 @@ const TASK := {
 	"skid": [0.0, 0.12, 0.15], "pay": [0.1, 0.25, 0.15], "receive": [0.1, 0.25, 0.15], "mask": [0.1, 0.2, 0.1], "grab": [0.08, 0.2, 0.1],
 	"lift": [0.12, 0.28, 0.1], "drop": [0.1, 0.25, 0.1], "load": [0.1, 0.25, 0.1], "unload": [0.12, 0.28, 0.1],
 	"radio": [0.1, 0.8, 0.2], "startle": [0.05, 0.15, 0.3], "peek": [0.2, 5.6, 0.3], "emerge": [0.2, 0.3, 0.2],
-	"cash": [0.15, 0.3, 0.2], "hand": [0.15, 0.3, 0.2]}
+	"cash": [0.15, 0.3, 0.2], "hand": [0.15, 0.3, 0.2],
+	# Morceau 4 : bateaux et eau, téléphone, studio, coiffeur et cabine, grues, rue.
+	"leap": [0.12, 0.33, 0.15], "climb": [0.1, 0.35, 0.2], "shake": [0.05, 0.5, 0.15], "phone": [0.08, 0.12, 0.15],
+	"safe": [0.1, 0.3, 0.2], "wardrobe": [0.1, 0.3, 0.2], "stretch": [0.15, 0.6, 0.25], "admire": [0.12, 0.65, 0.2], "ladder": [0.1, 0.55, 0.1],
+	"halt": [0.1, 0.65, 0.2], "toss": [0.05, 0.08, 0.2], "raise": [0.1, 0.3, 0.1]}
 ## Travaux qui durent (forcer, crocheter, écouter, percer, découper, remplir le sac) : entrer, sortir.
 const WORK := [0.15, 0.15]
 
@@ -191,3 +195,58 @@ const CURIOUS_FOR := [4.0, 8.0]
 const CURIOUS_MAX := 3
 ## Fin de la peur : il ralentit et regarde derrière lui.
 const CALM_DOWN := 3.2
+
+# ————————————————————————— Étape 40 : le reste des gestes (morceau 4) —————————————————————————
+
+## Bateau : appui sur le bord puis saut (« leap »), plus long quand la coque est loin (m/s dans le saut, s au plus).
+const LEAP_SPEED := 8.5
+const LEAP_MAX := 0.5
+## Hors de l'eau : il ruisselle et laisse des pas mouillés (s).
+const DRIP := 1.6
+const WET_FEET := 9.0
+
+## Dormir : aller au bord du lit, s'asseoir, s'allonger, l'écran s'éteint ; au réveil, s'asseoir, s'étirer.
+const BED := {"walk": 0.35, "sit": 0.3, "lie": 0.5, "wake": 0.55, "up": 0.35}
+## Porte du coffre-fort, battants de l'armoire, rideau de la cabine : [avant de bouger, mouvement, fin amortie] ; ouverture (degrés).
+const SAFE_DOOR := [0.03, 0.3, 0.2]
+const SAFE_OPEN := 112.0
+const WARDROBE_OPEN := 100.0
+const CURTAIN := [0.0, 0.32, 0.15]
+## Chez le coiffeur, dans la cabine : la scène entière (s) ; Rond ou le stick la coupe net.
+const HAIRCUT := 2.3
+const FITTING := 1.5
+## Parapluie : [déploiement, claquement], secoué avant d'être refermé.
+const UMBRELLA := [0.1, 0.25]
+const UMBRELLA_SHAKE := 0.45
+## S'asseoir sur un banc, s'en relever : aller au bord, se tourner, s'asseoir.
+const SEAT := [0.15, 0.35, 0.2]
+## « Halte ! » : un agent, le bras tendu, pas plus d'une fois toutes les… s.
+const HALT_NEAR := 13.0
+const HALT_EVERY := 14.0
+## Passerelle d'un navire : relever, abaisser.
+const GANGWAY := [0.3, 1.5, 0.3]
+## Rideau de fer : il tombe, puis rebondit (m).
+const SHUTTER := [0.05, 0.42, 0.3]
+const SHUTTER_BOUNCE := 0.04
+## Une vitrine se fend, puis tombe en morceaux (s).
+const CRACK := 0.07
+## Grues : la mécanique démarre et s'arrête en douceur (s).
+const CRANE_EASE := 0.16
+## Deux-roues : pied à terre sous cette vitesse (m/s), le temps de le poser (s) ; en relever un qui est couché (s).
+const FOOT_DOWN := 0.5
+const FOOT_TIME := 0.22
+const RAISE := 0.4
+## Moteur au ralenti : tremblement de la caisse (m).
+const IDLE_SHAKE := 0.004
+## Contre son abri, il vient l'épaule au mur : le pas (m) et le tour (rad, depuis dos au mur).
+const COVER_STEP := 0.2
+const COVER_TURN := 0.6
+## Culasse, pompe, barillet, verrou : [course, retour] ; quand la pompe et le verrou reviennent (s après le coup).
+const SLIDE := [0.03, 0.07]
+const PUMP := [0.16, 0.12, 0.12]
+const BOLT := [0.04, 0.14]
+const DRUM := 0.12
+## Herbe : couchée sous les pas, puis elle se redresse (s).
+const GRASS_BACK := 0.6
+## Pas dans le sable, la terre ou sur le sol mouillé : effacés entre 8 et 12 s.
+const PRINT_LIFE := [8.0, 12.0]

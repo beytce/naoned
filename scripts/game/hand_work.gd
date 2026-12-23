@@ -39,7 +39,11 @@ func _init(game: Node) -> void:
 
 # ————————————————————————— Le joueur —————————————————————————
 
+var _halt_t := 0.0
+
+
 func update(delta: float) -> void:
+	_halt_t -= delta
 	_play(delta)
 	_fly(delta)
 	var h := p.model.hands()
@@ -59,7 +63,7 @@ func update(delta: float) -> void:
 	_skid(h, delta)
 	_beside(h, delta)
 	# Il s'en va pendant qu'il paie : la main retombe.
-	if h.what in ["pay", "receive"] and Controls.move().length() > 0.5:
+	if h.what in ["pay", "receive", "stretch", "admire", "shake"] and Controls.move().length() > 0.5 and not p.acting:
 		h.stop()
 
 
@@ -95,10 +99,26 @@ func _beside(h: FigureTasks, delta: float) -> void:
 			turn = -angle_difference(p.facing, (d[0] + way * 0.25 - here).angle())
 		elif off.length() < HeistView.DRILL_ROOM:
 			goal = (off.normalized() if off.length() > 0.02 else d[1]) * HeistView.DRILL_ROOM - off
+	var furniture: String = g.days.at_furniture()
+	if furniture != "" or h.what in ["safe", "wardrobe"]:
+		# Devant son coffre ou son armoire : là où l'on voit le battant tourner.
+		var kind := furniture if furniture != "" else h.what
+		var here: Vector2 = g.days.stand_for(kind)
+		goal = here - p.pos2
+		turn = -angle_difference(p.facing, (g.home.spot(kind) + Vector2(0, 0.3) - here).angle())
 	if goal == Vector2.ZERO:
 		goal = g._smuggling_view.aside(p.pos2)
 	if goal != Vector2.ZERO and g.world.blocked(p.pos2 + goal, 0.25):
 		goal = Vector2.ZERO
+	# À couvert : l'épaule contre l'abri, tourné vers l'extérieur. Dès qu'il vise ou tire, il reprend sa garde.
+	var busy := p.model.aim > 0.0 or p.model.swing > 0.0 or Input.is_action_pressed("aim") or h.busy()
+	if p.cover and not busy and goal == Vector2.ZERO:
+		var back := (-p.cover_dir).angle()
+		var side := signf(angle_difference(back, p.facing)) if absf(angle_difference(back, p.facing)) > 0.05 else 1.0
+		goal = p.cover_dir * DATA.COVER_STEP
+		turn = -angle_difference(p.facing, back + side * DATA.COVER_TURN)
+	elif busy and turn == 0.0 and h.work == "":
+		h.slant = move_toward(h.slant, 0.0, 18.0 * delta)
 	# Quand il paie, de trois quarts lui aussi : le comptoir est au nord, sa tête cacherait sa main.
 	if p.vehicle == null and p.speed() < 0.3 and sin(p.facing) < -0.3 and _scenes.any(func(s: Dictionary) -> bool: return s.has("deal") and s.who[0] == p.model):
 		var side := -1 if p.weapon != "fists" or cos(p.facing) < -0.3 else 1
@@ -318,6 +338,11 @@ func _deal(buyer: CharacterModel, n: Npc, desk: Vector3, keep: bool, bye: Callab
 				bye.call()]]})
 
 
+## Dans un instant (un bruit de mécanique, une porte).
+func later(seconds: float, what: Callable) -> void:
+	_scenes.append({"who": [p.model], "t": 0.0, "steps": [[seconds, what]]})
+
+
 func _at(where: Vector2, sound: String, db: float) -> void:
 	var d := where.distance_to(p.pos2)
 	if d < 22.0:
@@ -369,6 +394,10 @@ func crowd(delta: float) -> void:
 		if n.state == Npc.State.SHOP and n.has_meta("shopper"):
 			_customer(n)
 		_by_the_counter(n, delta)
+		_on_the_bench(n, delta)
+		if n.model.popped:
+			n.model.popped = false
+			_at(n.pos2, "umbrella_open", -17.0)
 		if n.police:
 			_officer(n, delta)
 		if n.model.role != "":
@@ -471,6 +500,16 @@ func _by_the_counter(n: Npc, delta: float) -> void:
 		_turned.erase(n)
 
 
+## S'asseoir sur un banc, s'en relever : deux pas jusqu'au bord, il se tourne, s'assoit. Pour le jeu, il y est déjà.
+func _on_the_bench(n: Npc, delta: float) -> void:
+	if n.slip_t >= 1.0:
+		return
+	n.slip_t = minf(1.0, n.slip_t + delta / (DATA.SEAT[0] + DATA.SEAT[1] + DATA.SEAT[2]))
+	var left := 1.0 - smoothstep(0.0, 0.72, n.slip_t)
+	n.model.position += Vector3(n.slip.x, 0, n.slip.y) * left
+	n.model.rotation.y -= n.slip.z * (1.0 - smoothstep(0.35, 0.8, n.slip_t))
+
+
 func _customer(n: Npc) -> void:
 	var v: Dictionary = n.get_meta("shopper")
 	if v.stage != "pay" or n.has_meta("paid"):
@@ -510,5 +549,11 @@ func _officer(n: Npc, delta: float) -> void:
 		n.remove_meta("radio")
 		var h := n.model.hands()
 		if h.what == "" and n.model.swing <= 0.0:
-			h.begin("radio")
-			_at(n.pos2, "radio", -13.0)
+			if _halt_t <= 0.0 and n.pos2.distance_to(p.pos2) < DATA.HALT_NEAR:
+				# Le premier qui le voit d'assez près : « Halte ! », le bras tendu et le sifflet. Les autres préviennent.
+				_halt_t = DATA.HALT_EVERY
+				h.begin("halt")
+				_at(n.pos2, "whistle", -9.0)
+			else:
+				h.begin("radio")
+				_at(n.pos2, "radio", -13.0)

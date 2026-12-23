@@ -18,6 +18,9 @@ uniform float wetness = 0.0;
 uniform float bare_roofs = 0.0;
 uniform float rain = 0.0;
 uniform float wind = 0.0;
+// Pas et roues dans l'herbe (GroundTouch) : x, z, rayon, force.
+uniform vec4 treads[6];
+uniform int tread_count = 0;
 uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 // Niveau de la mer (Terrain.WATER) et sa petite houle : écume peinte à la ligne d'eau.
 uniform float water_level = -0.55;
@@ -85,6 +88,19 @@ void vertex() {
 		float ph = TIME * (1.1 + wind * 1.6) + wpos.x * 0.31 + wpos.z * 0.23;
 		float sway = (sin(ph) + 0.45 * sin(ph * 2.3 + 1.7)) * (0.03 + 0.16 * wind) * reach;
 		vec3 d = vec3(0.8, 0.0, 0.6) * sway;
+		if (vp != 8 || UV2.y > 1.5) {
+			for (int i = 0; i < tread_count; i++) {
+				vec2 away = wpos.xz - treads[i].xy;
+				float gap = length(away);
+				if (gap < treads[i].z) {
+					float q = 1.0 - gap / treads[i].z;
+					q = q * q * (3.0 - 2.0 * q) * treads[i].w;
+					float tall = clamp(h, 0.0, 1.2);
+					d.xz += away / max(gap, 0.05) * q * 0.7 * tall;
+					d.y -= q * 0.55 * tall;
+				}
+			}
+		}
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(d, 0.0)).xyz;
 	}
 }

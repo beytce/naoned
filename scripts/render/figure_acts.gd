@@ -257,8 +257,42 @@ func bye() -> void:
 
 func kick(id: String) -> void:
 	_kick = 1.0
+	_cycle = 0.0
 	_kick_deg = float(DATA.RECOIL.get(id, 6.0))
 	_aim = 1.0
+
+
+## Temps depuis le dernier coup, et recul de la pièce mobile (m) : la main gauche suit la pompe.
+var _cycle := 9.0
+var _slid := 0.0
+
+
+## La mécanique après un coup : la culasse claque en arrière, la pompe va et vient, le barillet tourne d'un cran.
+func _mechanism(delta: float) -> void:
+	if _cycle > 2.0:
+		return
+	_cycle += delta
+	var piece := m.moving
+	if piece == null or not is_instance_valid(piece):
+		_slid = 0.0
+		return
+	match m.weapon:
+		"revolver":
+			var k := smoothstep(0.0, 1.0, clampf(_cycle / DATA.DRUM, 0.0, 1.0))
+			var axis := Transform3D(Basis(Vector3.RIGHT, k * TAU / 6.0), Vector3(0, 0.012, 0))
+			piece.transform = axis * Transform3D(Basis(), Vector3(0, -0.012, 0))
+		"shotgun":
+			_slid = -0.1 * _there_and_back(DATA.PUMP)
+			piece.position = Vector3(_slid, 0, 0)
+		"pistol", "smg", "sniper":
+			var d: Array = DATA.BOLT if m.weapon == "sniper" else DATA.SLIDE
+			_slid = -(0.05 if m.weapon != "sniper" else 0.07) * _there_and_back([0.0, d[0], d[1]])
+			piece.position = Vector3(_slid, 0, 0)
+
+
+func _there_and_back(d: Array) -> float:
+	var u := _cycle - float(d[0])
+	return smoothstep(0.0, float(d[1]), u) * (1.0 - smoothstep(float(d[1]), float(d[1]) + float(d[2]), u))
 
 
 ## L'arme est tout de suite en main (il tire avant d'avoir fini de la sortir, ou partie relue).
@@ -578,6 +612,7 @@ func _armed(delta: float) -> void:
 	var up := gun and (aiming or m.aim > 0.0) and reload < 0.0
 	_aim = move_toward(_aim, 1.0 if up else 0.0, delta / (DATA.AIM_UP if up else DATA.AIM_DOWN))
 	_kick = maxf(0.0, _kick - delta / DATA.RECOIL_BACK)
+	_mechanism(delta)
 	if m.swim > 0.01:
 		return
 	if m.roll > 0.0 or m.life and m.life.lying > 0.0 or m.pivot.rotation.z > 0.3:
@@ -816,7 +851,7 @@ func _left_hand(id: String, carry: String, gun: bool, aim: float) -> void:
 			_hold_left(held * Vector3(FORE_END[id], -0.05, 0), 1.0 - k)
 		return
 	if carry == "two":
-		_hold_left(held * Vector3(FORE_END[id], -0.05, 0), out)
+		_hold_left(held * Vector3(FORE_END[id] + (_slid if id == "shotgun" else 0.0), -0.05, 0), out)
 	elif id == "bat" and m.swing > 0.0:
 		# Les deux mains sur le manche.
 		_hold_left(held * Vector3(0, -0.11, 0), clampf((_wind + _hit) * 1.4, 0.0, 1.0) * out)

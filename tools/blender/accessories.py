@@ -95,14 +95,22 @@ def phone():
 	b = Builder("phone_0", 23, smooth_angle=0.75)
 	b.add(rbox(-0.02, 0.13, -0.045, 0.045, -0.335, -0.31, 0.012, 2), "case", plain)
 	b.add(rbox(0.0, 0.11, -0.035, 0.035, -0.312, -0.305, 0.005, 1), "screen", plain)
+	b.finish()
+	# Le même, debout dans la main du héros, l'écran vers lui, un peu renversé (étape 40).
+	b = Builder("phone_1", 24, smooth_angle=0.75)
+	lean = Matrix.Rotation(0.5, 4, "Y")
+	for box, mat in ((rbox(-0.012, 0.012, -0.05, 0.05, -0.03, 0.15, 0.011, 2), "case"), (rbox(-0.018, -0.01, -0.04, 0.04, -0.014, 0.134, 0.004, 1), "screen")):
+		box.transform(lean)
+		b.add(box, mat, plain)
 	return b.finish()
 
 
 def umbrella():
 	"""Parapluie tenu à droite (étape 18 : pluie) : dôme à huit pans festonnés, baleines, mât, poignée en crosse.
-	Origine au sol sous le personnage, comme le torse ; la toile (« cloth ») prend la couleur du passant."""
-	b = Builder("umbrella_0", 32, smooth_angle=0.6)
-	cx, cy, top = 0.08, -0.07, 1.86
+	Mât : origine au sol sous le personnage, comme le torse. Toile à part (étape 40), origine à sa pointe : le jeu la
+	replie autour du mât. La toile (« cloth ») prend la couleur du passant."""
+	b = Builder("umbrella_top_0", 32, smooth_angle=0.6)
+	cx, cy, top = 0.0, 0.0, 0.0
 	ribs = 8
 	seg = ribs * 6
 	rings = 7
@@ -138,6 +146,9 @@ def umbrella():
 		a = 2 * math.pi * k / ribs
 		b.add(ball((cx + math.cos(a) * 0.645, cy + math.sin(a) * 0.645, top - 0.3), 0.018, 1), "strap", plain)
 	b.add(ball((cx, cy, top + 0.03), 0.025, 1), "strap", plain)
+	b.finish()
+	b = Builder("umbrella_0", 33, smooth_angle=0.6)
+	cx, cy, top = 0.08, -0.07, 1.86
 	# Mât depuis la main (bras tendu devant, à droite) jusqu'au centre du dôme, poignée en crosse.
 	hand = (0.27, -0.25, 0.5)
 	b.add(tube(hand, (cx, cy, top), 0.012, 0.012, 6), "strap", plain)
@@ -174,23 +185,30 @@ def weapons():
 	b.finish()
 
 	b = Builder("weapon_pistol", 27, smooth_angle=0.75)
-	b.add(rbox(-0.03, 0.22, -0.026, 0.026, -0.02, 0.045, 0.015, 2), "metal", shade)
+	b.add(rbox(-0.02, 0.2, -0.023, 0.023, -0.022, 0.012, 0.01, 1), "metal", shade)
 	bm = rbox(-0.03, 0.04, -0.024, 0.024, -0.16, -0.01, 0.015, 2)
 	bm.transform(Matrix.Translation((0.0, 0, -0.02)) @ Matrix.Rotation(-0.25, 4, "Y") @ Matrix.Translation((0.0, 0, 0.02)))
 	b.add(bm, "grip", shade)
 	b.add(tube((0.05, 0, -0.03), (0.08, 0, -0.06), 0.008, 0.008, 5), "metal", plain)
 	b.finish()
+	# Pièces qui bougent (étape 40), même origine que leur arme : culasse, pompe, barillet, verrou.
+	b = Builder("weapon_pistol_move", 50, smooth_angle=0.75)
+	b.add(rbox(-0.03, 0.22, -0.026, 0.026, 0.0, 0.045, 0.012, 2), "metal", shade)
+	b.finish()
 
 	b = Builder("weapon_shotgun", 28, smooth_angle=0.75)
 	b.add(tube((-0.02, 0, 0.0), (0.6, 0, 0.0), 0.028, 0.028, 10), "metal", shade)
 	b.add(tube((0.0, 0, -0.045), (0.47, 0, -0.045), 0.022, 0.022, 8), "metal", shade)
-	b.add(rbox(0.2, 0.38, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)  # pompe
 	b.add(rbox(-0.08, 0.06, -0.034, 0.034, -0.07, 0.035, 0.02, 2), "metal", shade)  # boîte de culasse
 	bm = rbox(-0.19, -0.06, -0.032, 0.032, -0.085, 0.02, 0.028, 2, taper=None)
 	for v in bm.verts:
 		if v.co.x < -0.13 and v.co.z < -0.05:
 			v.co.z -= 0.02
 	b.add(bm, "wood", shade)
+	b.finish()
+
+	b = Builder("weapon_shotgun_move", 51, smooth_angle=0.75)
+	b.add(rbox(0.2, 0.38, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)
 	b.finish()
 
 	# Lot D : clé à molette, bombe au poivre, fumigène, revolver, pistolet-mitrailleur, fusil de précision.
@@ -216,11 +234,18 @@ def weapons():
 
 	b = Builder("weapon_revolver", 43, smooth_angle=0.75)
 	b.add(tube((0.03, 0, 0.02), (0.27, 0, 0.02), 0.014, 0.014, 8), "metal", shade)
-	b.add(tube((0.0, 0, 0.012), (0.07, 0, 0.012), 0.032, 0.032, 10), "metal", shade)
 	b.add(rbox(-0.04, 0.03, -0.02, 0.02, -0.01, 0.045, 0.012, 2), "metal", shade)
 	bm = rbox(-0.04, 0.02, -0.022, 0.022, -0.15, 0.0, 0.016, 2)
 	bm.transform(Matrix.Rotation(-0.35, 4, "Y"))
 	b.add(bm, "wood", shade)
+	b.finish()
+
+	b = Builder("weapon_revolver_move", 52, smooth_angle=0.75)
+	b.add(tube((0.0, 0, 0.012), (0.07, 0, 0.012), 0.032, 0.032, 10), "metal", shade)
+	for k in range(6):
+		a = k * math.pi / 3.0
+		y, z = math.cos(a) * 0.02, 0.012 + math.sin(a) * 0.02
+		b.add(tube((0.055, y, z), (0.075, y, z), 0.008, 0.008, 5), "blade", plain)
 	b.finish()
 
 	b = Builder("weapon_smg", 44, smooth_angle=0.75)
@@ -229,6 +254,9 @@ def weapons():
 	b.add(rbox(-0.02, 0.03, -0.022, 0.022, -0.16, -0.02, 0.012, 2), "grip", shade)
 	b.add(rbox(0.07, 0.11, -0.018, 0.018, -0.2, -0.02, 0.01, 1), "metal", shade)
 	b.add(rbox(-0.14, -0.05, -0.014, 0.014, -0.03, 0.035, 0.008, 1), "grip", plain)
+	b.finish()
+	b = Builder("weapon_smg_move", 53, smooth_angle=0.75)
+	b.add(rbox(0.06, 0.12, -0.046, -0.024, 0.012, 0.032, 0.006, 1), "blade", plain)
 	b.finish()
 
 	b = Builder("weapon_sniper", 45, smooth_angle=0.75)
@@ -243,10 +271,35 @@ def weapons():
 			v.co.z -= 0.02
 	b.add(bm, "wood", shade)
 	b.finish()
+	b = Builder("weapon_sniper_move", 54, smooth_angle=0.75)
+	b.add(tube((-0.02, 0, 0.024), (0.09, 0, 0.024), 0.013, 0.013, 6), "blade", plain)
+	b.add(tube((0.0, -0.01, 0.024), (-0.01, -0.07, -0.01), 0.008, 0.008, 5), "blade", plain)
+	b.add(ball((-0.01, -0.07, -0.012), 0.014, 1), "grip", plain)
+	b.finish()
+
+
+def scissors(open_, name, seed):
+	"""Ciseaux de coiffeur : deux lames, deux anneaux rouges. Ouverts (0) ou fermés (1), dans l'axe de la main."""
+	b = Builder(name, seed, smooth_angle=0.75)
+	for s in (-1, 1):
+		turn = Matrix.Rotation(s * open_, 4, "Y")
+		blade = rbox(-0.012, 0.012, s * 0.004 - 0.004, s * 0.004 + 0.004, -0.2, 0.0, 0.004, 1)
+		blade.transform(turn)
+		b.add(blade, "blade", plain)
+		for k in range(8):
+			a0, a1 = k * math.pi / 4, (k + 1) * math.pi / 4
+			c = Vector((-s * 0.03, 0, 0.085))
+			p0 = turn @ (c + Vector((math.cos(a0) * 0.028, 0, math.sin(a0) * 0.034)))
+			p1 = turn @ (c + Vector((math.cos(a1) * 0.028, 0, math.sin(a1) * 0.034)))
+			b.add(tube(p0, p1, 0.008, 0.008, 5), "accent", plain)
+		b.add(tube(turn @ Vector((0, 0, 0)), turn @ Vector((-s * 0.02, 0, 0.055)), 0.008, 0.008, 5), "accent", plain)
+	b.finish()
 
 
 def build():
 	phone()
+	scissors(0.3, "scissors_0", 60)
+	scissors(0.05, "scissors_1", 61)
 	umbrella()
 	weapons()
 

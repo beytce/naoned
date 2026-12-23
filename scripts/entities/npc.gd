@@ -120,6 +120,10 @@ static func random_look(r: RandomNumberGenerator) -> Dictionary:
 
 ## Écart à l'écran quand il est collé au joueur (affichage : voir _elbow_room dans game.gd).
 var nudge := Vector2.ZERO
+## Banc (affichage) : ce qu'il lui reste de chemin (x, y) et de tour (z) quand il vient de s'asseoir ou de se lever,
+## et où il en est (1 : arrivé).
+var slip := Vector3.ZERO
+var slip_t := 1.0
 ## Temps passé à pousser contre quelque chose sans avancer, et temps où il se faufile (s).
 var stuck_t := 0.0
 var squeeze := 0.0

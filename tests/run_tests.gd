@@ -2158,7 +2158,7 @@ func _test_hand_work() -> void:
 	for id: String in G.TASK:
 		var a: Array = G.TASK[id]
 		check(a.size() == 3 and FigureTasks.length_of(id) > 0.1, "%s a son élan, son action et son retour" % id)
-		if not id in ["radio", "peek"]:
+		if not id in ["radio", "peek", "stretch", "admire", "halt"]:
 			check(a[0] <= 0.2 and FigureTasks.length_of(id) <= 0.75, "%s reste bref (%.2f s)" % [id, FigureTasks.length_of(id)])
 	var m := CharacterModel.new(Player.LOOK)
 	m.supple = true
@@ -3899,7 +3899,9 @@ func _test_weather() -> void:
 	m.animate(1.2, 0.1)
 	check(m._umbrella != null and m._umbrella.visible, "un passant ouvre son parapluie")
 	m.set_umbrella(false, Color.BLACK)
-	check(not m._umbrella.visible, "et le referme")
+	for i in 60:
+		m.animate(1.2, 1.0 / 60)
+	check(not m._umbrella.visible, "et le referme (secoué, puis replié)")
 	m.queue_free()
 
 

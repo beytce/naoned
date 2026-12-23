@@ -309,6 +309,70 @@ func droplets(p: Vector2, level: float, force := 1.0) -> void:
 			out * randf_range(0.8, 2.6) * force + Vector3.UP * randf_range(2.2, 5.2) * (0.6 + 0.4 * force), randf_range(0.35, 0.65), randf_range(0.09, 0.2), 14.0)
 
 
+## Une goutte qui tombe de ses habits et s'écrase au sol. force : à quelle vitesse elle est lancée (il s'ébroue).
+func drip(at: Vector3, ground: float, force := 0.4) -> void:
+	var a := randf() * TAU
+	_fly(_ball(), _soft(Color(0.8, 0.93, 0.97, 0.95)), at, Vector3(cos(a) * force, 0.3 + 0.5 * force, sin(a) * force), 0.6, 0.065, 11.0)
+	_live[-1]["floor"] = ground + 0.02
+
+
+## Une mèche coupée qui tombe.
+func lock(at: Vector3, color: Color, ground: float) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	_fly(_bar(), mat, at, Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(0.0, 0.5)), 1.6, 0.1, 5.0, 7.0)
+	_live[-1]["floor"] = ground
+
+
+## Fumigène lancé : il part de la main en cloche, rebondit deux fois, roule, puis fume là où il s'est arrêté.
+## m : la boîte. Elle touche le sol après LOB s. land : appelé à chaque rebond.
+const LOB := 0.38
+
+
+func can(m: Node3D, from: Vector3, to: Vector3, stay: float, land: Callable) -> void:
+	add_child(m)
+	m.position = from
+	_live.append({"node": m, "life": stay, "max": stay, "grow": 0.0, "can": [from, to], "hits": 0, "land": land})
+
+
+func _roll_can(e: Dictionary) -> void:
+	var age: float = e.max - e.life
+	var from: Vector3 = e.can[0]
+	var to: Vector3 = e.can[1]
+	var way := Vector3(to.x - from.x, 0, to.z - from.z)
+	way = way.normalized() if way.length() > 0.01 else Vector3(1, 0, 0)
+	# [fin, hauteur du rebond, jusqu'où] : la cloche, deux rebonds, un petit roulé.
+	var at: Vector3
+	if age < LOB:
+		var u := age / LOB
+		at = from.lerp(to, u) + Vector3(0, 1.1 * 4.0 * u * (1.0 - u), 0)
+	elif age < LOB + 0.22:
+		var u := (age - LOB) / 0.22
+		at = to + way * 0.3 * u + Vector3(0, 0.3 * 4.0 * u * (1.0 - u), 0)
+	elif age < LOB + 0.36:
+		var u := (age - LOB - 0.22) / 0.14
+		at = to + way * (0.3 + 0.14 * u) + Vector3(0, 0.1 * 4.0 * u * (1.0 - u), 0)
+	else:
+		var u := clampf((age - LOB - 0.36) / 0.4, 0.0, 1.0)
+		at = to + way * (0.44 + 0.22 * (1.0 - (1.0 - u) * (1.0 - u)))
+	var hits := 0 if age < LOB else (1 if age < LOB + 0.22 else (2 if age < LOB + 0.36 else 3))
+	if hits > e.hits:
+		e.hits = hits
+		if hits < 3 and (e.land as Callable).is_valid():
+			e.land.call(hits)
+	var spin := minf(age, LOB + 0.36) * 15.0 + clampf(age - LOB - 0.36, 0.0, 0.4) * 5.0
+	# Couché au sol, il finit de rouler sur lui-même.
+	var lay := smoothstep(LOB, LOB + 0.36, age)
+	var b := Basis(Vector3.UP, atan2(way.x, way.z)) * Basis(Vector3.RIGHT, lerpf(spin, PI / 2.0, lay)) * Basis(Vector3.UP, spin * lay)
+	(e.node as Node3D).transform = Transform3D(b.scaled_local(Vector3.ONE * minf(1.15, e.life * 4.0)), at + Vector3(0, 0.05, 0))
+
+
+## Pot d'échappement : une petite bouffée claire qui monte derrière la voiture.
+func exhaust(at: Vector3, back: Vector3, strong := false) -> void:
+	_fly(_ball(), _soft(Color(0.9, 0.89, 0.88, 0.4 if strong else 0.26)), at, back * (0.9 if strong else 0.45) + Vector3(0, 0.28, 0), 0.7 if strong else 0.55, 0.26 if strong else 0.17, 0.0)
+	_live[-1]["pop"] = true
+
+
 ## Une bulle qui monte crever à la surface.
 func bubble_up(p: Vector2, level: float) -> void:
 	_fly(_ball(), _soft(Color(0.88, 0.98, 1.0, 0.9)), Vector3(p.x, level - 0.15, p.y), Vector3(0, 0.45, 0), 0.5, randf_range(0.08, 0.17), 0.0)
@@ -356,6 +420,9 @@ func _process(delta: float) -> void:
 		if e.life <= 0:
 			_live.erase(e)
 			node.queue_free()
+			continue
+		if e.has("can"):
+			_roll_can(e)
 			continue
 		var m := node as MeshInstance3D
 		var t: float = e.life / e.max

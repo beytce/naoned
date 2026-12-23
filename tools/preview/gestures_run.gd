@@ -50,6 +50,7 @@ class Watch extends Node:
 		if not at.is_finite() and run.bad < 100:
 			run.bad += 100
 			print("  ✗ position invalide : ", run.g.gestures.what, " ", run.g.gestures.phase)
+			run.quit(1)
 		if run.bad < 100:
 			var m := _broken(run.g)
 			if m:

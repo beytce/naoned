@@ -267,6 +267,110 @@ def boot_close():
 	return mix(0.4, (0, thud(0.26, 92, 0.4, 0.4), 1.0), (0.012, click(0.05, (640, 1350), 0.012), 0.6), (0.05, thud(0.2, 140, 0.3), 0.35))
 
 
+# — Le reste des gestes (étape 40, morceau 4) : bateau, studio, coiffeur, port, rue —
+
+def boat_step():
+	"""Un pied sur un pont de bois, et l'eau qui claque contre la coque."""
+	t = axis(0.5)
+	slap = high(onepole(noise(0.5), 1400), 180) * np.exp(-((t - 0.16) / 0.09) ** 2) * 3
+	return mix(0.72, (0, thud(0.2, 128, 0.3), 0.9), (0.05, thud(0.16, 205, 0.2), 0.35), (0.06, slap, 0.6), (0.3, slap[:int(RATE * 0.35)], 0.25))
+
+
+def climb_out():
+	"""L'eau qui ruisselle quand on se hisse."""
+	x = mix(0.8, (0, high(onepole(noise(0.55), 2400), 500) * np.sin(np.pi * axis(0.55) / 0.55) ** 1.5 * 2, 0.6))
+	for _ in range(16):
+		f = rng.uniform(900, 2300)
+		t = axis(0.05)
+		x = x + mix(0.8, (0.15 + rng.uniform(0, 0.55), np.sin(2 * np.pi * (f + 5200 * t) * t) * np.exp(-t * 90), rng.uniform(0.06, 0.2)))
+	return x
+
+
+def phone_click():
+	return mix(0.16, (0, cloth(0.09, 1700), 0.35), (0.075, click(0.04, (2300, 3900), 0.006), 0.6), (0.1, ring(0.05, (1320, 2640), 0.02), 0.25))
+
+
+def safe_wheel():
+	"""La roue du coffre : une crémaillère, puis le verrou qui recule."""
+	return mix(0.62, *[(0.035 * k, click(0.03, (1500, 2500), 0.006), 0.35 + 0.05 * k) for k in range(8)], (0.33, thud(0.2, 150, 0.35), 0.9), (0.33, click(0.08, (520, 1180, 2100), 0.03), 0.6))
+
+
+def cupboard():
+	"""Une porte d'armoire : un petit grincement de bois, le battant qui bute."""
+	sec = 0.32
+	t = axis(sec)
+	creak = np.sign(np.sin(2 * np.pi * (170 + 130 * t / sec) * t)) * np.sin(np.pi * t / sec) ** 2
+	return mix(0.55, (0, thud(0.08, 260, 0.4), 0.4), (0.03, high(onepole(creak, 1500), 350), 0.35), (0.36, thud(0.14, 175, 0.3), 0.6))
+
+
+def blanket():
+	"""On s'allonge : le matelas cède, la couette froisse."""
+	t = axis(0.5)
+	spring = np.sin(2 * np.pi * (330 - 90 * t) * t) * np.exp(-t * 9) * (0.6 + 0.4 * np.sin(2 * np.pi * 17 * t))
+	return mix(0.95, (0, cloth(0.45, 1500), 0.8), (0.08, thud(0.25, 78, 0.2), 0.5), (0.12, spring, 0.12), (0.4, cloth(0.45, 1100), 0.6))
+
+
+def scissors():
+	"""Deux coups de ciseaux : les lames glissent, puis se ferment."""
+	def snip():
+		t = axis(0.09)
+		return mix(0.14, (0, high(noise(0.09), 3800) * (t / 0.09) ** 2 * 0.7, 0.7), (0.085, click(0.05, (3100, 4700, 6900), 0.012, 0.2), 0.8))
+	return mix(0.42, (0, snip(), 0.8), (0.2, snip(), 1.0))
+
+
+def curtain():
+	"""Des anneaux qui courent sur leur tringle."""
+	x = mix(0.5, (0, cloth(0.42, 1900), 0.6))
+	for k in range(14):
+		x = x + mix(0.5, (0.02 + 0.027 * k + rng.uniform(0, 0.008), ring(0.05, (2500, 4100), 0.012), rng.uniform(0.12, 0.28)))
+	return x
+
+
+def umbrella_open():
+	"""La toile se gonfle et claque au bout du mât."""
+	return mix(0.34, (0, swing(0.14, 300, 1700), 0.5), (0.1, thud(0.14, 165, 0.7), 0.9), (0.1, click(0.04, (1700, 2900), 0.008), 0.5), (0.12, cloth(0.18, 1300), 0.4))
+
+
+def whistle():
+	"""Sifflet à roulette : deux notes serrées qui tremblent avec la bille."""
+	sec = 0.62
+	t = axis(sec)
+	trill = 0.62 + 0.38 * np.sign(np.sin(2 * np.pi * 41 * t))
+	tone = np.sin(2 * np.pi * 2680 * t + 1.1 * np.sin(2 * np.pi * 41 * t)) + 0.55 * np.sin(2 * np.pi * 3020 * t)
+	env = np.minimum(1, np.minimum(t * 45, (sec - t) * 22))
+	return (tone * onepole(trill, 300) + 0.2 * high(noise(sec), 2500)) * env
+
+
+def chain():
+	"""La chaîne de la passerelle passe dans son treuil."""
+	x = mix(1.6, (0, thud(0.16, 110, 0.4), 0.7), (1.42, thud(0.18, 96, 0.4), 0.8))
+	for k in range(26):
+		x = x + mix(1.6, (0.06 + k * 0.052 + rng.uniform(0, 0.012), ring(0.09, (740, 1310, 2350), 0.022), rng.uniform(0.25, 0.5)))
+	return x
+
+
+def shutter():
+	"""Un rideau de fer lâché : les lames défilent, la barre du bas cogne et rebondit."""
+	x = mix(1.15, (0.44, thud(0.3, 82, 0.6, 0.5), 1.0), (0.44, ring(0.35, (390, 870, 1540, 2600), 0.09), 0.5), (0.6, thud(0.16, 120, 0.4), 0.4), (0.7, thud(0.12, 140, 0.3), 0.2))
+	for k in range(20):
+		x = x + mix(1.15, (0.44 * (k / 20) ** 0.7, click(0.05, (820, 1650, 2900), 0.012), 0.2 + 0.02 * k))
+	return x
+
+
+def pump():
+	return mix(0.34, (0, click(0.07, (700, 1500, 2700), 0.016), 0.8), (0.02, cloth(0.1, 2200), 0.3), (0.15, click(0.08, (560, 1250, 2300), 0.02), 1.0), (0.15, thud(0.09, 230, 0.3), 0.5))
+
+
+def can_bounce():
+	"""Une petite boîte de métal qui touche le sol."""
+	return mix(0.28, (0, ring(0.24, (1080, 2230, 3710), 0.03), 0.7), (0, thud(0.07, 420, 0.5), 0.6))
+
+
+def ladder():
+	"""Trois barreaux d'acier."""
+	return mix(0.75, *[(0.2 * k, mix(0.22, (0, ring(0.2, (430, 980, 1730), 0.045), 0.6), (0, thud(0.09, 190, 0.3), 0.6)), 1.0 - 0.15 * k) for k in range(3)])
+
+
 def main():
 	only = set(sys.argv[1:])
 	table = {
@@ -276,6 +380,9 @@ def main():
 		"swing_light": (lambda: swing(0.17, 500, 2600), 0.5), "swing_heavy": (lambda: swing(0.27, 260, 1500), 0.6), "body_fall": (body_fall, 0.8),
 		"hurt_breath": (lambda: breath(0.24, 1000, 0.1), 0.5), "breath_tired": (lambda: breath(0.75, 800, 0.35), 0.35),
 		"skid_shoe": (skid_shoe, 0.55), "till": (till, 0.6), "radio": (radio, 0.45), "vault_open": (vault_open, 0.9), "boom_gate": (boom_gate, 0.6), "boot_close": (boot_close, 0.8),
+		"boat_step": (boat_step, 0.7), "climb_out": (climb_out, 0.55), "phone_click": (phone_click, 0.4), "safe_wheel": (safe_wheel, 0.6), "cupboard": (cupboard, 0.5),
+		"blanket": (blanket, 0.5), "scissors": (scissors, 0.45), "curtain": (curtain, 0.45), "umbrella_open": (umbrella_open, 0.55), "whistle": (whistle, 0.45),
+		"chain": (chain, 0.6), "shutter": (shutter, 0.85), "pump": (pump, 0.6), "can_bounce": (can_bounce, 0.5), "ladder": (ladder, 0.55),
 	}
 	for name, (make, peak) in table.items():
 		if not only or name in only:

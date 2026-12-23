@@ -137,18 +137,30 @@ func _sliding_doors(h: Dictionary) -> Array:
 	return out
 
 
+## Temps depuis que chaque porte de hangar est arrivée en butée.
+var _bumps := {}
+
+
 func _sync_doors(delta: float, focus: Vector2) -> void:
 	for i in _doors.size():
 		var h := port.hangars[i]
 		var d: Dictionary = h.it.def
 		var half: float = float(d.door.width) / 2.0
 		var x: float = d.x + d.w * float(d.door.at)
+		var end: bool = h.slide <= 0.0 or h.slide >= 1.0
+		if not end:
+			_bumps[i] = -1.0
+		elif _bumps.has(i):
+			_bumps[i] = 0.0 if _bumps[i] < 0.0 else _bumps[i] + delta
 		# Dedans, les battants se tassent comme la façade : ils ne cachent plus la salle.
 		_low[i] = move_toward(_low[i], 0.12 if Rect2(d.x, d.y, d.w, d.h).has_point(focus) else 1.0, delta * 3.5)
 		for k in 2:
 			var s := -1.0 if k == 0 else 1.0
+			# En bout de course, le battant tape sa butée et revient d'un doigt.
+			var over: float = _bumps.get(i, 9.0)
+			var bump := 0.05 * absf(sin(over * 16.0)) * exp(-over * 9.0) if over < 0.8 else 0.0
 			(_doors[i][k] as Node3D).scale.y = _low[i]
-			(_doors[i][k] as Node3D).position = Vector3(x + s * (half / 2.0 + (half + 0.1) * smoothstep(0.0, 1.0, float(h.slide))), CURB, d.y + d.h + 0.16)
+			(_doors[i][k] as Node3D).position = Vector3(x + s * (half / 2.0 + (half + 0.1) * smoothstep(0.0, 1.0, float(h.slide)) + bump * (1.0 if h.slide <= 0.0 else -1.0)), CURB, d.y + d.h + 0.16)
 
 
 ## Un modèle (ou plusieurs, posés par f) fondu en une maille, avec la matière du décor.
@@ -342,12 +354,34 @@ func _gantry(c: Dictionary) -> Dictionary:
 	var g := {"root": root, "trolley": _piece(root, "crane_trolley_0", paint), "spreader": _piece(root, "crane_spreader_0", {}), "held": _box(root),
 		"cables": [], "stacks": {}, "shown": {}}
 	g.trolley.position.y = CURB + 14.12
+	g.lamp = _lamp(root)
 	for i in 4:
 		g.cables.append(_cable(root, 0.06))
 	for s: String in ["s0", "s1", "s2", "s3", "q0", "q1"]:
 		g.stacks[s] = [_box(root), _box(root)]
 		g.shown[s] = null
 	return g
+
+
+## Gyrophare orange du chariot.
+func _lamp(parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.22
+	ball.height = 0.44
+	ball.radial_segments = 10
+	ball.rings = 5
+	mi.mesh = ball
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("#ff9a2e")
+	m.emission_enabled = true
+	m.emission = Color("#ff8a1e")
+	m.emission_energy_multiplier = 2.4
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	parent.add_child(mi)
+	return mi
 
 
 func _box(parent: Node3D) -> MeshInstance3D:
@@ -378,11 +412,11 @@ func update(delta: float, focus: Vector2) -> void:
 		_ships[i].visible = s.state != "away"
 		_ships[i].position = Vector3(s.pos.x, Terrain.WATER + sin(_t * 0.7 + i * 1.7) * 0.05, s.pos.y)
 		_ships[i].rotation.y = -float(s.heading)
-		_gangways[i].visible = s.state == "docked"
+		_sync_gangway(i, s, delta)
 		_ships[i].rotation.x = sin(_t * 0.5 + i) * 0.004
 	for i in _gantries.size():
-		_sync_gantry(_gantries[i], port.gantries[i])
-	_sync_jib()
+		_sync_gantry(_gantries[i], port.gantries[i], delta)
+	_sync_jib(delta)
 	_sync_pallets()
 	_sync_doors(delta, focus)
 	_sync_truck()
@@ -390,18 +424,70 @@ func update(delta: float, focus: Vector2) -> void:
 	_sync_falling(delta)
 
 
-func _sync_gantry(g: Dictionary, c: Dictionary) -> void:
+## Passerelle : elle pend au bord du navire. À quai, son bas se pose sur le quai ; avant de partir elle se relève
+## contre la coque, au bout de sa chaîne, et s'en va avec lui. Pour le jeu, on monte comme avant.
+var _planks: Array[float] = []
+var on_chain := Callable()
+
+
+func _sync_gangway(i: int, s: Dictionary, delta: float) -> void:
+	while _planks.size() <= i:
+		_planks.append(0.0 if port.harbor.ships[_planks.size()].state == "docked" else 1.0)
+	var g := _gangways[i]
+	var d: Dictionary = s.def
+	g.visible = s.state != "away"
+	var goal := 0.0 if s.state == "docked" else 1.0
+	if (_planks[i] == 0.0 or _planks[i] == 1.0) and _planks[i] != goal and g.visible and on_chain.is_valid():
+		on_chain.call(Vector2(float(d.x) + float(d.gangway[1]), 228.0))
+	_planks[i] = move_toward(_planks[i], goal, delta / float(GESTURES.GANGWAY[1]))
+	var k := smoothstep(0.0, 1.0, _planks[i])
+	var rise := float(d.plank) - CURB
+	var top := Vector3(float(d.gangway[0]), CURB + rise + 0.1, lerpf((228.0 + float(d.y) - float(d.half)) / 2.0 - float(d.y), 0.55 - float(d.half), k))
+	var low_x := float(d.gangway[1])
+	var run := absf(top.x - low_x)
+	var side := signf(top.x - low_x)
+	var slope := atan2(rise, run) * (1.0 - k)
+	var half := Vector2(run, rise).length() / 2.0
+	var middle := top - Vector3(side * cos(slope) * half, sin(slope) * half, 0)
+	var ship: Node3D = _ships[i]
+	g.transform = Transform3D(Basis(Vector3.UP, -float(s.heading)) * Basis(Vector3.BACK, slope * side), Vector3(s.pos.x, 0, s.pos.y) + Vector3(middle.x, middle.y, middle.z).rotated(Vector3.UP, -float(s.heading)))
+	g.position.y += (ship.position.y - Terrain.WATER) * k
+	g.scale = Vector3(half * 2.0 / 8.0, 1, 1)
+
+
+## La mécanique d'une grue a du poids : à l'écran, elle part et s'arrête en douceur. Pour le jeu, rien ne change.
+func _eased(g: Dictionary, key: String, to: float, delta: float) -> float:
+	var was: float = g.get(key, to)
+	if absf(was - to) > 6.0:
+		was = to
+	var now := lerpf(was, to, 1.0 - exp(-delta / (GESTURES.CRANE_EASE * 0.45)))
+	g[key] = now
+	return now
+
+
+func _sync_gantry(g: Dictionary, c: Dictionary, delta: float) -> void:
 	# La charge se balance sous le chariot quand le joueur conduit.
-	var z := port.hook_z(c)
-	g.trolley.position.z = c.z
-	g.spreader.position = Vector3(0, c.h, z)
+	var tz := _eased(g, "tz", float(c.z), delta)
+	var z := _eased(g, "hz", port.hook_z(c), delta)
+	var h := _eased(g, "hy", float(c.h), delta)
+	var held_was: String = g.get("load", "")
+	g.load = c.held
+	# Conteneur posé : celui de la pile part d'où l'on voyait la charge, et se cale.
+	if held_was != "" and String(c.held) == "":
+		g.drop = {"at": (g.held as Node3D).position, "t": 0.0}
+	g.trolley.position.z = tz
+	g.spreader.position = Vector3(0, h, z)
 	g.spreader.rotation.x = -float(c.sway) * 0.05
 	_container(g.held, c.held)
-	g.held.position = Vector3(0, float(c.h) - PortLife.CONTAINER_H, z)
+	g.held.position = Vector3(0, h - PortLife.CONTAINER_H, z)
+	# Feu orange qui clignote tant que le chariot ou le crochet bouge.
+	var works := absf(tz - float(c.z)) > 0.004 or absf(h - float(c.h)) > 0.004
+	(g.lamp as Node3D).visible = works and fmod(_t * 1.6, 1.0) < 0.5
+	(g.lamp as Node3D).position = Vector3(1.25, CURB + 14.2, tz)
 	g.held.rotation.x = g.spreader.rotation.x
 	for i in 4:
-		var top := Vector3(-0.75 + 1.5 * (i % 2), CURB + 13.7, float(c.z) + (-0.55 if i < 2 else 0.55))
-		var low := Vector3(top.x, float(c.h) + 0.7, z + (-0.55 if i < 2 else 0.55))
+		var top := Vector3(-0.75 + 1.5 * (i % 2), CURB + 13.7, tz + (-0.55 if i < 2 else 0.55))
+		var low := Vector3(top.x, h + 0.7, z + (-0.55 if i < 2 else 0.55))
 		_stretch(g.cables[i], top.x, (top.z + low.z) / 2.0, low.y, top.y)
 		(g.cables[i] as Node3D).rotation.x = atan2(top.z - low.z, top.y - low.y)
 	# Les conteneurs du bord suivent le navire quand il s'en va.
@@ -410,7 +496,7 @@ func _sync_gantry(g: Dictionary, c: Dictionary) -> void:
 	for s: String in g.stacks:
 		var list: Array = c.stacks[s]
 		var on_ship := s.begins_with("s")
-		if g.shown[s] == list and not on_ship:
+		if g.shown[s] == list and not on_ship and not g.has("drop"):
 			continue
 		g.shown[s] = list.duplicate()
 		for k in 2:
@@ -424,14 +510,25 @@ func _sync_gantry(g: Dictionary, c: Dictionary) -> void:
 				mi.visible = mi.visible and ship.state != "away"
 			elif on_ship:
 				mi.rotation.y = 0.0
+			if g.has("drop") and mi.visible and k == list.size() - 1:
+				var gap: Vector3 = g.drop.at - mi.position
+				if gap.length() < 1.2 and absf(gap.z) < 0.6:
+					mi.position += gap * (1.0 - smoothstep(0.0, GESTURES.CRANE_EASE, float(g.drop.t)))
+	if g.has("drop"):
+		g.drop.t += delta
+		if g.drop.t > GESTURES.CRANE_EASE:
+			g.erase("drop")
+			# Les piles du quai ne sont replacées que lorsqu'elles changent : on les remet juste.
+			for s: String in g.stacks:
+				g.shown[s] = []
 
 
-func _sync_jib() -> void:
+func _sync_jib(delta: float) -> void:
 	var j := port.jib
 	var a: float = j.angle
 	(_jib.top as Node3D).rotation.y = -a
 	var at := port.jib_hook()
-	var y: float = CURB + float(j.h)
+	var y: float = CURB + _eased(_jib, "hy", float(j.h), delta)
 	var hook: Node3D = _jib.hook
 	hook.position = Vector3(at.x, y, at.y)
 	hook.rotation.y = -(a - PI / 2.0)

@@ -634,17 +634,24 @@ def fitting():
 		b.add(rbox(x, x + 0.04, -0.5, 0.5, 0.0, 2.2, 0.01, 1), "wood", solid(WOOD))
 	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 2.16, 2.22, 0.01, 1), "wood", solid(WOOD))
 	b.add(rbox(-0.36, 0.36, 0.44, 0.48, 0.3, 2.0, 0.01, 1), "glass", solid(lin("#cfe3ee")))
+	return b.finish()
+
+
+def curtain():
+	"""Rideau de la cabine (étape 40), accroché à gauche (x = 0) : le jeu le tasse pour l'ouvrir."""
+	b = Builder("curtain_0", 96, smooth_angle=0.8)
 	bm = bmesh.new()
 	rows = []
-	for i in range(13):
-		x = -0.46 + i * 0.92 / 12
-		y = -0.47 + 0.03 * math.sin(i * math.pi / 1.5)
-		rows.append((bm.verts.new((x, y, 0.15)), bm.verts.new((x, y, 2.1))))
-	for i in range(12):
-		bm.faces.new((rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]))
+	for i in range(25):
+		x = i * 0.92 / 24
+		y = 0.035 * math.sin(i * math.pi / 2.0)
+		rows.append((bm.verts.new((x, y * 1.25, 0.12)), bm.verts.new((x, y, 1.2)), bm.verts.new((x, y * 0.8, 2.1))))
+	for i in range(24):
+		for k in range(2):
+			bm.faces.new((rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]))
 	dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
 	bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
-	b.add(bm, "paint", lambda co, n: scale_col(W, 0.82 + 0.18 * (co.z / 2.1)))
+	b.add(bm, "paint", lambda co, n: scale_col(W, (0.8 + 0.2 * (co.z / 2.1)) * (0.88 + 3.4 * max(-0.035, min(0.035, -co.y)))))
 	return b.finish()
 
 
@@ -773,7 +780,7 @@ def vault_door():
 
 def vault_wheel():
 	"""Volant du coffre, à part : il tourne avant que la porte ne parte. Origine : son axe, face à -y."""
-	b = Builder("vault_wheel_0", 152, smooth_angle=0.6)
+	b = Builder("vault_handwheel_0", 152, smooth_angle=0.6)
 	b.add(disc(0, -0.02, 0, 0.1, 0.1, 16, "y"), "metal", solid(GOLD))
 	for k in range(5):
 		a = k * math.tau / 5 + 0.3
@@ -899,34 +906,72 @@ def bed():
 
 
 def wardrobe():
-	"""Armoire à deux portes moulurées, corniche, poignées. Devant : Blender -y."""
+	"""Armoire ouverte de face (étape 40) : caisse, penderie garnie, corniche ; ses deux portes sont à part. Devant : Blender -y."""
 	b = Builder("wardrobe_0", 71, smooth_angle=0.8)
 	wood = lin("#b98a58")
-	b.add(rbox(-0.6, 0.6, -0.3, 0.3, 0.06, 2.05, 0.03, 1), "wood", ao(wood, 0, 2.1, 0.8))
+	inside = lin("#6b4a30")
+	b.add(rbox(-0.6, 0.6, 0.24, 0.3, 0.06, 2.05, 0.01, 1), "wood", ao(inside, 0, 2.1, 0.8))
+	for x in (-0.6, 0.55):
+		b.add(rbox(x, x + 0.05, -0.29, 0.3, 0.06, 2.05, 0.01, 1), "wood", ao(wood, 0, 2.1, 0.8))
+	b.add(rbox(-0.6, 0.6, -0.29, 0.3, 0.06, 0.16, 0.01, 1), "wood", solid(inside))
+	b.add(rbox(-0.6, 0.6, -0.29, 0.3, 1.98, 2.06, 0.01, 1), "wood", solid(inside))
 	b.add(rbox(-0.64, 0.64, -0.34, 0.34, 2.05, 2.15, 0.03, 1), "wood", solid(scale_col(wood, 0.9)))
 	b.add(rbox(-0.62, 0.62, -0.32, 0.32, 0.0, 0.08, 0.02, 1), "wood", solid(scale_col(wood, 0.75)))
-	for x in (-0.3, 0.3):
-		b.add(rbox(x - 0.25, x + 0.25, -0.32, -0.3, 0.25, 1.9, 0.02, 1), "wood", solid(scale_col(wood, 1.08)))
-		b.add(rbox(x - 0.19, x + 0.19, -0.335, -0.32, 1.05, 1.8, 0.02, 1), "wood", solid(scale_col(wood, 0.95)))
-		b.add(rbox(x - 0.19, x + 0.19, -0.335, -0.32, 0.35, 0.95, 0.02, 1), "wood", solid(scale_col(wood, 0.95)))
-	for x in (-0.06, 0.06):
-		b.add(rbox(x - 0.015, x + 0.015, -0.36, -0.32, 0.95, 1.15, 0.01, 1), "metal", solid(lin("#c9a54f")))
+	b.add(tube((-0.55, 0.0, 1.78), (0.55, 0.0, 1.78), 0.016, 6), "metal", solid(STEEL))
+	for k, c in enumerate(("#2fae9f", "#c5352c", "#e8d9b8", "#3f5a80", "#8a6a48", "#56704a", "#d9a53c")):
+		x = -0.44 + k * 0.147
+		b.add(rbox(x - 0.05, x + 0.05, -0.17, 0.17, 0.95 - 0.09 * (k % 3), 1.7, 0.035, 2), "plain", ao(lin(c), 0.8, 1.7, 0.75))
+	b.add(rbox(-0.42, -0.08, -0.16, 0.14, 0.16, 0.34, 0.03, 2), "plain", solid(lin("#a5613f")))
+	b.add(rbox(0.1, 0.44, -0.16, 0.14, 0.16, 0.3, 0.03, 2), "plain", solid(lin("#e9e2d2")))
+	return b.finish()
+
+
+def wardrobe_leaf(k):
+	"""Porte de l'armoire, origine sur sa charnière : 0 la gauche (charnière à x -), 1 la droite."""
+	b = Builder("wardrobe_leaf_%d" % k, 93 + k, smooth_angle=0.8)
+	wood = lin("#b98a58")
+	s = 1 if k == 0 else -1
+	def bar(x0, x1, *rest):
+		return rbox(min(x0 * s, x1 * s), max(x0 * s, x1 * s), *rest)
+	b.add(bar(0.0, 0.592, -0.03, 0.0, 0.09, 2.03, 0.012, 1), "wood", ao(wood, 0, 2.1, 0.85))
+	b.add(bar(0.06, 0.55, -0.042, -0.028, 0.25, 1.9, 0.01, 1), "wood", solid(scale_col(wood, 1.08)))
+	b.add(bar(0.12, 0.49, -0.055, -0.04, 1.05, 1.8, 0.012, 1), "wood", solid(scale_col(wood, 0.95)))
+	b.add(bar(0.12, 0.49, -0.055, -0.04, 0.35, 0.95, 0.012, 1), "wood", solid(scale_col(wood, 0.95)))
+	b.add(bar(0.525, 0.555, -0.085, -0.04, 0.95, 1.15, 0.01, 1), "metal", solid(lin("#c9a54f")))
 	return b.finish()
 
 
 def safe():
-	"""Coffre-fort : caisse d'acier sombre, porte à roue et cadran, charnières."""
+	"""Coffre-fort sans sa porte (étape 40) : caisse d'acier, une tablette, quelques liasses. Devant : Blender -y."""
 	b = Builder("safe_0", 72, smooth_angle=0.6)
 	steel = lin("#4a5058")
-	b.add(rbox(-0.36, 0.36, -0.32, 0.32, 0.0, 0.92, 0.05, 2), "metal", ao(steel, 0, 0.92, 0.75))
-	b.add(rbox(-0.3, 0.3, -0.35, -0.3, 0.08, 0.84, 0.03, 1), "metal", solid(lin("#5d646d")))
-	b.add(disc(0.08, -0.36, 0.5, 0.12, 0.03, 20), "metal", solid(lin("#c9a54f")))
+	dark = lin("#23272d")
+	b.add(rbox(-0.36, 0.36, 0.2, 0.32, 0.0, 0.92, 0.04, 2), "metal", ao(steel, 0, 0.92, 0.75))
+	b.add(rbox(-0.3, 0.3, 0.17, 0.21, 0.06, 0.86, 0.0, 1), "metal", solid(dark))
+	for x in (-0.36, 0.29):
+		b.add(rbox(x, x + 0.07, -0.32, 0.32, 0.0, 0.92, 0.03, 2), "metal", ao(steel, 0, 0.92, 0.75))
+	for z in (0.0, 0.85):
+		b.add(rbox(-0.36, 0.36, -0.32, 0.32, z, z + 0.07, 0.03, 2), "metal", solid(steel))
+	b.add(rbox(-0.3, 0.3, -0.24, 0.2, 0.44, 0.47, 0.005, 1), "metal", solid(lin("#3a4047")))
+	for x, y, z in ((-0.15, 0.0, 0.47), (-0.13, -0.02, 0.53), (0.12, 0.02, 0.47)):
+		b.add(rbox(x - 0.09, x + 0.09, y - 0.05, y + 0.05, z, z + 0.055, 0.008, 1), "plain", solid(lin("#7fa37a")))
+	b.add(rbox(-0.2, 0.18, -0.14, 0.12, 0.07, 0.2, 0.03, 2), "plain", solid(lin("#7a5236")))
+	return b.finish()
+
+
+def safe_door():
+	"""Porte du coffre, origine sur sa charnière (à gauche) : roue, cadran, gonds."""
+	b = Builder("safe_door_0", 95, smooth_angle=0.6)
+	gold = lin("#c9a54f")
+	b.add(rbox(0.02, 0.64, -0.055, 0.0, 0.07, 0.85, 0.02, 2), "metal", solid(lin("#5d646d")))
+	b.add(rbox(0.07, 0.59, -0.068, -0.05, 0.12, 0.8, 0.02, 1), "metal", solid(lin("#6a727c")))
+	b.add(disc(0.4, -0.075, 0.5, 0.12, 0.03, 20), "metal", solid(gold))
 	for k in range(4):
 		a = k * math.pi / 2 + 0.4
-		b.add(tube((0.08, -0.38, 0.5), (0.08 + math.cos(a) * 0.12, -0.38, 0.5 + math.sin(a) * 0.12), 0.012, 5), "metal", solid(lin("#c9a54f")))
-	b.add(disc(-0.14, -0.36, 0.62, 0.05, 0.03, 16), "metal", solid(lin("#d8d4cc")))
+		b.add(tube((0.4, -0.095, 0.5), (0.4 + math.cos(a) * 0.12, -0.095, 0.5 + math.sin(a) * 0.12), 0.012, 5), "metal", solid(gold))
+	b.add(disc(0.18, -0.075, 0.62, 0.05, 0.03, 16), "metal", solid(lin("#d8d4cc")))
 	for z in (0.2, 0.72):
-		b.add(rbox(-0.34, -0.3, -0.37, -0.33, z - 0.05, z + 0.05, 0.01, 1), "metal", solid(DARK))
+		b.add(rbox(-0.02, 0.03, -0.075, -0.02, z - 0.05, z + 0.05, 0.01, 1), "metal", solid(DARK))
 	return b.finish()
 
 
@@ -1082,6 +1127,7 @@ def main():
 	bars()
 	clothes_rack()
 	fitting()
+	curtain()
 	traffic_light()
 	sign("sign_priority_0", 43, priority_face)
 	sign("sign_crossing_0", 44, crossing_face)
@@ -1117,7 +1163,10 @@ def main():
 	drill()
 	bed()
 	wardrobe()
+	wardrobe_leaf(0)
+	wardrobe_leaf(1)
 	safe()
+	safe_door()
 	kitchen()
 	sofa()
 	rug()

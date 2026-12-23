@@ -53,11 +53,12 @@ static func length_of(id: String) -> float:
 
 
 ## touch : appelé quand la main arrive (fin de l'action, ou à la part donnée de l'action).
-func begin(id: String, point := Vector3.INF, touch := Callable(), part := 0.0) -> void:
+## times : d'autres durées que celles de data/gestures.gd (un saut plus long).
+func begin(id: String, point := Vector3.INF, touch := Callable(), part := 0.0, times: Array = []) -> void:
 	_finish()
 	what = id
 	t = 0.0
-	_times = DATA.TASK[id]
+	_times = times if not times.is_empty() else DATA.TASK[id]
 	at = point
 	_touch = touch
 	_touch_at = _times[0] + _times[1] * part
@@ -155,7 +156,7 @@ func pose(delta: float, speed := 0.0) -> void:
 	var total: float = _times[0] + _times[1] + _times[2]
 	if t >= total:
 		what = ""
-		if m._prop_id in ["notes_0", "paperbag_0"] and not m.keep_prop:
+		if m._prop_id in ["notes_0", "paperbag_0", "phone_1"] and not m.keep_prop:
 			m.hold_prop(m._prop_id, false)
 		if not _queue.is_empty():
 			var q: Array = _queue.pop_front()
@@ -273,6 +274,137 @@ func _shot(id: String, u: float, k: float) -> void:
 			a.reach(true, Vector3(0.14, 0.5, 0.2).lerp(Vector3(0.34, 0.64, 0.03), smoothstep(0.0, 0.7, u)), k, Vector3(-0.3, -0.3, 1.0))
 			m.hold_prop("paperbag_0", _touch.is_valid())
 			m.body.rotation.z -= 0.1 * k * u
+		_:
+			_daily(id, u, k)
+
+
+## Le reste des gestes (étape 40, morceau 4).
+func _daily(id: String, u: float, k: float) -> void:
+	var a := m.gestures()
+	# Au coffre, la main du côté de la caméra.
+	var r := near > 0 if near != 0 else _right
+	var s := 1.0 if r else -1.0
+	match id:
+		"leap":
+			# Un pied sur le bord, il se ramasse, s'élance une jambe devant, retombe genoux pliés.
+			var up := smoothstep(0.0, 0.22, u) * (1.0 - smoothstep(0.78, 1.0, u))
+			var land := smoothstep(0.82, 1.0, u)
+			_squat((0.5 * (1.0 - smoothstep(0.0, 0.2, u)) + 0.55 * land) * k)
+			m.body.rotation.z -= 0.16 * up
+			m.head.rotation.z += 0.1 * up
+			for leg: Array in [[m.leg_l, m.shin_l, 1.15, -0.85], [m.leg_r, m.shin_r, -0.55, -0.6]]:
+				_turn(leg[0], leg[2], up)
+				_turn(leg[1], leg[3], up)
+			var back := k * (1.0 - smoothstep(0.0, 0.15, u))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(-0.16, 0.52, side * 0.33), back, Vector3(-1.0, 0.2, side))
+				a.reach(side > 0.0, Vector3(0.14, 0.8 - 0.1 * side, side * 0.42), up, Vector3(-0.2, -0.8, side))
+		"climb":
+			# Les deux mains sur le bord : il se tire, pose un genou, puis un pied, et se redresse.
+			var hang := k * (1.0 - smoothstep(0.62, 0.95, u))
+			var knee := smoothstep(0.22, 0.55, u) * (1.0 - smoothstep(0.0, 1.0, clampf((t - _times[0] - _times[1]) / _times[2], 0.0, 1.0)))
+			m.body.rotation.z -= 0.2 * hang + 0.5 * knee
+			m.head.rotation.z += 0.2 * hang + 0.3 * knee
+			_turn(m.leg_l, 1.75, knee)
+			_turn(m.shin_l, -1.7, knee)
+			_turn(m.leg_r, lerpf(-0.25, 0.7, smoothstep(0.6, 1.0, u)), maxf(hang, knee))
+			_turn(m.shin_r, lerpf(-0.5, -1.4, smoothstep(0.6, 1.0, u)), maxf(hang, knee))
+			var edge := _in_body(at) if at != Vector3.INF else Vector3(0.3, 0.7, 0.0)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, edge + Vector3(0.03, 0.03, side * 0.19), hang, Vector3(-0.5, 0.5, side))
+		"shake":
+			# Il s'ébroue : la tête, puis les bras, comme un chien mouillé mais plus digne.
+			var on := k * (1.0 - _pace)
+			var beat := sin(t * 34.0)
+			m.head.rotation.y += beat * 0.34 * on * (1.0 - smoothstep(0.35, 0.7, u))
+			m.body.rotation.y -= beat * 0.1 * on
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12, 0.4 + 0.05 * sin(t * 30.0 + side), side * 0.4), on, Vector3(-0.4, -0.3, side))
+		"phone":
+			# De la poche à hauteur du menton ; le pouce de l'autre main tape l'écran.
+			var pocket := Vector3(a.ahead(0.42, 0.18) - 0.06, 0.4, 0.23)
+			var up := Vector3(0.33, 0.62, 0.1)
+			var tap := 0.012 * maxf(0.0, sin(t * 26.0)) * smoothstep(0.9, 1.0, u)
+			m.prop_left = false
+			m.hold_prop("phone_1", u > 0.05 and _open_phone(k))
+			a.reach(true, pocket.lerp(up, smoothstep(0.0, 1.0, u)), k, Vector3(-0.3, -0.6, 1.0))
+			a.reach(false, Vector3(0.34, 0.6 - tap, 0.0), k * smoothstep(0.4, 1.0, u), Vector3(-0.2, -0.7, -1.0))
+			m.head.rotation.z -= 0.24 * k * u
+		"safe":
+			# Accroupi de trois quarts : la main tourne le volant, puis tire le battant.
+			_squat(0.5 * k)
+			m.body.rotation.z += 0.16 * k
+			var turn := u * TAU * 1.25
+			var knob := _reachable(at, 0.8, 0.3)
+			a.reach(r, knob + Vector3(0, cos(turn) * 0.05, sin(turn) * 0.05), k, Vector3(-0.3, -0.4, s))
+			m.head.rotation.z -= 0.1 * k
+			m.head.rotation.x += 0.1 * k * s
+		"wardrobe":
+			# Une main sur chaque battant ; elles s'écartent avec eux.
+			var wide := smoothstep(0.05, 0.8, u)
+			for side: float in ([1.0, -1.0] if m.weapon == "fists" else [-1.0]):
+				a.reach(side > 0.0, Vector3(0.4 - 0.22 * wide, 0.62, side * (0.05 + 0.34 * wide)), k, Vector3(-0.4, -0.5, side))
+			m.body.rotation.z -= 0.1 * k * (1.0 - wide)
+		"stretch":
+			# Les bras au ciel, le dos creusé, la tête en arrière, puis tout retombe.
+			var up := k * smoothstep(0.0, 0.3, u)
+			m.body.rotation.z += 0.16 * up
+			m.head.rotation.z += 0.24 * up
+			m.body.position.y += 0.015 * up
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(-0.06, 1.28, side * (0.2 + 0.12 * u)), up, Vector3(-0.3, 0.1, side))
+			if up > 0.4:
+				m.vital().feel("asleep")
+		"admire":
+			# Il écarte les bras, se regarde d'un côté puis de l'autre, et relève la tête, content.
+			var side_to := sin(u * PI * 2.0)
+			m.body.rotation.y += 0.32 * side_to * k
+			m.head.rotation.y += 0.3 * side_to * k
+			m.head.rotation.z -= 0.36 * k * (1.0 - smoothstep(0.7, 0.95, u))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12, 0.42, side * 0.4), k, Vector3(-0.5, -0.2, side))
+			if u > 0.7:
+				m.vital().feel("happy")
+		"ladder":
+			# Barreau après barreau : une main, un genou, l'autre main, l'autre genou.
+			var climb := u * 3.0 * PI
+			for side: float in [1.0, -1.0]:
+				var beat := 0.5 + 0.5 * sin(climb + (0.0 if side > 0.0 else PI))
+				a.reach(side > 0.0, Vector3(0.32, 0.72 + 0.34 * beat, side * 0.13), k, Vector3(-0.4, -0.5, side))
+				_turn(m.leg_r if side > 0.0 else m.leg_l, 0.35 + 0.95 * (1.0 - beat), k)
+				_turn(m.shin_r if side > 0.0 else m.shin_l, -0.4 - 1.0 * (1.0 - beat), k)
+			m.head.rotation.z += 0.24 * k
+		"halt":
+			# « Halte ! » Le bras tendu, la paume devant, l'autre main au sifflet puis au ceinturon.
+			a.reach(false, Vector3(0.47, 0.8, -0.08), k, Vector3(-0.2, -0.7, -1.0))
+			m.fore_l.rotation.y -= 0.2 * k
+			if m.weapon == "fists" or m.weapon == "":
+				a.reach(true, Vector3(0.27, 0.92, 0.05).lerp(Vector3(0.05, 0.45, 0.28), smoothstep(0.35, 0.6, u)), k, Vector3(-0.2, -0.7, 1.0))
+			m.body.rotation.y += 0.22 * k
+			m.head.rotation.y -= 0.2 * k
+		"toss":
+			# Le bras part en arrière puis passe par-dessus l'épaule.
+			var throw := smoothstep(0.0, 1.0, u)
+			m.body.rotation.y -= 0.4 * k * (1.0 - 1.7 * throw)
+			m.body.rotation.z -= 0.16 * k * throw
+			a.reach(true, Vector3(-0.2, 0.86, 0.34).lerp(Vector3(0.42, 0.82, 0.08), throw), k, Vector3(-0.8, 0.3, 0.7))
+			a.reach(false, Vector3(0.36, 0.8, -0.16).lerp(Vector3(0.02, 0.5, -0.32), throw), k, Vector3(-0.3, -0.5, -1.0))
+			if m._held:
+				m._held.visible = u < 0.5
+		"raise":
+			# Il attrape le deux-roues couché et le redresse en se relevant.
+			_squat(k * (1.0 - smoothstep(0.1, 1.0, u)))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.36, lerpf(0.2, 0.62, u), side * 0.2), k, Vector3(-0.5, 0.1, side))
+
+
+## Le téléphone disparaît dans la poche à la fin du geste.
+func _open_phone(k: float) -> bool:
+	return go() < 1.0 or k > 0.25
+
+
+static func _turn(n: Node3D, z: float, k: float) -> void:
+	n.rotation.z = lerpf(n.rotation.z, z, k)
 
 
 ## Les jambes plient, le buste suit ; low : 0 debout … 1 la main au sol.
@@ -304,6 +436,8 @@ func _works(delta: float) -> void:
 	var k := smoothstep(0.0, 1.0, _work_k)
 	if _bar:
 		_bar.visible = k > 0.4 and bar and _work_was in ["pry", "heave"]
+	if work != "haircut" and _work_was == "haircut" and m._prop_id.begins_with("scissors"):
+		m.hold_prop(m._prop_id, false)
 	if k <= 0.0:
 		return
 	var a := m.gestures()
@@ -368,6 +502,31 @@ func _works(delta: float) -> void:
 			for side: float in ([1.0, -1.0] if m.weapon == "fists" else [-1.0]):
 				var u := 0.5 + 0.5 * sin(time * 9.0 + (0.0 if side > 0.0 else PI))
 				a.reach(side > 0.0, Vector3(0.35, 0.33, side * 0.12).lerp(Vector3(-0.02, 0.5, side * 0.3), smoothstep(0.2, 0.9, u)), k, Vector3(-0.5, 0.0, side))
+		"seated":
+			# Assis bien droit, les mains sur les cuisses.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.27, 0.42, side * 0.15), k, Vector3(-0.5, -0.1, side))
+		"asleep":
+			# Sur le dos, les mains croisées sur le ventre, qui montent et descendent.
+			var slow := sin(time * 1.6) * 0.012
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(a.ahead(0.52) + 0.03 + slow, 0.52, side * 0.06), k, Vector3(-0.2, -0.2, side))
+			_turn(m.leg_l, 0.08, k)
+			_turn(m.leg_r, 0.02, k)
+			_turn(m.shin_l, -0.12, k)
+			_turn(m.shin_r, -0.05, k)
+		"haircut":
+			# Ciseaux d'une main, une mèche tendue de l'autre ; il penche la tête pour juger.
+			var snip := absf(sin(time * 13.0))
+			var hair := _in_body(work_at) if work_at != Vector3.INF else Vector3(0.4, 0.95, 0.0)
+			hair = Vector3(clampf(hair.x - 0.18, 0.26, 0.44), clampf(hair.y, 0.7, 1.06), clampf(hair.z, -0.1, 0.1))
+			var drift := Vector3(0.0, sin(time * 2.3) * 0.05, sin(time * 1.7) * 0.07)
+			m.prop_left = false
+			m.hold_prop("scissors_0" if snip > 0.4 else "scissors_1", work != "")
+			a.reach(true, hair + drift + Vector3(0, 0.02 * snip, 0.09), k, Vector3(-0.2, -0.6, 1.0))
+			a.reach(false, hair + drift * 0.6 + Vector3(0.0, 0.05, -0.12), k, Vector3(-0.2, -0.6, -1.0))
+			m.head.rotation.x += 0.14 * sin(time * 1.1) * k
+			m.head.rotation.z -= 0.08 * k
 		"tap":
 			# Une main sur le boîtier.
 			a.reach(_right, spot + Vector3(0, 0, sin(time * 12.0) * 0.012), k, Vector3(-0.3, -0.4, 1.0 if _right else -1.0))

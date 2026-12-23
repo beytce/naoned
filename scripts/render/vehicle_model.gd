@@ -99,6 +99,8 @@ const BOATS := {
 ## Matière du décor, donnée par le jeu avant de créer les bateaux.
 static var boat_material: Material
 var _boat := {}
+## Pose du bateau sur l'eau, lissée : hauteur, tangage, roulis.
+var _afloat := Vector3.ZERO
 var _hull: MeshInstance3D
 var _wake: CPUParticles3D
 var _spray: CPUParticles3D
@@ -192,9 +194,17 @@ func _sync_boat(v: Vehicle, delta: float) -> void:
 		pitch += k * 0.5
 		roll += k * 0.35
 	visible = not b.sunk
-	body.position.y = lerpf(body.position.y, y, minf(1.0, delta * 6.0))
-	body.rotation.z = lerpf(body.rotation.z, pitch, minf(1.0, delta * 4.0))
-	body.rotation.x = lerpf(body.rotation.x, roll, minf(1.0, delta * 4.0))
+	# Quelqu'un monte ou saute : la coque s'enfonce de ce côté, puis se balance deux ou trois fois.
+	var dt := minf(delta, 0.05)
+	var heavy := clampf(float(v.spec.length) / 6.0, 1.0, 5.0)
+	_susp_v += (-_susp * 24.0 - _susp_v * 2.6) * dt
+	_susp += _susp_v * dt
+	_heave_v += (-_heave * 34.0 - _heave_v * 4.0) * dt
+	_heave += _heave_v * dt
+	_afloat = Vector3(lerpf(_afloat.x, y, minf(1.0, delta * 6.0)), lerpf(_afloat.y, pitch, minf(1.0, delta * 4.0)), lerpf(_afloat.z, roll, minf(1.0, delta * 4.0)))
+	body.position.y = _afloat.x + _heave / heavy
+	body.rotation.z = _afloat.y + _susp.x / heavy
+	body.rotation.x = _afloat.z + _susp.y / heavy
 	_wake.emitting = absf(v.speed) > 1.0 and b.sinking < 1.0
 	_spray.emitting = v.speed > (5.0 if small else 4.0) and b.sinking < 0.0
 	_smoke.emitting = v.health < Vehicle.SMOKE_AT and b.sinking < 0.0
@@ -972,12 +982,19 @@ func sync(v: Vehicle, delta: float) -> void:
 	# Roulis et tangage façon jouet ; un deux-roues penche dans les virages (sur sa béquille à l'arrêt).
 	var roll := -v.steer * minf(1.0, absf(v.speed) / 10.0) * 0.12
 	if v.two_wheels:
-		roll = -v.steer * minf(1.0, absf(v.speed) / 4.0) * 0.35 if v.occupied or not v.driver.is_empty() else 0.12
+		var ridden := v.occupied or not v.driver.is_empty()
+		roll = -v.steer * minf(1.0, absf(v.speed) / 4.0) * 0.35 if ridden else 0.12
+		# À l'arrêt, il penche de son côté et pose un pied (étape 40).
+		if _driver:
+			_foot = move_toward(_foot, 1.0 if absf(v.speed) < GESTURES.FOOT_DOWN and not v.fallen else 0.0, delta / GESTURES.FOOT_TIME)
+			_driver.foot_down = _foot
+			_driver.foot_floor = -_driver.position.y / _driver.scale.y
+			roll -= 0.1 * smoothstep(0.0, 1.0, _foot)
 		# Couché : bascule de plus en plus vite (comme un vrai poids qui tombe), petit rebond au sol.
-		_fall = minf(1.0, _fall + delta * (1.6 + _fall * 5.0)) if v.fallen else maxf(0.0, _fall - delta * 3.0)
+		_fall = minf(1.0, _fall + delta * (1.6 + _fall * 5.0)) if v.fallen and not lifted else maxf(0.0, _fall - delta * 3.0)
 		if _fall > 0.0:
 			var side := 1.0 if hash(v.id) % 2 == 0 else -1.0
-			var bounce := sin(clampf((_fall - 0.85) / 0.15, 0.0, 1.0) * PI) * 0.06 if v.fallen else 0.0
+			var bounce := sin(clampf((_fall - 0.85) / 0.15, 0.0, 1.0) * PI) * 0.06 if v.fallen and not lifted else 0.0
 			roll = lerpf(roll, side * (1.42 - bounce), _fall * _fall)
 		if _crank and v.speed > 0.2:
 			# Le pédalier tourne moins vite que la roue (petit braquet), roue libre en reculant.
@@ -1006,6 +1023,7 @@ func sync(v: Vehicle, delta: float) -> void:
 		_repaint([1, 9], _color.darkened(0.45).lerp(Color("#77767a"), 0.35), 0.75)
 	if v.wrecked:
 		body.position.y = -0.08
+	_idle(v, delta)
 	_sync_damage(v, delta)
 	if _boot_t < 4.0 and _rig.get("boot") != null:
 		_sync_boot(v, delta)
@@ -1115,6 +1133,43 @@ func _hide_glass() -> void:
 
 ## Suspension à ressort : la caisse plonge au freinage, se cabre à l'accélération, penche vers
 ## l'extérieur des virages, et rebondit après un choc ou une bordure.
+## Quelqu'un redresse ce deux-roues couché (Gestures) ; pied à terre du cycliste ; bouffées d'échappement à montrer
+## (1 : au ralenti, 2 : au démarrage).
+var lifted := false
+var _foot := 0.0
+var puffs := 0
+var _puff_t := 0.0
+var _starts := 0.0
+
+
+## Moteur au ralenti (étape 40) : la caisse tremble un peu, le pot fume doucement ; il tousse plus fort au démarrage.
+## Les électriques ne tremblent pas.
+func _idle(v: Vehicle, delta: float) -> void:
+	if v.two_wheels or v.wrecked or v.spec.get("electric", false) or not (v.occupied or not v.driver.is_empty()):
+		_starts = 0.0
+		return
+	var slow := 1.0 - smoothstep(0.3, 3.0, absf(v.speed))
+	if slow > 0.0:
+		body.position.y += sin(Time.get_ticks_msec() * 0.052) * GESTURES.IDLE_SHAKE * slow
+		_starts = 0.9
+	else:
+		_starts = maxf(0.0, _starts - delta)
+	_puff_t -= delta
+	if _puff_t <= 0.0:
+		if slow > 0.0:
+			_puff_t = randf_range(0.45, 0.7)
+			puffs = 1
+		elif _starts > 0.0:
+			_puff_t = 0.13
+			puffs = 2
+
+
+## [bout du pot d'échappement, vers l'arrière], dans le monde.
+func tail() -> Array:
+	var back := -body.global_basis.x.normalized()
+	return [body.global_transform * Vector3(-float(_rig.length) * 0.5, 0.26, float(_rig.width) * 0.27), back]
+
+
 func _suspension(v: Vehicle, delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var target := Vector2.ZERO

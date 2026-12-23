@@ -32,6 +32,7 @@ var _hurt: ColorRect
 var _hurt_flash := 0.0
 var _blackout: ColorRect
 var _blackout_target := 0.0
+var _blackout_rate := 1.2
 var _bubbles := Control.new()
 var _pool: Array[PanelContainer] = []
 var _used := 0
@@ -578,8 +579,10 @@ func flash_hurt() -> void:
 
 
 ## Fondu au blanc (1) ou retour à l'image (0).
-func blackout(on: bool) -> void:
+## rate : vitesse du fondu (par seconde) ; un battement de paupières entre deux plans va plus vite.
+func blackout(on: bool, rate := 1.2) -> void:
 	_blackout_target = 1.0 if on else 0.0
+	_blackout_rate = rate
 
 
 ## Compteur d'images par seconde (menu Options), en haut au milieu ; vide : caché.
@@ -611,7 +614,7 @@ func _process(delta: float) -> void:
 	var view := _bubbles.size
 	_hurt_flash = maxf(0.0, _hurt_flash - delta * 1.8)
 	(_hurt.material as ShaderMaterial).set_shader_parameter("amount", _hurt_flash)
-	_blackout.color.a = move_toward(_blackout.color.a, _blackout_target, delta * 1.2)
+	_blackout.color.a = move_toward(_blackout.color.a, _blackout_target, delta * _blackout_rate)
 	_place_time -= delta
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if _place_time > 0.0 else 0.0, delta * 3.0)
 	_place.position = Vector2(24, view.y - _place.size.y - 20)

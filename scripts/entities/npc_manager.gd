@@ -338,11 +338,24 @@ func _sit(n: Npc, i: int, seconds: float) -> void:
 	n.seat = i
 	n.state = Npc.State.SIT
 	n.timer = seconds
+	_slide(n, st.pos, st.facing)
 	n.pos2 = st.pos
 	n.facing = st.facing
 	n.vel2 = Vector2.ZERO
 	# Il ne se cogne plus au banc, mais reste touchable (coups, balles, voitures).
 	n.collision_mask = 0
+
+
+## Il change de place d'un coup pour le jeu ; à l'écran, il fait les deux pas (HandWork).
+func _slide(n: Npc, to: Vector2, facing: float) -> void:
+	var gap := n.pos2 - to
+	if not n.seen or gap.length() > 1.9:
+		n.slip_t = 1.0
+		return
+	n.slip = Vector3(gap.x, gap.y, angle_difference(facing, n.facing))
+	# Sa place change d'un coup : c'est ce glissement qui l'y mène, pas le lissage des mouvements.
+	n.glide.snap(to, facing)
+	n.slip_t = 0.0
 
 
 ## Quitte son banc (fin de pause, ou dérangé : coup, voiture, fuite).
@@ -354,6 +367,7 @@ func _leave_seat(n: Npc) -> void:
 	if st.taken == n:
 		st.taken = null
 	if n.collision_mask == 0:
+		_slide(n, st.approach, n.facing)
 		n.pos2 = st.approach
 		n.collision_mask = 1 | ZoneWorld.WATER_LAYER | Vehicle.LAYER | Npc.LAYER
 	n.seat = -1
@@ -578,7 +592,10 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			n.model.sit = 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0
 			continue
 		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
-		n.model.sit = move_toward(n.model.sit, 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0, delta * 4.0)
+		# Il s'assoit une fois au bord du banc, pas en chemin.
+		n.model.sit = move_toward(n.model.sit, 1.0 if (n.state == Npc.State.SIT and n.slip_t > 0.6) or n.has_meta("seated") else 0.0, delta * 4.0)
+		if n.slip_t < 0.7:
+			speed = maxf(speed, 1.3)
 		n.model.phone_out = n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.SEEK, Npc.State.SIT, Npc.State.BUS]
 		# Sous la pluie, six passants sur dix ouvrent leur parapluie.
 		var brolly := rain > 0.25 and _idler(n) and n.id_number() % 10 < 6 \

@@ -85,14 +85,20 @@ func compose(r: Dictionary) -> void:
 	kit.ground = r.y + FLOOR
 	_floor(kit, r.it, t)
 	var till: Array = []
-	_furnish(kit, panes, r.it, t, till)
+	var movers: Array = []
+	_furnish(kit, panes, r.it, t, till, movers)
 	var pans := []
 	var count := [0]
 	# Les tableaux vont d'abord au mur du fond, le mieux vu.
 	var sides := ["n", "w", "e", "s"]
 	for side: String in sides:
 		pans.append(_pan(r.it, t, side, r.y, count))
-	r.parts = {"base": kit.build(), "glass": null if panes.is_empty() else panes.build(), "pans": pans}
+	r.parts = {"base": kit.build(), "glass": null if panes.is_empty() else panes.build(), "pans": pans, "movers": []}
+	# Ce qui s'ouvre à la main (étape 40) : porte du coffre-fort, battants de l'armoire, rideaux des cabines.
+	for w: Array in movers:
+		var one := MeshKit.new()
+		PlantKit.place_xf(one, w[1], Transform3D(), 1.0, w[3])
+		r.parts.movers.append({"key": w[0], "mesh": one.build(), "xf": Transform3D(Basis(), Vector3(0, r.y, 0)) * (w[2] as Transform3D), "open": w[4]})
 	if not till.is_empty():
 		var drawer := MeshKit.new()
 		PlantKit.place_xf(drawer, "t_drawer_0", Transform3D(), 1.0, {})
@@ -320,7 +326,7 @@ func _put(kit: MeshKit, model: String, p: Vector2, y: float, ry: float, paint :=
 	PlantKit.place(kit, model, Vector3(p.x, y, p.y), ry, Vector3.ONE * k, 1.0, paint)
 
 
-func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till: Array) -> void:
+func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till: Array, movers: Array) -> void:
 	var d: Dictionary = it.def
 	var inner: Rect2 = it.inner
 	var middle := inner.get_center()
@@ -402,7 +408,11 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 			"clothes":
 				_run(kit, f, middle, func(_k, _n): return "clothes_rack_0", {})
 			"fitting":
-				_run(kit, f, middle, func(_k, _n): return "fitting_0", paint)
+				var run := _run(kit, f, middle, func(_k, _n): return "fitting_0", paint)
+				for k: int in run.n:
+					var p: Vector2 = (run.at as Callable).call(k)
+					var box := Transform3D(Basis(Vector3.UP, run.ry).scaled_local(Vector3(run.step, 1, run.depth)), Vector3(p.x, FLOOR, p.y))
+					movers.append(["curtain_%d" % k, "curtain_0", box * Transform3D(Basis(), Vector3(-0.46, 0, 0.47)), paint, 0.17])
 			"plant":
 				_put(kit, "rm_plant_%d" % (1 if String(t.floor) == "marble" else 0), c, FLOOR, c.x * 1.7)
 			"rug":
@@ -440,7 +450,18 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 				# Meubles à leur taille (studio, coiffeur), tournés comme le plan l'indique.
 				var colors: Dictionary = {"bed": {"paint": Color("#4f7480")}, "sofa": {"paint": Color("#a8603c")},
 					"barber_chair": {"paint": Color("#8a2f38")}}.get(f.kind, {})
+				if f.kind == "barber_chair":
+					# Il tourne sur son pied.
+					movers.append(["chair_%d" % movers.size(), "barber_chair_0", Transform3D(Basis(Vector3.UP, PI / 2.0 - _face(f).angle()), Vector3(c.x, FLOOR, c.y)), colors, 1.0])
+					continue
 				_put(kit, String(f.kind) + "_0", c, FLOOR, PI / 2.0 - _face(f).angle(), colors)
+				var set_down := Transform3D(Basis(Vector3.UP, PI / 2.0 - _face(f).angle()), Vector3(c.x, FLOOR, c.y))
+				if f.kind == "safe":
+					movers.append(["safe", "safe_door_0", set_down * Transform3D(Basis(), Vector3(-0.33, 0, 0.32)), {}, -deg_to_rad(GESTURES.SAFE_OPEN)])
+				elif f.kind == "wardrobe":
+					for k in 2:
+						var s := -1.0 if k == 0 else 1.0
+						movers.append(["wardrobe_%d" % k, "wardrobe_leaf_%d" % k, set_down * Transform3D(Basis(), Vector3(s * 0.595, 0, 0.29)), {}, s * deg_to_rad(GESTURES.WARDROBE_OPEN)])
 	# Tapis au milieu de la salle, là où rien n'est posé.
 	if t.has("rug") and not d.furniture.any(func(f): return f.kind == "rug"):
 		_free_rug(kit, it, Color(String(t.rug)))
@@ -572,6 +593,11 @@ func place(r: Dictionary, root: Node3D) -> void:
 		r.drawer = solid.call(r.parts.drawer, material, node)
 		(r.drawer as Node3D).transform = r.till
 		r.till_t = 9.0
+	r.movers = {}
+	for w: Dictionary in r.parts.movers:
+		var n: Node3D = solid.call(w.mesh, material, node)
+		n.transform = w.xf
+		r.movers[w.key] = {"node": n, "xf": w.xf, "open": w.open, "goal": 0.0, "from": 0.0, "k": 0.0, "t": 9.0, "key_is_cloth": String(w.key).begins_with("curtain")}
 	_lights(r, node, inner, float(d.height))
 	r.parts = {}
 	r.node = node
@@ -593,6 +619,37 @@ func _slide(r: Dictionary, delta: float) -> void:
 	var k := 1.0 - pow(1.0 - clampf(t / float(a[1]), 0.0, 1.0), 3.0)
 	k *= 1.0 - smoothstep(0.0, float(a[2]), t - float(a[1]) - GESTURES.TILL_OPEN)
 	(r.drawer as Node3D).transform = (r.till as Transform3D).translated_local(Vector3(0, 0, 0.24 * k))
+
+
+## Ouvre ou ferme à la main un battant ou un rideau ("safe", "wardrobe_0", "curtain_1"…).
+func swing(id: String, key: String, open: bool) -> void:
+	for r in rooms:
+		if String(r.it.def.id) == id and r.has("movers") and r.movers.has(key):
+			var w: Dictionary = r.movers[key]
+			w.from = w.k
+			w.goal = 1.0 if open else 0.0
+			w.t = 0.0
+
+
+## Fait pivoter un fauteuil sur son pied (rad, depuis sa place).
+func turn(id: String, key: String, angle: float) -> void:
+	for r in rooms:
+		if String(r.it.def.id) == id and r.has("movers") and r.movers.has(key):
+			(r.movers[key].node as Node3D).transform = (r.movers[key].xf as Transform3D) * Transform3D(Basis(Vector3.UP, angle), Vector3.ZERO)
+
+
+func _swinging(w: Dictionary, delta: float) -> void:
+	w.t += delta
+	var a: Array = GESTURES.CURTAIN if w.key_is_cloth else GESTURES.SAFE_DOOR
+	var u := clampf((float(w.t) - float(a[0])) / float(a[1]), 0.0, 1.0)
+	# Il dépasse un peu, puis se pose.
+	var over := sin(clampf((float(w.t) - float(a[0]) - float(a[1])) / float(a[2]), 0.0, 1.0) * PI) * 0.04 * signf(float(w.goal) - float(w.from))
+	w.k = lerpf(w.from, w.goal, smoothstep(0.0, 1.0, u))
+	var node: Node3D = w.node
+	if w.key_is_cloth:
+		node.transform = (w.xf as Transform3D) * Transform3D(Basis.from_scale(Vector3(lerpf(1.0, float(w.open), float(w.k)), 1, 1.0 + 0.6 * float(w.k))), Vector3.ZERO)
+	else:
+		node.transform = (w.xf as Transform3D) * Transform3D(Basis(Vector3.UP, float(w.open) * (float(w.k) + over)), Vector3.ZERO)
 
 
 ## Où va la main qui range les billets (monde) ; INF sans tiroir.
@@ -692,6 +749,9 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 		r.inside = move_toward(r.inside, 1.0 if mine else 0.0, delta * 2.5)
 		if r.has("drawer") and float(r.till_t) < 5.0:
 			_slide(r, delta)
+		for w: Dictionary in r.get("movers", {}).values():
+			if float(w.t) < 2.0:
+				_swinging(w, delta)
 		for p: Dictionary in r.pans:
 			var near: float = (p.out as Vector2).dot(back)
 			var want := 0.0 if (mine or aside) and near > 0.3 else 1.0
