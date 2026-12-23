@@ -4,6 +4,7 @@ extends Node3D
 ## Blessés, ils fuient ou rendent les coups (les plus courageux) ; morts, la figurine tombe
 ## et s'efface, et un autre habitant arrive plus tard, loin du regard du joueur.
 
+const GESTURES := preload("res://data/gestures.gd")
 const RULES := preload("res://data/rules.gd")
 
 const LINES := {
@@ -484,7 +485,7 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 
 
 func talk_to(n: Npc, player_pos: Vector2) -> void:
-	n.facing = (player_pos - n.pos2).angle()
+	n.turn_to = player_pos
 	if n.state == Npc.State.SHOP or n.state == Npc.State.BUS:
 		n.say(n.pick_line(LINES.talk), 2.6, true)
 		return
@@ -541,6 +542,11 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			if n.bubble_time <= 0:
 				n.bubble_text = ""
 		n.say_cooldown = maxf(0.0, n.say_cooldown - delta)
+		if n.turn_to != Vector2.INF:
+			var to := (n.turn_to - n.pos2).angle()
+			n.facing = rotate_toward(n.facing, to, PI / GESTURES.TURN * delta)
+			if absf(angle_difference(n.facing, to)) < 0.02 or n.busy():
+				n.turn_to = Vector2.INF
 		n.bump_cooldown = maxf(0.0, n.bump_cooldown - delta)
 		if n.bump_cooldown == 0:
 			n.bump_count = 0
@@ -581,10 +587,11 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			and n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.SEEK, Npc.State.TALK]
 		if brolly or n.model._umbrella:
 			n.model.set_umbrella(brolly, Color(UMBRELLA_COLORS[n.id_number() % UMBRELLA_COLORS.size()]))
-		var wave := 1.0 if n.state == Npc.State.TALK else 0.0
-		if n.state == Npc.State.CHAT and int(n.timer / 1.6) % 2 == (n.id_number() % 2):
+		var wave := 0.0
+		if n.state == Npc.State.CHAT and int(n.timer / 1.6) % 2 == (n.id_number() % 2) and n.model.gestures().idle():
 			# Celui qui parle fait des gestes.
-			wave = 0.3
+			n.model.acts.say(n.id_number() + int(n.timer))
+		_on_the_phone(n, delta)
 		var tilt := n.tumble
 		if n.stagger > 0.0:
 			# Il titube : la figurine penche d'un côté puis de l'autre.
@@ -593,6 +600,24 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else ""))
 		n.model.animate(speed, delta, n.fall, wave, false, tilt)
 	return events
+
+
+## Un témoin qui appelle la police porte son téléphone à l'oreille ; bousculé, il le lâche.
+var dropped_phones: Array[Vector3] = []
+
+
+func _on_the_phone(n: Npc, delta: float) -> void:
+	var on := n.has_meta("calling") and n.state != Npc.State.KNOCKED
+	if not on and (n.model.acts == null or n.model.acts.calling <= 0.0):
+		return
+	var a := n.model.gestures()
+	if n.state == Npc.State.KNOCKED:
+		var at := a.hang_up()
+		if at != Vector3.INF:
+			dropped_phones.append(at)
+		return
+	a.calling = move_toward(a.calling, 1.0 if on else 0.0, delta / GESTURES.PHONE)
+	n.model.phone_out = false
 
 
 ## Mort : la figurine glisse un peu, reste à terre, puis s'efface et disparaît.

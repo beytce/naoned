@@ -22,6 +22,8 @@ var prev := ""
 var walk_speed := 1.4
 var facing := 0.0
 var vel2 := Vector2.ZERO
+## Quelqu'un à qui il se tourne pour parler (INF : personne).
+var turn_to := Vector2.INF
 var bubble_text := ""
 var bubble_time := 0.0
 var bump_count := 0
@@ -137,6 +139,9 @@ func say(text: String, seconds := 2.2, force := false) -> void:
 	bubble_text = text
 	bubble_time = seconds
 	say_cooldown = 1.2
+	if seen and state in [State.TALK, State.FIXED, State.SHOP, State.CHAT]:
+		# Une réplique, un geste.
+		model.gestures().say(_id + int(seconds * 10.0))
 
 
 func busy() -> bool:

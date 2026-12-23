@@ -6,6 +6,7 @@ const RULES := preload("res://data/rules.gd")
 const CLOTHES := preload("res://data/clothes.gd")
 const WEAPON_ORDER: Array = preload("res://data/weapons.gd").ORDER
 
+const GESTURES := preload("res://data/gestures.gd")
 const LAYER := 2
 const RADIUS := 0.35
 ## Ce qui l'arrête : décor, véhicules, mobilier fixe, rebord des quais (pas l'eau : il nage).
@@ -295,6 +296,71 @@ func combo_hit() -> bool:
 	return false
 
 
+## — Recharger (étape 39) : balles dans chaque arme. Le total reste dans ammo ; rien de tout ça n'est sauvegardé.
+var mags := {}
+## Temps passé à recharger (négatif : non), quelle arme, et si l'arme est vide (on ne peut pas tirer).
+var reload_t := -1.0
+var reload_id := ""
+var reload_empty := false
+var since_shot := 99.0
+
+
+## Balles prêtes à tirer ; -1 : cette arme ne se recharge pas.
+func loaded(id: String) -> int:
+	if not GESTURES.RELOAD.has(id):
+		return -1
+	return mini(int(mags.get(id, GESTURES.RELOAD[id].size)), int(ammo.get(id, 0)))
+
+
+static func reload_time(id: String) -> float:
+	var s: Array = GESTURES.RELOAD[id].time
+	return s[0] + s[1] + s[2]
+
+
+## Une balle part.
+func spend(id: String) -> void:
+	var n := loaded(id)
+	ammo[id] = int(ammo[id]) - 1
+	since_shot = 0.0
+	if n >= 0:
+		mags[id] = n - 1
+
+
+## Commence à recharger, s'il y a de quoi.
+func start_reload(id: String) -> bool:
+	var n := loaded(id)
+	if n < 0 or reload_t >= 0.0 or n >= mini(int(GESTURES.RELOAD[id].size), int(ammo.get(id, 0))):
+		return false
+	reload_t = 0.0
+	reload_id = id
+	reload_empty = n <= 0
+	return true
+
+
+## Un tour de rechargement. moved : il court ou roule. Renvoie "start", "in" (le chargeur est en place) ou "".
+func step_reload(delta: float, moved: bool) -> String:
+	since_shot += delta
+	if reload_t >= 0.0 and (weapon != reload_id or roll_time > 0.0 or stun_time > 0.0 or not alive or (moved and not reload_empty)):
+		reload_t = -1.0
+	if reload_t < 0.0:
+		var n := loaded(weapon)
+		if n < 0 or roll_time > 0.0 or stun_time > 0.0 or not alive:
+			return ""
+		if (n == 0 and since_shot > 0.05) or (since_shot > GESTURES.RELOAD_AFTER and not moved):
+			return "start" if start_reload(weapon) else ""
+		return ""
+	var before := reload_t
+	reload_t += delta
+	var s: Array = GESTURES.RELOAD[reload_id].time
+	var at: float = s[0] + s[1] * 0.85
+	if before < at and reload_t >= at:
+		mags[reload_id] = mini(int(GESTURES.RELOAD[reload_id].size), int(ammo.get(reload_id, 0)))
+		return "in"
+	if reload_t >= reload_time(reload_id):
+		reload_t = -1.0
+	return ""
+
+
 func owns(id: String) -> bool:
 	return weapons.has(id)
 
@@ -441,6 +507,8 @@ func speed() -> float:
 ## ordinaire ne fait rien. deck_y : hauteur du sol sous lui (NAN : celle de la ville). carrying : la caisse
 ## de contrebande dans ses bras ("" : rien), il ne court plus.
 var carried := false
+## Pris par un geste (monter en voiture, menottes) : Gestures le déplace, le stick ne fait rien.
+var acting := false
 var deck_y := NAN
 var carrying := ""
 
@@ -457,6 +525,8 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 	air_before = air
 	if climbing:
 		vel2 = Vector2.ZERO
+		return
+	if acting and air <= 0.0:
 		return
 	if carried:
 		velocity = Vector3.ZERO

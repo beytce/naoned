@@ -105,6 +105,7 @@ const GROUPS := [
 	["Mouvements lissés", "glide"],
 	["Caméra fixe : stick, nage, bandeau, façades", "fixed_view"],
 	["Rue témoin : vue qui devance, soleil, scènes, écran", "witness"],
+	["Gestes : portière, rechargement, armes rangées", "gestures"],
 	["Décor sur un autre cœur", "decor_thread"],
 	["Intérieurs des boutiques", "rooms"],
 	["Voitures abîmées", "car_damage"],
@@ -2083,6 +2084,66 @@ func _test_gamepads() -> void:
 
 ## Étape 39 : la vue devance le personnage en douceur, le soleil reste sur le côté, les scènes composées
 ## laissent passer tout le monde, et l'écran se vide quand il n'a rien à dire.
+## Étape 39, témoin 2 : les durées décidées avec le porteur, et ce qui ne dépend pas de l'écran.
+## (Le tout dans le vrai jeu, avec les boutons : tools/preview/gestures_run.gd.)
+func _test_gestures() -> void:
+	const G := preload("res://data/gestures.gd")
+	const WEAPONS := preload("res://data/weapons.gd").WEAPONS
+	var sum := func(d: Dictionary) -> float: return d.open + d.sit + d.close
+	check(is_equal_approx(sum.call(G.BOARD), 0.7), "monter en voiture : 0,7 s")
+	check(is_equal_approx(sum.call(G.BOARD_CHASED), 0.5), "monter en étant poursuivi : 0,5 s")
+	for id: String in G.RELOAD:
+		var shots: int = G.RELOAD[id].size
+		check(shots > 0 and Player.reload_time(id) > 0.5 and Player.reload_time(id) < 3.0, "%s se recharge en un temps raisonnable" % id)
+		check(WEAPONS.has(id) and WEAPONS[id].has("ammo_pack"), "%s a des munitions" % id)
+	var p := Player.new()
+	root.add_child(p)
+	p.give_weapon("pistol", 20)
+	p.weapon = "pistol"
+	check(p.loaded("pistol") == 12 and p.loaded("bat") == -1, "le pistolet est chargé, la batte ne se charge pas")
+	for i in 12:
+		p.spend("pistol")
+	check(p.loaded("pistol") == 0 and int(p.ammo.pistol) == 8, "vide, les huit autres balles sont dans la poche")
+	p.step_reload(0.06, true)
+	check(p.reload_t >= 0.0 and p.reload_empty, "vide, il recharge de lui-même, même en courant")
+	var t := 0.0
+	while p.reload_t >= 0.0 and t < 5.0:
+		p.step_reload(0.02, true)
+		t += 0.02
+	check(absf(t - Player.reload_time("pistol")) < 0.05 and p.loaded("pistol") == 8, "huit balles après %.2f s" % t)
+	p.spend("pistol")
+	check(p.loaded("pistol") == 7, "sept")
+	p.ammo.pistol = 20
+	p.step_reload(G.RELOAD_AFTER + 0.1, false)
+	p.step_reload(0.02, false)
+	check(p.reload_t >= 0.0 and not p.reload_empty, "au calme, il complète son arme")
+	p.step_reload(0.02, true)
+	check(p.reload_t < 0.0 and p.loaded("pistol") == 7, "se mettre à courir interrompt, sans rien perdre")
+	p.start_reload("pistol")
+	p.weapon = "fists"
+	p.step_reload(0.02, false)
+	check(p.reload_t < 0.0, "changer d'arme aussi")
+	p.queue_free()
+	# L'arme sort d'un geste et se range à sa place.
+	var m := CharacterModel.new(Npc.random_look(RandomNumberGenerator.new()))
+	root.add_child(m)
+	m.supple = true
+	var a := m.gestures()
+	m.set_weapon("fists")
+	a.set_owned(["fists", "bat", "pistol"])
+	m.set_weapon("pistol")
+	m.animate(0.0, 0.02)
+	check(m.weapon != "pistol" and not a.in_hand(), "l'arme n'apparaît pas d'un coup dans la main")
+	for i in 20:
+		m.animate(0.0, 0.02)
+	check(m.weapon == "pistol" and a.in_hand(), "il l'a sortie")
+	m.set_weapon("bat")
+	for i in 40:
+		m.animate(0.0, 0.02)
+	check(m.weapon == "bat" and a._slot_ids.hip == "pistol", "le pistolet est revenu à la ceinture")
+	m.queue_free()
+
+
 func _test_witness() -> void:
 	var cam := CameraRig.new()
 	root.add_child(cam)
@@ -3367,23 +3428,37 @@ func _test_shop_life() -> void:
 		sl.update(0.1, outside + Vector2(500, 0), null)
 	check(sl.shoppers() == 0, "loin du joueur, plus de clients")
 	npcs.queue_free()
-	# Portes vitrées : elles s'ouvrent quand on approche.
+	# Portes vitrées : on les pousse.
 	var heist_ids: Array = w.interiors.filter(func(i): return i.def.has("heist")).map(func(i): return i.def.id)
 	var doors := ShopDoors.new(w, heist_ids)
 	var hangars: int = w.interiors.filter(func(i): return i.def.has("hangar")).size()
 	check(doors.doors.size() == w.interiors.size() - heist_ids.size() - hangars, "une porte par boutique (%d)" % doors.doors.size())
 	var d: Dictionary = doors.doors.filter(func(x): return x.it.def.id == "nougat")[0]
 	check(not (d.it.inner as Rect2).has_point(d.gap) and d.gap.distance_to(d.it.door_outside) < 1.5, "la porte est dans le mur de façade")
-	check(ShopDoors.wanted(d.gap, [d.gap + Vector2(1.2, 0)]) == 1.0 and ShopDoors.wanted(d.gap, [d.gap + Vector2(4, 0)]) == 0.0, "elle s'ouvre quand quelqu'un approche")
+	var half: float = float(d.width) / 2.0
+	var in_dir: Vector2 = -d.out
+	var axis: Vector2 = (d.out as Vector2).orthogonal()
+	var push := func(depth: float, way: float) -> float:
+		return ShopDoors.pushed(d.gap + axis * half, -axis, half, in_dir, d.gap + in_dir * depth, in_dir * way)
+	check(push.call(-1.2, 1.0) == 0.0 and push.call(-0.3, 1.0) > 0.2, "elle ne s'ouvre pas seule : il faut la pousser de la main")
+	check(push.call(0.3, -1.0) < -0.2, "elle s'ouvre aussi vers la rue quand on sort")
+	check(push.call(0.0, 1.0) > push.call(-0.35, 1.0) and push.call(half + 0.4, 1.0) == 0.0, "le battant suit la main, et se referme une fois passé")
 	root.add_child(doors)
-	doors.update(0.1, d.it.door_outside, true, [])
-	check(doors.sound == "door_bell" and d.group != null, "clochette en entrant")
-	for i in 20:
-		doors.update(0.1, d.it.door_outside, true, [])
-	check(d.open > 0.9, "la porte s'ouvre")
+	var walk := func(at: Vector2, dir: Vector2) -> Array[Dictionary]:
+		var one: Array[Dictionary] = [{"at": at, "dir": dir, "me": true}]
+		return one
+	var out_dir: Vector2 = d.out
+	for i in 10:
+		doors.update(0.1, d.it.door_outside, walk.call(d.gap + out_dir * 1.2, Vector2.ZERO))
+	check(d.group != null and doors.sound == "" and d.leaves[0].get("angle", 0.0) == 0.0, "devant la porte sans la pousser : elle reste fermée")
+	doors.update(0.05, d.gap, walk.call(d.gap + out_dir * 0.4, in_dir))
+	check(doors.sound == "door_bell", "clochette quand on la pousse")
+	for i in 8:
+		doors.update(0.05, d.gap, walk.call(d.gap, in_dir))
+	check(d.leaves.all(func(l: Dictionary) -> bool: return l.angle > 0.6), "les deux battants cèdent")
 	for i in 40:
-		doors.update(0.1, d.it.door_outside + ShopLife.outward(d.it.def) * 8.0, true, [])
-	check(d.open == 0.0, "puis se referme")
+		doors.update(0.1, d.gap, walk.call(d.gap + out_dir * 8.0, out_dir))
+	check(d.leaves.all(func(l: Dictionary) -> bool: return l.angle == 0.0), "puis se referment")
 	doors.queue_free()
 
 

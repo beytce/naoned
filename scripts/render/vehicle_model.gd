@@ -677,11 +677,18 @@ func set_driver(look: Dictionary) -> void:
 		return
 	_driver = CharacterModel.new(look, _ghost)
 	_driver.shadow.visible = false
+	place_in_seat(_driver, look)
+	body.add_child(_driver)
+	if _boat.is_empty():
+		_driver.animate(0.0, 0.0)
+
+
+## Met une figurine à la place du conducteur (repère de la caisse) : taille, place, mains et pieds.
+func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	if not _boat.is_empty():
 		# À la barre : assis dans la vedette, debout dans une timonerie.
 		_driver.position = _boat.seat
 		_driver.driving = _style == "vedette"
-		body.add_child(_driver)
 		return
 	var two: bool = VEHICLES.spec(_style).get("two_wheels", false)
 	var seat := _vec(_rig.seat)
@@ -703,8 +710,71 @@ func set_driver(look: Dictionary) -> void:
 		if _rig.has("crank"):
 			_driver.pedals = (Vector2(_rig.crank[0], _rig.crank[1]) - feet) / size
 			_driver.crank_r = float(_rig.crank[2]) / size
-	body.add_child(_driver)
-	_driver.animate(0.0, 0.0)
+
+
+## Où s'assoit un conducteur, dans le monde (échelle comprise) : le geste de monter y mène (Gestures).
+func seat_transform(look: Dictionary) -> Transform3D:
+	var probe := CharacterModel.new(look)
+	place_in_seat(probe, look)
+	var t := probe.transform
+	probe.free()
+	return body.global_transform * t
+
+
+## A-t-il une vraie portière de ce côté (0 : conducteur, 1 : passager) ?
+func has_door(i: int) -> bool:
+	return _pivots.has("door_%d" % i) and _rig.has("doors") and not (_style == "bus" and i == 1)
+
+
+## La vitre de cette portière est-elle entière ?
+func has_window(i: int) -> bool:
+	return has_door(i) and _glass_level < 2 and _window_of(i) != null
+
+
+func _window_of(i: int) -> MeshInstance3D:
+	for mi in _glass_parts:
+		if is_instance_valid(mi) and mi.visible and mi.get_parent() == _pivots["door_%d" % i]:
+			return mi
+	return null
+
+
+## Coup de coude : la vitre de la portière disparaît (affichage seulement : la voiture ne perd pas de valeur).
+func smash_window(i: int) -> void:
+	var w := _window_of(i)
+	if w:
+		w.visible = false
+
+
+func driver_figure() -> CharacterModel:
+	return _driver
+
+
+## Conducteur assis (voiture, tracteur…) ou debout et en selle (vélo, trottinette).
+func sits() -> bool:
+	return not VEHICLES.spec(_style).get("two_wheels", false)
+
+
+## Décapotable ou engin sans toit : rien à éviter de la tête.
+func is_open() -> bool:
+	return float(_rig.get("roof", 0.0)) <= 0.0
+
+
+## Le siège, le long de la voiture (m).
+func seat_x() -> float:
+	return float(_rig.seat[0]) * scale.x if _rig.has("seat") else 0.0
+
+
+## Un point de la portière i dans le monde : along de 0 (charnière) à 1 (bord), up de 0 (bas) à 1 (haut).
+func door_point(i: int, along: float, up: float, out := 0.0) -> Vector3:
+	var d: Dictionary = _rig.doors[i]
+	var p: Node3D = _pivots["door_%d" % i]
+	return p.global_transform * Vector3(-float(d.length) * along, lerpf(float(d.z0), float(d.z1), up) - (p.get_meta("base") as Vector3).y, float(d.side) * out)
+
+
+## Le bord de l'ouverture (repère de la voiture, en mètres) : x de la charnière, x du bord, écart au milieu.
+func door_span(i: int) -> Vector3:
+	var d: Dictionary = _rig.doors[i]
+	return Vector3(float(d.hinge[0]) * scale.x, (float(d.hinge[0]) - float(d.length)) * scale.x, absf(float(d.hinge[2])) * scale.z)
 
 
 ## Passagers du bus : place → {look, model}.
@@ -807,6 +877,9 @@ func sync(v: Vehicle, delta: float) -> void:
 		if _driver:
 			_driver.crank = -_pedal
 			_driver.animate(0.0, delta)
+	elif _driver and _driver.driving and v.sim:
+		_driver.steer = lerpf(_driver.steer, v.steer, 1.0 - exp(-14.0 * delta))
+		_driver.animate(0.0, delta)
 	if v.two_wheels:
 		body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
 	else:

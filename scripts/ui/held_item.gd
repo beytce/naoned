@@ -8,6 +8,9 @@ const CREAM := Color("#f4efdc")
 var weapon := "fists"
 var next := ""
 var ammo := {}
+## Balles dans l'arme en main ({} : elle ne se recharge pas), et rechargement en cours (0 → 1, négatif : non).
+var mags := {}
+var reload := -1.0
 var _font: Font
 var _flash := 0.0
 
@@ -41,11 +44,13 @@ func _draw() -> void:
 	var c := Vector2(52, 44)
 	_disc(c, 38.0, weapon, 74.0)
 	Pills.badge(self, _font, _tag(c + Vector2(-34, 28), Controls.pad("rt") if pad else "F"), Controls.pad("rt") if pad else "F")
-	var n := WeaponIcons.count(weapon, ammo)
+	var n := WeaponIcons.count(weapon, ammo, mags)
+	if reload >= 0.0:
+		draw_arc(c, 36.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(reload, 0.0, 1.0), 40, Color("#ffd66b"), 5.0, true)
 	if n != "":
 		var at := c + Vector2(16, 36)
 		draw_string_outline(_font, at, n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0, 0, 0.6))
-		draw_string(_font, at, n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, CREAM if int(n) > 0 else Color("#ff8f78"))
+		draw_string(_font, at, n, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, CREAM if n.to_int() > 0 and not n.begins_with("0 /") else Color("#ff8f78"))
 	if next != "" and next != weapon:
 		var d := Vector2(134, 34)
 		_disc(d, 27.0, next, 46.0)

@@ -91,6 +91,8 @@ var line: BusLine
 var _for_sale: Label3D
 var _heist_view: HeistView
 var _shop_doors: ShopDoors
+## Gestes mis en scène (étape 39) : portières, menottes, paroles.
+var gestures: Gestures
 var chop := ChopShop.new(ZONE)
 var jobs := Jobs.new(ZONE)
 ## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
@@ -240,6 +242,7 @@ func _ready() -> void:
 	add_child(_heist_view)
 	_shop_doors = ShopDoors.new(world, heists.order)
 	add_child(_shop_doors)
+	gestures = Gestures.new(self)
 	street.on_bend = func(it: Dictionary) -> void:
 		if it.kind == "lamp":
 			NightLights.forget(_decor.near_lamps(), it.pos)
@@ -961,15 +964,15 @@ func _physics(delta: float) -> void:
 		# Un geste de casse est en cours : le bouton d'action est dans ses mains ; Rond lâche tout.
 		if Controls.just("roll") or player.stun_time > 0:
 			heists.cancel()
-	elif Controls.just("action") and player.stun_time <= 0:
+	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy():
 		_do_action()
 	if not (menu.is_open or shop.is_open or clothes.is_open or deals.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
 		if Controls.just("map"):
 			_open_map()
 		elif Controls.just("phone"):
 			_open_phone()
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet() and not heists.touch():
-		_weapons_input()
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet() and not heists.touch() and not player.acting:
+		_weapons_input(delta)
 		if Controls.just("mask"):
 			_toggle_mask()
 		# Roulade (lot D) : Rond à la manette, Ctrl au clavier.
@@ -979,6 +982,7 @@ func _physics(delta: float) -> void:
 				Controls.rumble(0.25, 0.0, 0.1)
 	elif player.alive and player.driven and _busted < 0:
 		_driveby_input()
+	_refill_gun(delta)
 	police.smoke.update(delta)
 	if Controls.just("outfit") and _busted < 0:
 		_open_wardrobe("Ta tenue")
@@ -1007,18 +1011,23 @@ func _physics(delta: float) -> void:
 	jobs.rider = player.vehicle
 	harbor_side.physics(delta)
 	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
-	if heists.touch():
+	if heists.touch() or player.acting:
 		move = Vector2.ZERO
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
 		if player.driven == v:
-			controls = _pilot(v, move, delta)
+			# Pas avant que la portière soit refermée.
+			controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true} if gestures.holds(v) else _pilot(v, move, delta)
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
 		if absf(v.speed) > 1.0 and (_tick + v.get_instance_id()) % 12 == 0:
 			v.rough = _roughness(v.pos2) if v == player.vehicle else 0.0
 		v.drive(delta, controls)
+		if v.slammed >= 0:
+			v.slammed = -1
+			if v.pos2.distance_to(player.pos2) < 20.0:
+				sound.play("car_door_close", -7.0, 0.06)
 	_tick += 1
 	farm_side.physics(delta)
 	_vehicle_damage()
@@ -1029,7 +1038,8 @@ func _physics(delta: float) -> void:
 	# À pied, « haut » veut dire « vers le haut de l'écran », quelle que soit l'orientation de la vue.
 	_jump_input()
 	swim_side.before(delta)
-	player.walk(delta, camera.to_map(move), Controls.running(), Input.is_action_pressed("jump"))
+	gestures.step(delta)
+	player.walk(delta, gestures.guide(camera.to_map(move)), Controls.running(), Input.is_action_pressed("jump"))
 	swim_side.after(delta, camera.to_map(move))
 	if player.landed > 0.0:
 		_landed(player.landed)
@@ -1061,6 +1071,9 @@ func _physics(delta: float) -> void:
 				sound.play("punch", -10.0)
 				effects.star(player.pos2, _ground_at(player.pos2))
 				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+	for at in npcs.dropped_phones:
+		effects.dropped(at)
+	npcs.dropped_phones.clear()
 	for e in line.update(delta, player):
 		_bus_event(e)
 	if player.riding and player.alive and Controls.just("attack"):
@@ -1195,7 +1208,13 @@ var _debug_roll := -1.0
 var _debug_driveby := false
 
 
-func _weapons_input() -> void:
+## Couché (1) ou debout (0), tel qu'on le voit.
+var _lying := 0.0
+## « Frapper » appuyé pendant qu'il sort son arme : le coup part dès qu'elle est en main (s restantes).
+var _press_kept := 0.0
+
+
+func _weapons_input(delta := 0.0) -> void:
 	var before := player.weapon
 	# Arme suivante : un appui bref change d'arme ; maintenu, le bandeau s'ouvre et le monde se fige.
 	var tapped := Controls.just("weapon_next")
@@ -1223,7 +1242,16 @@ func _weapons_input() -> void:
 			player.weapon = player.weapons[i]
 	if player.weapon != before:
 		_drew_weapon()
-	if Controls.attacking() and player.attack_cooldown <= 0:
+	var acts := player.model.gestures()
+	_press_kept = maxf(0.0, _press_kept - delta)
+	if Controls.attacking() and not acts.in_hand():
+		_press_kept = Player.GESTURES.PRESS_KEPT
+		if player.weapon == "fists":
+			# À mains nues, inutile d'attendre d'avoir tout rangé.
+			acts.want = "fists"
+			acts.ready_now()
+	if (Controls.attacking() or _press_kept > 0.0) and player.attack_cooldown <= 0 and acts.in_hand():
+		_press_kept = 0.0
 		_attack()
 
 
@@ -1252,7 +1280,8 @@ func _picked_weapon(id: String) -> void:
 
 ## Il vient de changer d'arme.
 func _drew_weapon() -> void:
-	sound.play("throw", -20.0, 0.1)
+	player.model.gestures().want = player.weapon
+	sound.play("draw_gun" if WEAPONS[player.weapon].kind == "gun" else "draw_cloth", -14.0, 0.08)
 	Controls.rumble(0.15, 0.0, 0.05)
 	# Sortir une arme chez l'armurière : elle n'apprécie pas.
 	if _interior != null and _interior.def.has("no_robbery") and player.weapon != "fists":
@@ -1264,12 +1293,14 @@ func _drew_weapon() -> void:
 func _attack() -> void:
 	var id := player.weapon
 	var w: Dictionary = WEAPONS[id]
+	if Combat.uses_ammo(w) and int(player.ammo.get(id, 0)) > 0 and not _can_fire(id):
+		return
 	player.attack_cooldown = w.cooldown
 	if Combat.uses_ammo(w):
 		if int(player.ammo.get(id, 0)) <= 0:
 			hud.toast("Plus de %s : l'armurerie en vend." % Combat.ammo_unit(w), 1.5)
 			return
-		player.ammo[id] = int(player.ammo[id]) - 1
+		player.spend(id)
 	# On sort de sa cachette pour frapper ou tirer.
 	player.cover = false
 	_cover_pause = 0.6
@@ -1287,6 +1318,8 @@ func _attack() -> void:
 			if id == "shotgun":
 				_shake = maxf(_shake, 0.25)
 			effects.muzzle(player.pos2 + Vector2.from_angle(player.facing) * 0.6)
+			if id != "revolver":
+				effects.shell(player.pos2 + Vector2.from_angle(player.facing) * 0.35, player.facing, _floor_y + 1.2)
 			for t in res.traces:
 				effects.tracer(t[0], t[1])
 				effects.puff(t[1])
@@ -1336,6 +1369,32 @@ func _attack() -> void:
 			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
 		elif h.vehicle:
 			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
+
+
+## Une balle est-elle prête ? Arme vide : il la recharge, et ne peut pas tirer pendant ce temps. S'il ne
+## faisait que compléter une arme encore garnie, tirer interrompt le geste.
+func _can_fire(id: String) -> bool:
+	var n := player.loaded(id)
+	if n < 0:
+		return true
+	if n == 0:
+		if player.start_reload(id):
+			sound.play("reload_out", -10.0)
+		return false
+	if player.reload_t >= 0.0:
+		if player.reload_empty:
+			# L'arme était vide : on attend qu'il l'ait relevée.
+			return false
+		player.reload_t = -1.0
+	return true
+
+
+func _refill_gun(delta: float) -> void:
+	match player.step_reload(delta, player.vehicle == null and player.speed() > Player.WALK * 1.1):
+		"start": sound.play("reload_out", -10.0)
+		"in":
+			sound.play("reload_in", -9.0)
+			Controls.rumble(0.2, 0.0, 0.05)
 
 
 ## Fumigène lancé : le nuage cache tout ce qui est dedans ou derrière (police, témoins).
@@ -1456,7 +1515,9 @@ func _driveby_input() -> void:
 		if Controls.just("driveby"):
 			hud.toast("Plus de balles.", 1.2)
 		return
-	player.ammo[id] = int(player.ammo[id]) - 1
+	if not _can_fire(id):
+		return
+	player.spend(id)
 	var target: Variant = _driveby_target(float(w.range))
 	var aim: float = car.heading + PI / 2.0
 	var locked: Npc = null
@@ -1564,7 +1625,8 @@ func _update_lock() -> void:
 	var w: Dictionary = WEAPONS[player.weapon]
 	var reach: float = maxf(float(w.range) * 1.3, 8.0)
 	var aiming := (Input.is_action_pressed("aim") or _debug_aim) and player.vehicle == null and player.alive \
-		and player.stun_time <= 0.0
+		and player.stun_time <= 0.0 and not player.acting
+	player.model.gestures().aiming = aiming
 	if not aiming:
 		_lock = null
 	else:
@@ -1600,7 +1662,7 @@ func _update_lock() -> void:
 				Controls.rumble(0.2, 0.0, 0.05)
 		_lock_flick = absf(flick) > 0.4
 		if _lock:
-			player.facing = (_lock.pos2 - player.pos2).angle()
+			player.facing = lerp_angle(player.facing, (_lock.pos2 - player.pos2).angle(), 0.35)
 			player.model.rotation.y = -player.facing
 	_lock_mark.visible = _lock != null
 	if _lock:
@@ -2614,21 +2676,28 @@ func _police_event(e: Dictionary) -> void:
 				_busted_with_goods = true
 				harbor_side.note_car(player.vehicle)
 				if player.vehicle:
+					gestures.yanked()
 					_exit_vehicle()
 
 
 ## Arrêté : fondu, puis on ressort du commissariat sans ses armes.
 func _arrested(delta: float) -> void:
+	if _busted == 0.0 and gestures.what != "cuffs":
+		gestures.cuffs()
 	if _busted < 0.05 and police.stars > 0:
 		money_side.note_arrest()
 	if _busted < 0.05 and not missions.active.is_empty():
 		_mission_events(missions.fail("Arrêté·e par la police."))
+	# Assommé au moment où on l'arrête : il se relève d'abord.
+	if _busted > 0.0 and _busted < 0.1 and _lying > 0.15 and player.alive:
+		return
 	_busted += delta
 	player.stun_time = maxf(player.stun_time, 0.2)
-	if _busted > 1.2:
+	if _busted > Gestures.DATA.DARK:
 		hud.blackout(true)
-	if _busted > 3.0:
+	if _busted > Gestures.DATA.WAKE:
 		_busted = -1.0
+		gestures.stop()
 		var st: Dictionary = ZONE.police_station
 		var had := player.weapons.size() > 1
 		if had:
@@ -2986,6 +3055,8 @@ func _nearest_jackable() -> Vehicle:
 
 ## Ce que ferait le bouton d'action maintenant : [libellé court, phrase] ou [].
 func _context() -> Array:
+	if gestures.busy():
+		return []
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
 	if player.riding:
@@ -3074,7 +3145,7 @@ func _do_action() -> void:
 			return
 		if money_side.action():
 			return
-		_exit_vehicle()
+		gestures.leave()
 		return
 	if money_side.action():
 		return
@@ -3087,7 +3158,7 @@ func _do_action() -> void:
 		player.pay(cost)
 		rentals.rent(v)
 		sound.play("buy")
-		_enter(v)
+		gestures.board(v, {}, false, true)
 		return
 	if v and v.kind == "parked":
 		# Voiture garée : on force la portière (parfois l'alarme se déclenche).
@@ -3097,24 +3168,23 @@ func _do_action() -> void:
 			v.say("BIIP ! BIIP ! BIIP !", 3.0)
 			sound.honk()
 			npcs.alarm(v.pos2, 24.0, NpcManager.LINES.witness)
-		_enter(v)
+		gestures.board(v, {}, true, true)
 		return
 	if v:
-		_enter(v)
+		gestures.board(v)
 		return
 	if not _bus_context().is_empty():
 		_bus_action()
 		return
 	var j := _nearest_jackable()
 	if j:
-		# On ouvre la portière et on sort le conducteur : il tombe, puis s'enfuit en criant.
+		# On ouvre la portière et on sort le conducteur (_driver_out) : il tombe, puis s'enfuit en criant.
 		j.speed = 0.0
-		var victim := npcs.add_driver(_door_spot(j), j.driver, player.pos2, NpcManager.LINES.robbed, true)
-		police.crime("carjack", j.pos2, victim)
-		npcs.alarm(j.pos2, 18.0, NpcManager.LINES.witness)
+		var look: Dictionary = j.driver
 		traffic.release(j)
 		port.release(j)
-		_enter(j)
+		j.driver = look
+		gestures.board(j, look)
 		return
 	if not robbery.active.is_empty():
 		return
@@ -3132,13 +3202,23 @@ func _do_action() -> void:
 		return
 	var n := npcs.nearest_talkable(player.pos2)
 	if n and n.has_meta("fence"):
-		_open_fence(n)
+		gestures.talk(n, _open_fence.bind(n))
 	elif n and n.has_meta("shop"):
-		_open_shop(n)
+		gestures.talk(n, _open_shop.bind(n))
 	elif n and n.has_meta("contact"):
-		_talk_contact(n)
+		gestures.talk(n, _talk_contact.bind(n))
 	elif n:
 		npcs.talk_to(n, player.pos2)
+		gestures.talk(n)
+
+
+## Le conducteur est sorti de son siège, à cet endroit.
+func _driver_out(v: Vehicle, at: Vector2, look: Dictionary) -> Npc:
+	v.driver = {}
+	var victim := npcs.add_driver(at, look, player.pos2, NpcManager.LINES.robbed, true)
+	police.crime("carjack", v.pos2, victim)
+	npcs.alarm(v.pos2, 18.0, NpcManager.LINES.witness)
+	return victim
 
 
 func _enter(v: Vehicle, save_now := true) -> void:
@@ -3148,7 +3228,8 @@ func _enter(v: Vehicle, save_now := true) -> void:
 		police.crime("steal_police", v.pos2)
 	v.kind = "extra" if v.kind == "police" else v.kind
 	harbor_side.smuggling.board(player, v)
-	v.open_door(0, true)
+	if not gestures.holds(v):
+		v.open_door(0, true)
 	player.vehicle = v
 	v.occupied = true
 	v.fallen = false
@@ -3197,8 +3278,9 @@ func _exit_vehicle() -> void:
 	var free := _door_spot(v)
 	player.vehicle = null
 	v.occupied = false
-	# On laisse la portière ouverte derrière soi.
-	v.open_door(0)
+	# On laisse la portière ouverte derrière soi (sauf quand il descend posément : voir Gestures).
+	if not gestures.holds(v):
+		v.open_door(0)
 	if v.two_wheels:
 		# Pas de béquille en libre-service : rangé à une station il reste debout, sinon il tombe.
 		if rentals.dock(v, vehicles).is_empty():
@@ -3426,11 +3508,14 @@ func _process(delta: float) -> void:
 	_smuggling_view.update(player)
 	_country_view.update(delta, player)
 	_port_view.update(delta, player.pos2)
-	var walkers: Array[Vector2] = []
+	var walkers: Array[Dictionary] = []
+	if player.vehicle == null:
+		walkers.append({"at": player.glide.pos, "dir": player.vel2.normalized() if player.vel2.length() > 0.4 else Vector2.ZERO, "who": player.model, "me": true,
+			"held": player.acting})
 	for n in npcs.npcs:
 		if n.visible and n.alive and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < ShopDoors.NEAR:
-			walkers.append(n.pos2)
-	_shop_doors.update(delta, player.pos2, player.vehicle == null, walkers)
+			walkers.append({"at": n.glide.pos if n.seen else n.pos2, "dir": n.vel2.normalized() if n.vel2.length() > 0.25 else Vector2.ZERO, "who": n.model, "held": n.has_meta("cuffing") or not n.seen})
+	_shop_doors.update(delta, player.pos2, walkers)
 	if _shop_doors.sound != "":
 		city_audio.play(_shop_doors.sound, -8.0, randf_range(0.95, 1.05))
 	_skids.update(vehicles)
@@ -3465,13 +3550,19 @@ func _process(delta: float) -> void:
 	player.model.rise = player.hop_v
 	player.show_facing()
 	swim_side.draw(delta)
-	player.model.set_weapon("fists" if swim_side.wet() else player.weapon)
+	var acts := player.model.gestures()
+	acts.set_owned(player.weapons if not swim_side.wet() else [])
+	player.model.set_weapon("fists" if swim_side.wet() or player.carrying != "" or gestures.busy() or _busted >= 0.0 else player.weapon)
+	acts.reload = player.reload_t / Player.reload_time(player.reload_id) if player.reload_t >= 0.0 and player.reload_id == player.model.weapon else -1.0
 	if not menu.is_open and not shop.is_open and not deals.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
 		if player.stun_time > 0 and _busted < 0:
 			fall = maxf(fall, 0.85)
 		if player.air > 0.0 or absf(player.tumble) > 0.01:
 			fall = maxf(fall, 0.85)
+		# On tombe et on se relève d'un mouvement, jamais d'une image à l'autre.
+		_lying = move_toward(_lying, fall, delta * (9.0 if fall > _lying else 4.2))
+		fall = _lying
 		player.model.roll = 1.0 - player.roll_time / Player.ROLL_TIME if player.roll_time > 0.0 else 0.0
 		if _debug_roll >= 0.0:
 			player.model.roll = _debug_roll
@@ -3490,7 +3581,7 @@ func _process(delta: float) -> void:
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
 		n.model.rotation.y = -n.glide.yaw
 		if n.police:
-			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE else "")
+			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -3543,6 +3634,8 @@ func _process(delta: float) -> void:
 		v.model.position.y = lerpf(v.model.position.y - float(v.get_meta("lift", 0.0)), g, rise) + lift
 		v.set_meta("lift", lift)
 		v.model.position.z += side
+	# Les voitures sont à leur place : le corps qui s'assoit ou se relève peut les rejoindre.
+	gestures.draw()
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	# Ils s'effacent aussi quand la boutique cache la rue du joueur (les maisons, elles, s'abaissent).
@@ -3569,8 +3662,9 @@ func _process(delta: float) -> void:
 		iv.shut = target == 1.0 and iv.opacity > 0.998 and iv.walls.all(func(w): return w.opacity > 0.998)
 
 	# Dans une boutique, rien ne cache le joueur : pas de silhouette à travers les battants et les meubles.
-	if player.model.xray() == (_interior != null) and not player.driven:
-		player.model.set_xray(_interior == null)
+	var ghost := _interior == null and not gestures.plain()
+	if player.model.xray() != ghost and not player.driven:
+		player.model.set_xray(ghost)
 	if _interior != null:
 		_decor.set_room(_interior.inner)
 	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.sink.shop_hides, delta)
@@ -3666,6 +3760,9 @@ func _process(delta: float) -> void:
 	hud.end_bubbles()
 	hud.set_stats(player.health, player.money, player.dirty)
 	hud.held.set_weapon(player.weapon, player.weapons[posmod(player.weapons.find(player.weapon) + 1, player.weapons.size())], player.ammo)
+	var left := player.loaded(player.weapon)
+	hud.held.mags = {player.weapon: left} if left >= 0 else {}
+	hud.held.reload = player.reload_t / Player.reload_time(player.reload_id) if player.reload_t >= 0.0 else -1.0
 	strip.note_used(player.weapon)
 	if car and not player.riding:
 		hud.gauges.set_gauge("Coque" if car is Boat else "Voiture", car.health / 100.0, Color("#5cc3f2") if car.health >= Vehicle.SMOKE_AT else Color("#f08a3c"))

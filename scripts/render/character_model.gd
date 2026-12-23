@@ -104,6 +104,9 @@ var _was_at := Vector3.INF
 var sit := 0.0
 ## Au volant : mains sur le volant, jambes pliées.
 var driving := false
+## Au volant : où il tourne (-1 à gauche … 1 à droite).
+var steer := 0.0
+const GESTURES := preload("res://data/gestures.gd")
 ## À vélo : assis sur la selle, il pédale.
 var riding := false
 ## Trottinette : debout sur le plateau, mains au guidon.
@@ -510,21 +513,46 @@ static func set_sky(c: Color) -> void:
 const WEAPON_COLORS := {"wood": "#c48e63", "grip": "#3b3550", "metal": "#4a4a55", "blade": "#dfe3ee", "accent": "#ffd84a"}
 
 
-## Change l'objet tenu en main.
+## Gestes en plus de la marche (étape 39, témoin 2) : créés au premier besoin.
+var acts: FigureActs
+
+
+func gestures() -> FigureActs:
+	if acts == null:
+		acts = FigureActs.new(self)
+	return acts
+
+
+## Change l'objet tenu en main. Le héros le sort et le range (FigureActs) ; les autres l'ont aussitôt.
 func set_weapon(id: String) -> void:
+	if supple:
+		gestures().want = id
+		if _held == null:
+			acts.ready_now()
+			if _held == null:
+				_hold(id)
+		return
 	if id == weapon and _held != null:
 		return
+	_hold(id)
+
+
+func _hold(id: String) -> void:
 	weapon = id
 	if _held:
 		_held.queue_free()
 	_held = Node3D.new()
 	_held.position = HAND
 	fore_r.add_child(_held)
+	_weapon_mesh(_held, id)
+
+
+func _weapon_mesh(parent: Node3D, id: String) -> void:
 	if PlantKit.has("weapon_" + id):
 		var tint := {}
 		for k: String in WEAPON_COLORS:
 			tint[k] = Color(WEAPON_COLORS[k])
-		_mesh(_held, ["weapon_" + id], tint, {"grip": 3})
+		_mesh(parent, ["weapon_" + id], tint, {"grip": 3})
 
 
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
@@ -534,6 +562,8 @@ func attack(kind: String) -> void:
 		swing = 1.0
 	else:
 		aim = 0.7
+		if acts:
+			acts.kick(weapon)
 
 
 ## Opacité (0 → 1) : pour faire disparaître doucement une figurine.
@@ -701,7 +731,9 @@ func _settle(delta: float, rate: float) -> void:
 		return
 	var k := 1.0 - exp(-rate * delta)
 	for i in _joints.size():
-		_pose[i] = _pose[i].lerp(_joints[i].rotation, k)
+		var to := _joints[i].rotation
+		var p := _pose[i]
+		_pose[i] = Vector3(lerp_angle(p.x, to.x, k), lerp_angle(p.y, to.y, k), lerp_angle(p.z, to.z, k))
 		_joints[i].rotation = _pose[i]
 
 
@@ -852,6 +884,16 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation = Vector3(0.0, 0, 0.75)
 		fore_l.rotation = Vector3(-0.35, 0, 0.75)
 		fore_r.rotation = Vector3(0.35, 0, 0.75)
+		if steer != 0.0:
+			# Les mains tournent le volant (l'une monte, l'autre descend), la tête regarde le virage.
+			var turn := steer * deg_to_rad(GESTURES.WHEEL_TURN)
+			arm_l.rotation.z += turn * 0.75
+			arm_r.rotation.z -= turn * 0.75
+			fore_l.rotation.x -= turn * 0.5
+			fore_r.rotation.x -= turn * 0.5
+			body.rotation.x = steer * 0.05
+			head.rotation.y = -steer * deg_to_rad(GESTURES.HEAD_TURN)
+			head.rotation.x = -steer * 0.05
 	if riding or scooting:
 		_ride()
 		_stretched = true
@@ -928,11 +970,13 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation = Vector3(0.75, 0, 2.5 - shake)
 		fore_l.rotation = Vector3(0, 0, 0.45)
 		fore_r.rotation = Vector3(0, 0, 0.45)
+	if acts and (supple or not acts.idle()):
+		acts.joints(delta)
 	_drift(delta)
 	if supple:
 		_settle(delta, 55.0)
-		if gun and _held:
-			_held.rotation.z = -(arm_r.rotation.z + fore_r.rotation.z) - (0.0 if aim > 0 else 0.55)
+	if acts:
+		acts.lay()
 
 
 ## À la nage : le corps presque droit dans l'eau, la tête dehors, les bras qui ouvrent la brasse ;

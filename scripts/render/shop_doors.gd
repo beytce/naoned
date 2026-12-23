@@ -1,11 +1,13 @@
 class_name ShopDoors
 extends Node3D
-## Portes vitrées des boutiques (étape 18 A) : deux battants qui s'ouvrent vers l'intérieur quand
-## quelqu'un approche, puis se referment. Les boutiques des casses ont leur propre porte (HeistView).
+## Portes vitrées des boutiques (étape 18 A) : deux battants, dans les deux sens. Étape 39 : aucune porte ne
+## s'ouvre seule. C'est la main de celui qui passe qui pousse le battant, et il se referme doucement derrière
+## lui. Les boutiques des casses ont leur propre porte (HeistView).
 
 const NEAR := 60.0
-## Quelqu'un à moins de OPEN_AT m du seuil : la porte s'ouvre.
-const OPEN_AT := 2.0
+const DATA := preload("res://data/gestures.gd")
+## Battant grand ouvert (radians).
+const WIDE := 1.43
 const FLOOR := 0.3
 const HEIGHT := 2.1
 
@@ -105,16 +107,47 @@ func _box(parent: Node3D, mat: Material, at: Vector3, size: Vector3, frame: bool
 	parent.add_child(mi)
 
 
-## Ouverture voulue de la porte d (0 fermée, 1 ouverte) selon qui est tout près.
-static func wanted(gap: Vector2, people: Array[Vector2]) -> float:
-	for p in people:
-		if p.distance_to(gap) < OPEN_AT:
-			return 1.0
-	return 0.0
+## Angle où cette personne pousse le battant (0 : elle n'y touche pas ; + vers la boutique, - vers la rue).
+## hinge : la charnière ; closed : du bord vers le milieu ; leaf : largeur du battant ; dir : où elle va.
+static func pushed(hinge: Vector2, closed: Vector2, leaf: float, inward: Vector2, at: Vector2, dir: Vector2, now := 0.0) -> float:
+	var rel := at - hinge
+	var u := rel.dot(closed)
+	if u < -0.35 or u > leaf * 2.0 + 0.35:
+		return 0.0
+	var w := rel.dot(inward)
+	var way := signf(dir.dot(inward)) if absf(dir.dot(inward)) > 0.25 else signf(now)
+	if way == 0.0:
+		return 0.0
+	# Jusqu'où va sa main, au-delà du seuil ; une fois son corps passé, plus rien ne tient le battant.
+	var hand := w * way + float(DATA.DOOR_ARM)
+	if hand <= 0.0 or w * way > leaf + 0.15:
+		return 0.0
+	return way * minf(WIDE, atan2(hand, clampf(u, leaf * 0.4, leaf) if u <= leaf else leaf * 0.85))
 
 
-func update(delta: float, player_pos: Vector2, on_foot: bool, others: Array[Vector2]) -> void:
+func _hinge(d: Dictionary, sgn: float) -> Vector2:
+	return (d.gap as Vector2) + (d.out as Vector2).orthogonal() * sgn * float(d.width) / 2.0
+
+
+## Porte vers laquelle marche quelqu'un : {gap, out} ou {}.
+func facing_door(at: Vector2, dir: Vector2) -> Dictionary:
+	for d in doors:
+		if d.group == null or locked.get(d.it.def.id, false):
+			continue
+		var rel: Vector2 = d.gap - at
+		var depth := rel.dot(d.out)
+		if absf(depth) < DATA.DOOR_REACH and absf(rel.dot((d.out as Vector2).orthogonal())) < float(d.width) / 2.0 + 0.25 \
+				and dir.dot(d.out) * depth > 0.0 and absf(dir.dot(d.out)) > 0.6:
+			return d
+	return {}
+
+
+## people : ceux qui sont à pied près d'ici, [{at, dir, who (CharacterModel), me}].
+func update(delta: float, player_pos: Vector2, people: Array[Dictionary]) -> void:
 	sound = ""
+	for q in people:
+		if q.has("touched"):
+			q.erase("touched")
 	for d in doors:
 		var near: bool = player_pos.distance_to(d.gap) < NEAR
 		if not near:
@@ -125,26 +158,72 @@ func update(delta: float, player_pos: Vector2, on_foot: bool, others: Array[Vect
 			continue
 		if d.group == null:
 			_build(d)
-		var people: Array[Vector2] = []
-		if on_foot:
-			people.append(player_pos)
-		for p in others:
-			if p.distance_to(d.gap) < OPEN_AT + 1.0:
-				people.append(p)
-		var want := 0.0 if locked.get(d.it.def.id, false) else wanted(d.gap, people)
-		var player_at: bool = on_foot and player_pos.distance_to(d.gap) < OPEN_AT
-		if want > 0.5 and not d.was_open and player_at:
-			sound = "door_bell" if d.bell else "door_swing"
-		d.was_open = want > 0.5
-		# Ouverture rapide, fermeture plus lente (ressort).
-		d.open = move_toward(d.open, want, delta * (3.5 if want > d.open else 1.6))
-		var a: float = ease(d.open, -1.8) * deg_to_rad(82.0)
+		var shut: bool = locked.get(d.it.def.id, false)
+		var inward: Vector2 = -d.out
+		var leaf: float = float(d.width) if d.home else float(d.width) / 2.0
+		var by_me := false
 		for l in d.leaves:
-			var pivot: Node3D = l.pivot
 			var sgn: float = l.sign
-			var base: float = -(d.out.orthogonal() * -sgn).angle()
-			# Vers l'intérieur : le battant tourne pour s'éloigner de la rue.
-			var inward: Vector2 = -d.out
-			var closed_dir: Vector2 = d.out.orthogonal() * -sgn
-			var turn := a if closed_dir.rotated(0.3).dot(inward) > closed_dir.rotated(-0.3).dot(inward) else -a
-			pivot.rotation.y = base - turn
+			var hinge := _hinge(d, sgn)
+			var closed: Vector2 = (d.out as Vector2).orthogonal() * -sgn
+			var want := 0.0
+			var angle: float = l.get("angle", 0.0)
+			if not shut:
+				for q in people:
+					if (q.at as Vector2).distance_to(d.gap) > 2.2 + leaf:
+						continue
+					var a := pushed(hinge, closed, leaf, inward, q.at, q.dir, angle)
+					if absf(a) > absf(want):
+						want = a
+					if a != 0.0 and q.get("me", false):
+						by_me = true
+			# Poussée : le battant suit la main. Lâchée : il revient sur son ressort, amorti.
+			if absf(want) >= absf(angle) or signf(want) != signf(angle) and want != 0.0:
+				angle = move_toward(angle, want, delta * 13.0)
+			else:
+				angle = move_toward(angle, want, delta * (0.35 + absf(angle) * 1.35) / float(DATA.DOOR_BACK))
+			l.angle = angle
+			var turn: float = angle * (1.0 if closed.rotated(0.3).dot(inward) > closed.rotated(-0.3).dot(inward) else -1.0)
+			(l.pivot as Node3D).rotation.y = -closed.angle() - turn
+			# Les mains sur le battant, tant qu'on n'a pas passé le seuil.
+			if not shut:
+				for q in people:
+					_touch(q, d, hinge, closed.rotated(turn), leaf, inward)
+		if by_me and not d.was_open:
+			sound = "door_bell" if d.bell else "door_swing"
+		d.was_open = by_me or (d.was_open and d.leaves.any(func(l: Dictionary) -> bool: return absf(l.get("angle", 0.0)) > 0.15))
+	for q in people:
+		var who: CharacterModel = q.get("who")
+		if who == null or q.get("held", false):
+			continue
+		var t: Dictionary = q.get("touched", {})
+		if t.is_empty() and who.acts == null:
+			continue
+		var acts := who.gestures()
+		acts.goal_l = t.get("l", Vector3.INF)
+		acts.goal_r = t.get("r", Vector3.INF)
+
+
+## Note où se pose la main de q sur ce battant, s'il est en train de le pousser.
+func _touch(q: Dictionary, d: Dictionary, hinge: Vector2, along: Vector2, leaf: float, inward: Vector2) -> void:
+	var dir: Vector2 = q.dir
+	var way := signf(dir.dot(inward)) if absf(dir.dot(inward)) > 0.25 else 0.0
+	if way == 0.0:
+		return
+	var depth := ((q.at as Vector2) - (d.gap as Vector2)).dot(inward) * way
+	if depth < -float(DATA.DOOR_ARM) - 0.35 or depth > 0.3:
+		return
+	var u := ((q.at as Vector2) - hinge).dot((d.gap - hinge).normalized())
+	if u < -0.2 or u > leaf * 2.0 + 0.2:
+		return
+	var p := hinge + along * clampf(u + (-0.2 if u > leaf * 0.6 else 0.1), leaf * 0.35, leaf - 0.12)
+	var off := p - (q.at as Vector2)
+	if off.length() > 1.15 or off.dot(dir) < -0.1:
+		return
+	var hand := "r" if off.dot(dir.orthogonal() * -1.0) > 0.0 else "l"
+	var t: Dictionary = q.get("touched", {})
+	if t.has(hand):
+		return
+	var y: float = (d.group as Node3D).position.y + FLOOR + 1.02
+	t[hand] = Vector3(p.x, y, p.y)
+	q.touched = t

@@ -162,6 +162,27 @@ func muzzle(p: Vector2, height := 1.0) -> void:
 	m.scale = Vector3.ONE * 0.3
 
 
+## Douille éjectée : une goutte de laiton qui saute sur le côté.
+func shell(p: Vector2, facing: float, height := 1.0) -> void:
+	if _brass == null:
+		_brass = StandardMaterial3D.new()
+		_brass.albedo_color = Color("#e2b34a")
+		_brass.metallic = 0.4
+		_brass.roughness = 0.35
+	var right := Vector2.from_angle(facing + PI / 2.0)
+	_fly(_bar(), _brass, Vector3(p.x, height, p.y), Vector3(right.x * 1.8, 2.4, right.y * 1.8), 0.55, 0.07, 11.0, 14.0)
+
+
+var _brass: StandardMaterial3D
+
+
+## Quelque chose de petit qui échappe d'une main (téléphone).
+func dropped(at: Vector3, color := Color("#2f2a3a")) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	_fly(_bar(), mat, at, Vector3(randf_range(-0.8, 0.8), 1.4, randf_range(-0.8, 0.8)), 0.6, 0.16, 9.0, 9.0)
+
+
 ## Petit nuage clair à l'impact (balle dans un mur, une voiture, une figurine).
 func puff(p: Vector2, height := 0.9) -> void:
 	for k in 3:

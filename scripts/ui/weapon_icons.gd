@@ -59,6 +59,9 @@ func _shoot(id: String) -> void:
 
 
 ## Taille du texte sous une vignette : munitions, ou rien.
-static func count(id: String, ammo: Dictionary) -> String:
+## mags : ce qu'il y a dans l'arme en main ; on lit alors « 7 / 24 » (dedans / le reste).
+static func count(id: String, ammo: Dictionary, mags := {}) -> String:
+	if mags.has(id):
+		return "%d / %d" % [int(mags[id]), maxi(0, int(ammo.get(id, 0)) - int(mags[id]))]
 	var w: Dictionary = preload("res://data/weapons.gd").WEAPONS[id]
 	return str(int(ammo.get(id, 0))) if Combat.uses_ammo(w) else ""

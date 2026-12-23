@@ -72,6 +72,8 @@ var model: VehicleModel
 var zones := {"front": 0.0, "rear": 0.0, "left": 0.0, "right": 0.0}
 ## Portières avant (0 : conducteur, à gauche ; 1 : passager) : angle d'ouverture, vitesse angulaire,
 ## arrachée ; hand ≥ 0 : quelqu'un la tient et l'amène à cet angle (puis then, s'il y en a un).
+## Portière qui vient de claquer (-1 : aucune) : le jeu en fait un son, puis l'oublie.
+var slammed := -1
 var doors := [{"angle": 0.0, "vel": 0.0, "lost": false, "hand": -1.0, "time": 0.0, "then": -1.0},
 	{"angle": 0.0, "vel": 0.0, "lost": false, "hand": -1.0, "time": 0.0, "then": -1.0}]
 ## Pare-chocs (0 avant, 1 arrière) : 0 en place … 1 pend ; tombé ensuite.
@@ -440,6 +442,7 @@ func open_door(i: int, close_after := false) -> void:
 		return
 	var d: Dictionary = doors[i]
 	d.hand = DOOR_OPEN
+	d.erase("rate")
 	d.time = 0.45
 	d.then = 0.0 if close_after else -1.0
 
@@ -452,6 +455,7 @@ func close_door(i: int) -> void:
 	if two_wheels or doors[i].lost:
 		return
 	doors[i].hand = 0.0
+	doors[i].erase("rate")
 	doors[i].time = 0.4
 	doors[i].then = -1.0
 
@@ -472,7 +476,10 @@ func _swing_doors(delta: float) -> void:
 		if d.lost:
 			continue
 		if d.hand >= 0.0:
-			d.angle = move_toward(d.angle, d.hand, delta * 4.0)
+			d.angle = move_toward(d.angle, d.hand, delta * float(d.get("rate", 4.0)))
+			if d.angle <= 0.0 and d.get("slam", false):
+				d.slam = false
+				slammed = i
 			d.vel = 0.0
 			d.time -= delta
 			if d.time <= 0.0 and absf(d.angle - d.hand) < 0.02:

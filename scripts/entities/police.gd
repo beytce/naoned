@@ -158,6 +158,7 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 	if best == null:
 		return
 	pending.append({"npc": best, "kind": kind, "pos": pos, "t": RULES.CALL_DELAY, "masked": masked})
+	best.set_meta("calling", true)
 	best.say(best.pick_line(LINES.call), 2.2, true)
 
 
@@ -218,6 +219,9 @@ func clear() -> void:
 	points = 0.0
 	identified = false
 	known_car = null
+	for w in pending:
+		if is_instance_valid(w.npc):
+			w.npc.remove_meta("calling")
 	pending.clear()
 	arrest = 0.0
 	seen = false
@@ -291,6 +295,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		p.t -= delta
 		if p.t <= 0:
 			pending.erase(p)
+			if not pending.any(func(o: Dictionary) -> bool: return o.npc == n):
+				n.remove_meta("calling")
 			_report(p.kind, p.pos, false, bool(p.get("masked", false)))
 			events.append({"kind": "called", "npc": n, "crime": p.kind})
 	if stars > before:
@@ -342,6 +348,9 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		_unit(u, delta, player, vehicles)
 
 	for o in officers():
+		if o.has_meta("cuffing"):
+			# Il passe les menottes : Gestures le mène.
+			continue
 		if o.state == Npc.State.CHASE:
 			if stars == 0:
 				npcs.back_to_patrol(o)

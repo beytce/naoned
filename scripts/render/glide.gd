@@ -51,6 +51,9 @@ func snap(p: Vector2, heading: float) -> void:
 
 ## À chaque image.
 func show() -> void:
+	if not _to.is_finite():
+		# Arrivé depuis le dernier tour : on ne sait pas encore où il est.
+		return
 	var k := minf(1.0, (float(tick - _at) + part) / _span)
 	pos = _from.lerp(_to, k)
 	yaw = lerp_angle(_yaw_from, _yaw_to, k)
