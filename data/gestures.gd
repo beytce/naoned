@@ -123,3 +123,41 @@ const ROLES := {
 const NOTICE := 5.5
 const NOTICE_FOR := 1.5
 const NOTICE_EVERY := 9.0
+
+# ————————————————————————— Étape 40 : les gestes du parcours témoin —————————————————————————
+
+## Gestes d'une traite, [anticipation, action, retour]. L'argent, la caisse, la porte ou l'étoile sont comptés comme avant.
+const TASK := {
+	"skid": [0.0, 0.12, 0.15], "pay": [0.1, 0.25, 0.15], "receive": [0.1, 0.25, 0.15], "mask": [0.1, 0.2, 0.1], "grab": [0.08, 0.2, 0.1],
+	"lift": [0.12, 0.28, 0.1], "drop": [0.1, 0.25, 0.1], "load": [0.1, 0.25, 0.1], "unload": [0.12, 0.28, 0.1],
+	"radio": [0.1, 0.8, 0.2], "startle": [0.05, 0.15, 0.3], "peek": [0.2, 5.6, 0.3], "emerge": [0.2, 0.3, 0.2],
+	"cash": [0.15, 0.3, 0.2], "hand": [0.15, 0.3, 0.2]}
+## Travaux qui durent (forcer, crocheter, écouter, percer, découper, remplir le sac) : entrer, sortir.
+const WORK := [0.15, 0.15]
+
+## Un adversaire annonce son coup : il arme pendant ce temps (sa cadence et ses dégâts ne changent pas), et de cette
+## distance quand c'est le premier.
+const WIND := 0.35
+const WIND_FROM := 2.6
+
+## Objets : [avant de bouger, mouvement, fin amortie].
+const DOOR := [0.08, 0.35, 0.5]
+const DOOR_FORCED := [0.0, 0.16, 0.55]
+const VAULT := [0.4, 1.2, 0.3]
+const TILL := [0.03, 0.1, 0.2]
+const TILL_OPEN := 0.7
+const CONTAINER := [0.3, 0.9, 0.3]
+const BOOT := [0.08, 0.25, 0.2]
+const BOOT_OPEN := 0.55
+const BARRIER := [0.2, 1.0, 0.3]
+const BARRIER_NEAR := 12.0
+const BARRIER_WALK := 3.6
+## Un objet ramassé suit la main puis va au sac.
+const FLY := 0.2
+
+## La foule : ceux qui sont trop loin pour avoir peur s'arrêtent et regardent (m, s, combien, part au téléphone).
+const CURIOUS := [15.0, 27.0]
+const CURIOUS_FOR := [4.0, 8.0]
+const CURIOUS_MAX := 3
+## Fin de la peur : il ralentit et regarde derrière lui.
+const CALM_DOWN := 3.2

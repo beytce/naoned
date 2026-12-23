@@ -30,6 +30,11 @@ var _t := 0.0
 ## Portes coulissantes des hangars : deux battants par hangar.
 var _doors: Array = []
 var _low := PackedFloat32Array()
+## Barrières de l'entrée (étape 40) : {pos, arm, k (0 baissée … 1 levée), t}. vehicles : ceux du voisinage.
+var _booms: Array[Dictionary] = []
+var vehicles: Array[Vehicle] = []
+var on_boom := Callable()
+const GESTURES := preload("res://data/gestures.gd")
 static var _cable_mat: StandardMaterial3D
 
 
@@ -43,6 +48,15 @@ func _init(p: PortLife, mat: Material) -> void:
 		_ships.append(_ship(port.data.ships[i], port.data.deck_cargo if i == 0 else []))
 		_gangways.append(_gangway(port.data.ships[i]))
 	_aim = _aim_mark()
+	for b: Dictionary in port.world.zone.props:
+		if b.type == "boom_gate":
+			var post := Node3D.new()
+			post.position = Vector3(b.x, CURB, b.y)
+			post.rotation.y = -deg_to_rad(float(b.get("rot", 0)))
+			add_child(post)
+			var arm := _piece(post, "boom_arm_0", {})
+			arm.position = Vector3(0, 0.95, 0.3 if absf(float(b.get("rot", 0))) < 90.0 else -0.3)
+			_booms.append({"pos": Vector2(b.x, b.y), "way": Vector2.from_angle(deg_to_rad(float(b.get("rot", 0)))), "arm": arm, "k": 0.0, "t": 0.0, "up": false})
 	for w: Array in port.data.get("floor_text", []):
 		var l := Label3D.new()
 		l.text = w[0]
@@ -68,6 +82,32 @@ func _init(p: PortLife, mat: Material) -> void:
 	var top := _piece(root, "jib_top_0", paint)
 	var hook := _piece(self, "jib_hook_0", {})
 	_jib = {"top": top, "hook": hook, "cable": _cable(self, 0.05)}
+
+
+## La lisse se lève pour qui approche, et se rabaisse derrière lui. Un décor : elle n'arrête personne.
+func _sync_booms(delta: float, focus: Vector2) -> void:
+	for b in _booms:
+		var mid: Vector2 = b.pos + b.way * 2.8
+		var want := focus.distance_to(mid) < GESTURES.BARRIER_WALK
+		if not want:
+			for v in vehicles:
+				if absf(v.speed) < 0.4 and not v.occupied:
+					continue
+				# D'autant plus tôt qu'il roule vite.
+				if v.pos2.distance_to(mid) < maxf(GESTURES.BARRIER_NEAR, absf(v.speed) * 1.9):
+					want = true
+					break
+		if want != b.up:
+			b.up = want
+			b.t = 0.0
+			if on_boom.is_valid():
+				on_boom.call(mid)
+		b.t += delta
+		if b.t > float(GESTURES.BARRIER[0]):
+			b.k = move_toward(b.k, 1.0 if b.up else 0.0, delta / float(GESTURES.BARRIER[1]))
+		var over := float(b.t) - float(GESTURES.BARRIER[0]) - float(GESTURES.BARRIER[1])
+		var sway := sin(over * 16.0) * 0.03 * exp(-over * 7.0) if over > 0.0 and over < 0.8 else 0.0
+		(b.arm as Node3D).rotation.z = smoothstep(0.0, 1.0, float(b.k)) * 1.32 + sway
 
 
 ## Deux grands battants de tôle qui coulissent le long de la façade (porte au sud).
@@ -331,6 +371,7 @@ func update(delta: float, focus: Vector2) -> void:
 	if not visible:
 		return
 	_t += delta
+	_sync_booms(delta, focus)
 	for i in _ships.size():
 		# Les navires respirent avec la houle.
 		var s := port.harbor.ships[i]

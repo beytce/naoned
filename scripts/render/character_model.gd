@@ -22,7 +22,7 @@ const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny"
 ## Couleurs fixes ; les autres viennent de l'apparence.
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
-	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "note": "#7fa37a", "paper": "#cfa978"}
+	"inner": "#f0a9ba", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "canvas": "#6b6350", "note": "#7fa37a", "paper": "#cfa978"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
 const HAIR_ALIAS := {"short": "crop"}
 const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet"]
@@ -397,7 +397,7 @@ func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
 
 ## Ses mains sont prises (parapluie, téléphone, caisse, mains en l'air).
 func hands_full() -> bool:
-	return _hands_up or _umbrella and _umbrella.visible or _phone and _phone.visible or _load and _load.visible
+	return _hands_up or tasks and tasks.busy() or _prop and _prop.visible and _prop_id != "rag_0" or _umbrella and _umbrella.visible or _phone and _phone.visible or _load and _load.visible
 
 
 ## Parapluie ouvert (pluie) ou rangé ; color : teinte de la toile.
@@ -409,6 +409,27 @@ func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
 		_mesh(_umbrella, ["umbrella_0"], {"cloth": color, "strap": Color("#2b2833")}, {})
 	if _umbrella:
 		_umbrella.visible = on
+
+
+## Sac de butin en travers du dos (étape 40) : 0 rien, sinon sa grosseur.
+var loot_size := 0.0
+var _loot: MeshInstance3D
+
+
+func set_loot(size: float) -> void:
+	loot_size = size
+	if _loot:
+		_loot.queue_free()
+		body.remove_child(_loot)
+		_loot = null
+	if size > 0.0:
+		var x := gestures().behind(0.44)
+		_loot = _mesh(body, ["lootbag_0"], {}, {})
+		_loot.scale = Vector3.ONE * size
+		_loot.position = Vector3(-x + 0.012, 0.44, 0)
+		_loot.rotation.x = 0.16
+	# Ce qui se porte dans le dos recule d'autant.
+	gestures().refit()
 
 
 func set_mask(on: bool) -> void:
@@ -610,6 +631,18 @@ func set_gaze(to: Vector2) -> void:
 	gaze = to
 	if _face:
 		_face.set_instance_shader_parameter("sway", Vector4(to.x, to.y, 0, 3))
+
+
+## Payer, ramasser, porter, forcer… (étape 40) : créé au premier geste.
+var tasks: FigureTasks
+## L'objet qu'il a en main ne disparaît pas avec le geste (sachet d'un client qui s'en va).
+var keep_prop := false
+
+
+func hands() -> FigureTasks:
+	if tasks == null:
+		tasks = FigureTasks.new(self)
+	return tasks
 
 
 ## Le héros, et les habitants refaits (« role ») : posture, regard, petits gestes (FigureLife).
@@ -1086,10 +1119,13 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	_hands_up = hands_up
 	if acts and (supple or not acts.idle()):
 		acts.joints(delta)
+	var working := tasks != null and not tasks.quiet()
+	if working:
+		tasks.pose(delta, speed)
 	if life:
 		life.over(delta, speed)
 	_drift(delta)
-	if alive or handy or acts and acts.striking():
+	if alive or handy or working or acts and acts.striking():
 		_settle(delta, 55.0)
 	elif not _joints.is_empty():
 		_joints.clear()

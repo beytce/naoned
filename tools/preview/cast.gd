@@ -1,5 +1,6 @@
 extends SceneTree
 ## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|game|idle|face> <sortie.png> [rôle,rôle…]
+## ou -- hands <sortie.png> <geste,geste…> [rôle] [angle] : chaque geste utile (FigureTasks) en trois instants.
 
 var cam := Camera3D.new()
 
@@ -36,6 +37,7 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.current = true
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	await process_frame
 	var all := looks()
 	var who: Array = Array(args[2].split(",")) if args.size() > 2 else all.keys()
 	match args[0]:
@@ -68,12 +70,71 @@ func _run() -> void:
 							m.animate(0.0, 1.0 / 60.0)
 			cam.size = 2.75 * who.size()
 			_aim(0.7)
+		"hands":
+			var look: Dictionary = all[args[3]] if args.size() > 3 else all.hero
+			var deg := float(args[4]) if args.size() > 4 else 55.0
+			for i in who.size():
+				for j in 3:
+					var m := _person(look, Vector3(-11.2 + (i % 4) * 6.4 + j * 1.95, 0, (i / 4 - 1) * 3.7), deg)
+					_act(m, who[i], [0.4, 0.72, 0.97][j])
+			cam.size = 9.6
+			_aim(0.62)
 	for i in 8:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(args[1])
 	game.free()
 	quit()
+
+
+## Le geste arrêté à cette part de lui-même ; les boucles (« pry », « listen »…) à trois moments différents.
+func _act(m: CharacterModel, id: String, part: float) -> void:
+	var h := m.hands()
+	if id == "wind":
+		h.wind = 1.0
+	elif id == "flee":
+		h.haste = 1.0
+	elif id == "calm":
+		h.relief = FigureTasks.DATA.CALM_DOWN
+		h.behind = 1.0
+	elif id == "carry":
+		_crate(m, 1.0)
+		return
+	elif FigureTasks.DATA.TASK.has(id):
+		m.phone_out = id == "peek" and part > 0.5
+		h.begin(id, m.global_transform * Vector3(0.95, 1.15, 0.0) if id in ["pay", "receive", "cash"] else Vector3.INF)
+	else:
+		h.work = id
+		h.turn = part
+	var whole := FigureTasks.length_of(id) if FigureTasks.DATA.TASK.has(id) else (FigureTasks.DATA.CALM_DOWN if id == "calm" else 0.9)
+	var a: Array = FigureTasks.DATA.TASK.get(id, [0, 0, 0])
+	var until := (float(a[0]) + float(a[1]) * (part - 0.4) / 0.57) if FigureTasks.DATA.TASK.has(id) else whole * part
+	for k in int(60 * until):
+		if id in ["lift", "drop", "load", "unload"]:
+			_crate(m, h.go() if id in ["lift", "unload"] else 1.0 - h.go())
+		m.animate(5.0 if id == "flee" else 0.0, 1.0 / 60.0)
+
+
+func _crate(m: CharacterModel, k: float) -> void:
+	var box: Node3D = m.get_node_or_null("Caisse")
+	if box == null:
+		var kit := MeshKit.new()
+		PlantKit.place_xf(kit, "crate_cigarettes", Transform3D(), 1.0, {})
+		var mi := MeshInstance3D.new()
+		mi.mesh = kit.build()
+		mi.material_override = MeshKit.mat(Color.WHITE)
+		mi.name = "Caisse"
+		m.add_child(mi)
+		box = mi
+	var low := Transform3D(Basis(Vector3.UP, PI / 2.0), m.global_transform * Vector3(0.78, 0.0, 0.0))
+	var up := m.body.global_transform * SmugglingView.hold_at()
+	box.global_transform = SmugglingView._between(low, up, k, 0.1)
+	m.hands().crate = m.body.global_transform.affine_inverse() * box.global_position
+	if k >= 1.0:
+		for i in 3:
+			m.animate(0.0, 1.0 / 60.0)
+			box.global_transform = m.body.global_transform * SmugglingView.hold_at()
+			m.hands().crate = m.body.global_transform.affine_inverse() * box.global_position
 
 
 func _person(look: Dictionary, at: Vector3, deg: float) -> CharacterModel:

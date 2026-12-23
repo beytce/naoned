@@ -120,6 +120,7 @@ const GROUPS := [
 	["Boutiques vivantes", "shop_life"],
 	["Le héros", "hero"],
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
+	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
 	["La ligne de bus", "bus"],
@@ -2149,6 +2150,99 @@ func _test_gestures() -> void:
 
 
 ## Étape 40 : la figurine du héros, ses coups, sa posture, tomber et se relever, son foulard.
+## Étape 40, morceau 2 : payer, ramasser, porter, forcer… et les objets qui répondent (portes, coffres, caisse, barrière).
+func _test_hand_work() -> void:
+	const G := preload("res://data/gestures.gd")
+	for id: String in G.TASK:
+		var a: Array = G.TASK[id]
+		check(a.size() == 3 and FigureTasks.length_of(id) > 0.1, "%s a son élan, son action et son retour" % id)
+		if not id in ["radio", "peek"]:
+			check(a[0] <= 0.2 and FigureTasks.length_of(id) <= 0.75, "%s reste bref (%.2f s)" % [id, FigureTasks.length_of(id)])
+	var m := CharacterModel.new(Player.LOOK)
+	m.supple = true
+	root.add_child(m)
+	m.vital().calm = false
+	var h := m.hands()
+	var run := func(sec: float, speed := 0.0) -> void:
+		for i in int(sec * 60.0):
+			m.animate(speed, 1.0 / 60.0)
+	run.call(0.4)
+	check(h.quiet(), "rien à faire : ses mains sont libres")
+	# La main touche une seule fois, au bon moment ; coupé, ce qui devait être fait l'est quand même.
+	var hits := [0]
+	var tick := func() -> void: hits[0] += 1
+	h.begin("pay", Vector3.INF, tick, 0.8)
+	run.call(0.2)
+	check(hits[0] == 0 and h.busy(), "il cherche ses billets")
+	run.call(0.6)
+	check(hits[0] == 1 and not h.busy(), "les billets sont posés une fois, puis la main retombe")
+	h.begin("mask", Vector3.INF, tick, 0.85)
+	run.call(0.05)
+	h.stop()
+	check(hits[0] == 2 and h.what == "", "coupé net, le masque est mis quand même")
+	h.begin("grab")
+	h.then("receive")
+	run.call(FigureTasks.length_of("grab") + 0.1)
+	check(h.what == "receive", "un geste attend la fin du précédent")
+	h.stop()
+	# Une caisse dans les bras : les deux mains dessus, à l'arrêt comme en marchant.
+	for speed: float in [0.0, 6.4]:
+		var worst := 0.0
+		for i in 50:
+			h.crate = SmugglingView.hold_at().origin
+			m.animate(speed, 1.0 / 60.0)
+			if i > 20:
+				for side: float in [-1.0, 1.0]:
+					var arm: Node3D = m.fore_r if side > 0.0 else m.fore_l
+					var hand: Vector3 = m.body.global_transform.affine_inverse() * (arm.global_transform * CharacterModel.HAND)
+					worst = maxf(worst, absf(absf(hand.z) - h.crate_half) + maxf(0.0, absf(hand.x - h.crate.x) - 0.2))
+		check(worst < 0.09, "les mains tiennent la caisse à %.1f m/s (écart %.0f cm)" % [speed, worst * 183.0])
+	h.crate = Vector3.INF
+	run.call(0.3)
+	# Forcer : le pied-de-biche sort, sert, disparaît.
+	h.work = "pry"
+	run.call(0.4)
+	check(h._bar != null and h._bar.visible and h.busy(), "le pied-de-biche est dans ses mains")
+	h.work = ""
+	run.call(0.4)
+	check(not h._bar.visible and not h.busy(), "puis rangé")
+	# Sac de butin : il grossit et tient dans le dos.
+	m.set_loot(1.0)
+	run.call(0.1)
+	check(is_equal_approx(m.loot_size, 1.0), "le sac est sur son dos")
+	m.set_loot(0.0)
+	m.queue_free()
+	# Les habitants refaits tombent, restent un instant à terre et se relèvent à l'heure dite.
+	var n := CharacterModel.new(Npc.LOOKS.WALKERS[0])
+	root.add_child(n)
+	check(n.alive and n.role == "lady", "la passante a son rôle")
+	var left := 1.2
+	var most := 0.0
+	while left > 0.0:
+		left -= 1.0 / 60.0
+		var k := n.vital().floor_step(1.0 / 60.0, true, left, false)
+		n.animate(0.0, 1.0 / 60.0, k)
+		most = maxf(most, k)
+	check(most >= 1.0 and n.vital().lying < 0.05, "assommée 1,2 s : au sol, puis debout pile (reste %.2f)" % n.vital().lying)
+	n.queue_free()
+	# Coffres de voiture.
+	for style: String in ["berline", "citadine", "taxi", "cabriolet", "police", "camionnette"]:
+		var v := VehicleModel.new(Color.RED, style)
+		root.add_child(v)
+		check(v.has_boot(), "%s : un coffre qui s'ouvre" % style)
+		var car := Vehicle.new({"id": "t", "kind": "extra", "style": style, "color": "#ff0000", "x": 0.0, "y": 0.0, "heading": 0.0})
+		v.pop_boot()
+		var wide := 0.0
+		for i in 90:
+			v._sync_boot(car, 1.0 / 60.0)
+			wide = maxf(wide, absf((v._pivots.boot as Node3D).rotation.z))
+		check(wide > 1.0 and v.boot_shut and absf((v._pivots.boot as Node3D).rotation.z) < 0.01, "%s : ouvert en grand puis refermé" % style)
+		car.free()
+		v.free()
+	for sound: String in ["skid_shoe", "till", "radio", "vault_open", "boom_gate", "boot_close"]:
+		check(ResourceLoader.exists("res://assets/sounds/%s.wav" % sound), "le son %s existe" % sound)
+
+
 ## Les armes contre le corps, pose après pose (la planche complète : tools/preview/weapon_lab.gd).
 func _test_weapons_held() -> void:
 	var worst := func(m: CharacterModel, body: Array, id: String, most: Dictionary) -> void:

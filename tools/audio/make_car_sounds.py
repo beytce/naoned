@@ -216,6 +216,57 @@ def breath(sec, low, peak_at):
 	return (high(onepole(n, low), 260) + 0.45 * high(onepole(n, low * 2.4), low * 1.5)) * env * 3
 
 
+# — Le parcours témoin (étape 40) : talons, tiroir-caisse, radio, coffre-fort, barrière, coffre de voiture —
+
+def skid_shoe():
+	"""Une semelle qui freine sur la pierre : un frottement bref, sans crissement."""
+	sec = 0.2
+	t = axis(sec) / sec
+	n = noise(sec)
+	return mix(0.24, (0, high(onepole(n, 3000), 700) * np.exp(-t * 3.4) * (1 - np.exp(-t * 40)) * 3, 1.0), (0.05, thud(0.12, 120, 0.3), 0.35))
+
+
+def till():
+	"""Le tiroir jaillit : ressort, bois, une petite clochette étouffée."""
+	t = axis(0.5)
+	ding = (np.sin(2 * np.pi * 2093 * t) + 0.4 * np.sin(2 * np.pi * 4200 * t)) * np.exp(-t * 11)
+	return mix(0.62, (0, click(0.06, (900, 1700), 0.012), 0.8), (0.03, thud(0.14, 150, 0.4), 0.8), (0.05, ding, 0.28), (0.1, click(0.05, (1300, 2600), 0.01), 0.4))
+
+
+def radio():
+	"""Un poste de police : deux déclics, un souffle, une voix de ferraille sans un mot."""
+	sec = 0.7
+	t = axis(sec)
+	n = high(onepole(noise(sec), 2600), 900)
+	talk = np.sin(2 * np.pi * (240 + 60 * np.sin(2 * np.pi * 3.1 * t)) * t) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 7.3 * t + 0.6)))
+	voice = drive(high(onepole(talk + 0.3 * noise(sec), 2200), 700), 3)
+	env = np.minimum(1, np.minimum(t * 30, (sec - t) * 30))
+	return mix(0.86, (0, click(0.04, (1800, 3100), 0.008), 0.8), (0.05, (n * 0.9 + voice * 0.7) * env, 0.6), (0.77, click(0.04, (1500, 2700), 0.008), 0.8))
+
+
+def vault_open():
+	"""Une tonne d'acier : les verrous reculent, la porte s'ébranle et roule sur ses gonds."""
+	sec = 1.3
+	t = axis(sec)
+	rumble = onepole(noise(sec), 130) * 9 * np.sin(np.pi * np.minimum(1, t / sec)) ** 0.7
+	groan = np.sin(2 * np.pi * (88 + 10 * np.sin(2 * np.pi * 0.9 * t)) * t) * np.sin(np.pi * t / sec) ** 2 * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * t))
+	return mix(1.75, (0, click(0.09, (420, 980, 1900), 0.03), 0.9), (0.08, rumble, 0.6), (0.14, groan, 0.3), (1.3, thud(0.34, 58, 0.4), 1.0))
+
+
+def boom_gate():
+	"""La barrière : un moteur électrique qui grimpe, un butoir."""
+	sec = 1.0
+	t = axis(sec)
+	hum = np.sign(np.sin(2 * np.pi * (70 + 26 * np.minimum(1, t * 4)) * t)) * 0.5
+	env = np.minimum(1, np.minimum(t * 14, (sec - t) * 10))
+	return mix(1.3, (0, click(0.05, (700, 1500), 0.012), 0.8), (0.05, onepole(hum, 520) * env, 0.7), (1.04, thud(0.2, 95, 0.35), 0.7))
+
+
+def boot_close():
+	"""Le coffre qui claque, plus creux qu'une portière."""
+	return mix(0.4, (0, thud(0.26, 92, 0.4, 0.4), 1.0), (0.012, click(0.05, (640, 1350), 0.012), 0.6), (0.05, thud(0.2, 140, 0.3), 0.35))
+
+
 def main():
 	only = set(sys.argv[1:])
 	table = {
@@ -224,6 +275,7 @@ def main():
 		"draw_cloth": (lambda: cloth(0.2), 0.45), "reload_out": (reload_out, 0.5), "reload_in": (reload_in, 0.6), "cuffs": (cuffs, 0.6),
 		"swing_light": (lambda: swing(0.17, 500, 2600), 0.5), "swing_heavy": (lambda: swing(0.27, 260, 1500), 0.6), "body_fall": (body_fall, 0.8),
 		"hurt_breath": (lambda: breath(0.24, 1000, 0.1), 0.5), "breath_tired": (lambda: breath(0.75, 800, 0.35), 0.35),
+		"skid_shoe": (skid_shoe, 0.55), "till": (till, 0.6), "radio": (radio, 0.45), "vault_open": (vault_open, 0.9), "boom_gate": (boom_gate, 0.6), "boot_close": (boot_close, 0.8),
 	}
 	for name, (make, peak) in table.items():
 		if not only or name in only:

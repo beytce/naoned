@@ -27,6 +27,7 @@ const SHELL_LAYER := 1 << 15
 const DECOR_LAYER := 1 << 13
 const OUT := {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}
 
+const GESTURES := preload("res://data/gestures.gd")
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
@@ -83,7 +84,8 @@ func compose(r: Dictionary) -> void:
 	panes.frame = kit.frame
 	kit.ground = r.y + FLOOR
 	_floor(kit, r.it, t)
-	_furnish(kit, panes, r.it, t)
+	var till: Array = []
+	_furnish(kit, panes, r.it, t, till)
 	var pans := []
 	var count := [0]
 	# Les tableaux vont d'abord au mur du fond, le mieux vu.
@@ -91,6 +93,11 @@ func compose(r: Dictionary) -> void:
 	for side: String in sides:
 		pans.append(_pan(r.it, t, side, r.y, count))
 	r.parts = {"base": kit.build(), "glass": null if panes.is_empty() else panes.build(), "pans": pans}
+	if not till.is_empty():
+		var drawer := MeshKit.new()
+		PlantKit.place_xf(drawer, "t_drawer_0", Transform3D(), 1.0, {})
+		r.parts.drawer = drawer.build()
+		r.parts.till = Transform3D(Basis(Vector3.UP, till[2]), Vector3(till[0].x, r.y + till[1], till[0].y))
 
 
 func _floor(kit: MeshKit, it: Dictionary, t: Dictionary) -> void:
@@ -313,7 +320,7 @@ func _put(kit: MeshKit, model: String, p: Vector2, y: float, ry: float, paint :=
 	PlantKit.place(kit, model, Vector3(p.x, y, p.y), ry, Vector3.ONE * k, 1.0, paint)
 
 
-func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary) -> void:
+func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till: Array) -> void:
 	var d: Dictionary = it.def
 	var inner: Rect2 = it.inner
 	var middle := inner.get_center()
@@ -357,6 +364,7 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary) -> vo
 							_put(kit, "t_papers_0", p + run.front * 0.05, top, run.ry)
 						elif not bank:
 							_put(kit, "t_till_0", p - run.front * 0.05, top, run.ry + PI)
+							till.assign([p - run.front * 0.05, top, run.ry + PI])
 						continue
 					var model := String(tops[turn % tops.size()]) if not tops.is_empty() else ""
 					if model == "" or (kinds.size() > 1 and kinds[-1] == "rm_ice_0") or (not bank and k % 2 == 1 and run.n > 3):
@@ -559,11 +567,40 @@ func place(r: Dictionary, root: Node3D) -> void:
 		for l: Vector3 in p.lamps:
 			r.lamps.append([pan.transform * l, p.out])
 		r.pans.append({"node": pan, "out": p.out, "level": 1.0, "door": p.side == String(d.door.side), "wall": r.walls.get(p.side)})
+	if r.parts.has("drawer"):
+		r.till = r.parts.till
+		r.drawer = solid.call(r.parts.drawer, material, node)
+		(r.drawer as Node3D).transform = r.till
+		r.till_t = 9.0
 	_lights(r, node, inner, float(d.height))
 	r.parts = {}
 	r.node = node
 	node.visible = false
 	root.add_child(node)
+
+
+## Le tiroir-caisse (étape 40) : il jaillit, reste ouvert le temps d'y ranger les billets, se referme.
+func ring(id: String) -> void:
+	for r in rooms:
+		if r.has("drawer") and String(r.it.def.id) == id:
+			r.till_t = 0.0
+
+
+func _slide(r: Dictionary, delta: float) -> void:
+	r.till_t += delta
+	var a: Array = GESTURES.TILL
+	var t: float = float(r.till_t) - float(a[0])
+	var k := 1.0 - pow(1.0 - clampf(t / float(a[1]), 0.0, 1.0), 3.0)
+	k *= 1.0 - smoothstep(0.0, float(a[2]), t - float(a[1]) - GESTURES.TILL_OPEN)
+	(r.drawer as Node3D).transform = (r.till as Transform3D).translated_local(Vector3(0, 0, 0.24 * k))
+
+
+## Où va la main qui range les billets (monde) ; INF sans tiroir.
+func till_at(id: String) -> Vector3:
+	for r in rooms:
+		if r.has("drawer") and String(r.it.def.id) == id:
+			return (r.till as Transform3D) * Vector3(0, 0.1, 0.34)
+	return Vector3.INF
 
 
 ## Lampes de la pièce : quelques halos chauds, une lampe principale qui porte les ombres, et la coquille
@@ -653,6 +690,8 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 		if not node.visible:
 			continue
 		r.inside = move_toward(r.inside, 1.0 if mine else 0.0, delta * 2.5)
+		if r.has("drawer") and float(r.till_t) < 5.0:
+			_slide(r, delta)
 		for p: Dictionary in r.pans:
 			var near: float = (p.out as Vector2).dot(back)
 			var want := 0.0 if (mine or aside) and near > 0.3 else 1.0

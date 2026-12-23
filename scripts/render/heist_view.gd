@@ -9,6 +9,9 @@ const CURB := WorldBuilder.CURB
 const NEAR := 90.0
 ## Dessus du socle des boutiques (WorldBuilder._interior : dalle de 0,3 m).
 const FLOOR := 0.3
+## La perceuse sur son trépied : à cette distance de la porte du coffre ; la place de ses pieds (m).
+const DRILL_AT := 0.62
+const DRILL_ROOM := 0.68
 
 var heists: Heists
 var material: Material
@@ -19,6 +22,13 @@ var _glow_mat: StandardMaterial3D
 var _laser_mat: StandardMaterial3D
 var _glass: StandardMaterial3D
 var _alarm_t := 0.0
+## Battants : « lieu|porte|côté » → {node, shut, open, scale, pos, wheel} ; et leur mouvement → {open, t, times, hard}.
+var _leaves := {}
+var _swings := {}
+## La porte vient d'être forcée (elle part d'un coup) ; f(sorte, position, forcée) : le jeu y met le bruit et la poussière.
+var loud := false
+var on_swing := Callable()
+const GESTURES := preload("res://data/gestures.gd")
 
 
 func _init(h: Heists, mat: Material) -> void:
@@ -85,6 +95,10 @@ func update(focus: Vector2, delta: float) -> void:
 			if _groups.has(id):
 				(_groups[id] as Node3D).queue_free()
 				_groups.erase(id)
+				for k: String in _leaves.keys():
+					if k.begins_with(id + "|"):
+						_leaves.erase(k)
+						_swings.erase(k)
 			continue
 		if changed or not _groups.has(id):
 			if _groups.has(id):
@@ -101,6 +115,7 @@ func update(focus: Vector2, delta: float) -> void:
 		if beacon:
 			beacon.visible = site.alarm
 			beacon.light_energy = 2.5 * (0.5 + 0.5 * sin(_alarm_t * 9.0))
+	_swing(delta, focus)
 
 
 func _build(site: Dictionary) -> Node3D:
@@ -148,12 +163,12 @@ func _build(site: Dictionary) -> Node3D:
 				for s in [-1.0, 1.0]:
 					var hinge: Vector2 = c + axis * s * long / 2.0
 					var leaf: Vector2 = -axis * s
-					_leaf(g, "gate_0", hinge, leaf, swing, open, Vector3(long / 2.0, 1, 1), 80.0)
+					_leaf(g, "%s|gate|%d" % [site.id, int(s)], "gate_0", hinge, leaf, swing, open, Vector3(long / 2.0, 1, 1), 80.0)
 			"staff_door":
-				_leaf(g, "staff_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(long, 1, 1), 95.0)
+				_leaf(g, "%s|staff_door|0" % site.id, "staff_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(long, 1, 1), 95.0)
 			"vault_door":
 				var k := long / 2.8
-				_leaf(g, "vault_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(k, k, k), 105.0)
+				_leaf(g, "%s|vault_door|0" % site.id, "vault_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(k, k, k), 105.0)
 	if vault.size != Vector2.ZERO:
 		_vault_room(g, vault, inner, middle)
 	# Caméras et leur champ de vision
@@ -185,10 +200,8 @@ func _build(site: Dictionary) -> Node3D:
 			_put(g, "gold_0" if l.kind == "gold" else "cash_0", Transform3D(Basis(), Vector3(l.pos.x, FLOOR, l.pos.y)))
 	# Perceuse au travail
 	if not site.drill.is_empty() and vault.size != Vector2.ZERO:
-		var vc := vault.get_center()
-		var toward_office := (middle - vc).normalized()
-		var dp := vc + toward_office * 0.75
-		_put(g, "drill_0", Transform3D(Basis(Vector3.UP, _face(-toward_office)), Vector3(dp.x, FLOOR, dp.y)))
+		var d := drill_spot(site)
+		_put(g, "drill_0", Transform3D(Basis(Vector3.UP, _face(-(d[1] as Vector2))), Vector3(d[0].x, FLOOR, d[0].y)))
 	# Gyrophare de l'alarme, au-dessus de l'entrée.
 	var beacon := OmniLight3D.new()
 	beacon.name = "Alarme"
@@ -314,15 +327,66 @@ func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
 	parent.add_child(mi)
 
 
-## Battant posé de hinge vers leaf (fermé) ; ouvert, il pivote de angle degrés du côté de swing.
-func _leaf(parent: Node3D, model: String, hinge: Vector2, leaf: Vector2, swing: Vector2, open: bool, scale: Vector3, angle: float) -> void:
-	var dir := leaf
-	if open:
-		var a := deg_to_rad(angle)
-		var d1 := leaf.rotated(a)
-		var d2 := leaf.rotated(-a)
-		dir = d1 if d1.dot(swing) > d2.dot(swing) else d2
-	_put(parent, model, Transform3D(Basis(Vector3.UP, _along(dir)).scaled_local(scale), Vector3(hinge.x, FLOOR, hinge.y)))
+## Battant posé de hinge vers leaf (fermé) ; ouvert, il pivote de angle degrés du côté de swing. key le suit d'une
+## construction à l'autre : la salle est refaite d'un bloc, mais la porte continue son mouvement.
+func _leaf(parent: Node3D, key: String, model: String, hinge: Vector2, leaf: Vector2, swing: Vector2, open: bool, scale: Vector3, angle: float) -> void:
+	var a := deg_to_rad(angle)
+	var d1 := leaf.rotated(a)
+	var d2 := leaf.rotated(-a)
+	var wide := d1 if d1.dot(swing) > d2.dot(swing) else d2
+	var node := _put(parent, model, Transform3D())
+	var l := {"node": node, "shut": _along(leaf), "open": _along(wide), "scale": scale, "pos": Vector3(hinge.x, FLOOR, hinge.y), "wheel": null, "at": hinge + leaf * scale.x * 0.5}
+	if model == "vault_door_0":
+		l.wheel = _put(node, "vault_wheel_0", Transform3D(Basis(), Vector3(1.4, 1.25, 0.2)))
+	_leaves[key] = l
+	if not _swings.has(key):
+		_swings[key] = {"open": open, "t": 99.0, "times": GESTURES.DOOR, "hard": false, "told": true}
+	elif _swings[key].open != open:
+		var vault := key.contains("|vault_door|")
+		var hard := loud and open and not vault
+		_swings[key] = {"open": open, "t": 0.0, "times": GESTURES.VAULT if vault else (GESTURES.DOOR_FORCED if hard else GESTURES.DOOR), "hard": hard, "told": false}
+	_pose_leaf(key)
+
+
+func _swing(delta: float, focus: Vector2) -> void:
+	for key: String in _swings:
+		var s: Dictionary = _swings[key]
+		if s.t > 6.0 or not _leaves.has(key):
+			continue
+		var l: Dictionary = _leaves[key]
+		# Le joueur est déjà sur le seuil : la porte se dépêche de lui laisser la place.
+		s.t += delta * (2.2 if s.t > float(s.times[0]) and focus.distance_to(l.at) < 1.0 else 1.0)
+		if not s.told and s.t >= float(s.times[0]):
+			s.told = true
+			if on_swing.is_valid() and not key.ends_with("|1"):
+				on_swing.call(key.split("|")[1], l.at, s.hard)
+		_pose_leaf(key)
+
+
+func _pose_leaf(key: String) -> void:
+	var l: Dictionary = _leaves[key]
+	var s: Dictionary = _swings[key]
+	var u := clampf((float(s.t) - float(s.times[0])) / float(s.times[1]), 0.0, 1.0)
+	# Forcée : elle cède d'un coup. Sinon elle part doucement et se pose.
+	var e := 1.0 - pow(1.0 - u, 2.5) if s.hard else smoothstep(0.0, 1.0, u)
+	var after := (float(s.t) - float(s.times[0]) - float(s.times[1])) / float(s.times[2])
+	if after > 0.0 and after < 1.0:
+		e -= absf(sin(after * PI * (3.0 if s.hard else 1.5))) * (0.2 if s.hard else 0.045) * (1.0 - after) * (1.0 - after)
+	var k := e if s.open else 1.0 - e
+	(l.node as Node3D).transform = Transform3D(Basis(Vector3.UP, lerp_angle(l.shut, l.open, k)).scaled_local(l.scale), l.pos)
+	if l.wheel:
+		# Le volant tourne d'abord : les verrous reculent, puis la porte s'ébranle.
+		var w := smoothstep(0.0, float(s.times[0]) + 0.25, float(s.t))
+		(l.wheel as Node3D).rotation.z = -4.4 * (w if s.open else 1.0 - w)
+
+
+## La perceuse : [où elle est posée, vers le bureau], tout droit devant la porte du coffre.
+func drill_spot(site: Dictionary) -> Array:
+	var vault := heists.door_rect(site, "vault_door")
+	var c := vault.get_center()
+	var way: Vector2 = (site.it.inner as Rect2).get_center() - c
+	way = Vector2(0, signf(way.y)) if vault.size.x > vault.size.y else Vector2(signf(way.x), 0)
+	return [c + way * DRILL_AT, way]
 
 
 static func _outward(def: Dictionary) -> Vector2:

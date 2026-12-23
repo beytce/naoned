@@ -33,6 +33,7 @@ var _fall := 0.0
 ## Suspension : tangage (x) et roulis (y) de la caisse et leurs vitesses ; débattement vertical.
 var _susp := Vector2.ZERO
 var _susp_v := Vector2.ZERO
+const GESTURES := preload("res://data/gestures.gd")
 var _heave := 0.0
 var _heave_v := 0.0
 var _last_impact := 0.0
@@ -528,8 +529,76 @@ func _rigged(name: String, color: Color) -> void:
 			_pivot("leaf_%d" % i, [0.0, 0.0, 0.0], name, color)
 	if _rig.get("hood") != null:
 		_pivot("hood", _rig.hood.hinge, name, color)
+	if _rig.get("boot") != null:
+		_pivot("boot", _rig.boot.hinge, name, color)
 	for k in _rig.get("bumpers", []).size():
 		_pivot("bumper_%d" % k, _rig.bumpers[k].at, name, color)
+
+
+## Coffre (étape 40) : ouvert le temps d'y poser ou d'en sortir une caisse. Celles qui y sont se voient alors.
+var _boot_t := 9.0
+var _boot_boxes: Array[MeshInstance3D] = []
+## Caisses encore dans les mains de celui qui charge (SmugglingView) : pas encore dans le coffre à l'écran.
+var boot_coming := 0
+const BOOT_ANGLE := {true: 1.12, false: 1.42}
+
+
+func has_boot() -> bool:
+	return _pivots.has("boot") and not (_pivots.boot as Node3D).get_meta("torn", false)
+
+
+func pop_boot() -> void:
+	if not has_boot():
+		return
+	var a: Array = GESTURES.BOOT
+	# Déjà ouvert : il le reste un peu plus.
+	_boot_t = float(a[0]) + float(a[1]) if _boot_t > float(a[0]) + float(a[1]) and _boot_t < float(a[0]) + float(a[1]) + GESTURES.BOOT_OPEN + 0.1 else 0.0
+
+
+## Où l'on pose la caisse : au fond du coffre, sur la benne, ou derrière la voiture (monde).
+func boot_point() -> Vector3:
+	if _rig.get("boot") != null:
+		return body.global_transform * Vector3(float(_rig.boot.x), float(_rig.boot.floor), 0)
+	if _style == "pickup":
+		return body.global_transform * PICKUP_BED[mini(_cargo_shown, PICKUP_BED.size() - 1)]
+	return body.global_transform * Vector3(float(_rig.wheels[1]) if _rig.has("wheels") else -1.2, 0.7, 0)
+
+
+func _sync_boot(v: Vehicle, delta: float) -> void:
+	if _boot_t > 4.0:
+		return
+	_boot_t += delta
+	var a: Array = GESTURES.BOOT
+	var up := clampf((_boot_t - float(a[0])) / float(a[1]), 0.0, 1.0)
+	var down := clampf((_boot_t - float(a[0]) - float(a[1]) - GESTURES.BOOT_OPEN) / float(a[2]), 0.0, 1.0)
+	var k := (1.0 - pow(1.0 - up, 3.0) + sin(up * PI) * 0.06) * (1.0 - down * down)
+	(_pivots.boot as Node3D).rotation.z = -float(BOOT_ANGLE[bool(_rig.boot.top)]) * k
+	var shown := clampi(v.cargo.size() - boot_coming, 0, 2) if k > 0.02 and not v.cargo.is_empty() else 0
+	while _boot_boxes.size() > shown:
+		_boot_boxes.pop_back().queue_free()
+	while _boot_boxes.size() < shown:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _kit_mesh("crate_" + String(v.cargo[_boot_boxes.size()].good), {})
+		mi.material_override = boat_material
+		mi.scale = Vector3.ONE / scale
+		mi.position = Vector3(float(_rig.boot.x), float(_rig.boot.floor), -0.33 + 0.66 * _boot_boxes.size() if v.cargo.size() > 1 else 0.0)
+		mi.rotation.y = PI / 2.0
+		body.add_child(mi)
+		_boot_boxes.append(mi)
+	if down >= 1.0:
+		_boot_t = 9.0
+		_heave_v -= 0.12
+		boot_shut = true
+
+
+## Le coffre vient de claquer (le jeu y met le bruit).
+var boot_shut := false
+
+
+## Quelqu'un monte, descend ou charge : la caisse s'enfonce de ce côté sur ses ressorts. side : -1 gauche … 1 droite.
+func settle(side: float, weight := 0.3) -> void:
+	_heave_v -= weight
+	_susp_v.y += side * weight * 1.3
 
 
 func _pivot(part: String, at: Array, name: String, color: Color) -> void:
@@ -898,6 +967,8 @@ func sync(v: Vehicle, delta: float) -> void:
 	if v.wrecked:
 		body.position.y = -0.08
 	_sync_damage(v, delta)
+	if _boot_t < 4.0 and _rig.get("boot") != null:
+		_sync_boot(v, delta)
 	if not v.two_wheels:
 		body.position.y += _heave
 	if _taxi_sign:

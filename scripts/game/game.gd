@@ -93,6 +93,7 @@ var _heist_view: HeistView
 var _shop_doors: ShopDoors
 ## Gestes mis en scène (étape 39) : portières, menottes, paroles.
 var gestures: Gestures
+var hands: HandWork
 var chop := ChopShop.new(ZONE)
 var jobs := Jobs.new(ZONE)
 ## Repères 3D : « ! » au-dessus des contacts qui ont du boulot, flèche sur le but du boulot.
@@ -243,6 +244,9 @@ func _ready() -> void:
 	_shop_doors = ShopDoors.new(world, heists.order)
 	add_child(_shop_doors)
 	gestures = Gestures.new(self)
+	hands = HandWork.new(self)
+	_heist_view.on_swing = _door_swung
+	_port_view.on_boom = func(at: Vector2) -> void: city_audio.play_at("boom_gate", at, -13.0, player.pos2, 26.0)
 	street.on_bend = func(it: Dictionary) -> void:
 		if it.kind == "lamp":
 			NightLights.forget(_decor.near_lamps(), it.pos)
@@ -1075,7 +1079,7 @@ func _physics(delta: float) -> void:
 				effects.star(player.pos2, _ground_at(player.pos2))
 				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
 	for at in npcs.dropped_phones:
-		effects.dropped(at)
+		effects.dropped(at, Color("#2f2a3a"), _ground_at(Vector2(at.x, at.z)))
 	npcs.dropped_phones.clear()
 	for e in line.update(delta, player):
 		_bus_event(e)
@@ -1383,6 +1387,9 @@ func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
 		Controls.rumble(0.3, 0.6, 0.12)
 		_impact(0.06, 0.12)
 		effects.star(res.hits[0].point, _ground_at(res.hits[0].point))
+		for h in res.hits:
+			if h.npc and h.npc.model.role != "":
+				h.npc.model.vital().hit(h.npc.pos2 - player.pos2, 0.5)
 		npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	_hurt_by(w, res)
 
@@ -1986,6 +1993,7 @@ func _heist_event(e: Dictionary) -> void:
 			effects.star(e.pos, _ground_at(e.pos))
 		"loot":
 			_save.call_deferred()
+			hands.loot(e)
 			hud.toast("+%d € de butin dans le sac (%d €)" % [int(e.value), player.loot_total()], 2.0)
 			if not _fence_told:
 				_fence_told = true
@@ -2065,6 +2073,7 @@ func _toggle_mask() -> void:
 		hud.toast("Tu n'as pas de masque. La Maison Bobine en vend.", 2.5)
 		return
 	player.set_mask(not player.mask_on)
+	hands.mask()
 	if player.mask_on:
 		hud.toast("Masque mis.", 1.2)
 		return
@@ -2077,7 +2086,23 @@ func _toggle_mask() -> void:
 		hud.toast("Masque retiré.", 1.2)
 
 
+## Une porte de casse vient de bouger : le coup sec du pied-de-biche, ou le souffle du coffre.
+func _door_swung(kind: String, at: Vector2, hard: bool) -> void:
+	var y := world.relief_at(at)
+	if kind == "vault_door":
+		sound.play("vault_open", -8.0)
+		for k in 4:
+			effects.dust(at + Vector2(randf_range(-0.9, 0.9), randf_range(-0.4, 0.4)), y)
+		_shake = maxf(_shake, 0.18)
+	elif hard:
+		effects.sparks(at, y + 0.4, 0.6)
+		effects.puff(at)
+		Controls.rumble(0.8, 0.5, 0.16)
+		_shake = maxf(_shake, 0.2)
+
+
 func _open_fence(n: Npc) -> void:
+	hands.meet(n)
 	n.facing = (player.pos2 - n.pos2).angle()
 	if police.stars > 0:
 		n.say("T'as les flics aux fesses ! Dégage, je te connais pas.", 3.0, true)
@@ -2120,6 +2145,7 @@ func _buy_tip(id: String, tip: String) -> void:
 		return
 	player.pay(price)
 	heists.buy_tip(heists.sites[id], tip)
+	hands.bought()
 	sound.play("buy")
 	shop.refresh(player)
 	_save()
@@ -2131,6 +2157,7 @@ func _buy_tool(id: String) -> void:
 		return
 	player.pay(price)
 	player.tools.append(id)
+	hands.bought()
 	sound.play("buy")
 	shop.refresh(player)
 	_save()
@@ -2855,6 +2882,7 @@ func _arrested(delta: float) -> void:
 
 func _open_shop(keeper: Npc) -> void:
 	keeper.facing = (player.pos2 - keeper.pos2).angle()
+	hands.meet(keeper)
 	if money_side.keeper(keeper):
 		return
 	var mine := money_side.eco
@@ -2923,6 +2951,7 @@ func _reclaim(id: String) -> void:
 	if impound.weapons.is_empty():
 		impound = {}
 		shop.impound = {}
+	hands.bought()
 	sound.play("buy")
 	shop.refresh(player)
 	_save()
@@ -2935,6 +2964,7 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 	player.pay(price)
 	player.set_look(look)
 	_new_outfit = true
+	hands.bought()
 	sound.play("buy")
 	_save()
 
@@ -2954,6 +2984,7 @@ func _close_clothes() -> void:
 		police.drop_star()
 		hud.toast("Nouvelle allure : la police cherche quelqu'un d'autre. Une étoile de moins.", 3.5)
 	_new_outfit = false
+	hands.settle_up()
 	_save()
 
 
@@ -3133,6 +3164,7 @@ func _close_shop() -> void:
 	if shop.mode == "safe":
 		hud.toast(String(WEAPONS[player.weapon].name), 1.2)
 	get_tree().paused = false
+	hands.settle_up()
 
 
 func _buy(id: String, ammo: bool) -> void:
@@ -3146,6 +3178,7 @@ func _buy(id: String, ammo: bool) -> void:
 	else:
 		player.give_weapon(id, int(w.get("ammo_start", 0)))
 		player.weapon = id
+	hands.bought()
 	sound.play("buy")
 	shop.refresh(player)
 	_save()
@@ -3629,9 +3662,12 @@ func _process(delta: float) -> void:
 	_birds_view.update()
 	_police_view.update(police, _ground_at, clock.darkness(), delta)
 	sound.rotor(INF if police.heli.is_empty() else (police.heli.pos as Vector2).distance_to(player.pos2))
+	_heist_view.loud = player.model.tasks != null and player.model.tasks._work_k > 0.2 and player.model.tasks._work_was in ["pry", "heave"] and heists.touch() == null
 	_heist_view.update(player.pos2, delta)
-	_smuggling_view.update(player)
+	_smuggling_view.vehicles = vehicles
+	_smuggling_view.update(player, delta)
 	_country_view.update(delta, player)
+	_port_view.vehicles = vehicles
 	_port_view.update(delta, player.pos2)
 	var walkers: Array[Dictionary] = []
 	if player.vehicle == null:
@@ -3692,7 +3728,9 @@ func _process(delta: float) -> void:
 		if _debug_roll >= 0.0:
 			player.model.roll = _debug_roll
 		player.model.crouch = lerpf(player.model.crouch, 1.0 if player.cover else 0.0, minf(1.0, delta * 10.0))
-		player.model.animate(player.speed(), delta, _lying, 0.0, false, player.tumble)
+		hands.update(delta)
+		player.model.position += Vector3(hands.stand.x, 0, hands.stand.y)
+		player.model.animate(maxf(player.speed(), hands.stride), delta, _lying, 0.0, false, player.tumble)
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
@@ -3709,6 +3747,7 @@ func _process(delta: float) -> void:
 		n.model.rotation.y = -n.glide.yaw
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
+	hands.crowd(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -3720,6 +3759,9 @@ func _process(delta: float) -> void:
 		v.unseen_t = 0.0
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == player.driven else {}))
 		v.model.sync(v, dt)
+		if v.model.boot_shut:
+			v.model.boot_shut = false
+			city_audio.play_at("boot_close", v.pos2, -9.0, player.pos2, 30.0)
 		var aside := (v.glide.pos - v.pos2).rotated(-v.heading)
 		v.model.position.x = aside.x
 		v.model.position.z = aside.y

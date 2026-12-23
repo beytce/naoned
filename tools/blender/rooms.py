@@ -774,6 +774,16 @@ def small():
 	b.add(rbox(-0.17, 0.17, 0.02, 0.12, 0.4, 0.55, 0.03, 2), "metal", solid(BRASS))
 	b.add(rbox(-0.13, 0.13, 0.01, 0.025, 0.43, 0.52, 0.0, 1), "plain", solid(CREAM))
 	b.finish()
+	# Son tiroir (étape 40) : même façade de laiton, cases à billets et à pièces ; il jaillit vers le marchand (-y).
+	b = Builder("t_drawer_0", 90, smooth_angle=0.8)
+	b.add(rbox(-0.195, 0.195, -0.245, -0.215, 0.025, 0.115, 0.012, 1), "metal", solid(BRASS))
+	b.add(tube((-0.05, -0.262, 0.07), (0.05, -0.262, 0.07), 0.011, 6), "metal", solid(BRASS_D))
+	b.add(rbox(-0.18, 0.18, -0.215, 0.13, 0.028, 0.045, 0.004, 1), "wood", solid(WALNUT))
+	for x in (-0.18, -0.06, 0.06, 0.18):
+		b.add(rbox(x - 0.007, x + 0.007, -0.215, 0.13, 0.03, 0.095, 0.004, 1), "wood", solid(WALNUT))
+	for x, c in ((-0.12, "#7fa37a"), (0.0, "#c79a6a"), (0.12, "#8fa9b8")):
+		b.add(rbox(x - 0.045, x + 0.045, -0.2, -0.03, 0.045, 0.075, 0.008, 1), "plain", solid(lin(c)))
+	b.finish()
 	# Balance d'épicier, bocaux, corbeille de citrons, vase.
 	b = Builder("t_scale_0", 83, smooth_angle=0.85)
 	b.add(rbox(-0.2, 0.2, -0.1, 0.1, 0, 0.12, 0.03, 2), "paint", solid(W))

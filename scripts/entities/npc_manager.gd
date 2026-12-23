@@ -596,8 +596,18 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			n.stagger -= delta
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
 		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else ""))
-		n.model.animate(speed, delta, n.fall, wave, false, tilt)
+		n.model.animate(speed, delta, _floored(n, delta), wave, false, tilt)
 	return events
+
+
+## Les habitants refaits (« role ») plient les genoux, tombent, puis se relèvent d'une main (FigureLife) ; debout pile
+## quand ils reprennent la main. Les autres basculent d'un bloc, comme avant.
+func _floored(n: Npc, delta: float) -> float:
+	if n.model.role == "":
+		return n.fall
+	var life := n.model.vital()
+	life.calm = not n.busy()
+	return life.floor_step(delta, n.state == Npc.State.KNOCKED, INF if n.air > 0.0 or absf(n.tumble) > 0.01 else n.timer, n.busy())
 
 
 ## Un témoin qui appelle la police porte son téléphone à l'oreille ; bousculé, il le lâche.
@@ -627,7 +637,7 @@ func _update_body(n: Npc, delta: float) -> void:
 	else:
 		n.vel2 *= exp(-6.0 * delta)
 	n.position += Vector3(n.vel2.x, 0, n.vel2.y) * delta
-	n.model.animate(0, delta, n.fall, 0.0, false, n.tumble)
+	n.model.animate(0, delta, n.fall if n.model.role == "" else n.model.vital().floor_step(delta, true, INF, false), 0.0, false, n.tumble)
 	if n.dead_time > BODY_TIME:
 		n.model.set_alpha(clampf(1.0 - (n.dead_time - BODY_TIME) / FADE_TIME, 0, 1))
 	if n.dead_time > BODY_TIME + FADE_TIME:
@@ -780,6 +790,25 @@ func alarm(at: Vector2, radius: float, lines: Array) -> void:
 			continue
 		if n.pos2.distance_to(at) < radius and not n.busy():
 			_flee(n, at, lines, 3.0)
+	_gather_round(at, radius)
+
+
+## Trop loin pour avoir peur, assez près pour voir : quelques passants s'arrêtent et regardent (étape 40).
+func _gather_round(at: Vector2, radius: float) -> void:
+	var left: int = GESTURES.CURIOUS_MAX
+	for n in npcs:
+		if left <= 0:
+			return
+		if not n.seen or n.state != Npc.State.WALK or not _idler(n) or n.has_meta("calling"):
+			continue
+		var d := n.pos2.distance_to(at)
+		if d < maxf(radius, GESTURES.CURIOUS[0]) or d > GESTURES.CURIOUS[1]:
+			continue
+		n.state = Npc.State.IDLE
+		n.timer = n.rng.randf_range(GESTURES.CURIOUS_FOR[0], GESTURES.CURIOUS_FOR[1])
+		n.turn_to = at
+		n.set_meta("curious", true)
+		left -= 1
 
 
 ## Retire les passants ajoutés partis loin du joueur (ils ont quitté le quartier).

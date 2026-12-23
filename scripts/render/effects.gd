@@ -177,10 +177,12 @@ var _brass: StandardMaterial3D
 
 
 ## Quelque chose de petit qui échappe d'une main (téléphone).
-func dropped(at: Vector3, color := Color("#2f2a3a")) -> void:
+func dropped(at: Vector3, color := Color("#2f2a3a"), ground := -INF) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	_fly(_bar(), mat, at, Vector3(randf_range(-0.8, 0.8), 1.4, randf_range(-0.8, 0.8)), 0.6, 0.16, 9.0, 9.0)
+	_fly(_bar(), mat, at, Vector3(randf_range(-0.8, 0.8), 1.4, randf_range(-0.8, 0.8)), 2.2 if ground > -INF else 0.6, 0.16, 9.0, 9.0)
+	if ground > -INF:
+		_live[-1]["floor"] = ground + 0.03
 
 
 ## Petit nuage clair à l'impact (balle dans un mur, une voiture, une figurine).
@@ -363,6 +365,11 @@ func _process(delta: float) -> void:
 		if e.has("vel"):
 			e.vel.y -= e.gravity * delta
 			m.position += e.vel * delta
+			if e.has("floor") and m.position.y < e.floor:
+				# Il rebondit une fois ou deux, puis reste là un instant.
+				m.position.y = e.floor
+				e.vel = Vector3(e.vel.x * 0.4, -e.vel.y * 0.32 if e.vel.y < -0.8 else 0.0, e.vel.z * 0.4)
+				e.spin *= 0.3
 			if e.spin != 0.0:
 				m.rotate_y(e.spin * delta)
 			if e.has("pop"):

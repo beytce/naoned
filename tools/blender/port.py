@@ -874,14 +874,19 @@ def booth():
 
 
 def barrier():
-	"""Barrière levante, levée (l'entrée du port est libre). Pivot à l'origine, lisse vers +x."""
+	"""Barrière levante, en deux pièces (étape 40) : la borne, avec son feu, et la lisse, couchée vers +x (le jeu la lève).
+	Pivot de la lisse à son origine."""
 	b = Builder("boom_gate_0", 254, smooth_angle=0.6)
 	b.add(soft(-0.25, 0.25, -0.22, 0.22, 0, 1.1, 0.05), "plain", ao(YELLOW, 0, 1.1, 0.7))
-	a = 1.25
+	b.add(soft(-0.27, 0.27, -0.24, 0.24, 0, 0.12, 0.03), "plain", solid(lin("#5d5a60")))
+	b.add(cyl(0.085, 0.07, 0.1, 1.1, 10), "plain", solid(lin("#5d5a60")))
+	b.finish()
+	b = Builder("boom_arm_0", 354, smooth_angle=0.6)
+	b.add(blob(0.15, 1, T3(0, 0, 0), random.Random(1), 0.0), "plain", solid(lin("#5d5a60")))
+	b.add(soft(-0.62, -0.1, -0.075, 0.075, -0.13, 0.13, 0.04), "plain", solid(lin("#5d5a60")))
 	for k in range(8):
-		p0 = Vector((math.cos(a), 0, math.sin(a))) * (k * 0.55) + Vector((0, -0.28, 0.95))
-		p1 = Vector((math.cos(a), 0, math.sin(a))) * ((k + 1) * 0.55) + Vector((0, -0.28, 0.95))
-		b.add(tube(p0, p1, 0.07, 5), "plain", solid(lin("#d23a2e") if k % 2 else WHITE))
+		b.add(tube((k * 0.55, 0, 0), ((k + 1) * 0.55, 0, 0), 0.07, 8), "plain", solid(lin("#d23a2e") if k % 2 else WHITE))
+	b.add(blob(0.075, 1, T3(4.4, 0, 0), random.Random(1), 0.0), "plain", solid(lin("#d23a2e")))
 	return b.finish()
 
 
@@ -1497,6 +1502,25 @@ def open_doors():
 	return b.finish()
 
 
+def container_leaves():
+	"""Les mêmes portes, en pièces (étape 40) : le fond noir, un battant à ondes avec sa barre (charnière à l'origine,
+	fermé le long de +y, le dehors vers +x), et la barre seule, qui tourne."""
+	b = Builder("container_dark_0", 397, smooth_angle=0.6)
+	b.add(bx(3.035, 3.05, -1.1, 1.1, 0.14, 2.42), "plain", solid(lin("#14161a")))
+	b.finish()
+	b = Builder("container_leaf_0", 398, smooth_angle=0.6)
+	b.add(soft(0.0, 0.07, 0.0, 1.12, 0.12, 2.45, 0.02), "paint", ao(W, 0.1, 2.4, 0.8))
+	for y in (0.16, 0.42, 0.68, 0.94):
+		b.add(soft(0.05, 0.095, y - 0.07, y + 0.07, 0.3, 2.28, 0.02), "paint", ao(scale_col(W, 0.94), 0.1, 2.4, 0.8))
+	for z in (0.45, 1.28, 2.12):
+		b.add(soft(-0.02, 0.09, -0.05, 0.09, z - 0.07, z + 0.07, 0.02), "metal", solid(ZINC))
+	b.finish()
+	b = Builder("container_rod_0", 399, smooth_angle=0.6)
+	b.add(tube((0, 0, 0.16), (0, 0, 2.4), 0.032, 6), "metal", solid(ZINC))
+	b.add(soft(-0.01, 0.05, -0.02, 0.34, 1.02, 1.08, 0.015), "metal", solid(ZINC))
+	return b.finish()
+
+
 def contraband():
 	"""Les quatre marchandises : une caisse de 60 × 45 cm posée au sol, reconnaissable d'en haut."""
 	for name, seed in (("crate_cigarettes", 300), ("crate_alcohol", 301), ("crate_fakes", 302), ("crate_guns", 303)):
@@ -1551,7 +1575,7 @@ def main():
 	for fn in (gantry, trolley, spreader, jib_base, jib_top, hook, container, pallet_empty, pallet_boxes, pallet_sacks,
 			pallet_barrels, pallet_fruit, cargo_ship, coaster, trawler, tug, forklift, truck, silo, big_tank, light_mast,
 			booth, barrier, fence, office, big_bollard, rope_coil, nets, fish_crates, cable_drum, logs, coils, bigbags,
-			gate_arch, quay_tyre, buoy, docker_gear, truck_flat, racks, workbench, speedboat, customs_boat, gangway, open_doors, contraband,
+			gate_arch, quay_tyre, buoy, docker_gear, truck_flat, racks, workbench, speedboat, customs_boat, gangway, open_doors, container_leaves, contraband,
 			marks, dock_dress):
 		fn()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_apply=True,

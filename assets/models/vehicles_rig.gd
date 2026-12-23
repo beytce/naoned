@@ -6,6 +6,16 @@ const RIG := {
 			1.4307,
 			0.0
 		],
+		"boot": {
+			"floor": 0.46,
+			"hinge": [
+				-1.45,
+				0.9404,
+				0.0
+			],
+			"top": true,
+			"x": -1.772
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -78,6 +88,7 @@ const RIG := {
 			2.95,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -221,6 +232,16 @@ const RIG := {
 			0.33,
 			0.0
 		],
+		"boot": {
+			"floor": 0.42,
+			"hinge": [
+				-1.0,
+				0.827,
+				0.0
+			],
+			"top": true,
+			"x": -1.487
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -293,6 +314,16 @@ const RIG := {
 			2.2938,
 			0.0
 		],
+		"boot": {
+			"floor": 0.6,
+			"hinge": [
+				-2.102,
+				2.1,
+				0.0
+			],
+			"top": false,
+			"x": -1.705
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -365,6 +396,7 @@ const RIG := {
 			1.5702,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -437,6 +469,16 @@ const RIG := {
 			1.3137,
 			0.0
 		],
+		"boot": {
+			"floor": 0.47,
+			"hinge": [
+				-1.142,
+				0.84,
+				0.0
+			],
+			"top": false,
+			"x": -1.06
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -509,6 +551,7 @@ const RIG := {
 			1.4441,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -581,6 +624,7 @@ const RIG := {
 			1.5906,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -653,6 +697,7 @@ const RIG := {
 			1.2393,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -725,6 +770,7 @@ const RIG := {
 			1.4091,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -797,6 +843,7 @@ const RIG := {
 			1.5321,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -869,6 +916,7 @@ const RIG := {
 			1.918,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -941,6 +989,7 @@ const RIG := {
 			1.4803,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -1013,6 +1062,7 @@ const RIG := {
 			1.6075,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -1085,6 +1135,16 @@ const RIG := {
 			1.4202,
 			0.0
 		],
+		"boot": {
+			"floor": 0.5,
+			"hinge": [
+				-1.5333,
+				1.38,
+				0.0
+			],
+			"top": false,
+			"x": -1.7
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -1157,6 +1217,7 @@ const RIG := {
 			1.3994,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [
@@ -1229,6 +1290,16 @@ const RIG := {
 			1.3654,
 			0.0
 		],
+		"boot": {
+			"floor": 0.43,
+			"hinge": [
+				-1.52,
+				1.0217,
+				0.0
+			],
+			"top": true,
+			"x": -1.824
+		},
 		"bumpers": [
 			{
 				"at": [
@@ -1301,6 +1372,7 @@ const RIG := {
 			1.6354,
 			0.0
 		],
+		"boot": null,
 		"bumpers": [
 			{
 				"at": [

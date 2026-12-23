@@ -422,6 +422,14 @@ func behind(y: float, z := 0.0) -> float:
 	return _depth(y, z, Vector3(-1, 0, 0))
 
 
+## Quelque chose a changé dans son dos (sac de butin) : les places se mesurent à nouveau.
+func refit() -> void:
+	_places.clear()
+	for k: String in _slot_ids:
+		_slot_ids[k] = "?"
+	_dress()
+
+
 func _depth(y: float, z: float, way: Vector3) -> float:
 	var key := "%.2f|%.2f|%d" % [y, absf(z), int(way.x)]
 	if not _places.has(key):

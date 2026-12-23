@@ -52,10 +52,10 @@ def citadine():
 	c.patch("chrome", 0.0, 0.552, 0.05, 0.026, pair=False, thick=0.014)
 	c.patch("light_rear", 0.46, 0.52, 0.036, 0.07, -1, 3, rim="chrome", rim_r=0.006)
 	# Capot moteur à l'arrière : joint, ouïes, éclairage de plaque.
-	c.groove(front([(0.3, 0.84), (0.37, 0.76), (0.34, 0.4)]), aft(-0.9))
+	c.set_boot(front([(0.3, 0.84), (0.37, 0.76), (0.34, 0.4)]), aft(-0.9))
 	for z in (0.74, 0.705, 0.67):
-		c.seam([(0.07, z), (0.25, z)], 0.009, "trim", view="rear", both_sides="mirror")
-	c.patch("chrome", 0.0, 0.62, 0.05, 0.022, -1, 3, pair=False)
+		c.seam([(0.07, z), (0.25, z)], 0.009, "trim", view="rear", both_sides="mirror", part="boot")
+	c.patch("chrome", 0.0, 0.62, 0.05, 0.022, -1, 3, pair=False, part="boot")
 	# Toit ouvrant en toile.
 	c.seam([(0.17, 0.0), (0.16, 0.36), (-0.52, 0.36), (-0.54, 0.0), (-0.52, -0.36), (0.16, -0.36)], 0.012, "trim", view="top", closed=True)
 	c.bumper(0, 0.33, 0.032, 0.022, 0.025, guards=(0.3,), guard_h=0.055, plate_z=None)
@@ -200,7 +200,7 @@ def berline():
 	c.window(front([(0.48, 1.34, .08), (0.62, 1.0, .06)]), fore(0.4), "chrome", 0.01)
 	c.window(front([(0.46, 1.33, .08), (0.58, 1.01, .06)]), aft(-0.8), "chrome", 0.01)
 	c.groove(side([(-0.22, 0.34, .05), (-0.22, 1.395, .05), (-0.84, 1.36, .1), (-1.12, 0.94, .08), (-0.98, 0.66, .2), (-0.86, 0.34, .06)]), SIDE)
-	c.groove(top([(-1.45, 0.62, .08), (-2.22, 0.6, .06)]), lambda p: 0.7 - p[..., 2])
+	c.set_boot(top([(-1.45, 0.62, .08), (-2.22, 0.6, .06)]), lambda p: 0.7 - p[..., 2])
 	# Phares en trapèze qui remontent vers l'extérieur, calandre fine.
 	c.patch("trim", 0.0, 0.62, 0.42, 0.085, 1, 6, 0.002, 0.006, rim="chrome", rim_r=0.01, pair=False, seg=24)
 	for z in np.linspace(0.565, 0.675, 4):
@@ -237,7 +237,7 @@ def taxi():
 	c.window(front([(0.46, 1.28, .1), (0.63, 0.98, .08)]), fore(0.4), "trim", 0.01)
 	c.window(front([(0.44, 1.28, .1), (0.6, 1.02, .08)]), aft(-0.85), "trim", 0.01)
 	c.groove(side([(-0.24, 0.32, .05), (-0.24, 1.32, .05), (-0.92, 1.28, .12), (-1.26, 0.97, .08), (-1.08, 0.68, .2), (-0.92, 0.32, .06)]), SIDE)
-	c.groove(top([(-1.7, 0.62, .1), (-2.2, 0.58, .06)]), lambda p: 0.72 - p[..., 2])
+	c.set_boot(top([(-1.52, 0.6, .1), (-2.14, 0.56, .06)]), lambda p: 0.72 - p[..., 2])
 	c.patch("light_front", 0.56, 0.6, 0.19, 0.055, 1, 3, 0.004, 0.016, rim="trim", rim_r=0.007, tilt=6)
 	c.patch("light_turn", 0.73, 0.625, 0.035, 0.04, 1, 3, 0.012, 0.012, tilt=10)
 	c.patch("trim", 0.0, 0.575, 0.27, 0.036, 1, 4, 0.002, 0.006, rim="chrome", rim_r=0.008, pair=False)
@@ -311,11 +311,11 @@ def camionnette():
 	c.set_hood([(2.06, 0, .01), (2.02, 0.36, .1), (1.24, 0.5, .08), (1.22, 0, .01)], 0.92)
 	c.window(side([(1.0, 1.36, .03), (0.93, 1.85, .05), (0.4, 1.87, .05), (0.4, 1.36, .04)]), SIDE, "trim", 0.009, door=True)
 	c.window(front([(0.78, 1.96, .07), (0.86, 1.36, .06)]), fore(0.8), "trim", 0.014)
-	c.window(front([(0.62, 1.95, .06), (0.64, 1.5, .06)]), aft(-1.8), "trim", 0.012)
+	c.window(front([(0.62, 1.95, .06), (0.64, 1.5, .06)]), aft(-1.8), "trim", 0.012, part="boot")
 	c.seam([(0, 1.36), (0, 1.96)], 0.016, "trim", view="front")
 	c.groove(side([(0.12, 0.44, .04), (0.12, 1.97, .06), (-0.72, 1.97, .06), (-0.72, 0.44, .04)]), SIDE)
-	c.groove(front([(0.84, 2.1, .06), (0.88, 1.2, .04), (0.86, 0.5, .04)]), aft(-1.8))
-	c.seam([(0, 0.5), (0, 1.48)], 0.007, "line", view="rear")
+	c.set_boot(front([(0.84, 2.1, .06), (0.87, 1.16, .06), (0.785, 0.96, .06), (0.78, 0.5, .04)]), aft(-1.8))
+	c.add("chrome", slim((-2.145, 0, 0.98), (0.018, 0.1, 0.022), 0.014, 60), part="boot")
 	for z in (0.8, 1.3, 1.9):
 		c.pair("chrome", slim((-2.1, 0.9, z), (0.02, 0.05, 0.03), 0.012, 50))
 	# Museau : calandre à barrettes, gros yeux sur les ailes.
@@ -392,7 +392,7 @@ def cabriolet():
 	c.shut = False
 	c.set_door([(0.52, 0.32, .06), (0.56, 0.95, .02), (-0.42, 0.95, .02), (-0.4, 0.32, .08)])
 	c.set_hood([(1.96, 0, .01), (1.86, 0.36, .2), (0.72, 0.56, .1), (0.68, 0, .01)], 0.5)
-	c.groove(top([(-1.0, 0.46, .1), (-1.95, 0.3, .12)]), lambda p: 0.5 - p[..., 2])
+	c.set_boot(top([(-1.0, 0.46, .1), (-1.95, 0.3, .12)]), lambda p: 0.5 - p[..., 2])
 	# Pare-brise cintré dans son cadre chromé.
 	ys = np.linspace(-0.62, 0.62, 13)
 	foot = np.stack([0.62 - 0.32 * np.abs(ys / 0.62) ** 2.2, ys, np.full(13, 0.86)], -1)
@@ -437,14 +437,14 @@ def police():
 	c.window(side([(-0.3, 1.015, .03), (-0.3, 1.33, .04), (-0.96, 1.31, .06), (-1.0, 1.05, .04)]), SIDE, "trim", 0.007)
 	c.window(side([(-1.1, 1.06, .03), (-1.07, 1.3, .05), (-1.34, 1.28, .05), (-1.52, 1.1, .05)]), SIDE, "trim", 0.007)
 	c.window(front([(0.48, 1.35, .1), (0.66, 1.02, .08)]), fore(0.4), "trim", 0.01)
-	c.window(front([(0.48, 1.31, .08), (0.58, 1.08, .08)]), aft(-1.6), "trim", 0.01)
+	c.window(front([(0.48, 1.31, .08), (0.58, 1.08, .08)]), aft(-1.6), "trim", 0.01, part="boot")
 	c.groove(side([(-0.26, 0.32, .05), (-0.26, 1.385, .05), (-1.0, 1.36, .06), (-1.06, 0.9, .2), (-0.94, 0.32, .06)]), SIDE)
-	c.groove(front([(0.58, 1.38, .08), (0.68, 1.0, .08), (0.6, 0.6, .08)]), aft(-1.6))
+	c.set_boot(front([(0.58, 1.38, .08), (0.68, 1.0, .08), (0.6, 0.6, .08)]), aft(-1.6))
 	c.patch("light_front", 0.6, 0.66, 0.17, 0.062, 1, 2.8, 0.004, 0.018, rim="trim", rim_r=0.008, tilt=16)
 	c.patch("trim", 0.0, 0.58, 0.3, 0.05, 1, 4, 0.002, 0.006, rim="chrome", rim_r=0.009, pair=False)
 	c.patch("trim", 0.0, 0.32, 0.46, 0.07, 1, 5, 0.002, 0.004, pair=False)
 	c.patch("trim", 0.68, 0.36, 0.06, 0.05, 1, 2.6, 0.002, 0.004)
-	c.patch("light_rear", 0.62, 0.84, 0.12, 0.07, -1, 3, 0.006, 0.014, rim="trim", rim_r=0.006, tilt=8)
+	c.patch("light_rear", 0.62, 0.84, 0.12, 0.07, -1, 3, 0.006, 0.014, rim="trim", rim_r=0.006, tilt=8, part="boot")
 	c.bumper(0, 0.45, 0.03, 0.014, -0.004, mat="trim", wrap=0.84, back=0.3)
 	c.bumper(1, 0.48, 0.04, 0.016, -0.004, mat="trim", wrap=0.84, back=0.3)
 	# Bandes : bleu sur le flanc, rouge en travers.

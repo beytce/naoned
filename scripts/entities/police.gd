@@ -376,6 +376,12 @@ func _look(player: Player) -> void:
 		var sees := o.pos2.distance_to(target) < RULES.POLICE_SIGHT * sight and can_see(o.pos2, target)
 		if sees and stars > 0 and not o.get_meta("sees", false):
 			o.say(o.pick_line(LINES.spot), 1.6)
+		# Il prévient les autres, une fois par poursuite (étape 40, affichage : HandWork).
+		if stars <= 0:
+			o.remove_meta("told")
+		elif sees and not o.has_meta("told"):
+			o.set_meta("told", true)
+			o.set_meta("radio", true)
 		o.set_meta("sees", sees)
 		if sees:
 			seen = true
@@ -673,6 +679,9 @@ func _deploy(u: Dictionary) -> void:
 		o.state = Npc.State.CHASE
 		o.facing = (s - v.pos2).angle()
 		o.set_meta("unit", u)
+		# Il sort par la portière la plus proche (étape 40, affichage : HandWork).
+		o.set_meta("out_of", v)
+		v.open_door(0 if (s - v.pos2).dot(left) > 0.0 else 1, true)
 		u.crew.append(o)
 		placed += 1
 	u.aboard = 0
@@ -684,6 +693,7 @@ func _deploy(u: Dictionary) -> void:
 func _board(o: Npc, u: Dictionary) -> void:
 	u.crew.erase(o)
 	u.aboard += 1
+	(u.v as Vehicle).open_door(0 if (u.v as Vehicle).to_local2(o.pos2).y < 0.0 else 1, true)
 	npcs.npcs.erase(o)
 	o.queue_free()
 	if u.crew.is_empty():

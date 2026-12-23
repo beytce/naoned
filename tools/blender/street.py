@@ -765,15 +765,20 @@ def vault_door():
 	for k in range(10):
 		a = k * math.tau / 10
 		b.add(disc(1.4 + math.cos(a) * r * 0.9, -0.18, 1.25 + math.sin(a) * r * 0.9, 0.05, 0.04, 10, "y"), "metal", solid(STEEL_DARK))
-	# Volant à trois branches.
-	b.add(disc(1.4, -0.22, 1.25, 0.1, 0.08, 16, "y"), "metal", solid(GOLD))
-	for k in range(3):
-		a = k * math.tau / 3 + 0.3
-		b.add(tube((1.4, -0.24, 1.25), (1.4 + math.cos(a) * 0.38, -0.24, 1.25 + math.sin(a) * 0.38), 0.025, 6), "metal", solid(GOLD))
-		b.add(bead((1.4 + math.cos(a) * 0.4, -0.24, 1.25 + math.sin(a) * 0.4), 0.04), "metal", solid(GOLD))
 	# Gonds.
 	for z in (0.6, 1.9):
 		b.add(cyl(0.07, 0.07, 0.3, z - 0.15, 10, 0.1, 0.0), "metal", solid(STEEL_DARK))
+	return b.finish()
+
+
+def vault_wheel():
+	"""Volant du coffre, à part : il tourne avant que la porte ne parte. Origine : son axe, face à -y."""
+	b = Builder("vault_wheel_0", 152, smooth_angle=0.6)
+	b.add(disc(0, -0.02, 0, 0.1, 0.1, 16, "y"), "metal", solid(GOLD))
+	for k in range(5):
+		a = k * math.tau / 5 + 0.3
+		b.add(tube((0, -0.04, 0), (math.cos(a) * 0.38, -0.04, math.sin(a) * 0.38), 0.026, 6), "metal", solid(GOLD))
+		b.add(bead((math.cos(a) * 0.4, -0.04, math.sin(a) * 0.4), 0.045), "metal", solid(GOLD))
 	return b.finish()
 
 
@@ -1102,6 +1107,7 @@ def main():
 	bank_counter()
 	lockers()
 	vault_door()
+	vault_wheel()
 	staff_door()
 	gate()
 	cash()

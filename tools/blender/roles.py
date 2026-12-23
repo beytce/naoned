@@ -268,6 +268,18 @@ def things():
 	# Liasse de billets, un peu en éventail.
 	notes = [box((0.03 + 0.004 * i, 0.0, -0.02 + 0.011 * i), (0.062, 0.034, 0.004), 0.003, rot("z", -9 + 9 * i)) for i in range(3)]
 	put("notes_0", [("note", S(union(*notes), 300, 0.12, 0.007)), ("band", S(box((0.03, 0, -0.009), (0.012, 0.038, 0.0195), 0.004), 90, 0.12, 0.008))], dist=0.1, strength=0.6)
+	# Pied-de-biche : la main tient le milieu, le bec part vers l'avant.
+	bar = union(*[cone(a, b, 0.017, 0.017) for a, b in (((-0.2, 0, 0.0), (0.2, 0, 0.0)), ((0.2, 0, 0.0), (0.262, 0, 0.03)), ((-0.2, 0, 0.0), (-0.235, 0, 0.05)))],
+		box((0.285, 0, 0.044), (0.034, 0.026, 0.008), 0.006, rot("y", -26)), k=0.012)
+	put("crowbar_0", [("shiny", sculpt(bar, (-0.3, -0.06, -0.06), (0.36, 0.06, 0.12), 0.0075, 420)),
+		("band", sculpt(cone((-0.09, 0, 0), (0.05, 0, 0), 0.024, 0.024), (-0.14, -0.05, -0.05), (0.1, 0.05, 0.05), 0.008, 120))], dist=0.1, strength=0.5)
+	# Sac de butin, en travers du bas du dos (origine : au milieu, contre le dos ; il s'épaissit vers -x) et sa sangle.
+	sack = bump(union(ellipsoid((-0.115, 0, 0), (0.125, 0.25, 0.115)), ellipsoid((-0.1, 0.17, -0.01), (0.1, 0.1, 0.1)), ellipsoid((-0.1, -0.17, -0.01), (0.1, 0.1, 0.1)), k=0.07),
+		lambda p: 0.007 * np.sin(p[..., 1] * 34 + p[..., 2] * 22) * np.cos(p[..., 2] * 30))
+	L = (-0.34, -0.36, -0.2)
+	put("lootbag_0", [("canvas", sculpt(sack, L, (0.08, 0.36, 0.2), 0.013, 1300)),
+		("leather", sculpt(union(both(shell(sack, -0.006, 0.008), lambda p: np.abs(np.abs(p[..., 1]) - 0.105) - 0.02, 0.006),
+			ellipsoid((-0.13, 0, 0.128), (0.02, 0.06, 0.016)), k=0.004), L, (0.08, 0.36, 0.2), 0.0105, 520))], dist=0.2, strength=0.8)
 	# Sachet de papier, le haut roulé.
 	bag = union(box((0.03, 0, -0.085), (0.052, 0.04, 0.075), 0.02), box((0.03, 0, 0.0), (0.056, 0.026, 0.016), 0.012), k=0.012)
 	put("paperbag_0", [("paper", S(bag, 420, 0.2)), ("band", S(both(shell(box((0.03, 0, -0.085), (0.052, 0.04, 0.075), 0.02), -0.004, 0.004), lambda p: np.abs(p[..., 2] + 0.09) - 0.02, 0.004), 260, 0.2))], dist=0.12, strength=0.7)

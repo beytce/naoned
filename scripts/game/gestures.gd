@@ -283,6 +283,7 @@ func _board_step(delta: float) -> void:
 					p.model.shadow.visible = true
 				var v := car
 				g._enter(v)
+				v.model.settle(-1.0 if side == 0 else 1.0)
 				if not doors:
 					stop()
 				else:
@@ -416,6 +417,7 @@ func _out(jump: bool) -> void:
 	if doors and jump:
 		v.open_door(side)
 	g._exit_vehicle()
+	v.model.settle(-0.6 if side == 0 else 0.6, -0.26)
 	if not jump and not g.world.blocked(at, 0.3) and side_is_near(at):
 		p.pos2 = at
 	_stood = p.pos2

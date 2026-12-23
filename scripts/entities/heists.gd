@@ -1102,7 +1102,7 @@ func _work(delta: float, player: Player, events: Array) -> void:
 				l.taken = true
 			version += 1
 			_taken(site)
-			events.append({"kind": "loot", "value": got})
+			events.append({"kind": "loot", "value": got, "pos": l.pos, "what": l.kind})
 			events.append({"kind": "sound", "name": "buy", "db": -8.0})
 			if int(l.value) > 0:
 				events.append({"kind": "toast", "text": "Sac plein ! Il reste %d € ici." % int(l.value), "time": 2.5})
@@ -1159,7 +1159,7 @@ func _emptied(site: Dictionary, sc: Dictionary, player: Player, events: Array) -
 	sc.value = int(sc.value) - got
 	_taken(site)
 	if got > 0:
-		events.append({"kind": "loot", "value": got})
+		events.append({"kind": "loot", "value": got, "pos": (sc.rect as Rect2).get_center(), "what": "jewels"})
 	elif int(sc.value) > 0:
 		events.append({"kind": "toast", "text": "Ton sac est plein !", "time": 2.0})
 

@@ -431,7 +431,7 @@ class Car:
 		self.main_mat = "paint"
 		self.shut = True
 		self.budget = 2000
-		self.door = self.hood = None
+		self.door = self.hood = self.boot = None
 		# Battants coulissants du côté droit (bus) : contours vus de côté.
 		self.leaves = []
 		self.bar_x = -0.15
@@ -439,8 +439,8 @@ class Car:
 		# Autres teintes ou matières de la caisse : [(matériau, champ)] ; cabin : longueur de l'habitacle (doublée).
 		self.tones = []
 		self.cabin = (-L / 2 + 0.2, 0.8)
-		self.bits = {"": [], "door_0": [], "door_1": [], "hood": [], "bumper_0": [], "bumper_1": [], "leaf_0": [], "leaf_1": []}
-		self.rig = {"doors": [], "bumpers": [], "hood": None, "length": L, "width": W}
+		self.bits = {"": [], "door_0": [], "door_1": [], "hood": [], "boot": [], "bumper_0": [], "bumper_1": [], "leaf_0": [], "leaf_1": []}
+		self.rig = {"doors": [], "bumpers": [], "hood": None, "boot": None, "length": L, "width": W}
 		self.tracks = track if isinstance(track, tuple) else (track, track)
 		self.track = self.tracks[0]
 		self.lo, self.hi = V(-L / 2 - 0.12, -W / 2 - 0.12, 0.04), V(L / 2 + 0.12, W / 2 + 0.12, 2.6)
@@ -524,7 +524,7 @@ class Car:
 		elif s == 0:
 			self.pair("glass", m, "door" if door else "")
 		else:
-			self.add("glass", m)
+			self.add("glass", m, part=part)
 
 	# — Traits et bandes —
 	def seam(self, pts, r=0.005, mat="line", closed=False, view="side", part="", both_sides=True):
@@ -633,6 +633,18 @@ class Car:
 		f = top(pts, r)
 		self.hood = {"f": f, "z": z, "x": float(f.poly[:, 0].min())}
 
+	def set_boot(self, flat, where):
+		"""Coffre ou hayon qui s'ouvre pour de bon : couvercle vu de dessus (charnière devant) ou hayon vu de l'arrière
+		(charnière en haut)."""
+		on_top = flat.axes == (0, 1)
+		if on_top:
+			x = float(flat.poly[:, 0].max())
+			hinge = (x, float(self.at_top(x - 0.03, 0.0)[2]))
+		else:
+			z = float(flat.poly[:, 1].max())
+			hinge = (float(self.at_end(0.0, z - 0.02, -1)[0]), z)
+		self.boot = {"f": flat, "where": where, "hinge": hinge, "top": on_top}
+
 	def backing(self, flat, where):
 		"""Feuillure sombre derrière un joint : on ne voit jamais le jour à travers."""
 		c = _dense(np.concatenate([flat.poly, flat.poly[:1]]), 0.16)[:-1]
@@ -702,6 +714,8 @@ class Car:
 			lines.append(both(f, lambda p: 0.22 + p[..., 1]))
 		if self.hood:
 			lines.append(both(self.hood["f"], lambda p: self.hood["z"] - p[..., 2]))
+		if self.boot:
+			lines.append(both(self.boot["f"], self.boot["where"]))
 		for ax, rr in zip(self.axles, self.arch if isinstance(self.arch, (tuple, list)) else (self.arch,) * 2):
 			lines.append(lambda p, ax=ax, rr=rr: both(lambda q: np.hypot(q[..., 0] - ax, np.maximum(q[..., 2] - self.r, 0)) - self.r - rr, lambda q: min(self.tracks) - 0.19 - np.abs(q[..., 1]))(p))
 		near = lambda p: np.min(np.abs(np.stack([l(p) for l in lines])), 0)
@@ -709,7 +723,9 @@ class Car:
 			skin = refine(skin, B, lim, nr)
 			skin.v = skin.v - gradient(B, skin.v) * np.clip(B(skin.v), -0.02, 0.02)[:, None]
 		skin.n = gradient(B, skin.v, 0.007)
-		cab = lambda p: np.where((p[..., 0] > self.cabin[0]) & (p[..., 0] < self.cabin[1]) & (p[..., 2] > self.sill + 0.05), -1.0, 1.0)
+		# Doublure : l'habitacle, et le coffre quand il s'ouvre (on voit dedans).
+		tail = self.boot["hinge"][0] + 0.35 if self.boot else -99.0
+		cab = lambda p: np.where(((p[..., 0] > self.cabin[0]) & (p[..., 0] < self.cabin[1]) | (p[..., 0] < tail)) & (p[..., 2] > self.sill + 0.05), -1.0, 1.0)
 		all_ = lambda p: np.full(p.shape[:-1], -1.0)
 		wells = []
 		for i, ax in enumerate(self.axles):
@@ -759,6 +775,21 @@ class Car:
 			top_z = float(self.at_top(x1 - 0.1, 0.0)[2])
 			self.add("trim", slim(((x0 + x1) / 2, 0, top_z - 0.24), ((x1 - x0) / 2 - 0.06, max(0.2, xs[:, 1].max() - 0.16), 0.08), 0.03, 80, 0.04))
 			self.add("chrome", slim(((x0 + x1) / 2 - 0.05, 0, top_z - 0.15), (0.13, 0.13, 0.03), 0.025, 60))
+		if self.boot:
+			bz = both(self.boot["f"], self.boot["where"])
+			a, skin2 = split(skin, grow(bz, 0.005), B)
+			skin = skin2
+			lid = split(a, grow(bz, -0.003), B)[0]
+			for mat, field in self.tones:
+				q, lid = split(lid, field, B)
+				if len(q.f):
+					self.bits["boot"].insert(0, (mat, thick(lighten(q, 260, B), T, all_)))
+			self.bits["boot"].insert(0, (self.hood_mat, thick(lighten(lid, 420, B), T, all_)))
+			# Plancher du coffre, sombre.
+			x0, x1 = -self.L / 2 + 0.1, max(self.boot["hinge"][0], -self.L / 2 + 0.7) + 0.05
+			w, z = max(0.3, float(self.at_side(x0 + 0.25, self.sill + 0.3)[1]) - 0.07), self.sill + (0.2 if self.boot["top"] else 0.28)
+			self.add("interior", slim(((x0 + x1) / 2, 0, z), ((x1 - x0) / 2, w, 0.02), 0.012, 60, 0.03))
+			self.rig["boot"] = {"hinge": g(self.boot["hinge"][0], 0, self.boot["hinge"][1]), "top": self.boot["top"], "floor": round(z + 0.02, 3), "x": round((x0 + x1) / 2, 3)}
 		for mat, field in self.tones:
 			a, skin = split(skin, field, B)
 			self.bits[""].insert(0, (mat, thick(lighten(a, max(200, self.budget * len(a.f) / max(1, len(a.f) + len(skin.f))), B), T, cab)))
@@ -831,6 +862,11 @@ class Car:
 				m.moved(-hx, 0, -hz)
 			self.rig["hood"] = {"hinge": g(hx, 0, hz)}
 			export(n + "_hood", self.bits["hood"])
+		if self.boot:
+			hx, hz = self.boot["hinge"]
+			for _, m in self.bits["boot"]:
+				m.moved(-hx, 0, -hz)
+			export(n + "_boot", self.bits["boot"])
 		for k in (0, 1):
 			b = self.bits["bumper_%d" % k]
 			if b:
