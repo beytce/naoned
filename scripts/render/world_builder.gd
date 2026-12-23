@@ -2186,7 +2186,8 @@ func _furnish(f: Dictionary, model: String, toward: Vector2, paint := {}) -> Vec
 
 
 ## Devanture d'une boutique sur le mur de la porte, et un étage d'habitation au-dessus.
-func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color) -> void:
+## panes : reçoit les vitres qui éclairent (rue témoin).
+func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color, panes: MeshKit) -> void:
 	var side: String = d.door.side
 	var horizontal := side == "s" or side == "n"
 	var length: float = d.w if horizontal else d.h
@@ -2233,11 +2234,14 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 		slab.call(mid, 0.04, CURB, t1 - t0, 0.55, 0.12, frame, 0.03)
 		# Rue témoin (étape 39) : la boutique est éclairée même en plein jour, le verre a la couleur de ses lampes.
 		var lit_up := Refit.witness(Vector2(d.x, d.y))
-		fk.glow = 1.0 if lit_up else 0.0
-		slab.call(mid, 0.03, CURB + 0.55, t1 - t0, 1.95, 0.05, Color("#ffd58a") if lit_up else C.WINDOW_GLASS.lightened(0.08), 0.0)
-		fk.glow = 0.0
 		if lit_up:
+			var glass: Vector2 = at.call(mid, 0.03)
+			panes.box(glass.x, CURB + 0.55, glass.y, t1 - t0 if horizontal else 0.05, 1.95, 0.05 if horizontal else t1 - t0, Color("#ffcf80"), 0.0)
+			var spill: Vector2 = at.call(mid, 1.6)
+			_light(Vector3(spill.x, CURB + 1.7, spill.y), "shop")
 			_window_goods(slab, t0, t1, h_goods + int(t0 * 10.0))
+		else:
+			slab.call(mid, 0.03, CURB + 0.55, t1 - t0, 1.95, 0.05, C.WINDOW_GLASS.lightened(0.08), 0.0)
 		slab.call(mid, 0.05, CURB + 2.45, t1 - t0 + 0.1, 0.12, 0.1, frame, 0.03)
 		var n := maxi(1, roundi((t1 - t0) / 1.3))
 		for k in n + 1:
@@ -2445,7 +2449,8 @@ func _interior(it: Dictionary) -> Dictionary:
 	fade.add_child(lintel)
 	# Devanture, store, enseigne, étage d'habitation et toit : un maillage qui s'efface avec la façade.
 	var fk := MeshKit.new()
-	_shopfront(fk, d, wall_color, roof_color)
+	var panes := MeshKit.new()
+	_shopfront(fk, d, wall_color, roof_color, panes)
 	var front := MeshInstance3D.new()
 	front.layers = Rooms.DECOR_LAYER
 	front.mesh = fk.build()
@@ -2457,6 +2462,21 @@ func _interior(it: Dictionary) -> Dictionary:
 	mats.append(vm)
 	front.material_override = vm
 	fade.add_child(front)
+	if not panes.is_empty():
+		# Les lampes de la boutique, vues à travers la vitre : discrètes le jour, le point clair de la rue la nuit.
+		var lit_glass := MeshInstance3D.new()
+		lit_glass.layers = Rooms.DECOR_LAYER
+		lit_glass.mesh = panes.build()
+		var gm := StandardMaterial3D.new()
+		gm.vertex_color_use_as_albedo = true
+		gm.roughness = 0.5
+		gm.emission_enabled = true
+		gm.emission = Color(1.0, 0.68, 0.3)
+		gm.emission_energy_multiplier = 0.55
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+		mats.append(gm)
+		lit_glass.material_override = gm
+		fade.add_child(lit_glass)
 	if d.has("sign"):
 		var out_dir: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[door_side]
 		var label := Label3D.new()
