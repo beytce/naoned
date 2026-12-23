@@ -9,14 +9,31 @@ var p: Player
 var out := ""
 var n := 0
 var every := 1
+var alone: Array[Npc] = []
 
 
 func _initialize() -> void:
 	_run()
 
 
+## Pas de circulation pendant la prise : les voitures qui arrivent repartent.
+func _hold_traffic() -> void:
+	for d: Dictionary in g.traffic.drivers.duplicate():
+		var v: Vehicle = d.v
+		if v.pos2.distance_to(p.pos2) < 60.0 and not v.id.begins_with("film"):
+			g.traffic.release(v)
+			g._remove_vehicle(v)
+	if not alone.is_empty():
+		# Scène de tir : personne d'autre que le témoin, sinon il viserait la terrasse.
+		for q: Npc in g.npcs.npcs:
+			if not alone.has(q) and q.state != Npc.State.FIXED and q.pos2.distance_to(p.pos2) < 50.0:
+				q.pos2 += Vector2(0, 90)
+				q.state = Npc.State.FIXED
+
+
 func shoot(frames: int) -> void:
 	for i in frames:
+		_hold_traffic()
 		var on := n % every == 0
 		RenderingServer.render_loop_enabled = on
 		await process_frame
@@ -97,7 +114,8 @@ func _run() -> void:
 			g._remove_vehicle(v)
 	# La place est libre : seuls les figurants de la scène, et la terrasse au fond.
 	for q: Npc in g.npcs.npcs:
-		if q.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT] and q.pos2.distance_to(p.pos2) < 60.0 and q.pos2.y > 81.0:
+		var far: bool = args[1] == "tirer" and q.state != Npc.State.FIXED
+		if (far or q.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT]) and q.pos2.distance_to(p.pos2) < 60.0 and (far or q.pos2.y > 81.0):
 			q.pos2 += Vector2(0, -60) if q.pos2.y < 60.0 else Vector2(0, 60)
 			q.state = Npc.State.WALK
 	match args[1]:
@@ -169,20 +187,35 @@ func _guns(_door: Dictionary) -> void:
 	p.give_weapon("pistol", 24)
 	p.weapon = "fists"
 	put(ROAD + Vector2(0, 1.0), 0.0)
-	var target := walker(0, ROAD + Vector2(9.0, -0.5), PI)
-	var seen := walker(1, ROAD + Vector2(-6.5, -2.2), 0.2)
-	seen.set_meta("brave", false)
-	await _settle()
+	var seen := walker(1, ROAD + Vector2(-5.8, -1.6), 0.2)
+	seen.brave = false
+	var target := walker(2, ROAD + Vector2(3.8, 0.4), PI)
+	target.brave = false
+	alone = [seen, target]
+	RenderingServer.render_loop_enabled = false
+	for i in 50:
+		await process_frame
+	# Remis en place juste avant la prise : le jeu a pu l'envoyer ailleurs entre-temps.
+	target.pos2 = ROAD + Vector2(3.8, 0.4)
+	target.facing = PI
+	target.state = Npc.State.IDLE
+	target.timer = 30.0
+	target.glide.snap(target.pos2, PI)
+	await _settle(2)
 	await press("weapon_prev")
 	await shoot(18)
-	target.timer = 30.0
 	Input.action_press("aim")
 	await shoot(14)
 	Input.action_press("attack")
-	await shoot(50)
+	await until(func() -> bool: return not target.alive, 40)
 	Input.action_release("attack")
-	await shoot(6)
 	Input.action_release("aim")
+	await shoot(8)
+	# Il se tourne vers nous et vide son chargeur : le rechargement se voit de face.
+	push(0.75, 0.66)
+	await shoot(8)
+	push(0, 0)
+	await shoot(4)
 	Input.action_press("attack")
 	await until(func() -> bool: return int(p.ammo.pistol) <= 11, 150)
 	Input.action_release("attack")

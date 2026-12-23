@@ -687,7 +687,8 @@ func _test_combat() -> void:
 	shy.brave = false
 	npcs.hurt(shy, 9, shy.pos2 + Vector2(1, 0))
 	check(shy.state == Npc.State.FLEE, "un passant peureux s'enfuit")
-	var tough: Npc = npcs.npcs[2]
+	# (Un passant debout : celui qui est assis retourne d'abord à son banc.)
+	var tough: Npc = npcs.npcs.filter(func(q: Npc) -> bool: return q != shy and q.alive and q.state == Npc.State.WALK)[0]
 	tough.brave = true
 	# En terrain dégagé : là où le hasard l'avait mis, un mur pouvait le séparer du joueur.
 	tough.pos2 = nf + Vector2(1, 10.2)

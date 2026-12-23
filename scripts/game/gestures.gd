@@ -539,6 +539,7 @@ func _cuff_step(delta: float) -> void:
 	if off.length() < APART:
 		var way := off.normalized() if off.length() > 0.05 else back.orthogonal()
 		straight = p.pos2 + way * APART
+	straight = _officer.pos2.move_toward(straight, 4.5 * delta)
 	var moved := straight - _officer.pos2
 	_officer.pos2 = straight
 	_officer.vel2 = moved / maxf(delta, 0.001) if k < 0.98 else Vector2.ZERO

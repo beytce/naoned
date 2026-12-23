@@ -436,9 +436,17 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 		var spot := player_at + Vector2.from_angle(slot) * 4.5
 		if not world.blocked(spot, 0.4):
 			target = spot
+	var close := 0.9 if not car else 2.0
+	if sees and not car and player.stun_time > 0.0:
+		# Suspect à terre : il se met à côté de lui, sans lui marcher dessus (toujours à portée d'arrestation).
+		var along := Vector2.from_angle(player.facing)
+		var flank := along.orthogonal() * (1.0 if (o.pos2 - player_at).dot(along.orthogonal()) >= 0.0 else -1.0)
+		var beside := player_at + flank * 1.3 - along * 0.4
+		if not world.blocked(beside, 0.35):
+			target = beside
+			close = 0.25
 	var dist := o.pos2.distance_to(target)
 	var want := Vector2.ZERO
-	var close := 0.9 if not car else 2.0
 	if dist > close:
 		want = _toward(o, target)
 	var speed := RULES.OFFICER_SPEED if dist > 3.0 else 2.6
