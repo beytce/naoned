@@ -314,7 +314,7 @@ func _edges(poly: PackedVector2Array, u: Vector2, v: Vector2, edge: String) -> v
 			var p1 := a + d * e + n * 0.8
 			if _wall_ok(p0, p1):
 				zone.walls.append({"ax": snappedf(p0.x, 0.01), "ay": snappedf(p0.y, 0.01), "bx": snappedf(p1.x, 0.01), "by": snappedf(p1.y, 0.01),
-					"h": 0.75 if kind == "drystone" else 1.5, "kind": kind})
+					"h": 0.75 if kind == "drystone" else BlockFill.GARDEN_WALL, "kind": kind})
 			s = e + rng.randf_range(3.5, 6.0)
 
 

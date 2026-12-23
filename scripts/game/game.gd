@@ -310,12 +310,14 @@ func _ready() -> void:
 		_close_menu()
 		_open_title())
 	shop = ShopMenu.new()
+	shop.heists = heists
 	add_child(shop)
 	shop.closed.connect(_close_shop)
 	shop.buy.connect(_buy)
 	shop.reclaim.connect(_reclaim)
 	shop.sell_loot.connect(_sell_loot)
 	shop.buy_tool.connect(_buy_tool)
+	shop.buy_tip.connect(_buy_tip)
 	shop.stash.connect(_stash)
 	shop.sell_crates.connect(_sell_crates)
 	shop.sell_truffles.connect(func():
@@ -363,6 +365,10 @@ func _ready() -> void:
 	phone.call_contact.connect(_phone_call)
 	phone.call_car.connect(func(id: String): money_side.call_car(id))
 	phone.guide.connect(func(id: String): money_side.guide(id))
+	phone.guide_heist.connect(func(id: String):
+		waypoint = heists.sites[id].it.door_outside
+		_route_t = 0.0
+		hud.toast("Repère posé : %s" % heists.sites[id].it.def.name, 2.5))
 	phone.abandon.connect(func():
 		_mission_events(missions.fail("Mission abandonnée.")))
 	missions.resolve = _resolve_place
@@ -392,6 +398,7 @@ func _ready() -> void:
 	parked.update(0.0, player.pos2, vehicles, true)
 	camera.snap(player.pos2)
 	camera.current = true
+	ViewFrame.seen = func(p: Vector2) -> bool: return camera.sees(p, _ground_at(p), -0.6)
 	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
@@ -532,6 +539,8 @@ func _debug_command(args: Array) -> void:
 			clock.hour = fposmod(float(parts[1]), 24.0)
 		"zoom":
 			camera.zoom = float(parts[1])
+		"zoomout":
+			Settings.cam_zoom = float(parts[1])
 		"title":
 			_open_title()
 		"aim":
@@ -540,7 +549,10 @@ func _debug_command(args: Array) -> void:
 			waypoint = Vector2(float(parts[1]), float(parts[2]))
 			_route_t = 0.0
 		"map":
+			# « map 9999 » : la carte reculée au maximum.
 			_open_map()
+			if parts.size() > 1:
+				city_map._set_span(float(parts[1]))
 		"mission":
 			_mission_events(missions.start(parts[1]))
 		"offer":
@@ -723,6 +735,17 @@ func _debug_command(args: Array) -> void:
 			l.mask_color = "#2e2f35"
 			player.set_look(l)
 			player.set_mask(true)
+		# Étape 38 : « hold 1 » tient le bouton d'action, « use » agit (gestes de casse), « tip id plan », « heat 0.5 ».
+		"hold":
+			_debug_held = parts[1] == "1"
+		"use":
+			for e in heists.act(player, _interior):
+				_heist_event(e)
+		"fence":
+			player.pos2 = npcs.npcs.filter(func(n): return n.has_meta("fence"))[0].pos2 + Vector2(1.2, 0)
+			_open_fence(npcs.npcs.filter(func(n): return n.has_meta("fence"))[0])
+		"tip":
+			heists.buy_tip(heists.sites[parts[1]], parts[2])
 		"loot":
 			player.add_loot("jewels", int(parts[1]))
 		"tpsite":
@@ -858,6 +881,35 @@ func _setup_environment() -> void:
 
 func _input(event: InputEvent) -> void:
 	Controls.note_event(event)
+	if not get_tree().paused and not _still:
+		var step := Controls.typed_zoom(event)
+		if step != 0.0:
+			_zoom_view(step)
+
+
+var _debug_held := false
+
+
+## Le joueur règle le zoom de la vue (étape 38). Le réglage est gardé d'une partie à l'autre.
+func _zoom_view(by: float) -> void:
+	if CameraRig.zoom_by(by):
+		_zoom_kept = 0.8
+
+
+var _zoom_kept := -1.0
+
+
+func _update_zoom(delta: float) -> void:
+	if Controls.just("zoom_reset") and _lock == null:
+		Settings.cam_zoom = 1.0
+		_zoom_kept = 0.8
+	var z := Controls.zoom_axis()
+	if z != 0.0 and _lock == null:
+		_zoom_view(z * delta * 6.0)
+	if _zoom_kept > 0.0:
+		_zoom_kept -= delta
+		if _zoom_kept <= 0.0:
+			Settings.save_settings()
 
 
 # ————————————————————————— Logique —————————————————————————
@@ -903,6 +955,10 @@ func _physics(delta: float) -> void:
 		_arrested(delta)
 	elif not player.alive:
 		_knocked_out(delta)
+	elif heists.touch():
+		# Un geste de casse est en cours : le bouton d'action est dans ses mains ; Rond lâche tout.
+		if Controls.just("roll") or player.stun_time > 0:
+			heists.cancel()
 	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
 	if not (menu.is_open or shop.is_open or clothes.is_open or deals.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
@@ -910,7 +966,7 @@ func _physics(delta: float) -> void:
 			_open_map()
 		elif Controls.just("phone"):
 			_open_phone()
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet():
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet() and not heists.touch():
 		_weapons_input()
 		if Controls.just("mask"):
 			_toggle_mask()
@@ -949,6 +1005,8 @@ func _physics(delta: float) -> void:
 	jobs.rider = player.vehicle
 	harbor_side.physics(delta)
 	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
+	if heists.touch():
+		move = Vector2.ZERO
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
@@ -1013,6 +1071,9 @@ func _physics(delta: float) -> void:
 		_police_event(e)
 	for e in robbery.update(delta, player, _interior):
 		_robbery_event(e)
+	var hand := heists.touch()
+	heists.hands = {"turn": Controls.move().x if hand else 0.0, "press": hand != null and Controls.just("action"),
+		"held": hand != null and (Input.is_action_pressed("action") or _debug_held)}
 	for e in heists.update(delta, player, _interior):
 		_heist_event(e)
 	_garage(delta)
@@ -1509,6 +1570,7 @@ func _update_lock() -> void:
 			_lock = null
 		var cands: Array = npcs.npcs.filter(func(n: Npc) -> bool:
 			return n.alive and n.visible and n.state != Npc.State.FIXED and n.pos2.distance_to(player.pos2) < reach \
+				and (n == _lock or ViewFrame.holds(player.pos2, n.pos2)) \
 				and world.clear_path(player.pos2, n.pos2, 0.05))
 		if _lock == null and not cands.is_empty():
 			var best_score := INF
@@ -1726,10 +1788,16 @@ func _heist_event(e: Dictionary) -> void:
 			hud.toast(e.text, float(e.get("time", 2.5)))
 		"sound":
 			sound.play(String(e.name), float(e.get("db", 0.0)))
+		"touch":
+			hud.hands.blink(bool(e.good))
+			Controls.rumble(0.9 if e.good else 0.2, 0.2 if e.good else 0.9, 0.12)
+		"scouted":
+			_save()
 		"shards":
 			effects.puff(e.pos)
 			effects.star(e.pos)
 		"loot":
+			_save.call_deferred()
 			hud.toast("+%d € de butin dans le sac (%d €)" % [int(e.value), player.loot_total()], 2.0)
 			if not _fence_told:
 				_fence_told = true
@@ -1769,6 +1837,12 @@ func _heist_status() -> String:
 	var parts := []
 	if not site.drill.is_empty():
 		parts.append("Perceuse %d %%%s" % [int(heists.drill_progress(site) * 100.0), " · coincée !" if site.drill.jammed else ""])
+	if float(site.shutter_t) >= 0.0:
+		parts.append("Rideau de fer dans %d s" % ceili(site.shutter_t))
+	elif site.shutter:
+		parts.append("Rideau baissé")
+	if not site.alarm and site.heat > 0.05:
+		parts.append("Repéré à %d %%" % int(clampf(site.heat, 0.0, 1.0) * 100.0))
 	if float(site.director_t) >= 0.0:
 		parts.append("Le directeur ouvre le coffre… %d s" % ceili(RULES.DIRECTOR_TIME - float(site.director_t)))
 	if site.power_off > 0.0:
@@ -1776,6 +1850,25 @@ func _heist_status() -> String:
 	if site.alarm:
 		parts.append("ALARME")
 	return "  ·  ".join(parts)
+
+
+## Le geste en cours au-dessus du joueur (avec ses vibrations), et la fiche du coup quand on s'approche.
+func _heist_screen() -> void:
+	var hand := heists.touch()
+	hud.hands.show_hand(hand, Controls.pad("action") if Controls.last_device == "gamepad" else "E", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
+	if hand:
+		var at := camera.unproject_position(Vector3(player.glide.pos.x, _ground_at(player.pos2) + 2.4, player.glide.pos.y))
+		hud.hands.position = (at - Vector2(hud.hands.size.x / 2.0, hud.hands.size.y + 14.0)).clamp(Vector2(8, 8), get_viewport().get_visible_rect().size - hud.hands.size)
+		var b := hand.buzz()
+		if b != Vector2.ZERO:
+			Controls.rumble(b.x, b.y, 0.08)
+	var near := {}
+	if player.vehicle == null and _interior == null and police.stars == 0 and player.alive:
+		for id: String in heists.order:
+			var site: Dictionary = heists.sites[id]
+			if player.pos2.distance_to(site.it.door_outside) < 9.0 and not money_side.eco.has(id):
+				near = heists.card(id, player)
+	hud.set_heist_card(near)
 
 
 ## Mettre ou retirer le masque. Retiré hors de vue sans avoir été reconnu : la police perd ta trace.
@@ -1829,6 +1922,17 @@ func _sell_crates() -> void:
 	sound.play("buy")
 	hud.toast("Marchandise écoulée : +%d €." % pay, 2.5)
 	shop.crates = harbor_side.offer()
+	shop.refresh(player)
+	_save()
+
+
+func _buy_tip(id: String, tip: String) -> void:
+	var price := heists.tip_price(heists.sites[id], tip)
+	if price < 0 or not player.can_pay(price):
+		return
+	player.pay(price)
+	heists.buy_tip(heists.sites[id], tip)
+	sound.play("buy")
 	shop.refresh(player)
 	_save()
 
@@ -2170,6 +2274,52 @@ func _update_route(delta: float) -> void:
 	_route = pts
 
 
+## En visant, la vue glisse vers la cible (et recule au fusil de précision) ; poursuivi, elle recule un peu.
+func _look_ahead() -> void:
+	camera.aim = Vector2.ZERO
+	camera.aim_far = 1.0
+	camera.tense = player.vehicle == null and player.alive and (police.stars > 0 or not _threats.is_empty())
+	if player.vehicle or not player.alive or not (Input.is_action_pressed("aim") or _debug_aim):
+		return
+	var w: Dictionary = WEAPONS[player.weapon]
+	if w.kind != "gun":
+		return
+	var reach: float = float(w.range)
+	if w.get("sniper", false):
+		camera.aim_far = 1.7
+		reach *= 0.75
+	camera.aim = (_lock.pos2 - player.pos2) * 0.5 if _lock else Vector2.from_angle(player.facing) * reach * 0.36
+	camera.aim = camera.aim.limit_length(20.0)
+
+
+## Qui nous veut du mal, hors de l'écran (étape 38) : une pointe au bord de l'image dit de quel côté.
+var _threats := []
+
+
+func _update_threats() -> void:
+	_threats = []
+	var marks := []
+	var at := player.vehicle.pos2 if player.vehicle else player.pos2
+	if player.alive and _busted < 0:
+		for n: Npc in npcs.npcs:
+			if not n.alive or not n.visible or n.pos2.distance_to(at) > 48.0:
+				continue
+			var kind := ""
+			if n.police:
+				kind = "police" if police.stars > 0 and n.get_meta("sees", false) else ""
+			elif n.state == Npc.State.CHASE:
+				kind = "foe"
+			if kind != "":
+				_threats.append(n)
+				if not ViewFrame.holds(at, n.pos2):
+					marks.append([(n.pos2 - at).normalized(), kind])
+		if police.stars > 0:
+			for u: Dictionary in police.units:
+				if is_instance_valid(u.v) and (u.v as Vehicle).pos2.distance_to(at) < 90.0 and not ViewFrame.holds(at, (u.v as Vehicle).pos2):
+					marks.append([((u.v as Vehicle).pos2 - at).normalized(), "police"])
+	hud.set_threats(marks)
+
+
 ## Flèche au bord de l'écran vers le but quand il est hors de la vue, avec la distance.
 func _update_pointer() -> void:
 	var goal := _objective()
@@ -2362,7 +2512,8 @@ func _open_phone(tab := 0) -> void:
 	var m := {}
 	if not missions.active.is_empty():
 		m = {"title": missions.title_of(missions.active.id), "text": missions.objective_text()}
-	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m, "money": money_side.phone_data()}, tab)
+	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m, "money": money_side.phone_data(),
+		"heists": Heists.DATA.ORDER.map(func(id: String): return heists.card(id, player))}, tab)
 
 
 func _phone_call(id: String) -> void:
@@ -3446,6 +3597,8 @@ func _process(delta: float) -> void:
 		mode = "swim"
 		eye_h = Terrain.WATER
 	_shake = maxf(0.0, _shake - delta * 1.5)
+	_update_zoom(delta)
+	_look_ahead()
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
 	_lanterns.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.lit, _decor.near_lamps(), delta)
@@ -3537,6 +3690,7 @@ func _process(delta: float) -> void:
 	else:
 		hud.set_status("")
 	hud.set_wanted(police.stars, police.stars > 0 and not police.seen)
+	_heist_screen()
 	_job_markers()
 	_update_minimap()
 	var siren_d := INF
@@ -3554,6 +3708,7 @@ func _process(delta: float) -> void:
 	city_audio.car_event = ""
 	_update_route(delta)
 	_update_pointer()
+	_update_threats()
 	hud.set_objective(missions.objective_text())
 	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
@@ -3798,6 +3953,8 @@ func _options_closed() -> void:
 
 ## On quitte la partie : le décor en construction sur un autre cœur s'arrête d'abord.
 func _exit_tree() -> void:
+	# (Une fonction gardée au-delà de la partie ferait planter la fermeture.)
+	ViewFrame.seen = Callable()
 	if _decor:
 		_decor.close()
 
@@ -3837,6 +3994,7 @@ func snapshot() -> Dictionary:
 		"hour": clock.hour,
 		"impound": impound.duplicate(true),
 		"heists_wait": heists.snapshot(),
+		"heists": heists.memory(),
 		"weather": weather.snapshot(),
 		"home": home.snapshot(),
 		"missions": missions.to_save(),
@@ -3887,6 +4045,7 @@ func _apply_save(s: Dictionary) -> void:
 	player.tools = s.player.get("tools", []).duplicate()
 	player.set_mask(bool(s.player.get("mask_on", false)))
 	heists.apply_save(s.get("heists_wait", {}))
+	heists.recall(s.get("heists", {}))
 	weather.apply_save(s.get("weather", {}))
 	home.apply_save(s.get("home", {}))
 	missions.from_save(s.get("missions", {}))

@@ -43,9 +43,14 @@ func _ready() -> void:
 			Settings.apply_audio()))
 	_items.append(MenuKit.picker("Conduite", [["le stick montre où aller", "point"], ["gauche / droite, comme un volant", "wheel"]],
 		0 if Settings.steering == "point" else 1, func(v: String) -> void: Settings.steering = v))
-	_items.append(MenuKit.picker("Recul de la caméra", [["proche", 0.88], ["normal", 1.0], ["large", 1.2]],
-		[0.88, 1.0, 1.2].find(Settings.cam_far) if [0.88, 1.0, 1.2].has(Settings.cam_far) else 1,
-		func(v: float) -> void: Settings.cam_far = v))
+	# (Le même réglage que le stick droit et la molette en jeu : on montre le cran le plus proche.)
+	var steps := [0.85, 1.0, 1.3, 1.7, 2.4]
+	var nearest := 0
+	for i in steps.size():
+		if absf(steps[i] - Settings.cam_zoom) < absf(steps[nearest] - Settings.cam_zoom):
+			nearest = i
+	_items.append(MenuKit.picker("Zoom de la vue", [["tout près", 0.85], ["normal", 1.0], ["large", 1.3], ["loin", 1.7], ["très loin", 2.4]],
+		nearest, func(v: float) -> void: Settings.cam_zoom = v))
 	_items.append(MenuKit.picker("Flou maquette", [["aucun", 0.0], ["léger", 0.5], ["normal", 1.0], ["fort", 1.5]],
 		[0.0, 0.5, 1.0, 1.5].find(Settings.blur) if [0.0, 0.5, 1.0, 1.5].has(Settings.blur) else 2,
 		func(v: float) -> void: Settings.blur = v))

@@ -244,11 +244,11 @@ const ZONE := {
 
 		"contacts": [
 			# Le contremaître : du travail honnête, payé à la palette.
-			{"id": "marius", "x": 600.6, "y": 183, "facing": 90, "name": "Marius",
+			{"id": "marius", "x": 600.6, "y": 180.6, "facing": 90, "name": "Marius",
 				"look": {"skin": "#d39b74", "shirt": "#3a5a78", "pants": "#3a3f4a", "hair": "#8d8b88", "hair_style": "helmet", "scale": 1.08,
 					"helmet": "#f3efe4", "vest": "#e8662f", "clipboard": true, "build": 1.12}},
 			# L'homme des Chapeaux-Melon sur le port, la nuit : contrebande.
-			{"id": "achille", "x": 549.6, "y": 296.4, "facing": 0, "name": "Achille",
+			{"id": "achille", "x": 545.6, "y": 296.4, "facing": 0, "name": "Achille",
 				"look": {"skin": "#e6bb98", "shirt": "#2e2f35", "pants": "#2e2f35", "hair": "#241e1c", "hair_style": "beret", "outfit": "suit",
 					"tie": "#8a2f3a", "coat": "#2e2f35", "scale": 1.06, "shoes": "#1f2024", "build": 1.15}},
 		],

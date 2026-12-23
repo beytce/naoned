@@ -52,10 +52,12 @@ func number(id: String) -> int:
 
 ## ridge : sens du faîtage d'un toit à deux pentes (vu par le pignon, il est haut dès le bord) ;
 ## Vector2.INF : haut sur tout le tour (terrasse et son muret, combles) ; zéro : pente de tous les côtés.
-func add(id: String, c: Vector2, rot: float, size: Vector2, base: float, top: float, roof: float, shop := -1, ridge := Vector2.ZERO) -> void:
+## thing : un objet (conteneur, silo, abribus…), pas une maison : on n'y accroche pas de linge, et il ne bouge
+## pas quand le joueur est dedans (grange ouverte).
+func add(id: String, c: Vector2, rot: float, size: Vector2, base: float, top: float, roof: float, shop := -1, ridge := Vector2.ZERO, thing := false) -> void:
 	var i := houses.size()
 	houses.append({"c": c, "cos": cos(rot), "sin": sin(rot), "hw": size.x / 2.0 + 0.35, "hh": size.y / 2.0 + 0.35,
-		"base": base, "top": top, "roof": roof, "shop": shop, "id": id, "ridge": ridge})
+		"base": base, "top": top, "roof": roof, "shop": shop, "id": id, "ridge": ridge, "thing": thing})
 	_index[id] = i
 	var r := size.length() / 2.0
 	for x in range(floori((c.x - r) / CELL), floori((c.x + r) / CELL) + 1):
@@ -85,6 +87,8 @@ func _store(i: int) -> void:
 
 ## p : le joueur, y : hauteur du sol, vel : sa vitesse, street : dit si un point est sur une rue.
 func update(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: String, street: Callable, height: Callable, delta: float) -> void:
+	# Vue de plus loin (zoom) : on voit plus de rue, on en dégage plus.
+	_wide = clampf(cam.distance_to(Vector3(p.x, y, p.y)) / (41.0 if mode == "car" else 32.0), 1.0, 1.8) if mode in ["foot", "car"] else 1.0
 	var t0 := Time.get_ticks_usec()
 	while Time.get_ticks_usec() - t0 < BUDGET:
 		if _todo >= _near.size():
@@ -119,6 +123,7 @@ func raise_all() -> void:
 
 
 var _indoor := false
+var _wide := 1.0
 
 
 func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, height: Callable) -> void:
@@ -126,7 +131,9 @@ func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, 
 	_indoor = mode == "inside"
 	_found.clear()
 	_near.clear()
-	var view: Array = VIEW.get(mode, VIEW.foot)
+	var view: Array = (VIEW.get(mode, VIEW.foot) as Array).duplicate()
+	view[0] *= _wide
+	view[1] *= _wide
 	var reach: float = view[0] + 26.0
 	var seen := {}
 	for x in range(floori((p.x - reach) / CELL), floori((p.x + reach) / CELL) + 1):
@@ -159,7 +166,7 @@ func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, 
 				_samples.append(Vector3(q.x, y + 0.3, q.y))
 				continue
 			for k in _near:
-				if _span(houses[k], p, q).x < 1.0:
+				if not houses[k].thing and _span(houses[k], p, q).x < 1.0:
 					open = false
 					break
 			if open:
@@ -226,6 +233,9 @@ static func hides(h: Dictionary, s: Vector3, cam: Vector3, lv := 0) -> bool:
 func _judge(i: int, cam: Vector3) -> void:
 	var h: Dictionary = houses[i]
 	var out := 0
+	if h.thing and _span(h, Vector2(_samples[0].x, _samples[0].z), Vector2(cam.x, cam.z)).x <= 0.0:
+		_found[i] = 0
+		return
 	for k in _samples.size():
 		# Une boutique ne s'ouvre que si elle cache le joueur lui-même.
 		if k > 0 and int(h.shop) >= 0 and not _indoor:
@@ -300,7 +310,7 @@ func nearest(p: Vector2, d: float) -> int:
 		var h: Dictionary = houses[i]
 		var r := p - (h.c as Vector2)
 		var q := Vector2(absf(r.x * h.cos + r.y * h.sin) - h.hw, absf(r.y * h.cos - r.x * h.sin) - h.hh).max(Vector2.ZERO)
-		if q.length() < best and h.shop < 0:
+		if q.length() < best and h.shop < 0 and not h.thing:
 			best = q.length()
 			out = i + 1
 	return out

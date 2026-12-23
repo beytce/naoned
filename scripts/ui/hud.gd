@@ -115,6 +115,7 @@ func _ready() -> void:
 	root.add_child(_toast)
 	_toast.modulate.a = 0
 
+	root.add_child(hands)
 	root.add_child(_prompt)
 	root.add_child(_help)
 	_prompt.visible = false
@@ -447,7 +448,83 @@ func set_pointer(dir: Vector2, _angle: float, dist: float) -> void:
 	_pointer.queue_redraw()
 
 
+## Le niveau d'un coup en pastilles : ●●○○○.
+static func pips(level: int) -> String:
+	return "●".repeat(level) + "○".repeat(5 - level)
+
+
+## Fiche d'un coup quand on s'approche de sa porte (Heists.card) ; {} : rien.
+var _card: PanelContainer
+var _card_text: Label
+var _card_key := ""
+## Les gestes de casse (TouchPanel), placés par le jeu au-dessus du joueur.
+var hands := TouchPanel.new()
+
+
+func set_heist_card(c: Dictionary) -> void:
+	var key := str(c)
+	if key == _card_key:
+		return
+	_card_key = key
+	if _card == null:
+		_card = plate(0.8)
+		_card_text = _label(_card, 14, Color("#fff4dc"))
+		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(_card)
+		_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+		_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_card.visible = not c.is_empty()
+	if not c.is_empty():
+		_card_text.text = heist_text(c)
+
+
+## Tout ce qu'on sait d'un coup, en quelques lignes (fiche à l'approche, onglet « Coups » du téléphone).
+static func heist_text(c: Dictionary) -> String:
+	var lines := [String(c.name), "%s   environ %s" % [pips(int(c.level)), _euros(int(c.gain))]]
+	if float(c.wait) > 0.0:
+		var days: float = float(c.wait) / Heists.DAY
+		lines.append("Déjà vidé : revenir dans %s" % ("%d jours" % ceili(days) if days > 1.0 else "la journée"))
+	var secret := 0
+	for f: Array in c.facts:
+		if f[1]:
+			lines.append("· " + String(f[0]))
+		else:
+			secret += 1
+	if secret > 0:
+		lines.append("· %d protection%s inconnue%s" % [secret, "s" if secret > 1 else "", "s" if secret > 1 else ""])
+	for n: Array in c.need:
+		lines.append(("✓ " if n[1] else "✗ ") + String(n[0]))
+	return "\n".join(lines)
+
+
+## Menaces hors de l'écran : [direction, « police » ou « foe »]. Une pointe bleue ou rouge au bord de l'image.
+func set_threats(marks: Array) -> void:
+	if marks.is_empty() and _threats.is_empty():
+		return
+	_threats = marks
+	_pointer.queue_redraw()
+
+
+var _threats := []
+
+
+func _draw_threats() -> void:
+	var mid := _pointer.size / 2.0
+	var beat := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)
+	for m: Array in _threats:
+		var d: Vector2 = m[0]
+		var k := minf(absf((mid.x - 22.0) / d.x) if absf(d.x) > 0.001 else INF, absf((mid.y - 22.0) / d.y) if absf(d.y) > 0.001 else INF)
+		var tip := mid + d * k
+		var side := Vector2(-d.y, d.x)
+		var tri := PackedVector2Array([tip + d * 12.0, tip - d * 10.0 + side * 15.0, tip - d * 4.0, tip - d * 10.0 - side * 15.0])
+		_pointer.draw_colored_polygon(tri, Color(Color("#4f86e0") if m[1] == "police" else Color("#e0503f"), beat))
+		tri.append(tri[0])
+		_pointer.draw_polyline(tri, PLATE, 2.5, true)
+
+
 func _draw_pointer() -> void:
+	_draw_threats()
 	if _pointer_dir == Vector2.INF:
 		return
 	var view := _pointer.size

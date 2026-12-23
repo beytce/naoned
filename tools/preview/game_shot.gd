@@ -53,6 +53,8 @@ func _run() -> void:
 				cam.far = 2000
 				cam.current = true
 				g.hud.visible = false
+			"mapsize":
+				print("joueur : carte %s, largeur %d m, milieu %s" % [g.city_map.map.size, g.city_map.map.span, g.city_map.map.framed])
 			"level":
 				# level 0|1|2 : fixe la qualité (sinon la machine d'essai, trop lente, passe en basse).
 				g._on_quality(int(w[1]))

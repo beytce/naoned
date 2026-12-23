@@ -454,7 +454,8 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 			events.append({"kind": "zap", "from": o.pos2, "to": player_at if hit else player_at + Vector2(rng.randf() - 0.5, rng.randf() - 0.5) * 2.0, "hit": hit})
 	else:
 		var pg: Dictionary = RULES.POLICE_PISTOL
-		if d < pg.range:
+		# Personne ne tire depuis l'extérieur de l'écran : il s'approche d'abord (ViewFrame).
+		if d < pg.range and ViewFrame.holds(player_at, o.pos2):
 			o.punch_cooldown = pg.cooldown * (0.8 + rng.randf() * 0.4)
 			o.facing = (player_at - o.pos2).angle()
 			# À couvert ou en pleine roulade, la plupart des balles passent à côté.
@@ -805,7 +806,7 @@ func _heli(delta: float, player: Player, events: Array) -> void:
 	heli.pos = pos + heli.vel * delta
 	# À 5 étoiles, un tireur à bord.
 	heli.gun = float(heli.gun) - delta
-	if heli.state == "chase" and stars >= 5 and heli.sees and heli.gun <= 0.0 and player.alive:
+	if heli.state == "chase" and stars >= 5 and heli.sees and heli.gun <= 0.0 and player.alive and ViewFrame.holds(target, heli.pos):
 		var hs: Dictionary = RULES.HELI_SNIPER
 		heli.gun = float(hs.cooldown) * (0.8 + rng.randf() * 0.4)
 		var car := player.vehicle

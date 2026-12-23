@@ -23,16 +23,20 @@ const EDGE := 27.0
 ## Sols des données où l'on entre à pied depuis le trottoir : jamais fermés par un mur ou une haie.
 const OPEN_GROUND: Array[String] = ["plaza", "quay", "sand", "boardwalk", "grass", "court", "gravel"]
 
+## Hauteur des murs, haies et clôtures des jardins (étape 38) : à la taille. Vus du sud, plus hauts, ils cachaient
+## tout ce qui se passe derrière ; on les saute d'un bond (Player.hop).
+const GARDEN_WALL := 1.1
+
 ## Le terrain derrière une maison : profondeur [min, max], usages [sorte, poids], clôture, hauteur du mur.
 const LOTS := {
-	"panier": {"depth": [4.0, 9.0], "uses": [["patio", 4], ["garden", 2], ["annex", 5], ["veg", 1]], "wall": "wall", "h": 2.0},
-	"cours": {"depth": [6.0, 12.0], "uses": [["patio", 3], ["garden", 2], ["annex", 4], ["court", 2]], "wall": "wall", "h": 2.2},
-	"village": {"depth": [4.0, 9.0], "uses": [["patio", 3], ["garden", 4], ["annex", 3], ["veg", 4]], "wall": "stone", "h": 1.5},
-	"port": {"depth": [6.0, 13.0], "uses": [["depot", 4], ["annex", 5], ["court", 2]], "wall": "wall", "h": 2.2},
-	"dock": {"depth": [6.0, 12.0], "uses": [["depot", 6], ["annex", 3], ["court", 2]], "wall": "wall", "h": 2.2},
-	"biscuit": {"depth": [6.0, 12.0], "uses": [["depot", 2], ["annex", 4], ["veg", 3], ["garden", 2], ["court", 2]], "wall": "wall", "h": 1.8},
-	"plage": {"depth": [7.0, 15.0], "uses": [["garden", 4], ["pool", 5], ["patio", 3], ["veg", 1]], "wall": "stone", "h": 1.2},
-	"pralines": {"depth": [8.0, 17.0], "uses": [["garden", 5], ["pool", 6], ["patio", 2]], "wall": "hedge", "h": 1.3},
+	"panier": {"depth": [4.0, 9.0], "uses": [["patio", 4], ["garden", 2], ["annex", 5], ["veg", 1]], "wall": "wall", "h": GARDEN_WALL},
+	"cours": {"depth": [6.0, 12.0], "uses": [["patio", 3], ["garden", 2], ["annex", 4], ["court", 2]], "wall": "wall", "h": GARDEN_WALL},
+	"village": {"depth": [4.0, 9.0], "uses": [["patio", 3], ["garden", 4], ["annex", 3], ["veg", 4]], "wall": "stone", "h": GARDEN_WALL},
+	"port": {"depth": [6.0, 13.0], "uses": [["depot", 4], ["annex", 5], ["court", 2]], "wall": "wall", "h": GARDEN_WALL},
+	"dock": {"depth": [6.0, 12.0], "uses": [["depot", 6], ["annex", 3], ["court", 2]], "wall": "wall", "h": GARDEN_WALL},
+	"biscuit": {"depth": [6.0, 12.0], "uses": [["depot", 2], ["annex", 4], ["veg", 3], ["garden", 2], ["court", 2]], "wall": "wall", "h": GARDEN_WALL},
+	"plage": {"depth": [7.0, 15.0], "uses": [["garden", 4], ["pool", 5], ["patio", 3], ["veg", 1]], "wall": "stone", "h": GARDEN_WALL},
+	"pralines": {"depth": [8.0, 17.0], "uses": [["garden", 5], ["pool", 6], ["patio", 2]], "wall": "hedge", "h": GARDEN_WALL},
 }
 ## Maisons du cœur des pâtés : [largeur, profondeur, sorte de bâtiment, hauteur min, max, poids].
 const INNER := {
@@ -637,7 +641,7 @@ func _villa(index: int, st: Dictionary, side: float, s: float, w: float) -> bool
 	_lot("lawn", f.quad(-half, 0.0, half, depth))
 	gen._take(f.quad(-half + 0.05, 0.05, half - 0.05, depth - 0.05))
 	var kind := "hedge" if rng.randf() < 0.6 else "stone"
-	var h := 1.4 if kind == "hedge" else 1.1
+	var h := GARDEN_WALL
 	# Clôture sur rue, ouverte au portillon et à l'allée de la voiture.
 	var cuts := [[hu - 0.8, hu + 0.8], [gu - 1.5, gu + 1.5]]
 	cuts.sort_custom(func(x, y): return x[0] < y[0])
@@ -729,16 +733,13 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 		return
 	var style := _style(net.point_at(index, (s0 + s1) / 2.0) + StreetNet.left_of(net.dir_at(index, (s0 + s1) / 2.0)) * side * back)
 	var kind := "wall"
-	var h := 2.3
+	var h := GARDEN_WALL
 	if style == "village":
 		kind = "stone"
-		h = 1.3
 	elif style in ["plage", "pralines", "villa"]:
 		kind = "hedge" if style != "plage" else "stone"
-		h = 1.5
 	elif style in ["biscuit", "port", "dock"] and s1 - s0 > 6.0:
 		kind = "fence"
-		h = 2.0
 	var at := func(s: float) -> Vector2:
 		return net.point_at(index, s) + StreetNet.left_of(net.dir_at(index, s)) * side * back
 	# Jusqu'au mur de la maison voisine : pas de jour entre les deux.

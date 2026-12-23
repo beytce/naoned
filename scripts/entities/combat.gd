@@ -52,6 +52,9 @@ func auto_target(from: Vector2, facing: float, weapon: Dictionary, npcs: Array) 
 		var ang := absf(angle_difference(facing, to.angle()))
 		if ang > arc:
 			continue
+		# On ne vise pas quelqu'un qu'on ne voit pas à l'écran (étape 38).
+		if d > 8.0 and not ViewFrame.holds(from, n.pos2):
+			continue
 		# Assise sur un banc, la cible est « dans » l'obstacle du banc : on ne regarde le chemin que jusqu'au banc.
 		var skip := 1.5 if n.state == Npc.State.SIT else 0.0
 		if not world.clear_path(from, n.pos2 - to / d * minf(skip, d), 0.05) and d > maxf(0.9, skip):

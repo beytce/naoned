@@ -43,9 +43,11 @@ varying float glowf;
 varying float groundy;
 varying vec3 at;
 varying float near;
+varying flat int numbered;
 
 void vertex() {
 	int house = int(round(abs(CUSTOM0.x)));
+	numbered = house;
 	if (house > 0) {
 		ivec2 cell = ivec2((house % 64) * 2, house / 64);
 		vec4 hs = texelFetch(houses, cell, 0);
@@ -745,9 +747,17 @@ vec3 bump(vec3 n, vec3 v, float h) {
 	return normalize(k * n - grad);
 }
 
+#ifdef CUTAWAY
+// Ce qui se perce : feuillage, troncs, et tout objet qui n'est pas une maison (parasol, linge, mât, portique…).
+// Jamais les sols ni les talus.
+bool see_through(int p) {
+	return p == 8 || p == 7 || (numbered == 0 && (p == 0 || p == 5 || p == 6 || p == 27 || p == 29 || p == 30));
+}
+#endif
+
 void fragment() {
 #ifdef CUTAWAY
-	if (!IN_SHADOW_PASS && cut_radius > 0.05 && (int(pat + 0.5) == 8 || (cut_radius > 7.0 && int(pat + 0.5) == 7)) && wpos.y > cut_focus.y + 1.3) {
+	if (!IN_SHADOW_PASS && cut_radius > 0.05 && wpos.y > cut_focus.y + 1.3 && see_through(int(pat + 0.5))) {
 		vec3 ax = cut_focus - cut_cam;
 		float len = length(ax);
 		ax /= len;

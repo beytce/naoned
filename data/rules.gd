@@ -50,7 +50,10 @@ const CRIMES := {
 	"burglary": {"points": 30, "range": 12.0, "name": "Effraction"},
 	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},
 	"bank_heist": {"points": 110, "range": 18.0, "name": "Braquage d'une banque"},
-	"bank_heist_big": {"points": 200, "range": 20.0, "name": "Braquage de la Banque de la Mirabelle"},
+	# Étape 38 : du plus petit coup (2 étoiles) au plus gros (5).
+	"heist_small": {"points": 60, "range": 16.0, "name": "Casse d'une bijouterie"},
+	"heist_crown": {"points": 210, "range": 20.0, "name": "Casse de la Perle-de-Sucre"},
+	"bank_heist_big": {"points": 320, "range": 20.0, "name": "Braquage de la Banque de la Mirabelle"},
 	# Un agent croise quelqu'un de masqué : il le trouve louche (une étoile).
 	"masked": {"points": 20, "range": 14.0, "name": "Individu masqué"},
 }
@@ -157,28 +160,32 @@ const TOOLS := {
 	"crowbar": ["Pied-de-biche", 90],
 	"drill": ["Perceuse à coffre", 650],
 	"big_bag": ["Grand sac", 300],
+	# Étape 38 : les outils silencieux.
+	"picks": ["Crochets", 160],
+	"cutter": ["Coupe-verre", 220],
+	"scope": ["Stéthoscope", 350],
 }
 ## Temps des gestes (secondes) : forcer une porte, couper le courant, prendre une pile du coffre.
 const CROWBAR_TIME := 2.5
 const FUSE_WORK := 2.0
 const GRAB_TIME := 1.2
-## Courant coupé au boîtier électrique : caméras et alarme éteintes pendant ce temps.
+## Groupe de secours éteint : caméras, faisceaux et alarme éteints pendant ce temps (au boîtier de la rue : data/heists.gd).
 const POWER_CUT := 150.0
-## Perceuse sur la porte du coffre : durée (agence, banque centrale) ; elle se coince parfois.
-const DRILL_TIME := {"agency": 20.0, "central": 35.0}
+## Perceuse posée sur le coffre (durée : data/heists.gd) : laissée seule, elle se coince tant de fois.
 const DRILL_JAMS := 2
 ## Le directeur menacé ouvre le coffre en ce temps (l'alarme silencieuse part tout de suite).
 const DIRECTOR_TIME := 10.0
-## Après un casse, le coffre (ou les vitrines) reste vide ce temps (2 journées de jeu).
-const HEIST_COOLDOWN := 2160.0
+## Après un casse, le coffre (ou les vitrines) reste vide : 2 à 4 journées de jeu selon le niveau (data/heists.gd).
+## Au plus (sert à relire les sauvegardes) :
+const HEIST_COOLDOWN := 4320.0
 ## Caméras : portée (m) et demi-angle de vue (radians). Elles voient le visage de qui n'est pas masqué.
-const CAMERA_RANGE := 10.0
-const CAMERA_HALF_ANGLE := 0.6
+## (Portée : data/heists.gd, CAMERA_REACH.)
+const CAMERA_HALF_ANGLE := 0.5
 ## Un visage filmé reste « reconnu » ce temps après le passage devant la caméra.
 const FACE_MEMORY := 90.0
 ## Vigile de nuit : portée et demi-angle de sa lampe ; il entend le bruit (vitre, perceuse) d'ici.
-const GUARD_SIGHT := 9.0
-const GUARD_HALF_ANGLE := 0.7
+const GUARD_SIGHT := 7.0
+const GUARD_HALF_ANGLE := 0.6
 const GUARD_HEARING := 14.0
 ## Gardes armés des banques (le jour).
 const GUARD_PISTOL := {"range": 13.0, "cooldown": 1.25, "chance": 0.4, "damage": 9.0}

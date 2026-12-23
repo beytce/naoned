@@ -15,8 +15,8 @@ var material: Material
 var _meshes := {}
 var _groups := {}
 var _built_version := -1
-var _cone_mat: StandardMaterial3D
-var _cone_hot: StandardMaterial3D
+var _glow_mat: StandardMaterial3D
+var _laser_mat: StandardMaterial3D
 var _glass: StandardMaterial3D
 var _alarm_t := 0.0
 
@@ -25,9 +25,10 @@ func _init(h: Heists, mat: Material) -> void:
 	heists = h
 	material = mat
 	name = "Casses"
-	_cone_mat = _flat_mat(Color(1.0, 0.25, 0.16, 0.13))
-	_cone_hot = _flat_mat(Color(1.0, 0.1, 0.05, 0.3))
-	for m: StandardMaterial3D in [_cone_mat, _cone_hot]:
+	_glow_mat = _flat_mat(Color.WHITE)
+	_laser_mat = _flat_mat(Color.WHITE)
+	_laser_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	for m: StandardMaterial3D in [_glow_mat, _laser_mat]:
 		m.vertex_color_use_as_albedo = true
 	_glass = MeshKit.mat(Color.WHITE).duplicate()
 	_glass.albedo_color = Color(0.86, 0.95, 0.94, 0.16)
@@ -91,6 +92,11 @@ func update(focus: Vector2, delta: float) -> void:
 			_groups[id] = _build(site)
 			add_child(_groups[id])
 		_lamps(site)
+		_live(site, _groups[id], focus.distance_to(site.center) < 26.0)
+		for i in site.cameras.size():
+			var head: Node3D = (_groups[id] as Node3D).get_node_or_null("Camera%d" % i)
+			if head:
+				head.rotation.y = _face(Vector2.from_angle(float(site.cameras[i].dir)))
 		var beacon: OmniLight3D = (_groups[id] as Node3D).get_node_or_null("Alarme")
 		if beacon:
 			beacon.visible = site.alarm
@@ -151,20 +157,31 @@ func _build(site: Dictionary) -> Node3D:
 	if vault.size != Vector2.ZERO:
 		_vault_room(g, vault, inner, middle)
 	# Caméras et leur champ de vision
-	var powered: bool = site.power_off <= 0.0
-	for cam: Dictionary in site.cameras:
-		var p: Vector2 = cam.pos
-		var dir := Vector2.from_angle(float(cam.dir))
-		_put(g, "camera_0", Transform3D(Basis(Vector3.UP, _face(dir)), Vector3(p.x, 2.7, p.y)))
-		if powered:
-			g.add_child(_cone(p, float(cam.dir), inner, cam.sees))
+	for i in site.cameras.size():
+		var p: Vector2 = site.cameras[i].pos
+		_put(g, "camera_0", Transform3D(Basis(Vector3.UP, _face(Vector2.from_angle(float(site.cameras[i].dir)))), Vector3(p.x, 2.7, p.y))).name = "Camera%d" % i
+	# Émetteurs des faisceaux : une petite borne à chaque bout.
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("#2b2f36")
+	for l: Dictionary in site.lasers:
+		for q: Vector2 in [l.a, l.b]:
+			var h := 0.4 if l.get("low", false) else 1.2
+			_box(g, Vector3(q.x, FLOOR + h / 2.0, q.y), Vector3(0.12, h, 0.12), dark)
+	# Le groupe de secours, dans le bureau.
+	if site.cfg.has("backup"):
+		var bp2: Vector2 = site.origin + Heists._v(site.cfg.backup)
+		_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(Vector2(-1, 0))), Vector3(bp2.x + 0.55, FLOOR, bp2.y)))
+	if site.shutter:
+		_iron_curtain(g, heists.door_rect(site, "gate"))
 	# Boîtier électrique sur la façade, côté rue.
 	var out := _outward(def)
 	var fp: Vector2 = site.fuse - out * 0.45
 	_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(out)), Vector3(fp.x, CURB, fp.y)))
 	# Butin du coffre
 	for l: Dictionary in site.loot:
-		if not l.taken:
+		if l.kind == "crown":
+			_crown(g, l.pos, not l.taken)
+		elif not l.taken:
 			_put(g, "gold_0" if l.kind == "gold" else "cash_0", Transform3D(Basis(), Vector3(l.pos.x, FLOOR, l.pos.y)))
 	# Perceuse au travail
 	if not site.drill.is_empty() and vault.size != Vector2.ZERO:
@@ -239,6 +256,54 @@ func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2) -> void
 	g.add_child(light)
 
 
+## Le diadème de la Perle-de-Sucre sur son socle de velours, sous une petite lampe.
+func _crown(g: Node3D, p: Vector2, there: bool) -> void:
+	var velvet := StandardMaterial3D.new()
+	velvet.albedo_color = Color("#7a2f3d")
+	_box(g, Vector3(p.x, FLOOR + 0.5, p.y), Vector3(0.5, 1.0, 0.5), velvet)
+	if not there:
+		return
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("#f0c14b")
+	gold.metallic = 0.7
+	gold.roughness = 0.25
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.15
+	torus.outer_radius = 0.2
+	ring.mesh = torus
+	ring.material_override = gold
+	ring.position = Vector3(p.x, FLOOR + 1.06, p.y)
+	g.add_child(ring)
+	var gem := StandardMaterial3D.new()
+	gem.albedo_color = Color("#e0508a")
+	gem.roughness = 0.1
+	for k in 7:
+		var a := PI * (0.1 + 0.8 * k / 6.0)
+		var h := 0.12 + 0.13 * sin(PI * k / 6.0)
+		_box(g, Vector3(p.x + cos(a) * 0.175, FLOOR + 1.06 + h / 2.0, p.y + sin(a) * 0.175), Vector3(0.045, h, 0.045), gold)
+		_box(g, Vector3(p.x + cos(a) * 0.175, FLOOR + 1.08 + h, p.y + sin(a) * 0.175), Vector3(0.065, 0.065, 0.065), gem)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.85, 0.6)
+	light.light_energy = 1.4
+	light.omni_range = 2.6
+	light.position = Vector3(p.x, FLOOR + 2.0, p.y + 0.3)
+	g.add_child(light)
+
+
+## Le rideau de fer baissé dans l'entrée : des lames de tôle.
+func _iron_curtain(g: Node3D, r: Rect2) -> void:
+	var tin := StandardMaterial3D.new()
+	tin.albedo_color = Color("#9aa3aa")
+	tin.metallic = 0.5
+	tin.roughness = 0.4
+	var edge := tin.duplicate() as StandardMaterial3D
+	edge.albedo_color = Color("#727b83")
+	for k in 9:
+		_box(g, Vector3(r.get_center().x, FLOOR + 0.12 + k * 0.24, r.get_center().y), Vector3(r.size.x + 0.1, 0.2, 0.12), tin)
+		_box(g, Vector3(r.get_center().x, FLOOR + 0.24 + k * 0.24, r.get_center().y), Vector3(r.size.x + 0.1, 0.04, 0.16), edge)
+
+
 func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -264,49 +329,105 @@ static func _outward(def: Dictionary) -> Vector2:
 	return {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(def.door.side)]
 
 
-## Champ de vision d'une caméra : un éventail rouge sur le sol, coupé aux murs de la boutique ; à peine teinté,
-## cerné d'un trait net (on lit où passer sans que la salle vire au rouge).
-func _cone(p: Vector2, dir: float, inner: Rect2, hot: bool) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps := 12
+## Ce qui bouge, redessiné à chaque image dans la boutique où l'on est : le champ des caméras et la lumière des
+## vigiles (au sol, exactement là où l'on est vu : Heists.sight), les faisceaux, les rondes achetées à La Fouine.
+func _live(site: Dictionary, g: Node3D, shown: bool) -> void:
+	var mi: MeshInstance3D = g.get_node_or_null("Regards")
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.name = "Regards"
+		mi.mesh = ImmediateMesh.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# (Les faisceaux clignotent et glissent : la boîte est celle de la boutique.)
+		var r: Rect2 = site.it.inner
+		mi.custom_aabb = AABB(Vector3(r.position.x, -1, r.position.y), Vector3(r.size.x, 5, r.size.y))
+		g.add_child(mi)
+	mi.visible = shown
+	if not shown:
+		return
+	var im: ImmediateMesh = mi.mesh
+	im.clear_surfaces()
+	var cones := []
+	var blinds := heists._blinds(site)
+	var hot: float = clampf(float(site.heat), 0.0, 1.0)
+	if site.power_off <= 0.0:
+		for cam: Dictionary in site.cameras:
+			var c := Color(1.0, 0.28, 0.18, 0.13).lerp(Color(1.0, 0.1, 0.05, 0.45), hot if cam.sees else 0.0)
+			cones.append([cam.pos, float(cam.dir), Heists.RULES.CAMERA_HALF_ANGLE, Heists.DATA.CAMERA_REACH, c])
+	if not site.alarm:
+		for n: Npc in site.guards:
+			if is_instance_valid(n) and n.has_meta("night") and n.alive and n.state == Npc.State.WALK:
+				cones.append([n.glide.pos, n.facing, Heists.RULES.GUARD_HALF_ANGLE, Heists.RULES.GUARD_SIGHT,
+					Color(1.0, 0.86, 0.42, 0.2).lerp(Color(1.0, 0.25, 0.1, 0.5), hot)])
+	var rounds: bool = heists.has_tip(site, "rounds") and not site.open
+	if not cones.is_empty() or rounds:
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _glow_mat)
+		for c: Array in cones:
+			_cone(im, site, blinds, c[0], c[1], c[2], c[3], c[4])
+		if rounds:
+			for pts: Array in site.cfg.rounds:
+				for i in pts.size():
+					_dashes(im, site.origin + Heists._v(pts[i]), site.origin + Heists._v(pts[(i + 1) % pts.size()]))
+		im.surface_end()
+	var beams := range(site.lasers.size()).map(func(i): return heists.beam(site, i)).filter(func(l): return l.on)
+	if not beams.is_empty():
+		im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _laser_mat)
+		for l: Dictionary in beams:
+			# Bas : un trait à hauteur de cheville, il se saute. Haut : deux traits, il faut attendre.
+			for h: float in ([0.28] if l.low else [0.5, 1.05]):
+				_ray(im, l.a, l.b, FLOOR + h, 0.035, Color(1.0, 0.16, 0.12, 1.0))
+				_ray(im, l.a, l.b, FLOOR + h, 0.12, Color(1.0, 0.2, 0.15, 0.22))
+			_strip(im, l.a, l.b, FLOOR + 0.03, 0.1, Color(1.0, 0.25, 0.2, 0.35))
+		im.surface_end()
+
+
+func _tri(im: ImmediateMesh, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color) -> void:
+	for v: Array in [[a, ca], [b, cb], [c, cc]]:
+		im.surface_set_color(v[1])
+		im.surface_add_vertex(v[0])
+
+
+## Un trait posé à plat, large de 2 w.
+func _strip(im: ImmediateMesh, a: Vector2, b: Vector2, y: float, w: float, c: Color) -> void:
+	var s := (b - a).normalized().orthogonal() * w
+	var p := [a - s, b - s, b + s, a + s].map(func(q: Vector2) -> Vector3: return Vector3(q.x, y, q.y))
+	_tri(im, p[0], p[1], p[2], c, c, c)
+	_tri(im, p[0], p[2], p[3], c, c, c)
+
+
+## Un faisceau : un ruban face à la caméra (elle regarde toujours le nord, à 45°).
+func _ray(im: ImmediateMesh, a: Vector2, b: Vector2, y: float, w: float, c: Color) -> void:
+	var s := Vector3(b.x - a.x, 0, b.y - a.y).normalized().cross(Vector3(0, 0.707, 0.707)).normalized() * w
+	var p := Vector3(a.x, y, a.y)
+	var q := Vector3(b.x, y, b.y)
+	_tri(im, p - s, q - s, q + s, c, c, c)
+	_tri(im, p - s, q + s, p + s, c, c, c)
+
+
+func _dashes(im: ImmediateMesh, a: Vector2, b: Vector2) -> void:
+	var n := maxi(1, int(a.distance_to(b) / 0.7))
+	for i in n:
+		_strip(im, a.lerp(b, float(i) / n), a.lerp(b, (i + 0.55) / n), FLOOR + 0.035, 0.05, Color(0.45, 0.75, 1.0, 0.75))
+
+
+## Un regard : un éventail au sol coupé aux murs, à peine teinté, cerné d'un trait net (on lit où passer).
+func _cone(im: ImmediateMesh, site: Dictionary, blinds: Array, p: Vector2, dir: float, half: float, far: float, c: Color) -> void:
+	var y := FLOOR + 0.03
+	var steps := 18
 	var pts: Array[Vector2] = []
 	for i in steps + 1:
-		var a := dir - Heists.RULES.CAMERA_HALF_ANGLE + 2.0 * Heists.RULES.CAMERA_HALF_ANGLE * i / steps
-		var d := Vector2.from_angle(a)
-		var t := Heists.RULES.CAMERA_RANGE
-		# Sortie du rectangle de la pièce.
-		for k in 2:
-			if absf(d[k]) > 1e-4:
-				var lim: float = (inner.end[k] if d[k] > 0 else inner.position[k])
-				var tt: float = (lim - p[k]) / d[k]
-				if tt > 0.0:
-					t = minf(t, tt)
-		pts.append(p + d * t)
-	var y := FLOOR + 0.03
-	st.set_normal(Vector3.UP)
-	var put := func(q: Vector2, a: float, up := 0.0) -> void:
-		st.set_color(Color(1, 1, 1, a))
-		st.add_vertex(Vector3(q.x, y + up, q.y))
+		var a := dir - half + 2.0 * half * i / steps
+		pts.append(p + Vector2.from_angle(a) * heists.sight(site, blinds, p, a, far))
+	var weak := Color(c, c.a * 0.55)
+	var mid := Vector3(p.x, y, p.y)
 	for i in steps:
-		put.call(p, 1.0)
-		put.call(pts[i], 0.35)
-		put.call(pts[i + 1], 0.35)
+		_tri(im, mid, Vector3(pts[i].x, y, pts[i].y), Vector3(pts[i + 1].x, y, pts[i + 1].y), c, weak, weak)
 	var line: Array[Vector2] = [p]
 	line.append_array(pts)
 	line.append(p)
 	for i in line.size() - 1:
-		var side := (line[i + 1] - line[i]).normalized().orthogonal() * 0.025
-		for q: Vector2 in [line[i] - side, line[i + 1] - side, line[i + 1] + side, line[i] - side, line[i + 1] + side, line[i] + side]:
-			put.call(q, 3.4, 0.004)
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	# Boîte englobante épaissie : une surface parfaitement plate peut être écartée à l'affichage.
-	var box := mi.mesh.get_aabb()
-	mi.custom_aabb = AABB(box.position - Vector3(0, 0.5, 0), box.size + Vector3(0, 1.0, 0))
-	mi.material_override = _cone_hot if hot else _cone_mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+		if line[i].distance_to(line[i + 1]) > 0.02:
+			_strip(im, line[i], line[i + 1], y + 0.004, 0.025, Color(c, minf(1.0, c.a * 3.2)))
 
 
 ## Lampe torche du vigile de nuit, qui suit son regard.

@@ -1,7 +1,7 @@
 class_name CityMap
 extends CanvasLayer
 ## Carte plein écran (étape 20.6) : toute la ville, nord en haut. Stick gauche (ou flèches) pour
-## promener le curseur, LB / RB (ou molette, + / -) pour zoomer, A (ou clic) pour poser un repère
+## promener le curseur, le stick droit, LB / RB (ou molette, + / -) pour zoomer, jusqu'à voir toute la carte, A (ou clic) pour poser un repère
 ## (le GPS trace la route), encore A sur le repère pour l'enlever. B ou le bouton de carte ferme.
 
 signal waypoint_set(at: Vector2)
@@ -9,13 +9,17 @@ signal closed
 
 const C := preload("res://scripts/render/palette.gd")
 const CITY := preload("res://data/city.gd")
-const ZOOMS := [120.0, 220.0, 420.0, 800.0, 1600.0]
+## Largeur montrée (m) : la plus petite, celle à l'ouverture ; la plus grande montre toute la carte (_whole).
+const SPAN_MIN := 120.0
+const SPAN_OPEN := 420.0
+## Hauteur prise en bas par la ligne d'aide (la carte entière tient au-dessus).
+const BAR := 60.0
 
 var is_open := false
 var map: Minimap
 var _bounds := Rect2()
 var _cursor := Vector2.ZERO
-var _zoom := 2
+var _span := SPAN_OPEN
 var _base := {}
 var _waypoint := Vector2.INF
 var _label: Label
@@ -42,9 +46,13 @@ func _ready() -> void:
 	bg.color = C.WATER_DEEP
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	map.mouse_filter = Control.MOUSE_FILTER_STOP
 	map.gui_input.connect(_mouse)
+	# (Fenêtre agrandie pendant qu'on voit tout : on voit toujours tout.)
+	map.resized.connect(func():
+		if map.framed != Vector2.INF:
+			_set_span(INF))
 	add_child(map)
 	var top := Hud.pill(Color(C.PAPER, 0.95))
 	top.position = Vector2(16, 14)
@@ -85,7 +93,7 @@ func open(base: Dictionary, wp: Vector2) -> void:
 	is_open = true
 	visible = true
 	var pad := Controls.last_device == "gamepad"
-	_hint.text = ("Stick : déplacer · %s / %s : zoom · %s : poser / enlever le repère · %s : fermer" % [
+	_hint.text = ("Stick : déplacer · stick droit ou %s / %s : zoom · %s : poser / enlever le repère · %s : fermer" % [
 		Controls.pad("lb"), Controls.pad("rb"), Controls.pad("confirm"), Controls.pad("back")]) if pad else \
 		"Flèches : déplacer · molette ou + / - : zoom · Entrée ou clic : repère · Échap : fermer"
 	_refresh()
@@ -102,9 +110,12 @@ func close() -> void:
 func _process(delta: float) -> void:
 	if not is_open:
 		return
+	var turn := Controls.zoom_axis()
+	if turn != 0.0:
+		_set_span(_span * pow(3.2, turn * delta))
 	var move := Controls.move()
 	if move.length() > 0.1:
-		_cursor += move * ZOOMS[_zoom] * 0.6 * delta
+		_cursor += move * _span * 0.6 * delta
 		_cursor = _cursor.clamp(_bounds.position, _bounds.end)
 		_refresh()
 
@@ -117,10 +128,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 	elif event.is_action_pressed("ui_accept") or event.is_action_pressed("action"):
 		_toggle_waypoint(_cursor)
-	elif event.is_action_pressed("page_right") or (event is InputEventKey and event.pressed and event.keycode in [KEY_EQUAL, KEY_KP_ADD]):
-		_set_zoom(_zoom - 1)
-	elif event.is_action_pressed("page_left") or (event is InputEventKey and event.pressed and event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]):
-		_set_zoom(_zoom + 1)
+	elif event.is_action_pressed("page_right"):
+		_set_span(_span / 1.7)
+	elif event.is_action_pressed("page_left"):
+		_set_span(_span * 1.7)
+	elif event.is_action_pressed("zoom_reset"):
+		_set_span(SPAN_OPEN)
+	elif event is InputEventKey and Controls.typed_zoom(event) != 0.0:
+		_set_span(_span * pow(1.7, Controls.typed_zoom(event)))
 	else:
 		handled = false
 	if handled:
@@ -128,21 +143,32 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _mouse(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed:
-		match e.button_index:
-			MOUSE_BUTTON_WHEEL_UP:
-				_set_zoom(_zoom - 1)
-			MOUSE_BUTTON_WHEEL_DOWN:
-				_set_zoom(_zoom + 1)
-			MOUSE_BUTTON_LEFT:
-				_toggle_waypoint(map._to_world(e.position))
+	var step := Controls.typed_zoom(e)
+	if step != 0.0:
+		# On zoome vers ce que montre la souris.
+		var under := map._to_world(e.position)
+		var was := _span
+		_set_span(_span * pow(1.25, step))
+		_cursor = (under + (_cursor - under) * _span / was).clamp(_bounds.position, _bounds.end)
+		_refresh()
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		_toggle_waypoint(map._to_world(e.position))
 	elif e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 		_cursor = (_cursor - e.relative / map._scale()).clamp(_bounds.position, _bounds.end)
 		_refresh()
 
 
-func _set_zoom(z: int) -> void:
-	_zoom = clampi(z, 0, ZOOMS.size() - 1)
+## Largeur qui fait tenir toute la carte à l'écran.
+func _whole() -> float:
+	var view := map.size if map.size.y > 0.0 else Vector2(16, 9)
+	return maxf(_bounds.size.x, _bounds.size.y * view.x / maxf(view.y - BAR, 1.0)) * 1.04
+
+
+func _set_span(v: float) -> void:
+	var whole := _whole()
+	_span = clampf(v, SPAN_MIN, whole)
+	# Tout au bout, la carte entière se met au milieu.
+	map.framed = _bounds.get_center() + Vector2(0, BAR / 2.0 * _span / maxf(map.size.x, 1.0)) if _span >= whole * 0.99 else Vector2.INF
 	_refresh()
 
 
@@ -151,7 +177,7 @@ func _toggle_waypoint(at: Vector2) -> void:
 	var snap := _place_near(at)
 	if not snap.is_empty():
 		at = snap.pos
-	if _waypoint != Vector2.INF and _waypoint.distance_to(at) < ZOOMS[_zoom] * 0.05:
+	if _waypoint != Vector2.INF and _waypoint.distance_to(at) < _span * 0.05:
 		_waypoint = Vector2.INF
 	else:
 		_waypoint = at
@@ -161,7 +187,7 @@ func _toggle_waypoint(at: Vector2) -> void:
 
 func _place_near(at: Vector2) -> Dictionary:
 	var best := {}
-	var best_d: float = ZOOMS[_zoom] * 0.04
+	var best_d: float = _span * 0.04
 	for p: Dictionary in _base.get("places", []):
 		var d: float = (p.pos as Vector2).distance_to(at)
 		if d < best_d:
@@ -171,7 +197,7 @@ func _place_near(at: Vector2) -> Dictionary:
 
 
 func _refresh() -> void:
-	map.span = ZOOMS[_zoom]
+	map.span = _span
 	var st := _base.duplicate()
 	st.center = _cursor
 	st.cursor = _cursor

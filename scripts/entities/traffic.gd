@@ -104,7 +104,7 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		var s: float = pick[1] + rng.randf() * PICK_STEP
 		var p := lanes.point_at(lane, s)
 		var d := p.distance_to(away_from)
-		if d < (9.0 if initial else SPAWN_AWAY) or d > NEAR_MAX:
+		if d < (9.0 if initial else SPAWN_AWAY) or d > NEAR_MAX or (not initial and ViewFrame.shows(p)):
 			continue
 		if not _room_at(p, vehicles, 12.0) or world.blocked(p, 1.0):
 			continue

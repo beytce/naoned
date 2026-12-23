@@ -5,7 +5,8 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 16
+const VERSION := 17
+const HEISTS := preload("res://data/heists.gd")
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -87,6 +88,8 @@ static func parse(text: String) -> Dictionary:
 		"impound": _impound(data.get("impound")),
 		# Version 11 : casses (vitrines et coffres vides : id → secondes).
 		"heists_wait": _waits(data.get("heists_wait"), RULES.HEIST_COOLDOWN),
+		# Version 17 : repérages, coups de pouce achetés et coups réussis.
+		"heists": _heists(data.get("heists")),
 		# Version 12 : la météo (les anciennes parties repartent au beau temps).
 		"weather": _weather(data.get("weather")),
 		# Version 13 : le studio (acheté ou non, coffre-fort).
@@ -99,6 +102,23 @@ static func parse(text: String) -> Dictionary:
 		# Version 16 : commerces, voitures à soi.
 		"fortune": _fortune(data.get("fortune")),
 	}
+
+
+## {known: {id: [faits]}, tips: {id: [tuyaux]}, done: {id: nombre}} : on ne garde que ce que le jeu connaît.
+static func _heists(raw) -> Dictionary:
+	var out := {"known": {}, "tips": {}, "done": {}}
+	if not raw is Dictionary:
+		return out
+	for pair: Array in [["known", HEISTS.FACTS], ["tips", HEISTS.TIPS]]:
+		if raw.get(pair[0]) is Dictionary:
+			for id in raw[pair[0]]:
+				if HEISTS.SITES.has(id) and raw[pair[0]][id] is Array:
+					out[pair[0]][id] = (raw[pair[0]][id] as Array).filter(func(k): return k is String and pair[1].has(k))
+	if raw.get("done") is Dictionary:
+		for id in raw.done:
+			if HEISTS.SITES.has(id) and (raw.done[id] is float or raw.done[id] is int):
+				out.done[id] = clampi(int(raw.done[id]), 0, 9999)
+	return out
 
 
 static func _missions(raw) -> Dictionary:

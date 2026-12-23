@@ -9,6 +9,7 @@ signal buy(id: String, ammo: bool)
 signal reclaim(id: String)
 ## Receleur (étape 17) : écouler le butin, acheter un outil.
 signal sell_loot
+signal buy_tip(site: String, tip: String)
 signal buy_tool(id: String)
 ## Contrebande (étape 22) : écouler les caisses ; offre du receleur {count, pay, parts}.
 signal sell_crates
@@ -24,6 +25,9 @@ signal ride(index: int)
 const C := preload("res://scripts/render/palette.gd")
 const W := preload("res://data/weapons.gd")
 
+## Les casses (tuyaux de La Fouine), et le coup choisi dans sa liste.
+var heists: Heists
+var tip_site := 0
 var is_open := false
 ## "weapons" (armurerie) ou "impound" (consigne).
 var mode := "weapons"
@@ -301,6 +305,9 @@ func _fence_rows(player: Player) -> void:
 	_rows.add_child(_label("Outils", 18, C.INK))
 	var about := {"crowbar": "Force les portes fermées (entrée la nuit, porte du personnel).",
 		"drill": "Perce la porte d'un coffre de banque. Bruyante, elle se coince parfois.",
+		"picks": "Ouvrent une serrure sans un bruit, si ta main est sûre.",
+		"cutter": "Découpe une vitrine, même blindée, sans la briser.",
+		"scope": "Pour trouver la combinaison d'un coffre à l'oreille, en silence.",
 		"big_bag": "Contient bien plus de butin (%d € au lieu de %d €)." % [RULES.BIG_BAG_CAP, RULES.BAG_CAP]}
 	for id: String in RULES.TOOLS:
 		var t: Array = RULES.TOOLS[id]
@@ -323,6 +330,47 @@ func _fence_rows(player: Player) -> void:
 			b.pressed.connect(func(): buy_tool.emit(id))
 			b.set_meta("key", id)
 		b.custom_minimum_size.x = 190
+		r.add_child(b)
+	_tip_rows(player)
+
+
+## Coups de pouce pour un casse (étape 38) : un choix du coup, puis le plan, les rondes, le code.
+func _tip_rows(player: Player) -> void:
+	if heists == null:
+		return
+	var D := preload("res://data/heists.gd")
+	_rows.add_child(_label("Tuyaux", 18, C.INK))
+	var id: String = D.ORDER[tip_site]
+	var site: Dictionary = heists.sites[id]
+	var pick := _button("◀  %s %s  ▶" % [Hud.pips(int(site.level)), String(site.it.def.name)], Color.WHITE, C.INK)
+	pick.set_meta("key", "tip_site")
+	pick.pressed.connect(func():
+		tip_site = (tip_site + 1) % D.ORDER.size()
+		refresh(player))
+	_rows.add_child(pick)
+	for tip: String in D.TIPS:
+		var t: Array = D.TIPS[tip]
+		var price := heists.tip_price(site, tip)
+		var owned := heists.has_tip(site, tip)
+		if price < 0 and not owned:
+			continue
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 10)
+		_rows.add_child(r)
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.add_theme_constant_override("separation", 0)
+		r.add_child(text)
+		text.add_child(_label(t[0], 17, C.INK))
+		var about := _label(t[2], 13, Color(C.INK, 0.65))
+		about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		about.custom_minimum_size.x = 200
+		text.add_child(about)
+		var b := _button("Acheté" if owned else "Acheter · %d €" % price, Color("#efe7f5") if owned else C.TEAL, Color(C.INK, 0.6) if owned else Color.WHITE)
+		b.disabled = owned or not player.can_pay(price)
+		b.custom_minimum_size.x = 170
+		b.set_meta("key", "tip:" + tip)
+		b.pressed.connect(func(): buy_tip.emit(id, tip))
 		r.add_child(b)
 
 

@@ -172,7 +172,7 @@ static func interior(site: Dictionary) -> Dictionary:
 			"furniture": furniture,
 			"keeper": {"x": snappedf(corner.x + teller[0], 0.01), "y": snappedf(corner.y + teller[1], 0.01), "facing": face,
 				"name": "Madame Nacre", "greeting": "Bonjour ! Des perles de la baie, regardez.", "look": JEWELER_LOOK},
-			"robbery": {"cash_min": plan.till[0], "cash_max": plan.till[1], "alarm": 2.0, "time": 8.0, "crime": "jewelry_heist"},
+			"robbery": {"cash_min": plan.till[0], "cash_max": plan.till[1], "alarm": 2.0, "time": 8.0, "crime": "robbery"},
 			"heist": {"kind": "jewelry", "crime": "jewelry_heist", "jewels": plan.jewels, "guards": [], "patrol": [],
 				"cameras": plan.cameras.map(func(c): return local.call([c[0], c[1]]) + local.call([c[2], c[3]])),
 				"fuse": local.call([pw * at + dw / 2.0 + 1.2, ph + 0.45])},

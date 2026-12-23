@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 14
+const VERSION := 15
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
@@ -1113,6 +1113,9 @@ func _bus_stops() -> void:
 				"dx": snappedf(dir.x, 0.0001), "dy": snappedf(dir.y, 0.0001)})
 			_take(_stop_strip(index, s, way))
 			for p: Array in [["bus_shelter", SHELTER_AT, 0.78], ["bus_pole", POLE_AT, 0.45]]:
+				# Côté sud de la rue, l'abri tournerait le dos à la caméra et cacherait ceux qui attendent : le poteau suffit.
+				if p[0] == "bus_shelter" and side.y > 0.35:
+					continue
 				var at: float = s + float(p[1]) * way
 				var d: Vector2 = net.dir_at(index, at) * way
 				var q: Vector2 = net.point_at(index, at) + _right(d) * (float(st.half) + float(p[2]))

@@ -20,6 +20,20 @@ var _lead := Vector2.ZERO
 var _height := 0.0
 ## Essais : rapproche la caméra (1 = normal).
 var zoom := 1.0
+## Zoom du joueur (stick droit, molette, + et -) : 1 normal, plus grand = plus loin. Gardé dans les options.
+const ZOOM_IN := 0.8
+const ZOOM_OUT := 2.4
+## Jamais plus loin que ça (m) : au-delà, le décor détaillé n'est plus construit.
+const DIST_MAX := 100.0
+var _zoom := 1.0
+## En visant : décalage vers la cible (m), et recul en plus (fusil de précision). À zéro sinon.
+var aim := Vector2.ZERO
+var aim_far := 1.0
+var _aim := Vector2.ZERO
+## On est poursuivi : la vue recule un peu, pour voir venir.
+var tense := false
+const TENSE := 1.18
+var _tense := 1.0
 ## Angle de la vue : 0 en jeu, toujours. (La vue vitrine s'en sert.)
 var yaw := 0.0
 ## Vue « vitrine » des menus (écran titre, création du personnage) : la caméra tourne seule autour
@@ -89,6 +103,13 @@ func sees(p: Vector2, y: float, margin := 4.0) -> bool:
 	return true
 
 
+## Le joueur change le zoom : by en « crans » (positif = plus loin). Renvoie vrai s'il a bougé.
+static func zoom_by(by: float) -> bool:
+	var was := Settings.cam_zoom
+	Settings.cam_zoom = clampf(was * pow(1.18, by), ZOOM_IN, ZOOM_OUT)
+	return Settings.cam_zoom != was
+
+
 func snap(p: Vector2) -> void:
 	focus = p
 	_lead = Vector2.ZERO
@@ -112,12 +133,17 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 			look = vel / 6.0 + vel.normalized() * 8.0 * (1.0 - exp(-v * 0.08))
 			look.y *= 1.25 if look.y > 0.0 else 0.8
 			wanted += v * 0.75
-	wanted *= Settings.cam_far * zoom * (1.45 if portrait else 1.0)
+	_zoom = lerpf(_zoom, Settings.cam_zoom, 1.0 - exp(-9.0 * delta))
+	var indoors := mode in ["inside", "hall"]
+	_tense = lerpf(_tense, (TENSE if mode == "foot" and tense else 1.0) * aim_far, 1.0 - exp(-2.0 * delta))
+	wanted *= (minf(_zoom, 1.6) if indoors else _zoom) * _tense * zoom * (1.45 if portrait else 1.0)
+	wanted = minf(wanted, DIST_MAX)
 	fov = lerpf(fov, FOV + (12.0 if portrait else 0.0), 1.0 - exp(-3.0 * delta))
 	# À pied, elle colle au joueur sans regarder devant : à chaque virage, une avance ferait tanguer l'image.
 	_lead = _lead.lerp(look, 1.0 - exp(-(3.0 if mode in ["car", "boat"] else 6.0) * delta))
-	focus = focus.lerp(target + _lead, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
-	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
+	_aim = _aim.lerp(aim, 1.0 - exp(-4.0 * delta))
+	focus = focus.lerp(target + _lead + _aim, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
+	_dist = lerpf(_dist, wanted, 1.0 - exp(-(8.0 if absf(_zoom - Settings.cam_zoom) > 0.01 else 2.5) * delta))
 	# À l'intérieur, un peu plus plongeant : on voit la salle entière, murs du fond compris.
 	_pitch = lerpf(_pitch, deg_to_rad({"inside": 52.0, "hall": 62.0, "crane": 52.0}.get(mode, rad_to_deg(PITCH))), 1.0 - exp(-3.0 * delta))
 	# Secousse lissée (bruit de sinus plutôt qu'un saut au hasard à chaque image).

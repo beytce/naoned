@@ -198,6 +198,19 @@ var sink := HouseSink.new()
 var _tree_cells := {}
 
 
+## Objets assez gros pour cacher quelqu'un : largeur, profondeur, hauteur (m).
+const TALL := {"container": [6.1, 2.5, 2.6], "silo": [7.4, 7.4, 13.5], "big_tank": [11.8, 11.8, 6.8], "farm_shed": [9.4, 7.4, 4.4],
+	"barn": [18.4, 11.4, 8.4], "farm_silo": [3.6, 3.6, 7.4], "windmill": [6.8, 6.8, 8.2], "greenhouse": [8.4, 26.4, 3.4], "borie": [4.4, 4.4, 3.7],
+	"shed": [2.4, 1.9, 2.8], "hut": [2.3, 2.3, 2.9], "stall": [2.9, 2.0, 3.0], "bus_shelter": [3.2, 1.6, 2.6], "newsstand": [3.2, 3.2, 3.2],
+	"morris": [1.6, 1.6, 3.4], "port_office": [6.4, 2.9, 3.4], "guard_booth": [2.9, 2.3, 3.0], "truck": [7.5, 2.6, 3.4], "logs": [6.2, 3.5, 2.4],
+	"icecream": [1.8, 1.4, 2.6], "lighthouse": [4.4, 4.4, 11.7], "billboard": [6.2, 0.6, 5.0], "hen_house": [2.5, 1.9, 2.2],
+	"sheepfold": [18.4, 7.4, 4.2], "chapel": [7.0, 11.0, 7.0]}
+
+
+static func _thing(p: Dictionary) -> String:
+	return "objet:%s:%.2f:%.2f" % [p.type, p.x, p.y]
+
+
 func _number_houses() -> void:
 	for raw: Dictionary in _world.zone.buildings:
 		var b := Refit.dress(raw)
@@ -218,13 +231,47 @@ func _number_houses() -> void:
 		var d: Dictionary = _world.interiors[i].def
 		var y := _world.base_at(_world.interiors[i].door_outside)
 		sink.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
+	# Les gros objets aussi (étape 38) : conteneurs, silos, hangars agricoles, étals, abribus…
+	for i in _world.zone.props.size():
+		var p: Dictionary = _world.zone.props[i]
+		if not TALL.has(p.type):
+			continue
+		var tall: Array = TALL[p.type]
+		var c := Vector2(p.x, p.y)
+		var y := _world.base_at(c)
+		var size := Vector2(tall[0], tall[1])
+		var h: float = tall[2]
+		if p.type == "container":
+			h = 2.6 * (p.get("levels", [0]) as Array).size()
+		sink.add(_thing(p), c, deg_to_rad(float(p.get("rot", 0.0))), size, y, y + h - 0.1, 0.1, -1, Vector2.INF, true)
 	sink.ready()
 	_decor_mat.set_shader_parameter("houses", sink.texture)
 	_cut_mat.set_shader_parameter("houses", sink.texture)
 	for p: Dictionary in _world.zone.props:
+		var q := Vector2(p.x, p.y)
 		if p.type in ["tree", "palm"]:
-			var q := Vector2(p.x, p.y)
-			(_tree_cells.get_or_add(Vector2i(floori(q.x / 32.0), floori(q.y / 32.0)), []) as Array).append([q, _world.base_at(q), float(p.get("size", 1.0))])
+			var k := float(p.get("size", 1.0))
+			_cover(q, 2.6 * k, 7.5 * k)
+		elif SLIM.has(p.type) and (p.type != "garden_table" or p.get("parasol", false)):
+			var m: Array = SLIM[p.type]
+			_cover(q, m[0], m[1])
+	for kind: String in _world.zone.get("woods", {}):
+		if WOODS.has(kind):
+			var flat: PackedFloat32Array = _world.zone.woods[kind]
+			for i in range(0, flat.size(), 4):
+				_cover(Vector2(flat[i], flat[i + 1]), WOODS[kind][0] * flat[i + 2], WOODS[kind][1] * flat[i + 2])
+
+
+## Quelque chose qui peut passer devant le joueur, à percer (update_cutaway) : rayon, hauteur (m).
+func _cover(q: Vector2, r: float, h: float) -> void:
+	(_tree_cells.get_or_add(Vector2i(floori(q.x / 32.0), floori(q.y / 32.0)), []) as Array).append([q, _world.base_at(q), r, h])
+
+
+const SLIM := {"garden_table": [1.5, 2.8], "parasol": [1.4, 2.8], "laundry": [1.8, 2.8], "swing": [1.5, 2.6], "pallets": [1.0, 2.2],
+	"boom_gate": [3.0, 3.0], "port_arch": [7.4, 7.7], "port_fence": [2.0, 2.4], "port_depot": [3.2, 4.2], "fishing_nets": [1.6, 2.6],
+	"hoop": [1.0, 4.0], "volley": [4.0, 2.6], "lifeguard": [1.4, 4.5], "crane_leg": [1.4, 12.0], "fountain": [2.4, 4.5], "signpost": [0.8, 2.8],
+	"scarecrow": [0.8, 2.2], "light_mast": [1.2, 15.0], "steel_coils": [2.0, 2.2], "big_bags": [1.4, 2.0], "mural": [3.0, 5.0], "chimney": [2.0, 18.0]}
+const WOODS := {"plane": [3.0, 8.5], "pine": [3.0, 8.0], "oak": [2.8, 6.5], "olive": [2.2, 4.5], "cypress": [0.9, 8.0], "fruit": [1.8, 4.0]}
 
 
 ## Hauteur du sol devant la porte d'une maison tournée le long de sa rue : elle y est posée.
@@ -511,11 +558,13 @@ func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: Stri
 		if is_same(t, _current):
 			continue
 		# Un carreau en travaux n'a pas encore de maillage ; les autres le gardent sous la main.
-		var mesh: MeshInstance3D = t.mesh
-		if mesh:
+		if t.mesh:
 			var want := _cut_mat if _cut > 0.0 and zone.intersects(t.rect) else _decor_mat
-			if mesh.material_override != want:
-				mesh.material_override = want
+			if (t.mesh as MeshInstance3D).material_override != want:
+				(t.mesh as MeshInstance3D).material_override = want
+				for one: Node in (t.node as Node3D).get_children():
+					if one is MultiMeshInstance3D and (one.material_override == _decor_mat or one.material_override == _cut_mat):
+						one.material_override = want
 
 
 ## La salle où est le joueur (ses voisines s'abaissent pour qu'on la voie toute).
@@ -538,18 +587,18 @@ func _in_street(p: Vector2) -> bool:
 	return _world.net != null and _world.net.on_street(p, 1.0, true)
 
 
-## Un feuillage coupe-t-il la ligne du joueur (hauteur y) à la caméra ?
+## Un arbre, un parasol, un mât… coupe-t-il la ligne du joueur (hauteur y) à la caméra ?
 func _under_tree(p: Vector2, y: float, cam: Vector3) -> bool:
 	var to := Vector2(cam.x, cam.z) - p
 	var rise := (cam.y - y) / maxf(0.1, to.length())
 	var dir := to.normalized()
-	for x in range(floori((p.x - 8.0) / 32.0), floori((p.x + 8.0) / 32.0) + 1):
-		for yy in range(floori((p.y - 8.0) / 32.0), floori((p.y + 8.0) / 32.0) + 1):
+	for x in range(floori((p.x - 16.0) / 32.0), floori((p.x + 16.0) / 32.0) + 1):
+		for yy in range(floori((p.y - 16.0) / 32.0), floori((p.y + 16.0) / 32.0) + 1):
 			for t: Array in _tree_cells.get(Vector2i(x, yy), []):
 				var r: Vector2 = t[0] - p
 				var along := r.dot(dir)
-				var k: float = t[2]
-				if along > -1.5 * k and along < 8.0 and absf(r.cross(dir)) < 2.6 * k and y + rise * (along - 2.0 * k) < t[1] + 7.5 * k:
+				var wide: float = t[2]
+				if along > -0.6 * wide and along < 16.0 and absf(r.cross(dir)) < wide + 0.2 and y + rise * maxf(0.0, along - 0.8 * wide) < t[1] + t[3]:
 					return true
 	return false
 
@@ -722,7 +771,7 @@ func _plan(t: Dictionary) -> Array:
 				_style = _style_at(Vector2(p.x, p.y))
 				_lift(Vector2(p.x, p.y), _float_height(p))
 				# Linge et guirlandes tendus d'un mur à l'autre : repliés avec la maison.
-				_kit.house = -sink.nearest(Vector2(p.x, p.y), 4.0) if p.type == "overhead" else 0
+				_kit.house = -sink.nearest(Vector2(p.x, p.y), 4.0) if p.type == "overhead" else (sink.number(_thing(p)) if TALL.has(p.type) else 0)
 				_prop(p)
 				_kit.house = 0
 				_unlift()])

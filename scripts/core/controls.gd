@@ -81,6 +81,11 @@ static func setup(family := "xbox") -> void:
 	# La caméra ne tourne pas (étape 35). Stick droit (J / L) : cible voisine en visant, portrait dans les menus.
 	_action("look_left", [KEY_J], [], [[JOY_AXIS_RIGHT_X, -1.0]])
 	_action("look_right", [KEY_L], [], [[JOY_AXIS_RIGHT_X, 1.0]])
+	# Zoom de la vue (étape 38) : stick droit vers le bas = plus loin, vers le haut = plus près ; clic = normal.
+	# (Au clavier : + et -, lus au caractère, voir typed_zoom ; à la souris : la molette.)
+	_action("zoom_out", [KEY_KP_SUBTRACT, KEY_PAGEDOWN], [], [[JOY_AXIS_RIGHT_Y, 1.0]])
+	_action("zoom_in", [KEY_KP_ADD, KEY_PAGEUP], [], [[JOY_AXIS_RIGHT_Y, -1.0]])
+	_action("zoom_reset", [KEY_K], [JOY_BUTTON_RIGHT_STICK], [])
 	_action("menu", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START], [])
 	# Carte plein écran (étape 20.6) : V, ou le bouton « Select » (View, pavé tactile, −).
 	_action("map", [KEY_V], [JOY_BUTTON_BACK, JOY_BUTTON_TOUCHPAD], [])
@@ -168,6 +173,24 @@ static func attacking() -> bool:
 ## Stick droit (-1 vers la gauche … 1 vers la droite) : cible voisine, portrait des menus.
 static func look_side() -> float:
 	return Input.get_action_strength("look_right") - Input.get_action_strength("look_left")
+
+
+## Zoom demandé en ce moment : -1 (plus près) … 1 (plus loin). En visant, le stick droit choisit la cible.
+static func zoom_axis() -> float:
+	var z := Input.get_action_strength("zoom_out") - Input.get_action_strength("zoom_in")
+	# Le stick poussé de côté n'est pas un zoom.
+	return z if absf(z) > 0.35 and absf(z) > absf(look_side()) else 0.0
+
+
+## Un cran de zoom donné par cet événement (molette, pincement du pavé tactile, touches + et -), ou 0.
+static func typed_zoom(e: InputEvent) -> float:
+	if e is InputEventMouseButton and e.pressed:
+		return -1.0 if e.button_index == MOUSE_BUTTON_WHEEL_UP else (1.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else 0.0)
+	if e is InputEventMagnifyGesture:
+		return -log(maxf(0.2, e.factor)) / log(1.18)
+	if e is InputEventKey and e.pressed and not (e.physical_keycode in [KEY_KP_ADD, KEY_KP_SUBTRACT]):
+		return {"+": -1.0, "=": -1.0, "-": 1.0}.get(String.chr(e.unicode), 0.0) if e.unicode > 0 else 0.0
+	return 0.0
 
 
 static func handbrake() -> bool:

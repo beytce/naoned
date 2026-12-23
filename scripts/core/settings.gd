@@ -7,8 +7,8 @@ const BUSES := ["Musique", "Effets", "Ambiance"]
 
 ## Volumes 0…1 par piste.
 static var volume := {"Musique": 0.7, "Effets": 0.9, "Ambiance": 0.8}
-## Recul de la caméra (elle ne tourne jamais) : 0,88 proche, 1 normal, 1,2 large.
-static var cam_far := 1.0
+## Zoom de la vue (la caméra ne tourne jamais) : 0,8 tout près, 1 normal, 2,4 très loin (CameraRig.zoom_by).
+static var cam_zoom := 1.0
 ## Conduite : « point » (le stick montre où aller) ou « wheel » (gauche / droite comme un volant).
 static var steering := "point"
 ## Vibrations de la manette.
@@ -39,7 +39,7 @@ static func load_settings() -> void:
 		return
 	for b in BUSES:
 		volume[b] = clampf(float(cf.get_value("audio", b, volume[b])), 0.0, 1.0)
-	cam_far = clampf(float(cf.get_value("camera", "far", cam_far)), 0.8, 1.4)
+	cam_zoom = clampf(float(cf.get_value("camera", "zoom", cf.get_value("camera", "far", cam_zoom))), 0.8, 2.4)
 	steering = "wheel" if String(cf.get_value("controls", "steering", steering)) == "wheel" else "point"
 	rumble = bool(cf.get_value("controls", "rumble", rumble))
 	run_mode = "toggle" if String(cf.get_value("controls", "run_mode", run_mode)) == "toggle" else "hold"
@@ -54,7 +54,7 @@ static func save_settings() -> void:
 	var cf := ConfigFile.new()
 	for b in BUSES:
 		cf.set_value("audio", b, volume[b])
-	cf.set_value("camera", "far", cam_far)
+	cf.set_value("camera", "zoom", cam_zoom)
 	cf.set_value("controls", "steering", steering)
 	cf.set_value("controls", "rumble", rumble)
 	cf.set_value("controls", "run_mode", run_mode)

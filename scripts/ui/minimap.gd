@@ -114,7 +114,13 @@ func _to_world(m: Vector2) -> Vector2:
 	return (m - size / 2.0) / _scale() + _center()
 
 
+## Point que la carte garde au milieu, au lieu du curseur (toute la carte est montrée) ; INF : aucun.
+var framed := Vector2.INF
+
+
 func _center() -> Vector2:
+	if framed != Vector2.INF:
+		return framed
 	return state.get("center", state.get("player", Vector2(zone.width / 2.0, zone.height / 2.0)))
 
 
@@ -189,7 +195,7 @@ func _draw_curved(view: Rect2) -> void:
 			if StreetNet.is_road(st) != road or not _box(st.id, st.points).intersects(view):
 				continue
 			var col := STREET if road else (Color("#bfa27a") if st.kind == "stairs" else LANE)
-			draw_polyline(_poly(st.points), col, float(st.width) * k, true)
+			draw_polyline(_poly(st.points), col, maxf(float(st.width) * k, 1.6 if road else 0.8), true)
 
 
 func _house(b: Dictionary) -> Color:
@@ -253,9 +259,27 @@ func _draw() -> void:
 		draw_polyline(line, Color("#b8452f"), 3.5 if big else 2.6, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+	# De loin, on garde l'essentiel : ni arrêts de bus ni bateaux, et le nom des quartiers.
+	var afar := big and span > 1100.0
 	for p in state.get("places", []):
-		_badge(_pt(p.pos), p.letter, p.color, 7.5)
-	for p: Vector2 in state.get("boats", []):
+		if not (afar and p.letter == "7"):
+			_badge(_pt(p.pos), p.letter, p.color, 7.5)
+	if big and span > 600.0:
+		var taken: Array[Rect2] = []
+		var fs := 17 if span < 1600.0 else 14
+		for d: Dictionary in ZoneWorld.districts_of(zone):
+			var text := String(d.get("name", ""))
+			var tw := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var tp := _pt(Vector2(d.x + d.w / 2.0, d.y + d.h * 0.5)) - Vector2(tw / 2.0, -5.0)
+			# Deux noms qui se touchent : le second descend d'une ligne.
+			var room := Rect2(tp - Vector2(4, fs), Vector2(tw + 8, fs + 4))
+			while taken.any(func(r: Rect2): return r.intersects(room)):
+				room.position.y += 4.0
+				tp.y += 4.0
+			taken.append(room)
+			draw_string_outline(_font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 7, Color(C.INK, 0.8))
+			draw_string(_font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("#fff4dc"))
+	for p: Vector2 in state.get("boats", []) if not afar else []:
 		_badge(_pt(p), "⚓", Color("#cfe6ef"), 6.5)
 	for p: Vector2 in state.get("contacts", []):
 		_badge(_pt(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)

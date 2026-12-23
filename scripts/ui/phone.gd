@@ -9,6 +9,7 @@ signal abandon
 ## Étape 37 : faire venir une voiture à soi, poser le repère devant un commerce.
 signal call_car(id: String)
 signal guide(id: String)
+signal guide_heist(id: String)
 signal closed
 
 const C := preload("res://scripts/render/palette.gd")
@@ -16,7 +17,7 @@ const C := preload("res://scripts/render/palette.gd")
 var is_open := false
 var _body: VBoxContainer
 var _title: Label
-var _tabs: Array = ["Messages", "Contacts", "Affaires", "Garage", "Réputation", "Mission"]
+var _tabs: Array = ["Messages", "Contacts", "Affaires", "Garage", "Réputation", "Mission", "Coups"]
 var _tab := 0
 var _data := {}
 
@@ -57,7 +58,9 @@ func _ready() -> void:
 	col.add_child(MenuKit.note("◀ ▶ : changer d'onglet"))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 6)
-	col.add_child(MenuKit.scroll(_body, 300))
+	var scroll := MenuKit.scroll(_body, 300)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(scroll)
 
 
 ## data : {messages: [{name, text}], contacts: [{id, name, offer: bool}], rep: [{name, level, value}],
@@ -152,6 +155,11 @@ func _build() -> void:
 					abandon.emit())
 				_body.add_child(b)
 				focus.append(b)
+		6:
+			_body.add_child(MenuKit.note("Du plus facile au plus dur. Visite de jour, sans arme ni masque, pour repérer les protections. Choisis un coup : le chemin s'affiche."))
+			for c: Dictionary in _data.get("heists", []):
+				_line(Hud.heist_text(c), guide_heist.emit.bind(c.id), focus)
+				(focus[-1] as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	MenuKit.chain(focus)
 	if not focus.is_empty():
 		# (Une image plus tard : la liste a pris sa taille, elle reste en haut.)

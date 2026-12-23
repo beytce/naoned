@@ -110,6 +110,8 @@ const GROUPS := [
 	["Mobilier de rue", "street_props"],
 	["Corps et tonneaux", "bodies_and_rolls"],
 	["Casses : banques, bijouteries, receleur, masque", "heists"],
+	["Casses : cinq niveaux, gestes, repérage", "heist_ladder"],
+	["Tout se voit du sud, zoom, menaces", "south_view"],
 	["Sons de la ville", "sounds"],
 	["Météo", "weather"],
 	["Boutiques vivantes", "shop_life"],
@@ -2577,6 +2579,297 @@ func _walkable(w: ZoneWorld, inner: Rect2, a: Vector2, b: Vector2) -> bool:
 
 
 ## Étape 17 : banques et bijouteries à casser, receleur, masque, voiture repérée.
+## Quelqu'un qui réussit tous ses gestes du premier coup (HeistTouch) : renvoie les mains à donner aux casses.
+func _sure_hands(t: HeistTouch) -> Dictionary:
+	if t == null:
+		return {"turn": 0.0, "press": false, "held": false}
+	match t.kind:
+		"dial":
+			return {"turn": clampf((t.goal - t.value) * 14.0, -1.0, 1.0), "press": t.in_zone(), "held": false}
+		"pick":
+			return {"turn": 0.0, "press": t.in_zone(), "held": false}
+	return {"turn": 0.0, "press": false, "held": t.value < t.goal}
+
+
+func _test_heist_ladder() -> void:
+	const D := preload("res://data/heists.gd")
+	# Les gestes.
+	for one: Array in [[HeistTouch.pick(3, 0.2), 12.0], [HeistTouch.dial(3, 3.0), 25.0], [HeistTouch.hold("drill", 8.0, 0.3), 11.0], [HeistTouch.hold("cut", 3.0, 0.3), 6.0]]:
+		var t: HeistTouch = one[0]
+		var time := 0.0
+		var got := []
+		while not got.has("done") and time < 60.0:
+			var m := _sure_hands(t)
+			got.append_array(t.step(1.0 / 60.0, m.turn, m.press, m.held))
+			time += 1.0 / 60.0
+		check(got.has("done") and time < one[1] and t.slips == 0, "geste « %s » réussi en %.1f s" % [t.kind, time])
+	var bad := HeistTouch.pick(3, 0.2)
+	bad.goal = 0.9
+	check(bad.step(0.01, 0, true, false) == ["slip"] and bad.stuck > 0.0 and bad.step_at == 0, "appuyer hors du vert : raté, un instant perdu")
+	var hot := HeistTouch.hold("drill", 8.0, 0.3)
+	var said := []
+	for i in 200:
+		said.append_array(hot.step(1.0 / 60.0, 0, false, true))
+	check(said.has("noise"), "tenir la perceuse à fond : elle chauffe et s'arrête")
+	var code := HeistTouch.dial(4, 3.0, 1)
+	check(code.step_at == 1, "le code de La Fouine donne le premier chiffre")
+
+	# L'échelle : le gain, les étoiles et les protections montent ensemble.
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var heists := Heists.new(w, npcs)
+	check(heists.order.size() == D.SITES.size() and D.ORDER.size() == D.SITES.size(), "sept coups, tous réglés dans data/heists.gd")
+	var before := {}
+	for id: String in D.ORDER:
+		var site: Dictionary = heists.sites[id]
+		var take := 0
+		for sc: Dictionary in site.showcases:
+			take += int(sc.value)
+		for l: Dictionary in site.loot:
+			take += int(l.value)
+		check(absf(take - float(site.cfg.gain)) < site.cfg.gain * 0.25, "%s : environ %d € (%d ici)" % [id, site.cfg.gain, take])
+		var now := {"level": site.level, "gain": take, "stars": RULES.CRIMES[site.crime].points, "facts": heists.facts(site).size()}
+		if not before.is_empty() and now.level > before.level:
+			check(now.gain > before.gain * 1.3 and now.stars >= before.stars and now.facts > before.facts - (1 if now.level == 4 else 0),
+				"niveau %d : plus gros butin (%d €), plus de protections (%d)" % [now.level, now.gain, now.facts])
+		before = now
+	for k in range(2, 6):
+		check(D.LEVELS[k].spot < D.LEVELS[k - 1].spot and D.LEVELS[k].green < D.LEVELS[k - 1].green, "niveau %d plus exigeant" % k)
+	# Rondes, faisceaux, gardes : posés dans la boutique, sur du libre.
+	for id: String in D.ORDER:
+		var site: Dictionary = heists.sites[id]
+		var inner: Rect2 = site.it.inner
+		for r: Array in site.cfg.rounds:
+			for i in r.size():
+				var a: Vector2 = site.origin + Heists._v(r[i])
+				var b: Vector2 = site.origin + Heists._v(r[(i + 1) % r.size()])
+				check(inner.has_point(a) and w.clear_path(a, b, 0.3), "%s : la ronde passe (%s → %s)" % [id, r[i], r[(i + 1) % r.size()]])
+		for g: Array in site.cfg.guards:
+			check(not w.blocked(site.origin + Vector2(g[0], g[1]), 0.3), "%s : garde posé au sol libre" % id)
+		for l: Dictionary in site.lasers:
+			check(inner.grow(0.1).has_point(l.a) and inner.grow(0.1).has_point(l.b), "%s : faisceau dans la salle" % id)
+		if site.cfg.has("backup"):
+			check(not w.blocked(site.origin + Heists._v(site.cfg.backup), Player.RADIUS), "%s : on peut atteindre le groupe de secours" % id)
+
+	# Un coup de bout en bout, la nuit, sans bruit, outils discrets : du niveau 1 au niveau 5.
+	var night := {"on": true}
+	heists.is_open = func(_h): return not night.on
+	var player := Player.new()
+	player.tools = ["picks", "cutter", "scope", "drill", "big_bag"]
+	var place := {"in": null}
+	var log := []
+	var run := func(seconds: float) -> void:
+		var t := 0.0
+		while t < seconds:
+			heists.hands = _sure_hands(heists.touch())
+			log.append_array(heists.update(1.0 / 30.0, player, place.in))
+			t += 1.0 / 30.0
+	var spent := {"t": 0.0}
+	var doing := func(what: String) -> bool:
+		var c := heists._choice(player, place.in)
+		if c.is_empty() or c.what != what or not c.can:
+			print("    attendu %s, proposé %s" % [what, c])
+			return false
+		log.append_array(heists.act(player, place.in))
+		var t := 0.0
+		while not heists.work.is_empty() and t < 60.0:
+			run.call(1.0 / 30.0)
+			t += 1.0 / 30.0
+		spent.t += t
+		return t < 60.0
+	for id: String in D.ORDER:
+		var site: Dictionary = heists.sites[id]
+		log.clear()
+		spent.t = 0.0
+		player.loot = {"jewels": 0, "cash": 0, "gold": 0}
+		place.in = null
+		player.pos2 = site.fuse
+		run.call(0.2)
+		check(site.guards.size() == site.cfg.rounds.size(), "%s : %d vigile(s) de nuit" % [id, site.guards.size()])
+		# (Ici on teste les serrures : les vigiles dorment ; tools/preview/heist_lab.gd vérifie qu'on peut les éviter.)
+		for g: Npc in site.guards:
+			g.state = Npc.State.KNOCKED
+			g.timer = 9999.0
+		var ok: bool = doing.call("fuse")
+		spent.t = 0.0
+		player.pos2 = site.it.door_outside
+		ok = doing.call("gate") and ok
+		place.in = site.it
+		if site.cfg.has("backup"):
+			player.pos2 = heists.door_rect(site, "staff_door").get_center() + Vector2(0, 0.8)
+			ok = doing.call("staff") and ok
+			check(spent.t < site.lv.power - 8.0, "%s : le temps d'ouvrir avant le groupe de secours (%.0f s sur %.0f)" % [id, spent.t, site.lv.power])
+			player.pos2 = site.origin + Heists._v(site.cfg.backup)
+			ok = doing.call("backup") and ok
+			check(site.power_off > 100.0, "groupe de secours éteint : du temps devant soi")
+		elif heists.has_door(site, "staff_door"):
+			player.pos2 = heists.door_rect(site, "staff_door").get_center() + Vector2(0, 0.8)
+			ok = doing.call("staff") and ok
+		if heists.has_door(site, "vault_door"):
+			player.pos2 = heists.door_rect(site, "vault_door").get_center() + Vector2(0, 1.1)
+			while not heists.door_open(site, "vault_door") and ok:
+				var c := heists._choice(player, site.it)
+				if c.what == "drill":
+					log.append_array(heists.act(player, site.it))
+				else:
+					ok = doing.call(c.what) and ok
+		for i in site.showcases.size():
+			var r: Rect2 = site.showcases[i].rect
+			player.pos2 = r.get_center() + (site.center - r.get_center()).normalized() * 1.0
+			ok = doing.call("cut") and ok
+		for l: Dictionary in site.loot:
+			player.pos2 = l.pos
+			ok = doing.call("grab") and ok
+		check(ok and not site.alarm and not log.any(func(e): return e.kind == "alarm"), "%s : vidé sans une alarme (%.0f s de gestes)" % [id, spent.t])
+		check(player.loot_total() > site.cfg.gain * 0.75, "%s : %d € dans le sac" % [id, player.loot_total()])
+		check(heists.cooldowns[id] > (float(site.lv.days) - 0.4) * Heists.DAY and heists.done[id] == 1, "%s : vide pour %d jours" % [id, site.lv.days])
+
+	# Être vu : une jauge, pas une alarme immédiate ; et rien derrière un mur.
+	player.pos2 = Vector2(-2000, -2000)
+	place.in = null
+	for id: String in heists.cooldowns:
+		heists.cooldowns[id] = 0.05
+	run.call(0.2)
+	check(heists.cooldowns.is_empty(), "quelques jours après, tout est remis")
+	var q: Dictionary = heists.sites["banque_biscuit"]
+	place.in = q.it
+	player.pos2 = q.origin + Vector2(9.0, 10.0)
+	run.call(0.05)
+	var g0: Npc = q.guards[0]
+	g0.pos2 = player.pos2 + Vector2(-3.0, 0.0)
+	g0.facing = 0.0
+	heists._patrol(q, g0, 0.3, player, [])
+	check(q.heat > 0.1 and not q.alarm, "dans la lumière d'un vigile : la jauge monte, l'alarme attend")
+	var blinds := heists._blinds(q)
+	check(heists.sight(q, blinds, q.origin + Vector2(2.0, 9.0), -PI / 2.0, 7.0) < 2.0, "une cloison arrête le regard")
+	# Faisceaux : bas, on le saute ; en marchant dedans, l'alarme.
+	q.heat = 0.0
+	for g: Npc in q.guards:
+		g.state = Npc.State.KNOCKED
+	var low: Dictionary = q.lasers.filter(func(l): return l.get("low", false))[0]
+	player.pos2 = (low.a + low.b) / 2.0
+	player.hop = 0.8
+	var evs := []
+	heists._lasers(q, player, true, evs)
+	check(not q.alarm, "on saute au-dessus d'un faisceau bas")
+	player.hop = 0.0
+	heists._lasers(q, player, true, evs)
+	check(q.alarm and q.shutter_t > 0.0, "on coupe le faisceau : alarme, et le rideau de fer va tomber")
+	player.pos2 = q.origin + Vector2(9.0, 10.0)
+	run.call(float(q.lv.shutter) + 0.3)
+	check(q.shutter and not heists.door_open(q, "gate"), "le rideau est tombé, l'entrée est fermée")
+	player.pos2 = heists.door_rect(q, "gate").get_center() + Vector2(0, -1.0)
+	player.tools = ["crowbar"]
+	check(heists._choice(player, q.it).what == "lift", "on peut le relever de l'intérieur")
+	heists.act(player, q.it)
+	run.call(D.LIFT.crowbar + 0.2)
+	check(not q.shutter and heists.door_open(q, "gate"), "rideau relevé : on sort")
+	# Repérage de jour et tuyaux.
+	night.on = false
+	place.in = null
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1)
+	heists.known.clear()
+	place.in = q.it
+	player.pos2 = q.origin + Vector2(9.0, 11.5)
+	run.call(D.LOOK_TIME * 8.0)
+	check(heists.knows(q, "lasers") and heists.knows(q, "shutter") and not heists.knows(q, "rounds"), "visite de jour : on repère tout, sauf les rondes")
+	check(not q.alarm, "visiter ne dérange personne")
+	check(heists.tip_price(q, "code") == 390 and heists.tip_price(heists.sites["coquillage"], "code") == -1, "le prix des tuyaux monte avec le niveau")
+	heists.buy_tip(q, "code")
+	heists.buy_tip(q, "rounds")
+	player.pos2 = heists.door_rect(q, "staff_door").get_center() + Vector2(0, 0.8)
+	check(heists._choice(player, q.it).what == "code" and heists.knows(q, "rounds"), "avec le code, la porte de service s'ouvre toute seule")
+	var card := heists.card("banque_biscuit", player)
+	check(card.level == 3 and card.facts.all(func(f): return f[1]) and card.need[1][1] == false, "la fiche du coup : tout est connu, il manque un outil")
+	# De jour, trafiquer une vitrine sous les yeux de la bijoutière.
+	var coq: Dictionary = heists.sites["coquillage"]
+	place.in = null
+	player.pos2 = coq.it.door_outside
+	run.call(0.1)
+	place.in = coq.it
+	player.tools = ["cutter"]
+	player.loot = {"jewels": 0, "cash": 0, "gold": 0}
+	var case: Rect2 = coq.showcases[4].rect
+	player.pos2 = case.get_center() + Vector2(0, 1.0)
+	heists.act(player, coq.it)
+	run.call(3.0)
+	check(coq.alarm, "de jour, découper une vitrine se voit")
+	# Sauvegarde v17.
+	var mem := heists.memory()
+	var parsed := SaveManager.parse(JSON.stringify({"version": 17, "zone": "port-mirabelle", "vehicles": [], "heists": mem, "player": {"x": 1, "y": 2, "facing": 0}}))
+	check(parsed.heists.known.banque_biscuit == mem.known.banque_biscuit and parsed.heists.tips.banque_biscuit == ["code", "rounds"] and int(parsed.heists.done.perle) == 1,
+		"repérages, tuyaux et coups réussis sauvegardés")
+	parsed = SaveManager.parse(JSON.stringify({"version": 16, "zone": "port-mirabelle", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}))
+	check(parsed.heists.known.is_empty(), "une partie v16 se relit")
+	player.free()
+	npcs.queue_free()
+
+
+## Étape 38 : la caméra est fixe, au sud. Ce qui compte se voit, personne ne tire hors de l'écran, la vue se règle.
+func _test_south_view() -> void:
+	var w := ZoneWorld.new(ZONE)
+	var tall := 0
+	for one: Dictionary in ZONE.walls:
+		if float(one.h) > 1.15:
+			tall += 1
+	check(tall == 0, "aucun mur de jardin plus haut que la taille (%d)" % tall)
+	var backs := 0
+	for p: Dictionary in ZONE.props:
+		if p.type == "bus_shelter" and Vector2.from_angle(deg_to_rad(float(p.rot)) + PI / 2.0).y < -0.5:
+			backs += 1
+	check(backs == 0, "aucun abribus ne tourne le dos à la caméra (%d)" % backs)
+	# Les gros objets s'abaissent comme les maisons.
+	for type in ["container", "silo", "big_tank", "barn", "farm_shed", "stall", "bus_shelter"]:
+		check(WorldBuilder.TALL.has(type), "« %s » s'abaisse devant le joueur" % type)
+	# Le cadre à pied : 15 m au nord, 9 au sud.
+	var was := ViewFrame.seen
+	ViewFrame.seen = Callable()
+	check(ViewFrame.holds(Vector2.ZERO, Vector2(0, -14)) and not ViewFrame.holds(Vector2.ZERO, Vector2(0, 12)), "on voit plus loin au nord qu'au sud")
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	# Un endroit où rien ne coupe la vue sur 13 m vers le sud.
+	var spot := Vector2.INF
+	for id: String in w.nodes:
+		var p: Vector2 = w.nodes[id].pos
+		if w.clear_path(p, p + Vector2(0, 13.0), 0.4):
+			spot = p
+			break
+	var far := Npc.new(1, spot + Vector2(0, 13.0), "", "Loin", Npc.random_look(RandomNumberGenerator.new()))
+	npcs.npcs.append(far)
+	npcs.add_child(far)
+	var combat := Combat.new(w)
+	check(combat.auto_target(spot, PI / 2.0, preload("res://data/weapons.gd").WEAPONS.pistol, [far]) != far, "on ne vise pas quelqu'un qui est hors de l'écran")
+	ViewFrame.seen = func(_p): return true
+	check(combat.auto_target(spot, PI / 2.0, preload("res://data/weapons.gd").WEAPONS.pistol, [far]) == far, "vue de plus loin : on peut le viser")
+	ViewFrame.seen = was
+	npcs.queue_free()
+	# Zoom.
+	var kept := Settings.cam_zoom
+	Settings.cam_zoom = 1.0
+	CameraRig.zoom_by(3.0)
+	check(Settings.cam_zoom > 1.5, "trois crans : on voit bien plus loin")
+	CameraRig.zoom_by(50.0)
+	check(Settings.cam_zoom == CameraRig.ZOOM_OUT, "zoom arrière limité")
+	CameraRig.zoom_by(-50.0)
+	check(Settings.cam_zoom == CameraRig.ZOOM_IN, "zoom avant limité")
+	Settings.cam_zoom = kept
+	var big := CityMap.new(ZONE)
+	root.add_child(big)
+	big.map.size = Vector2(1155, 650)
+	big.open({"player": Vector2(209, 214), "facing": 0.0, "places": []}, Vector2.INF)
+	big._set_span(99999.0)
+	var frame := Rect2(Vector2.ZERO, big.map.size - Vector2(0, CityMap.BAR))
+	check(ZoneWorld.districts_of(ZONE).all(func(d): return frame.encloses(Rect2(big.map._to_map(Vector2(d.x, d.y)), Vector2(d.w, d.h) * big.map._scale()))),
+		"carte reculée à fond : toute la ville et la campagne tiennent à l'écran")
+	big.queue_free()
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	e.pressed = true
+	check(Controls.typed_zoom(e) == 1.0, "la molette recule la vue")
+
+
 func _test_heists() -> void:
 	const CITY := preload("res://data/city.gd")
 	var w := ZoneWorld.new(ZONE)

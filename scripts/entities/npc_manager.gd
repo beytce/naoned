@@ -631,7 +631,7 @@ func _fight(n: Npc, delta: float, player: Player, events: Array) -> void:
 	match arm:
 		"pistol":
 			var pg: Dictionary = RULES.GANG_PISTOL
-			if sees and d < float(pg.range) and d > 2.0 and n.punch_cooldown <= 0:
+			if sees and d < float(pg.range) and d > 2.0 and n.punch_cooldown <= 0 and ViewFrame.holds(at, n.pos2):
 				n.punch_cooldown = float(pg.cooldown) * (0.8 + n.rng.randf() * 0.4)
 				n.facing = (at - n.pos2).angle()
 				var hit: bool = n.rng.randf() < float(pg.chance) * (1.0 if player.vehicle else player.exposure(n.pos2))
@@ -777,7 +777,7 @@ func _node_near(p: Vector2, min_d: float, max_d: float) -> Dictionary:
 			for id: String in world._node_cells.get(Vector2i(x, y), []):
 				var node: Dictionary = world.nodes[id]
 				var d: float = node.pos.distance_to(p)
-				if d >= min_d and d <= max_d and not node.links.is_empty():
+				if d >= min_d and d <= max_d and not node.links.is_empty() and not (min_d >= SPAWN_AWAY and ViewFrame.shows(node.pos)):
 					found.append(node)
 	return {} if found.is_empty() else found[randi() % found.size()]
 
