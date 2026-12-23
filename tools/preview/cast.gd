@@ -91,7 +91,7 @@ func _run() -> void:
 				_person(all[who[i]], Vector3((i % 8 - (n - 1) / 2.0) * 1.95, 0, (i / 8 - (rows - 1) / 2.0) * 4.6), 68.0)
 			cam.size = maxf(3.3 + (rows - 1) * 2.7, minf(8, who.size()) * 1.95 / 2.35)
 			_aim(0.5)
-			cam.v_offset = 0.33
+			cam.v_offset = 0.5
 		"game":
 			for i in who.size():
 				_person(all[who[i]], Vector3((i - (who.size() - 1) / 2.0) * 2.5, 0, 0), 75.0 - (i % 3) * 40.0)

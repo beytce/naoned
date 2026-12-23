@@ -15,7 +15,7 @@ godot --headless -s tests/run_tests.gd  # les mêmes à la suite ; « -- save,fi
 tools/export_web.sh                     # version navigateur dans build/web (modèles d'export Web requis)
 tools/export_mac.sh                     # version Mac dans build/mac/Port-Mirabelle.zip (modèle d'export macos.zip requis)
 godot --headless -s tools/bake_city.gd  # prépare la ville (data/generated/city.bin) : à relancer après tout changement de carte
-tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb, vehicles.glb, characters.glb, street_kit.glb, city_kit.glb, port_kit.glb) ; modules bpy, scikit-image, fast-simplification et pyfqmr requis
+tools/blender/build.sh                  # refait les modèles Blender (plants.glb, building_kit.glb, vehicles.glb, people_kit.glb, held_kit.glb, street_kit.glb, city_kit.glb, port_kit.glb) ; modules bpy, scikit-image, fast-simplification et pyfqmr requis
 ```
 
 Pour essayer la version navigateur en local : `cd build/web && python3 -m http.server 8765`.
@@ -61,7 +61,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `scripts/entities/point_drive.gd`, `scripts/game/swim_side.gd`, `scripts/ui/weapon_strip.gd` | Étape 35 : conduite « le stick montre où aller », nage et plongée, bandeau des armes. Mesures et règles de la vue fixe : `docs/camera_fixe.md`. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |
-| `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/figures.py` (+ `clay.py`, `accessories.py`, `people.py` pour le héros) | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
+| `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/people.py` (le héros), `roles.py` (police, bande), `folk.py` (tous les autres), `figures.py` (têtes et silhouettes communes), `accessories.py` (objets tenus), `clay.py` | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
 | `scripts/render/figure_acts.gd`, `figure_life.gd`, `data/gestures.gd` | Gestes des personnages (armes, portières, coups) et ce qui les rend vivants (posture, attente, regard, chute) ; durées en données. `figure_tasks.gd` : ce que font leurs mains (payer, porter, masquer, forcer, percer, radio, sursaut, fuite) ; `scripts/game/hand_work.gd` : quand elles le font, et les objets qui vont avec. |
 | `data/vehicles.gd`, `scripts/render/vehicle_model.gd`, `tools/blender/vehicles.py` (+ `carkit.py`) | Véhicules : tailles et conduite, assemblage et dégâts, sculpture. `scripts/render/mesh_lod.gd` : versions allégées vues de loin. |
 | `scripts/entities/car_physics.gd`, `data/handling.gd`, `scripts/render/drive_fx.gd` | Conduite du joueur : pneus, poids, glisse, sauts ; caractère de chaque voiture ; fumée, gerbes, vibrations. |
