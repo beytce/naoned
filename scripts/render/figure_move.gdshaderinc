@@ -3,7 +3,12 @@
 
 // Bas du vêtement et mèches qui traînent (étape 39) : xyz décalage (m, repère du monde), w : 1 cheveux, 2 buste ;
 // w = 3 : visage, xy = où vont les yeux ; w = 4 : pans du foulard, xyz = souffle (repère de la pièce).
+// Dans le navigateur, le moteur ne donne une valeur propre qu'à 256 objets : les pièces au repos s'en passent (STILL).
+#ifdef STILL
+const vec4 sway = vec4(0.0);
+#else
 instance uniform vec4 sway = vec4(0.0);
+#endif
 
 void move_figure(inout vec3 at, inout vec3 nor, float along, float kind_of, float seed, mat4 model) {
 	// Clignement des yeux : chacun à son rythme (seed), par-ci par-là un double.

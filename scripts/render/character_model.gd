@@ -91,6 +91,9 @@ static var _mat_xray: ShaderMaterial
 ## Les mêmes en pâte mate (étape 40).
 static var _clay_plain: ShaderMaterial
 static var _clay_xray: ShaderMaterial
+## Navigateur seulement : les mêmes, pour les pièces au repos (voir _move_piece).
+static var _plain_still: ShaderMaterial
+static var _clay_still: ShaderMaterial
 static var _sky := Color(0.72, 0.84, 0.95)
 
 ## Bras et jambes allongés pour atteindre un guidon ou des pédales (voir _bend).
@@ -217,6 +220,8 @@ func _init(look: Dictionary, xray := false) -> void:
 		_mesh(body, ["neck_knot_" + shape], {"band": red}, {}, TRUNK)
 		tails = _mesh(body, ["neck_tails_" + shape], {"tail": red.darkened(0.08)}, {}, TRUNK)
 		tails.position = KNOT[shape] * TRUNK
+		if _plain_still:
+			_dress(self, _material())
 
 	# — Bras —
 	var sl: Array = SLEEVES_CLAY.get(outfit, SLEEVES[outfit]) if clay else SLEEVES[outfit]
@@ -557,10 +562,29 @@ func _material() -> ShaderMaterial:
 		for m: ShaderMaterial in [_clay_plain, _clay_xray]:
 			m.set_shader_parameter("clay", 1.0)
 			m.set_shader_parameter("deep", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			var still := Shader.new()
+			still.code = marked.code.replace("#include", "#define STILL\n#include")
+			_plain_still = _mat_plain.duplicate() as ShaderMaterial
+			_clay_still = _clay_plain.duplicate() as ShaderMaterial
+			_plain_still.shader = still
+			_clay_still.shader = still
 		set_sky(_sky)
+	if _plain_still and not _xray and tails == null:
+		return _clay_still if clay else _plain_still
 	if clay:
 		return _clay_xray if _xray else _clay_plain
 	return _mat_xray if _xray else _mat_plain
+
+
+## Donne à une pièce ce qui la déforme (figure_move.gdshaderinc). Dans le navigateur, une pièce au repos rend sa place.
+func _move_piece(piece: MeshInstance3D, v: Vector4) -> void:
+	if _plain_still and not _xray and tails == null:
+		var at_rest := _clay_still if clay else _plain_still
+		var moving := _clay_plain if clay else _mat_plain
+		if piece.material_override == at_rest or piece.material_override == moving:
+			piece.material_override = at_rest if Vector3(v.x, v.y, v.z).length_squared() < 1e-6 else moving
+	piece.set_instance_shader_parameter("sway", v)
 
 
 ## Silhouette visible à travers les murs, ou non (le joueur monte dans une voiture).
@@ -607,7 +631,9 @@ func _mute(n: Node) -> void:
 static func set_sky(c: Color) -> void:
 	_sky = c
 	if _mat_plain:
-		for m: ShaderMaterial in [_mat_plain, _mat_xray, _clay_plain, _clay_xray]:
+		for m: ShaderMaterial in [_mat_plain, _mat_xray, _clay_plain, _clay_xray, _plain_still, _clay_still]:
+			if m == null:
+				continue
 			m.set_shader_parameter("sky", c)
 
 
@@ -638,7 +664,7 @@ func vital() -> FigureLife:
 func set_gaze(to: Vector2) -> void:
 	gaze = to
 	if _face:
-		_face.set_instance_shader_parameter("sway", Vector4(to.x, to.y, 0, 3))
+		_move_piece(_face, Vector4(to.x, to.y, 0, 3))
 
 
 ## Payer, ramasser, porter, forcer… (étape 40) : créé au premier geste.
@@ -827,9 +853,9 @@ func _drift(delta: float) -> void:
 		return
 	_swaying = _sway.length_squared() >= 1e-6
 	if _torso:
-		_torso.set_instance_shader_parameter("sway", Vector4(_sway.x, _sway.y * 0.4, _sway.z, 2.0) * Vector4(_hem, _hem, _hem, 1.0))
+		_move_piece(_torso, Vector4(_sway.x, _sway.y * 0.4, _sway.z, 2.0) * Vector4(_hem, _hem, _hem, 1.0))
 	if _locks:
-		_locks.set_instance_shader_parameter("sway", Vector4(_sway.x, _sway.y * 0.4, _sway.z, 1.0) * Vector4(0.8, 0.8, 0.8, 1.0))
+		_move_piece(_locks, Vector4(_sway.x, _sway.y * 0.4, _sway.z, 1.0) * Vector4(0.8, 0.8, 0.8, 1.0))
 
 
 var _swaying := false

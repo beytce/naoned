@@ -205,7 +205,7 @@ func _street() -> void:
 	push(0.0, 1.0)
 	await until(func() -> bool: return p.pos2.y > 107.1, 30)
 	await press("jump", 5)
-	await until(func() -> bool: return p.pos2.y > 111.2, 30)
+	await until(func() -> bool: return p.pos2.y > 114.4, 40)
 	push(0, 0)
 	await shoot(26)
 
