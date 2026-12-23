@@ -117,6 +117,7 @@ const GROUPS := [
 	["Sons de la ville", "sounds"],
 	["Météo", "weather"],
 	["Boutiques vivantes", "shop_life"],
+	["Le héros", "hero"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
 	["La ligne de bus", "bus"],
@@ -1934,7 +1935,7 @@ func _test_station_and_clothes() -> void:
 	save.clear()
 	var old := SaveManager.parse(JSON.stringify({"version": 9, "zone": "carillon", "driving": "", "vehicles": [],
 		"player": {"x": 1, "y": 2, "facing": 0}}))
-	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.beard == "stubble" and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
+	check(not old.is_empty() and old.player.look.outfit == Player.LOOK.outfit and old.player.look.neck == Player.LOOK.neck and old.impound.is_empty(), "partie d'avant : tenue de départ, consigne vide")
 	# Étape 20 : qui portait la tenue de départ d'avant reçoit la nouvelle ; une tenue achetée est gardée.
 	var was := {"skin": "#f6c8a4", "shirt": "#5ec4b6", "pants": "#4b5a86", "hair": "#5a3a2a", "hair_style": "short", "hair_base": "short", "scale": 1.0, "backpack": "#ff8f7a"}
 	check(SaveManager._look(was) == Player.LOOK, "ancienne tenue de départ → nouvelle")
@@ -1942,11 +1943,11 @@ func _test_station_and_clothes() -> void:
 	var was20 := {"skin": "#f0bd94", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#7a4527", "hair_style": "short", "hair_base": "short", "backpack": "#f0805c",
 		"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff", "footwear": "sneaker", "iris": "#6b8f3a"}
 	var same := SaveManager._look(was20)
-	check(same.head == "h" and same.beard == "stubble" and same.skin == Player.LOOK.skin and same.coat == Player.LOOK.coat and same.outfit == "jacket" and same.under_pattern == "stripe", "tenue de l'étape 20 → même tenue, visage d'adulte")
+	check(same.head == Player.LOOK.head and same.hair_style == Player.LOOK.hair_style and same.skin == Player.LOOK.skin and same.coat == Player.LOOK.coat and same.outfit == "jacket" and same.under_pattern == "stripe", "tenue de l'étape 20 → celle du nouveau héros")
 	check(SaveManager._look({"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", "hair_style": "short", "hair_base": "short", "shoes": "#6a4a32", "skin": "#dba47c"}) == Player.LOOK, "premier héros de l'étape 21 → le nouveau")
 	was20.outfit = "suit"
 	var suited := SaveManager._look(was20)
-	check(suited.outfit == "suit" and suited.head == "h" and suited.skin == Player.LOOK.skin and not suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage, sans le sac à dos de départ")
+	check(suited.outfit == "suit" and suited.head == Player.LOOK.head and suited.skin == Player.LOOK.skin and not suited.has("backpack"), "tenue achetée à l'étape 20 → gardée, nouveau visage, sans le sac à dos de départ")
 	var kept := was.duplicate()
 	kept.merge({"outfit": "suit", "shirt": "#2e2f35", "tie": "#8a2f3a", "glasses": true}, true)
 	var worn := SaveManager._look(kept)
@@ -1995,22 +1996,22 @@ func _test_salon_and_face() -> void:
 	root.add_child(player)
 	player.money = 40
 	player.keep_worn()
-	check(player.wardrobe.has(["top", 6, 12]) and player.wardrobe.has(["pants", 1, 8]) and player.wardrobe.has(["shoes", 0, 6]), "la tenue de départ est dans la garde-robe")
+	check(player.wardrobe.has(["top", 6, 15]) and player.wardrobe.has(["pants", 1, 10]) and player.wardrobe.has(["shoes", 0, 8]), "la tenue de départ est dans la garde-robe")
 	var menu := ClothesMenu.new()
 	root.add_child(menu)
 	await process_frame
 	menu.open_salon("Salon", player)
 	menu._step("hair", 1)
-	check(menu.result().hair_base == "short" and menu.trial().hair_base == "buzz", "coupe essayée, pas encore payée")
+	check(menu.result().hair_base == "masses" and menu.trial().hair_base == "short", "coupe essayée, pas encore payée")
 	menu._buy("hair")
-	check(menu.result().hair_base == "buzz" and menu._money == 25, "coupe payée")
+	check(menu.result().hair_base == "short" and menu._money == 15, "coupe payée")
 	menu._step("dye", 1)
 	menu._buy("dye")
-	check(menu._money == 25 and menu.result().hair == Player.LOOK.hair, "pas assez d'argent : pas de couleur")
+	check(menu._money == 15 and menu.result().hair == Player.LOOK.hair, "pas assez d'argent : pas de couleur")
 	menu.close()
 	menu.open_face(player)
 	menu._step("head", 1)
-	check(menu.result().head == "a" and menu.face_mode and not menu._pick.has("hair"), "le visage se change sans payer ; la coupe reste au coiffeur")
+	check(menu.result().head == "h" and menu.face_mode and not menu._pick.has("hair"), "le visage se change sans payer ; la coupe reste au coiffeur")
 	menu.close()
 	menu.open_face(player, true)
 	menu._shuffle()
@@ -2143,6 +2144,119 @@ func _test_gestures() -> void:
 		m.animate(0.0, 0.02)
 	check(m.weapon == "bat" and a._slot_ids.hip == "pistol", "le pistolet est revenu à la ceinture")
 	m.queue_free()
+
+
+## Étape 40 : la figurine du héros, ses coups, sa posture, tomber et se relever, son foulard.
+func _test_hero() -> void:
+	const G := preload("res://data/gestures.gd")
+	const WEAPONS := preload("res://data/weapons.gd").WEAPONS
+	const CLOTHES := preload("res://data/clothes.gd")
+	var m := CharacterModel.new(Player.LOOK)
+	m.supple = true
+	root.add_child(m)
+	var tris := 0
+	for n: String in m.pieces:
+		for part: Dictionary in PlantKit.parts(n):
+			tris += (part.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	check(tris > 6000 and tris <= 15000, "le héros tient en %d triangles" % tris)
+	var life := m.vital()
+	life.calm = false
+	for i in 60:
+		m.animate(0.0, 0.0167)
+	# Les coups : ils partent à l'appui, portent vite, tiennent la pose, et n'empêchent jamais d'enchaîner.
+	for id: String in ["fists", "wrench", "bat", "knife"]:
+		check(FigureActs.lands_after(id) <= 0.14 and FigureActs.lands_after(id) < WEAPONS[id].cooldown, "%s : le coup porte en %.2f s" % [id, FigureActs.lands_after(id)])
+		check(float(G.BLOW[id][2]) >= 0.2, "%s : la pose se tient assez pour se lire" % id)
+	var tip := func(right: bool) -> Vector3:
+		var fore: Node3D = m.fore_r if right else m.fore_l
+		return m.global_transform.affine_inverse() * (fore.global_transform * Vector3(0, -CharacterModel.FORE, 0))
+	var sides := []
+	for blow in 2:
+		var before: Array = [tip.call(false), tip.call(true)]
+		m.attack("melee")
+		check(m.swing > 0.0, "le bouton répond tout de suite")
+		var t := 0.0
+		while t < FigureActs.lands_after("fists") + 0.05:
+			m.animate(0.0, 0.0083)
+			t += 0.0083
+		var far: Vector3 = tip.call(true) if tip.call(true).x > tip.call(false).x else tip.call(false)
+		sides.append(tip.call(true).x > tip.call(false).x)
+		check(far.x > 0.45 and absf(far.z) < 0.2, "le poing part droit devant lui (%.2f, %.2f)" % [far.x, far.z])
+		for i in 90:
+			m.animate(0.0, 0.0083)
+		check(m.swing == 0.0 and tip.call(sides[-1]).distance_to(before[1 if sides[-1] else 0]) < 0.06 and m.arm_r.scale.is_equal_approx(Vector3.ONE), "puis il revient à sa posture")
+	check(sides[0] != sides[1], "une gauche, une droite")
+	# À l'arrêt, il vit mais ne bouge pas de place.
+	life.calm = true
+	var acted := {}
+	var drift := 0.0
+	for i in 60 * 40:
+		m.animate(0.0, 0.0167)
+		acted[life.waiting()] = true
+		drift = maxf(drift, Vector2(m.body.position.x, m.body.position.z).length())
+	check(acted.size() >= 4 and drift < 0.05, "à l'arrêt : %d gestes d'attente, sans dériver (%.3f)" % [acted.size() - 1, drift])
+	life.begin("scarf")
+	for i in 20:
+		m.animate(0.0, 0.0167)
+	check(life.waiting() == "scarf", "il resserre son foulard")
+	for i in 9:
+		m.animate(6.4, 0.0167)
+	check(life.waiting() == "", "dès qu'il marche, le geste s'arrête")
+	# Regard : les yeux d'abord, la tête ensuite, jamais plus loin que le cou ne le permet.
+	life.calm = false
+	for i in 60:
+		m.animate(0.0, 0.0167)
+	life.look_at = m.to_global(Vector3(1.0, 1.0, -4.0))
+	for i in 3:
+		m.animate(0.0, 0.0167)
+	var eyes := absf(m.gaze.x)
+	for i in 60:
+		m.animate(0.0, 0.0167)
+	check(eyes > 0.008 and absf(m.gaze.x) < eyes, "les yeux partent avant la tête")
+	var turned := m.head.rotation.y + m.body.rotation.y
+	check(turned > 0.7 and turned <= deg_to_rad(G.GAZE_TURN) + 0.05, "la tête suit (%.0f°)" % rad_to_deg(turned))
+	life.look_at = Vector3.INF
+	# Un coup reçu : il part dans le sens du choc, grimace, et se remet.
+	life.hit(Vector2(-1, 0), 0.5)
+	var back := 0.0
+	for i in 12:
+		m.animate(0.0, 0.0167)
+		back = maxf(back, m.body.rotation.z)
+	check(back > 0.12 and m.expression == "pain", "il encaisse (%.2f)" % back)
+	for i in 60:
+		m.animate(0.0, 0.0167)
+	check(absf(m.body.rotation.z) < 0.08 and m.expression == "", "il se remet")
+	# Renversé 1,6 s : il tombe vite, et il est debout au moment où l'on reprend la main.
+	for stun: float in [1.6, 0.9]:
+		var left := stun
+		var flat := INF
+		var t := 0.0
+		while left > 0.0:
+			left -= 0.0167
+			t += 0.0167
+			var k := life.floor_step(0.0167, left > 0.0, maxf(left, 0.0), false)
+			m.animate(0.0, 0.0167, k)
+			if k >= 1.0:
+				flat = minf(flat, t)
+		check(flat < 0.25 and life.lying < 0.08, "à terre en %.2f s, relevé pile à temps (%.2f)" % [flat, life.lying])
+		life.floor_step(0.1, false, 0.0, true)
+	m.queue_free()
+	# Le foulard est à lui : garde-robe seulement, et s'il l'enlève il reste enlevé.
+	check(not CLOTHES.SECTIONS.any(func(s): return s.id == "neck") and CLOTHES.at_home().any(func(s): return s.id == "neck"), "le foulard ne se vend pas")
+	var bare := CLOTHES.apply(Player.LOOK, "neck", 0, 0)
+	var kept := SaveManager._look(JSON.parse_string(JSON.stringify(bare)), 17)
+	check(CLOTHES.current(kept, "neck")[0] == 0 and CLOTHES.current(CLOTHES.apply(kept, "neck", 1, 0), "neck")[0] == 1, "foulard enlevé puis renoué")
+	check(SaveManager._look(JSON.parse_string(JSON.stringify(Player.LOOK)), 17) == Player.LOOK, "le héros se relit tel quel")
+	# Les parties d'avant : le héros de départ devient le nouveau ; ce qu'on a choisi reste.
+	var was := {"skin": "#e9b48b", "shirt": "#5ec4b6", "pants": "#4668a6", "hair": "#63402a", "hair_style": "short", "hair_base": "short", "scale": 1.0,
+		"outfit": "jacket", "coat": "#2fae9f", "under": "#f3ead8", "under_pattern": "stripe", "shoes": "#d2473a", "legs": "cuff",
+		"head": "h", "eyes": "grown", "iris": "#5f7f94", "brows": "grown", "mouth": "smirk", "beard": "stubble"}
+	check(SaveManager._look(was, 17) == Player.LOOK, "partie d'avant : le héros de départ devient le nouveau")
+	var mine := was.duplicate()
+	mine.merge({"hair_base": "afro", "hair_style": "afro", "outfit": "hoodie", "shirt": "#a83f3f"}, true)
+	mine.erase("coat")
+	var same := SaveManager._look(mine, 17)
+	check(same.hair_base == "afro" and same.head == "h" and same.beard == "stubble" and same.outfit == "hoodie" and same.pants == "#4668a6" and same.neck == Player.LOOK.neck, "partie d'avant : coupe, visage et habits choisis restent")
 
 
 func _test_witness() -> void:

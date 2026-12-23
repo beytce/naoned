@@ -14,11 +14,11 @@ const TRUNK := Vector3(STOUT, SQUAT, STOUT)
 ## Bras un peu moins raccourcis que le corps : les mains arrivent toujours où il faut.
 const ARM := Vector3(STOUT, 0.95, STOUT)
 const FIGURE_SHADER := preload("res://scripts/render/figure.gdshader")
-const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
+const XRAY_SHADER := preload("res://scripts/render/figure_ghost.gdshader")
 
 ## Matières du shader (voir figure.gdshader) selon le nom donné dans Blender.
 const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny": 3, "metal": 5, "gold": 5, "button": 3, "eye": 9, "iris": 9, "stubble": 12, "fade": 1,
-	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "hat": 0}
+	"glint": 4, "mouth": 0, "lips": 3, "teeth": 3, "rib": 8, "tail": 0, "frame": 3, "lens": 3, "shade": 3, "screen": 4, "blade": 5, "hat": 0}
 ## Couleurs fixes ; les autres viennent de l'apparence.
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
@@ -81,6 +81,9 @@ var _time := randf() * 20.0
 static var _merged := {}
 static var _mat_plain: ShaderMaterial
 static var _mat_xray: ShaderMaterial
+## Les mêmes en pâte mate (étape 40).
+static var _clay_plain: ShaderMaterial
+static var _clay_xray: ShaderMaterial
 static var _sky := Color(0.72, 0.84, 0.95)
 
 ## Bras et jambes allongés pour atteindre un guidon ou des pédales (voir _bend).
@@ -96,6 +99,11 @@ const SWAY_BY_SPEED := 0.013
 const SWAY_STIFF := 150.0
 const SWAY_DAMP := 11.0
 var _hem := 0.45
+## Étape 40 : figurine refaite (« clay » dans l'apparence) : pâte mate, pièces « _c » de people.py quand elles existent.
+var clay := false
+## Foulard : le nœud est l'origine des pans, qui se couchent dans le vent (voir FigureLife).
+const KNOT := {"m": Vector3(-0.175, 0.836, -0.012), "b": Vector3(-0.205, 0.836, -0.012), "f": Vector3(-0.155, 0.836, -0.012)}
+var tails: MeshInstance3D
 var _sway := Vector3.ZERO
 var _sway_v := Vector3.ZERO
 var _was_at := Vector3.INF
@@ -133,6 +141,7 @@ var pieces: Array = []
 ## xray : visible à travers les murs.
 func _init(look: Dictionary, xray := false) -> void:
 	_xray = xray
+	clay = look.get("clay", false)
 	add_child(pivot)
 	pivot.add_child(body)
 	var outfit: String = look.get("outfit", "tee")
@@ -193,6 +202,13 @@ func _init(look: Dictionary, xray := false) -> void:
 		if look.has(k):
 			var tint := Color(look[k])
 			_mesh(body, ["%s_%s" % [k, shape]], {"cloth": tint, "strap": tint.darkened(0.35), "metal": Color("#d9b65a"), "leather": Color("#6b4426")}, {}, TRUNK)
+
+	# — Foulard noué (étape 40) : sur n'importe quelle tenue —
+	if String(look.get("neck", "")) != "":
+		var red := Color(look.neck)
+		_mesh(body, ["neck_knot_" + shape], {"band": red}, {}, TRUNK)
+		tails = _mesh(body, ["neck_tails_" + shape], {"tail": red.darkened(0.08)}, {}, TRUNK)
+		tails.position = KNOT[shape] * TRUNK
 
 	# — Bras —
 	var sl: Array = SLEEVES[outfit]
@@ -295,17 +311,24 @@ var _colors := {}
 var _face: MeshInstance3D
 var _shown := ""
 var _hop := 0.0
-## Expression : "" (normale), "fear" (peur), "angry" (colère), "ko" (assommé). Le visage est remodelé
+## Où vont les yeux, sur le visage (étape 40) : x vers sa droite, y vers le haut (unités de figurine).
+var gaze := Vector2.ZERO
+## Expression : "" (normale), "fear" (peur), "angry" (colère), "ko" (assommé), "pain" (coup reçu), "effort" (il frappe). Le visage est remodelé
 ## avec les yeux, sourcils et bouche qui vont avec ; un seul nouveau visage assemblé par image.
 var expression := ""
 const EXPRESSIONS := {"fear": {"eyes": "open", "brows": "worried", "mouth": "frown"},
-	"angry": {"brows": "stern", "mouth": "frown"}, "ko": {"eyes": "half", "mouth": "flat"}}
+	"angry": {"brows": "stern", "mouth": "frown"}, "ko": {"eyes": "half", "mouth": "flat"},
+	"pain": {"eyes": "half", "brows": "stern", "mouth": "frown"}, "effort": {"brows": "stern"}}
+## Pour le regard décidé (yeux « set », étape 40) : les mêmes traits, déformés.
+const EXPRESSIONS_SET := {"fear": {"eyes": "setwide", "brows": "setfear", "mouth": "setopen"}, "angry": {"brows": "setangry", "mouth": "setgrit"},
+	"ko": {"eyes": "setshut", "mouth": "set"}, "pain": {"eyes": "setshut", "brows": "setangry", "mouth": "setgrit"},
+	"effort": {"brows": "setangry", "mouth": "setgrit"}}
 static var _face_frame := -1
 
 
 func _face_parts(expr: String) -> Array:
 	var h: String = _look.get("head", "a")
-	var f: Dictionary = EXPRESSIONS.get(expr, {})
+	var f: Dictionary = (EXPRESSIONS_SET if _look.get("eyes", "") == "set" else EXPRESSIONS).get(expr, {})
 	var out := ["head_" + h, "eyes_%s_%s" % [f.get("eyes", _look.get("eyes", "open")), h],
 		"brows_%s_%s" % [f.get("brows", _look.get("brows", "soft")), h], "mouth_%s_%s" % [f.get("mouth", _look.get("mouth", "smile")), h]]
 	if String(_look.get("beard", "")) != "":
@@ -322,6 +345,7 @@ func _put_face(expr: String) -> void:
 	var made := _mesh(head, _face_parts(expr), face_colors, {})
 	if _face:
 		made.material_override = _face.material_override
+		made.set_instance_shader_parameter("sway", Vector4(gaze.x, gaze.y, 0, 3))
 		_face.queue_free()
 	_face = made
 	_shown = expr
@@ -369,6 +393,8 @@ func set_mask(on: bool) -> void:
 
 ## Assemble des pièces en un seul maillage. colors : matériau → couleur ; kinds : matériau → matière.
 func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary, stretch := Vector3.ONE) -> MeshInstance3D:
+	if clay:
+		names = names.map(func(n: String) -> String: return n + "_c" if PlantKit.has(n + "_c") else n)
 	pieces.append_array(names)
 	var key := "%s|%.2f" % [",".join(names), snappedf(_rhythm, 0.25)]
 	var used := {}
@@ -447,17 +473,25 @@ func _merge(names: Array, colors: Dictionary, kinds: Dictionary) -> ArrayMesh:
 
 func _material() -> ShaderMaterial:
 	if _mat_plain == null:
-		_mat_plain = ShaderMaterial.new()
-		_mat_plain.shader = FIGURE_SHADER
-		# Même matière, plus la silhouette visible à travers les murs (sans se teinter soi-même).
-		_mat_xray = ShaderMaterial.new()
+		# Toutes les figurines se marquent à l'écran : la silhouette du joueur ne se dessine ni sur lui-même, ni sur
+		# quelqu'un qui passe devant lui, seulement à travers les murs.
 		var marked := Shader.new()
 		marked.code = FIGURE_SHADER.code.replace("cull_back;", "cull_back;\nstencil_mode write, compare_always, 1;")
+		_mat_plain = ShaderMaterial.new()
+		_mat_plain.shader = marked
+		_mat_xray = ShaderMaterial.new()
 		_mat_xray.shader = marked
 		var ghost := ShaderMaterial.new()
 		ghost.shader = XRAY_SHADER
 		_mat_xray.next_pass = ghost
+		_clay_plain = _mat_plain.duplicate() as ShaderMaterial
+		_clay_xray = _mat_xray.duplicate() as ShaderMaterial
+		for m: ShaderMaterial in [_clay_plain, _clay_xray]:
+			m.set_shader_parameter("clay", 1.0)
+			m.set_shader_parameter("deep", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
 		set_sky(_sky)
+	if clay:
+		return _clay_xray if _xray else _clay_plain
 	return _mat_xray if _xray else _mat_plain
 
 
@@ -505,8 +539,8 @@ func _mute(n: Node) -> void:
 static func set_sky(c: Color) -> void:
 	_sky = c
 	if _mat_plain:
-		_mat_plain.set_shader_parameter("sky", c)
-		_mat_xray.set_shader_parameter("sky", c)
+		for m: ShaderMaterial in [_mat_plain, _mat_xray, _clay_plain, _clay_xray]:
+			m.set_shader_parameter("sky", c)
 
 
 ## Couleurs des armes modelées (tools/blender/accessories.py), par matériau.
@@ -521,6 +555,22 @@ func gestures() -> FigureActs:
 	if acts == null:
 		acts = FigureActs.new(self)
 	return acts
+
+
+## Posture, attente, regard, douleur, chute (étape 40) : le héros pour l'instant.
+var life: FigureLife
+
+
+func vital() -> FigureLife:
+	if life == null:
+		life = FigureLife.new(self)
+	return life
+
+
+func set_gaze(to: Vector2) -> void:
+	gaze = to
+	if _face:
+		_face.set_instance_shader_parameter("sway", Vector4(to.x, to.y, 0, 3))
 
 
 ## Change l'objet tenu en main. Le héros le sort et le range (FigureActs) ; les autres l'ont aussitôt.
@@ -556,9 +606,11 @@ func _weapon_mesh(parent: Node3D, id: String) -> void:
 
 
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
-func attack(kind: String) -> void:
+func attack(kind: String, heavy := false, away := INF) -> void:
 	_swing_kind = kind
-	if kind == "melee":
+	if kind == "melee" and supple:
+		gestures().strike(weapon, heavy, away)
+	elif kind == "melee":
 		swing = 1.0
 	else:
 		aim = 0.7
@@ -673,6 +725,8 @@ func _drift(delta: float) -> void:
 	if vel.length() > 25.0:
 		# Déplacé d'un coup (retour près du joueur) : rien ne vole.
 		vel = Vector3.ZERO
+	if tails:
+		vital().scarf(delta, vel)
 	var dt := minf(delta, 0.033)
 	var goal := (-vel * SWAY_BY_SPEED).limit_length(SWAY_MAX)
 	_sway_v += ((goal - _sway) * SWAY_STIFF - _sway_v * SWAY_DAMP) * dt
@@ -818,7 +872,13 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
 	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
 	if supple:
+		if clay:
+			body.position.x = 0.0
+			body.position.z = 0.0
 		_lively(speed, moving, run, delta)
+		if clay:
+			vital().stance(delta, moving)
+			expression = life.face()
 	if expression != _shown and Engine.get_process_frames() != _face_frame:
 		_face_frame = Engine.get_process_frames()
 		if expression == "fear":
@@ -836,7 +896,13 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
 	pivot.position.x = 0.0
-	if fall > 0.1:
+	if life and life.lying > 0.0:
+		# FigureLife le couche et le relève ; projeté, il tourne autour de son ventre.
+		var belly := Vector2(-0.2, 0.3)
+		var off := belly - belly.rotated(tumble)
+		pivot.rotation.z = tumble
+		pivot.position = Vector3(off.x, off.y, 0)
+	elif fall > 0.1:
 		# À terre : membres relâchés.
 		arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.9, fall)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.1, fall)
@@ -916,7 +982,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		head.rotation = Vector3(0, 0.0, -0.28)
 	# Coups et visée par-dessus la marche
 	var gun := weapon in GUNS
-	if swing > 0:
+	if swing > 0 and not supple:
 		swing = maxf(0.0, swing - delta * 4.0)
 		# Bras armé en arrière, puis détente vers l'avant avec tout le buste.
 		var t := minf(1.0, (1.0 - swing) * 1.6)
@@ -972,6 +1038,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		fore_r.rotation = Vector3(0, 0, 0.45)
 	if acts and (supple or not acts.idle()):
 		acts.joints(delta)
+	if life:
+		life.over(delta, speed)
 	_drift(delta)
 	if supple:
 		_settle(delta, 55.0)

@@ -73,3 +73,34 @@ const WAKE := 3.5
 
 ## Un témoin sort son téléphone et le porte à l'oreille.
 const PHONE := 0.3
+
+# ————————————————————————— Étape 40 : le héros vivant —————————————————————————
+
+## Coups : [préparation, détente, pose tenue, retour]. Le coup porte à la fin de la détente (dégâts et cadence inchangés).
+const BLOW := {
+	"fists": [0.05, 0.06, 0.24, 0.13], "heavy": [0.06, 0.06, 0.30, 0.16],
+	"wrench": [0.06, 0.07, 0.26, 0.16], "bat": [0.06, 0.08, 0.30, 0.18], "knife": [0.05, 0.05, 0.22, 0.13],
+}
+## Bras qui s'étire sur un coup de poing (grosse tête, bras courts : sans ça on ne verrait pas le poing).
+const PUNCH_STRETCH := 0.5
+
+## Un coup reçu : durée du sursaut et de la grimace ; santé sous laquelle il se tient les côtes et boite.
+const FLINCH := 0.35
+const WOUNDED := 0.35
+## Tomber ; se relever (compris dans le temps où il est au sol : on reprend la main au même moment qu'avant).
+const FALL := 0.17
+const GET_UP := 0.70
+const GET_UP_FAST := 0.25
+
+## À l'arrêt : le poids passe d'une jambe à l'autre (toutes les… s), puis un petit geste, toujours interrompu
+## par le moindre bouton. [montée, tenue, retour].
+const SHIFT := [3.2, 6.0]
+const IDLE_AFTER := 2.0
+const IDLE_EVERY := [5.0, 9.0]
+const IDLE := {"scarf": [0.2, 0.8, 0.3], "look": [0.25, 1.3, 0.3], "hips": [0.25, 2.2, 0.3], "cuff": [0.2, 0.9, 0.25],
+	"toe": [0.2, 0.9, 0.25], "shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2]}
+const IDLE_CUT := 0.08
+
+## Regard : les yeux partent d'abord, la tête suit (degrés au plus, à l'arrêt et en marchant).
+const GAZE_TURN := 60.0
+const GAZE_WALK := 32.0

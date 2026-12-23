@@ -112,7 +112,7 @@ func open(shop_name: String, player: Player, owned_items = null) -> void:
 	items = owned_items if owned_items != null else []
 	_hint.text = "< > : tes vêtements" if wardrobe_mode else "< > : modèle · pastille : couleur · prix : acheter"
 	_close.text = "C'est bon" if wardrobe_mode else "Sortir de la cabine"
-	_show(shop_name, player, CLOTHES.SECTIONS, wardrobe_mode)
+	_show(shop_name, player, CLOTHES.at_home() if wardrobe_mode else CLOTHES.SECTIONS, wardrobe_mode)
 
 
 ## Chez le coiffeur : coupe, couleur, barbe (payants).
@@ -190,7 +190,7 @@ func _emit_preview() -> void:
 
 ## Rayons cadrés de près : le visage, la tête.
 func _look_at_row(id: String) -> void:
-	_portrait.close = id in ["hat", "glasses", "mask"] if _is_clothes(id) else id != "body"
+	_portrait.close = id in ["hat", "glasses", "mask", "neck"] if _is_clothes(id) else id != "body"
 
 
 func _shuffle() -> void:

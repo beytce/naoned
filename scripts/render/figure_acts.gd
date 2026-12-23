@@ -66,6 +66,176 @@ func idle() -> bool:
 		and _grab_r <= 0.0 and goal_l == Vector3.INF and goal_r == Vector3.INF and not listening
 
 
+## Mains libres, rien en route (étape 40) : ni arme qu'on sort ou qu'on recharge, ni porte, ni parole.
+func quiet() -> bool:
+	return idle() and _phase == "" and want == m.weapon and seat <= 0.0 and duck <= 0.0 and elbow <= 0.0 and reload < 0.0 and not aiming
+
+
+# ————————————————————————— Coups (étape 40) —————————————————————————
+
+## Coup en cours : durées, temps passé, arme, main (1 droite, -1 gauche), coup fort.
+var _blow := []
+var _blow_t := 0.0
+var _blow_id := "fists"
+var _hand := -1.0
+var _heavy := false
+var _wind := 0.0
+var _hit := 0.0
+var _after := 0.0
+var _punched := false
+
+
+## Place devant lui : où s'arrête le poing (sur le torse d'en face, jamais dedans) et combien il peut s'avancer
+## ou doit reculer le buste pour que les deux grosses têtes ne se touchent pas.
+var _far := 0.8
+var _room := 1.0
+const HEADS := 1.42
+const CHEST := 0.44
+
+
+## Il frappe. Un nouveau coup part de la pose en cours, sans attendre la fin du précédent.
+## away : distance de celui qu'il touche (m).
+func strike(id: String, heavy := false, away := INF) -> void:
+	_far = clampf((away - CHEST) / CharacterModel.SCALE, 0.36, 0.8)
+	_room = clampf((away - HEADS) / CharacterModel.SCALE, -0.3, 1.0)
+	_blow_id = id
+	_heavy = heavy
+	_blow = DATA.BLOW["heavy" if heavy and id == "fists" else id if DATA.BLOW.has(id) else "fists"]
+	_blow_t = 0.0
+	# À mains nues : gauche, droite, puis le coup fort du droit.
+	_hand = 1.0 if id != "fists" or heavy or _blow_side < 0.0 else -1.0
+	_blow_side = _hand
+	m.swing = 1.0
+
+
+var _blow_side := 1.0
+
+
+## Temps entre l'appui et l'impact.
+static func lands_after(id: String, heavy := false) -> float:
+	var b: Array = DATA.BLOW["heavy" if heavy and id == "fists" else id if DATA.BLOW.has(id) else "fists"]
+	return b[0] + b[1]
+
+
+func _step_blow(delta: float) -> void:
+	if _blow.is_empty():
+		if _punched:
+			_punched = false
+			m.arm_l.scale = Vector3.ONE
+			m.arm_r.scale = Vector3.ONE
+		return
+	_blow_t += delta
+	var a: float = _blow[0]
+	var b: float = a + _blow[1]
+	var c: float = b + _blow[2]
+	var d: float = c + _blow[3]
+	m.swing = maxf(0.0, 1.0 - _blow_t / d)
+	_wind = smoothstep(0.0, a, _blow_t) * (1.0 - smoothstep(a, b, _blow_t))
+	_hit = smoothstep(a, b, _blow_t) * (1.0 - smoothstep(c, d, _blow_t))
+	_after = clampf((_blow_t - b) / float(_blow[2]), 0.0, 1.0)
+	if _blow_t >= d:
+		_blow = []
+		m.swing = 0.0
+		_wind = 0.0
+		_hit = 0.0
+		return
+	if _blow_id == "fists":
+		_punch()
+	else:
+		_sweep()
+
+
+## Tout le corps frappe : il s'arme à l'opposé, se détend, et reste un instant au bout de son geste.
+func _body_in(turn: float, lean: float, step: float) -> void:
+	var on := _wind + _hit
+	m.body.rotation.y = lerpf(m.body.rotation.y, 0.0, on) + turn
+	m.body.rotation.z += lean
+	m.head.rotation.y = lerpf(m.head.rotation.y, 0.0, on) - turn * 0.86
+	m.head.rotation.z -= lean * 0.7
+	# Trop près : il a reculé le buste en s'armant, et le bras fait le reste.
+	step = minf(step, _room)
+	if step < 0.0:
+		m.body.position.x += step * minf(1.0, _wind + _hit)
+		step = 0.0
+	if m.airborne or m._pace > 1.5:
+		return
+	# Un pas en avant, l'autre jambe tendue derrière.
+	var lead := m.leg_l if _hand > 0.0 else m.leg_r
+	var lead_shin := m.shin_l if _hand > 0.0 else m.shin_r
+	var rear := m.leg_r if _hand > 0.0 else m.leg_l
+	var rear_shin := m.shin_r if _hand > 0.0 else m.shin_l
+	m.body.position.x += step * _hit - 0.03 * _wind
+	m.body.position.y -= 0.022 * _hit + 0.012 * _wind
+	_to(lead, Vector3(lead.rotation.x, 0, 0.62), _hit)
+	_to(lead_shin, Vector3(0, 0, -0.5), _hit)
+	_to(rear, Vector3(rear.rotation.x, 0, -0.55), _hit)
+	_to(rear_shin, Vector3(0, 0, -0.12), _hit)
+	_to(rear, Vector3(rear.rotation.x, 0, 0.12), _wind)
+	_to(rear_shin, Vector3(0, 0, -0.45), _wind)
+
+
+func _punch() -> void:
+	var s := _hand
+	var right := s > 0.0
+	_punched = true
+	var arm := m.arm_r if right else m.arm_l
+	var other := m.arm_l if right else m.arm_r
+	arm.scale = Vector3.ONE * (1.0 + DATA.PUNCH_STRETCH * _hit)
+	other.scale = Vector3.ONE
+	if _heavy:
+		# Coup montant : il se ramasse, puis tout le corps se déplie.
+		_body_in(s * (-0.75 * _wind + 0.7 * _hit), -0.3 * _wind + 0.1 * _hit, 0.05)
+		m.body.position.y += (0.075 * (1.0 - _after * 0.6)) * _hit - 0.05 * _wind
+		reach(right, Vector3(0.02, 0.32, s * 0.3), _wind, Vector3(-1, 0.2, s * 0.6))
+		reach(right, _front(minf(0.46, _far + 0.06), 1.02 - 0.05 * _after, 0.02 * s), _hit, Vector3(0.2, -1.0, s * 0.8))
+	else:
+		var far := 1.0 if right else 0.8
+		_body_in(s * (-0.6 * _wind + 0.66 * far * _hit), 0.1 * _wind - 0.17 * far * _hit, 0.07 * far)
+		reach(right, Vector3(-0.17, 0.56, s * 0.33), _wind, Vector3(-1, 0.3, s * 0.4))
+		reach(right, _front(_far, 0.7 - 0.03 * _after, 0.0), _hit, Vector3(0, -0.6, s))
+	# L'autre poing garde le menton.
+	reach(not right, Vector3(0.21, 0.63, -s * 0.13), _wind + _hit, Vector3(-0.3, -1.0, -s * 0.8))
+
+
+## Un point droit devant lui, quelle que soit la torsion du buste (repère des pieds → repère du corps).
+func _front(x: float, y: float, z: float) -> Vector3:
+	return m.body.transform.affine_inverse() * Vector3(x, y, z)
+
+
+## Où pointe la lame ou la batte pendant le coup (repère du corps).
+var _blade := Vector3.FORWARD
+
+
+func _sweep() -> void:
+	# Avancement de l'arc : armé (0), à l'impact (0,6), au bout de l'élan (1), puis retour.
+	var a: float = _blow[0]
+	var go := smoothstep(a, a + _blow[1], _blow_t) * 0.6 + smoothstep(0.0, 0.32, _after) * 0.4
+	var on := _wind + _hit
+	match _blow_id:
+		"bat":
+			var turn := lerpf(2.5, -1.05, go)
+			_body_in(lerpf(-0.75, 0.6, go) * on, -0.08 * _hit, 0.07)
+			_blade = Vector3(cos(turn), lerpf(0.55, 0.1, minf(1.0, go * 1.6)) + 0.35 * smoothstep(0.6, 1.0, go), sin(turn))
+			var h := turn * 0.5
+			var grip := Vector3(0.06 + 0.25 * cos(h), 0.62, 0.27 * sin(h) + 0.02)
+			reach(true, grip, on, Vector3(-0.4, -1.0, 0.5))
+			reach(false, grip - _blade.normalized() * 0.05 + Vector3(0, -0.02, 0), on, Vector3(-0.4, -1.0, -0.5))
+		"wrench":
+			var turn := lerpf(2.3, -0.75, go)
+			_body_in(lerpf(-0.4, 0.45, go) * on, 0.16 * _wind - 0.22 * _hit, 0.06)
+			_blade = Vector3(cos(turn), sin(turn), 0.12)
+			var h := lerpf(1.7, -0.35, go)
+			reach(true, Vector3(0.05 + 0.28 * cos(h), 0.66 + 0.27 * sin(h), 0.2 - 0.12 * go), on, Vector3(-0.2, -0.4, 1.0))
+			reach(false, Vector3(0.18, 0.6, -0.17), on * 0.8, Vector3(-0.3, -1.0, -0.8))
+		_:
+			# Couteau : une entaille rapide, d'en haut à droite vers la gauche.
+			_body_in(lerpf(-0.6, 0.55, go) * on, -0.12 * _hit, 0.08)
+			var turn := lerpf(1.1, -0.9, go)
+			_blade = Vector3(cos(turn), 0.12, sin(turn))
+			reach(true, Vector3(lerpf(0.05, 0.3, minf(1.0, go * 1.7)), lerpf(0.74, 0.58, go), lerpf(0.36, -0.1, go)), on, Vector3(-0.5, -0.8, 1.0))
+			reach(false, Vector3(0.16, 0.58, -0.2), on * 0.8, Vector3(-0.3, -1.0, -0.8))
+
+
 ## Une réplique : un geste, chaque fois différent.
 func say(seed_value: int) -> void:
 	_say_t = 0.0
@@ -262,6 +432,7 @@ func joints(delta: float) -> void:
 	var hero := m.supple
 	if hero:
 		_armed(delta)
+		_step_blow(delta)
 	_grab_l = move_toward(_grab_l, 0.0 if goal_l == Vector3.INF else 1.0, delta * (12.0 if goal_l != Vector3.INF else 6.0))
 	_grab_r = move_toward(_grab_r, 0.0 if goal_r == Vector3.INF else 1.0, delta * (12.0 if goal_r != Vector3.INF else 6.0))
 	if goal_l != Vector3.INF:
@@ -485,6 +656,12 @@ func lay() -> void:
 	var gun := m.weapon in CharacterModel.GUNS
 	var aim := smoothstep(0.0, 1.0, _aim)
 	var arm := (m.arm_r.basis * m.fore_r.basis).orthonormalized()
+	if m.swing > 0.0 and not gun:
+		# L'arme prolonge le geste ; elle rejoint sa place à la fin du retour.
+		var y := -_blade.normalized()
+		var x := y.cross(Vector3.UP).cross(y).normalized()
+		m._held.basis = m._held.basis.orthonormalized().slerp((arm.inverse() * Basis(x, y, x.cross(y))).orthonormalized(), clampf((_wind + _hit) * 1.4, 0.35, 1.0))
+		return
 	if m.swing > 0.0 or m.roll > 0.0 or m.airborne:
 		m._held.rotation = Vector3.ZERO if not gun else Vector3(0, 0, -(m.arm_r.rotation.z + m.fore_r.rotation.z))
 		return

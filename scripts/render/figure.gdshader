@@ -8,8 +8,12 @@ uniform float fade = 1.0;
 // Ciel vu dans les reflets (suit l'heure).
 uniform vec3 sky : source_color = vec3(0.72, 0.84, 0.95);
 
-// Bas du vêtement et mèches qui traînent (étape 39) : xyz décalage (m, repère du monde), w : 1 cheveux, 2 buste.
-instance uniform vec4 sway = vec4(0.0);
+// Étape 40 : pâte mate (1) — couleurs profondes, un seul reflet large et faible, jamais de brillant.
+uniform float clay = 0.0;
+// Couleurs profondes : 1 en rendu moderne ; dans le navigateur, l'image est déjà plus contrastée.
+uniform float deep = 1.0;
+
+#include "res://scripts/render/figure_move.gdshaderinc"
 
 varying flat float kind;
 varying vec3 local;
@@ -40,18 +44,7 @@ void vertex() {
 	lnormal = NORMAL;
 	mask = UV.x;
 	ao = UV.y;
-	// Clignement des yeux : chacun à son rythme (COLOR.a), par-ci par-là un double.
-	if (abs(UV2.x - EYE) < 0.5 || (abs(UV2.x - GLOW) < 0.5)) {
-		float period = 2.8 + COLOR.a * 2.6;
-		float t = mod(TIME + COLOR.a * 37.0, period);
-		float shut = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.09, 0.16, t));
-		VERTEX.y = mix(VERTEX.y, -0.03 + (VERTEX.y + 0.03) * 0.1, shut);
-	}
-	if (sway.w > 0.5) {
-		// Rien ne bouge au sommet du crâne ni aux épaules ; tout le mouvement est au bout.
-		float loose = sway.w < 1.5 ? smoothstep(0.12, -0.34, VERTEX.y) : smoothstep(0.64, 0.34, VERTEX.y);
-		VERTEX += (inverse(MODEL_MATRIX) * vec4(sway.xyz * loose, 0.0)).xyz;
-	}
+	move_figure(VERTEX, NORMAL, UV.x, UV2.x, COLOR.a, MODEL_MATRIX);
 }
 
 float line(float x, float w) {
@@ -74,12 +67,14 @@ void fragment() {
 		}
 	}
 	// Teintes un peu approfondies : la lumière enveloppante éclaircit tout.
-	vec3 c = mix(COLOR.rgb, COLOR.rgb * COLOR.rgb, 0.3);
+	vec3 c = mix(COLOR.rgb, COLOR.rgb * COLOR.rgb, mix(0.3, is(SKIN) ? 0.35 : 0.42, clay * deep));
 	if (kind < 0.5 || kind > 5.5) {
 		// Étape 35 : couleurs franches de jouet peint.
 		float grey = dot(c, vec3(0.3, 0.55, 0.15));
 		c = max(vec3(0.0), mix(vec3(grey), c, 1.15)) * 0.96;
 	}
+	// Pâte mate : la lumière de midi éclaircit beaucoup, on part de plus sombre pour garder la teinte voulue.
+	c *= mix(1.0, is(SKIN) || is(STUBBLE) ? 0.9 : (is(EYE) || is(GLOW) ? 0.8 : 0.66), clay * deep);
 	float rough = 0.5;
 	float spec = 0.4;
 	if (is(SKIN)) {
@@ -143,12 +138,12 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float above = smoothstep(-0.3, 0.7, up.y);
-	EMISSION = sky * fres * above * (0.05 + 0.16 * spec) * o;
+	EMISSION = sky * fres * above * mix(0.05 + 0.16 * spec, 0.07, clay) * o;
 	// Une figurine se lit toujours, même dans l'ombre du soir : un fond chaud et un contour de lumière.
-	EMISSION += c * vec3(0.12, 0.09, 0.08) + mix(c, vec3(1.0, 0.74, 0.5), 0.3) * fres * 0.14;
+	EMISSION += c * mix(vec3(0.12, 0.09, 0.08), vec3(0.05, 0.04, 0.05), clay) + mix(c, vec3(1.0, 0.76, 0.52), mix(0.3, 0.22, clay)) * fres * 0.14;
 	if (is(SKIN)) {
 		// La peau garde un fond chaud, même à l'ombre.
-		EMISSION += c * vec3(0.13, 0.06, 0.035) * max(sky.r, sky.b);
+		EMISSION += c * mix(vec3(0.13, 0.06, 0.035), vec3(0.07, 0.03, 0.02), clay) * max(sky.r, sky.b);
 	}
 	if (is(METAL)) {
 		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
@@ -170,8 +165,9 @@ void light() {
 	vec3 tint = mix(vec3(1.0), mix(vec3(1.25, 0.72, 0.58), vec3(1.0), smoothstep(0.0, 0.5, wrap)), skin);
 	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap * tint / PI;
 	vec3 h = normalize(VIEW + LIGHT);
-	float gloss = exp2(9.0 * (1.0 - ROUGHNESS) + 1.0);
+	float gloss = exp2(mix(9.0 * (1.0 - ROUGHNESS) + 1.0, 2.6, clay));
 	float k = is(HAIR) ? 0.3 : (is(SKIN) ? 0.26 : (is(SHINY) ? 0.7 : (is(METAL) || is(EYE) ? 1.2 : 0.2)));
+	k = mix(k, is(EYE) ? 0.0 : (is(METAL) ? 0.5 : (is(SHINY) ? 0.16 : 0.085)), clay);
 	float sp = pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * k * smoothstep(-0.05, 0.25, ndl);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sp / PI;
 }

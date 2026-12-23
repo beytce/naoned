@@ -8,17 +8,17 @@ const COLORS := [
 	["blanc", "#ebe8e1"], ["noir", "#2e2f35"], ["gris", "#8a8f94"], ["marine", "#2f3a52"],
 	["rouge", "#a83f3f"], ["kaki", "#5f6e4a"], ["turquoise", "#5ec4b6"], ["moutarde", "#d0a94f"],
 	["beige", "#c9b89a"], ["bordeaux", "#6e2f3a"], ["bleu ciel", "#8fb6d8"], ["rose", "#e39aa8"],
-	["lagon", "#2fae9f"], ["fauve", "#b98a4e"], ["écru", "#e4ded0"],
+	["lagon", "#2fae9f"], ["fauve", "#b98a4e"], ["écru", "#e4ded0"], ["pétrole", "#153f49"],
 ]
 const PANTS_COLORS := [
 	["jean", "#3a4a6a"], ["noir", "#2e3038"], ["gris", "#6b6f74"], ["beige", "#c4b597"],
 	["marron", "#5a4e44"], ["marine", "#263248"], ["kaki", "#5f6e4a"], ["blanc", "#e6e3dc"],
-	["bleu", "#4668a6"], ["brut", "#33466a"],
+	["bleu", "#4668a6"], ["brut", "#33466a"], ["nuit", "#2c3448"],
 ]
 const SHOES_COLORS := [
 	["noires", "#2e2f35"], ["blanches", "#ebe8e1"], ["marron", "#5a3a28"], ["grises", "#8a8780"],
 	["rouges", "#a83f3f"], ["bleues", "#3f5f8f"],
-	["rouge vif", "#d2473a"], ["cuir", "#6a4a32"],
+	["rouge vif", "#d2473a"], ["cuir", "#6a4a32"], ["brique", "#7a2f26"],
 ]
 
 ## Rayons, dans l'ordre du menu. models : [id, nom, prix] ; colors : liste de couleurs ou [] (sans couleur).
@@ -41,8 +41,19 @@ const SECTIONS := [
 	{"id": "bag", "name": "Sac", "colors": COLORS, "models": [["", "Sans sac", 0], ["backpack", "Sac à dos", 35], ["bag", "Sac en bandoulière", 30]]},
 ]
 
+## Étape 40 : le foulard du héros. Il est à lui : il se noue et s'enlève dans la garde-robe, la boutique n'en vend pas.
+const SCARF := "#b3322a"
+const NECK := {"id": "neck", "name": "Au cou", "colors": [], "models": [["", "Sans foulard", 0], ["knot", "Foulard garance", 0]]}
+
+
+## Les rayons de la garde-robe : ceux de la boutique, et le foulard.
+static func at_home() -> Array:
+	return [SECTIONS[0], NECK] + SECTIONS.slice(1)
+
 
 static func section(id: String) -> Dictionary:
+	if id == "neck":
+		return NECK
 	for s: Dictionary in SECTIONS:
 		if s.id == id:
 			return s
@@ -84,6 +95,8 @@ static func apply(look: Dictionary, section_id: String, m: int, c: int) -> Dicti
 			if model != "":
 				# La teinte du chapeau (du ruban pour la paille).
 				out["band" if model == "sunhat" else "cap"] = color
+		"neck":
+			out.neck = SCARF if model != "" else ""
 		"glasses":
 			if model == "":
 				out.erase("glasses")
@@ -121,6 +134,8 @@ static func current(look: Dictionary, section_id: String) -> Array:
 		"hat":
 			model = String(look.get("hair_style", ""))
 			color = String(look.get("band" if model == "sunhat" else "cap", ""))
+		"neck":
+			model = "knot" if String(look.get("neck", "")) != "" else ""
 		"glasses":
 			var g: Variant = look.get("glasses", "")
 			model = String(g) if g is String else ("round" if g else "")

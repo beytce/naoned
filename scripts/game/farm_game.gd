@@ -195,6 +195,7 @@ func _truffle_event(e: Dictionary) -> void:
 			p.hurt(e.damage)
 			p.vel2 *= 0.25
 			g.hud.flash_hurt()
+			g._flinch(p.pos2 + Vector2.from_angle(p.facing), 0.5)
 			g.sound.play("punch", -10.0)
 			g.effects.star(p.pos2, g._ground_at(p.pos2))
 		"caught":

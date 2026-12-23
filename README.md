@@ -61,7 +61,8 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `scripts/entities/point_drive.gd`, `scripts/game/swim_side.gd`, `scripts/ui/weapon_strip.gd` | Étape 35 : conduite « le stick montre où aller », nage et plongée, bandeau des armes. Mesures et règles de la vue fixe : `docs/camera_fixe.md`. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |
-| `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/figures.py` (+ `clay.py`, `accessories.py`) | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
+| `data/looks.gd`, `scripts/render/character_model.gd`, `tools/blender/figures.py` (+ `clay.py`, `accessories.py`, `people.py` pour le héros) | Personnages : apparence des habitants, assemblage et animation, sculpture des pièces. |
+| `scripts/render/figure_acts.gd`, `figure_life.gd`, `data/gestures.gd` | Gestes des personnages (armes, portières, coups) et ce qui les rend vivants (posture, attente, regard, chute) ; durées en données. |
 | `data/vehicles.gd`, `scripts/render/vehicle_model.gd`, `tools/blender/vehicles.py` (+ `carkit.py`) | Véhicules : tailles et conduite, assemblage et dégâts, sculpture. `scripts/render/mesh_lod.gd` : versions allégées vues de loin. |
 | `scripts/entities/car_physics.gd`, `data/handling.gd`, `scripts/render/drive_fx.gd` | Conduite du joueur : pneus, poids, glisse, sauts ; caractère de chaque voiture ; fumée, gerbes, vibrations. |
 | `tools/preview/` | Studio photo (`studio.gd` : planches de personnages et de véhicules) et photos dans le jeu (`game_shot.gd`). |

@@ -194,12 +194,36 @@ def cuffs():
 	return mix(0.5, *[(at, click(0.05, (2100, 3400, 5100), 0.01), g) for at, g in ((0, 0.6), (0.035, 0.6), (0.07, 0.7), (0.1, 1.0), (0.26, 0.6), (0.29, 0.6), (0.33, 1.0))])
 
 
+# — Le héros vivant (étape 40) : coups dans l'air, chute, souffle —
+
+def swing(sec, lo, hi):
+	"""Un membre ou une batte qui fend l'air : un souffle qui monte puis retombe."""
+	t = axis(sec) / sec
+	n = noise(sec)
+	env = np.exp(-((t - 0.45) / 0.2) ** 2)
+	return (high(onepole(n, hi), lo) * env + high(onepole(n, hi * 0.5), lo * 0.5) * env ** 2 * 0.8) * 3
+
+
+def body_fall():
+	return mix(0.4, (0, thud(0.28, 74, 0.35, 0.35), 1.0), (0.06, thud(0.18, 105, 0.3), 0.4), (0.03, cloth(0.24, 1500), 0.5))
+
+
+def breath(sec, low, peak_at):
+	"""Souffle bref, bouche ouverte : du bruit passé dans deux résonances douces, sans voix."""
+	t = axis(sec) / sec
+	n = noise(sec)
+	env = np.where(t < peak_at, t / peak_at, np.exp(-(t - peak_at) * 5.5)) * (1 - t) ** 0.5
+	return (high(onepole(n, low), 260) + 0.45 * high(onepole(n, low * 2.4), low * 1.5)) * env * 3
+
+
 def main():
 	only = set(sys.argv[1:])
 	table = {
 		"car_land": (car_land, 0.9), "tire_gravel": (lambda: gravel(1.6), 0.7), "gear_shift": (shift, 0.5), "backfire": (backfire, 0.8), "car_scrape": (lambda: scrape(0.9), 0.6),
 		"car_door_open": (door_open, 0.6), "car_door_close": (door_close, 0.85), "glass_break": (glass_break, 0.7), "draw_gun": (draw_gun, 0.5),
 		"draw_cloth": (lambda: cloth(0.2), 0.45), "reload_out": (reload_out, 0.5), "reload_in": (reload_in, 0.6), "cuffs": (cuffs, 0.6),
+		"swing_light": (lambda: swing(0.17, 500, 2600), 0.5), "swing_heavy": (lambda: swing(0.27, 260, 1500), 0.6), "body_fall": (body_fall, 0.8),
+		"hurt_breath": (lambda: breath(0.24, 1000, 0.1), 0.5), "breath_tired": (lambda: breath(0.75, 800, 0.35), 0.35),
 	}
 	for name, (make, peak) in table.items():
 		if not only or name in only:

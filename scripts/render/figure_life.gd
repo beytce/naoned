@@ -1,0 +1,445 @@
+class_name FigureLife
+extends RefCounted
+## Ce qui fait qu'une figurine a l'air vivante (étape 40) : une posture, des gestes d'attente, un regard, la
+## douleur d'un coup, la fatigue d'une blessure, tomber et se relever, un foulard dans le vent.
+## CharacterModel.animate appelle stance (juste après la marche), puis over (tout à la fin). Affichage seulement ;
+## durées : data/gestures.gd. Repère du corps : x devant, y en haut, z à droite, en unités de figurine.
+
+const DATA := preload("res://data/gestures.gd")
+const HIP := CharacterModel.HIP
+
+var m: CharacterModel
+
+## Rien ne presse : il peut faire ses petits gestes (le jeu le retire au combat, dans un menu…).
+var calm := true
+## Santé basse (0 … 1).
+var wounded := 0.0
+var _wound := 0.0
+
+var _side := 1.0
+var _side_goal := 1.0
+var _side_t := 3.0
+
+var _still := 0.0
+var _next := 0.0
+var _act := ""
+var _act_t := 0.0
+var _act_on := 1.0
+var _act_dir := 1.0
+var _last_act := ""
+
+## Point du monde qu'il regarde (INF : rien de spécial).
+var look_at := Vector3.INF
+var _yaw := 0.0
+var _pitch := 0.0
+var _heed := 0.0
+
+var _tip := Vector2.ZERO
+var _tip_v := Vector2.ZERO
+var _pain := 0.0
+
+## 0 debout … 1 à terre ; rising : il se relève (ce n'est pas la chute à l'envers).
+var lying := 0.0
+var rising := false
+var _fell := false
+
+var _wind := Vector3.ZERO
+var _wind_v := Vector3.ZERO
+
+
+func _init(model: CharacterModel) -> void:
+	m = model
+	_next = randf_range(0.0, 2.0)
+
+
+func _free_hands() -> bool:
+	return m.weapon == "fists" and m.pose == "" and (m.acts == null or m.acts.quiet())
+
+
+# ————————————————————————— Posture —————————————————————————
+
+## Pieds ancrés, bras décollés du corps, menton un peu baissé ; le poids passe d'une jambe à l'autre.
+func stance(delta: float, moving: float) -> void:
+	_wound = move_toward(_wound, wounded, delta * 2.0)
+	if m.swim > 0.01 or m.driving or m.riding or m.scooting:
+		return
+	var k := (1.0 - moving) * (1.0 - m.crouch) * (1.0 - m.sit) * (1.0 - m._air_k)
+	_side_t -= delta
+	if _side_t <= 0.0:
+		_side_goal = -_side_goal
+		_side_t = randf_range(DATA.SHIFT[0], DATA.SHIFT[1])
+	_side = lerpf(_side, _side_goal, 1.0 - exp(-3.6 * delta))
+	var breath := sin(m._time * lerpf(1.9, 4.6, _wound))
+	if k > 0.001:
+		var hip := _side * 0.02 * k
+		var tilt := -_side * 0.035 * k
+		m.body.position.z += hip
+		m.body.rotation.x += tilt
+		m.body.rotation.y += 0.12 * k
+		m.body.rotation.z += (0.02 - 0.12 * _wound) * k
+		# Les pieds ne glissent pas quand le bassin se déplace.
+		var hold := hip / 0.32 - tilt
+		for i in 2:
+			var leg: Node3D = [m.leg_l, m.leg_r][i]
+			var shin: Node3D = [m.shin_l, m.shin_r][i]
+			var out := 1.0 - 2.0 * i
+			# La jambe libre se détend, genou plié.
+			var free := clampf(0.5 + 0.5 * _side * out, 0.0, 1.0)
+			leg.rotation.x += (0.2 * out + hold) * k
+			leg.rotation.z += (0.04 + 0.05 * out + 0.2 * free + 0.1 * _wound) * k
+			shin.rotation.z -= (0.08 + 0.34 * free) * k
+		m._step_squash += breath * lerpf(0.007, 0.018, _wound) * k
+		m.arm_l.rotation += Vector3(0.27 + breath * 0.025, 0, -0.1) * k
+		m.arm_r.rotation += Vector3(-0.27 - breath * 0.025, 0, 0.04) * k
+		m.fore_l.rotation.z += 0.3 * k
+		m.fore_r.rotation.z += 0.36 * k
+		m.head.rotation.y -= 0.12 * k
+		m.head.rotation.x -= tilt * 0.8
+		m.head.rotation.z -= 0.05 * k
+	if _wound > 0.0 and moving > 0.0:
+		# Il boite : la jambe droite porte peu, le corps s'affaisse dessus. L'allure ne change pas.
+		var limp := _wound * moving
+		m.leg_r.rotation.z *= 1.0 - 0.45 * limp
+		m.shin_r.rotation.z *= 1.0 - 0.4 * limp
+		var sag := maxf(0.0, sin(m.phase + 0.4)) * limp
+		m.body.position.y -= 0.028 * sag
+		m.body.rotation.x += 0.09 * sag
+		m.head.rotation.x -= 0.05 * sag
+		m.body.rotation.z -= 0.09 * limp
+
+
+# ————————————————————————— Par-dessus tout le reste —————————————————————————
+
+func over(delta: float, speed: float) -> void:
+	var busy := m.swing > 0.0 or m.aim > 0.0 or m.roll > 0.0 or m.airborne or m.swim > 0.01 or lying > 0.0
+	_wait(delta, speed, busy)
+	if _wound > 0.01 and _free_hands() and not busy and _act == "":
+		# Une main sur les côtes.
+		m.gestures().reach(false, Vector3(0.155, 0.5, -0.03), _wound, Vector3(-0.6, -0.3, -1.0))
+	_look(delta, speed, busy)
+	_feel(delta)
+	if lying > 0.0:
+		_lie()
+		_stay_above()
+
+
+## Points du corps qui touchent le sol en premier, [où (repère du corps), rayon] : la tête, le dos, les pans du blouson.
+const HULL := [[Vector3(-0.03, 1.15, 0), 0.37], [Vector3(-0.03, 0.6, 0), 0.17], [Vector3(-0.02, 0.34, 0), 0.2]]
+
+
+## Il roule et tombe sur le sol, jamais dedans.
+func _stay_above() -> void:
+	var low := 0.0
+	for h: Array in HULL:
+		var at: Vector3 = m.pivot.transform * (m.body.transform * (h[0] as Vector3))
+		low = minf(low, at.y - h[1])
+	m.pivot.position.y += maxf(0.0, -low - m.lift / CharacterModel.SCALE)
+
+
+## Un coup reçu. push : direction du choc (monde) ; force : 0 … 1.
+func hit(push: Vector2, force: float) -> void:
+	var local := push.rotated(m.rotation.y)
+	if push.length() < 0.01:
+		local = Vector2(-1, 0)
+	_tip_v += local.normalized() * lerpf(5.5, 14.0, clampf(force, 0.0, 1.0))
+	_pain = DATA.FLINCH
+	_cut()
+
+
+## Le corps part dans le sens du coup, la tête suit, un pied se rattrape ; retour en ressort.
+func _feel(delta: float) -> void:
+	_pain = maxf(0.0, _pain - delta)
+	_mood_t -= delta
+	var dt := minf(delta, 0.033)
+	_tip_v += (-_tip * 190.0 - _tip_v * 15.0) * dt
+	_tip = (_tip + _tip_v * dt).limit_length(0.6)
+	if _tip.length_squared() < 1e-5:
+		return
+	m.body.rotation.z -= _tip.x
+	m.body.rotation.x += _tip.y
+	m.head.rotation.z -= _tip.x * 0.5 + _tip_v.x * 0.03
+	m.head.rotation.x += _tip.y * 0.5 + _tip_v.y * 0.03
+	var amount := _tip.length()
+	m.arm_l.rotation.x += amount * 1.3
+	m.arm_r.rotation.x -= amount * 1.3
+	m.leg_l.rotation.z += _tip.x * 0.8
+	m.leg_r.rotation.z -= _tip.x * 0.9
+	m.leg_l.rotation.x -= _tip.y * 1.2
+	m.leg_r.rotation.x -= _tip.y * 1.2
+
+
+## Le visage qui va avec ce qu'il vit ("" : le sien).
+func face() -> String:
+	if lying >= 1.0 and not rising:
+		return "ko"
+	if _pain > 0.0 or lying > 0.0:
+		return "pain"
+	if m.swing > 0.0:
+		return "effort"
+	return mood if _mood_t > 0.0 else ""
+
+
+## Une expression demandée par le jeu ; elle s'efface dès qu'on ne la demande plus.
+var mood := ""
+var _mood_t := 0.0
+
+
+func feel(what: String) -> void:
+	mood = what
+	_mood_t = 0.25
+
+
+# ————————————————————————— Attente —————————————————————————
+
+func _cut() -> void:
+	_still = 0.0
+	if _act != "":
+		_act_on = minf(_act_on, 0.999)
+
+
+## Le geste d'attente en cours ("" : aucun).
+func waiting() -> String:
+	return _act
+
+
+func _wait(delta: float, speed: float, busy: bool) -> void:
+	if speed > 0.35 or busy or not calm or m.sit > 0.0 or m.driving or m.riding or m.scooting or (m.acts != null and not m.acts.quiet()):
+		_cut()
+	else:
+		_still += delta
+	if _act == "" and _still > DATA.IDLE_AFTER:
+		_next -= delta
+		if _next <= 0.0:
+			begin(_choose())
+	if _act == "":
+		return
+	if _act_on < 1.0:
+		_act_on = move_toward(_act_on, 0.0, delta / DATA.IDLE_CUT)
+	_act_t += delta
+	var d: Array = DATA.IDLE[_act]
+	var total: float = d[0] + d[1] + d[2]
+	var k := smoothstep(0.0, d[0], _act_t) * (1.0 - smoothstep(d[0] + d[1], total, _act_t)) * smoothstep(0.0, 1.0, _act_on)
+	_pose(_act, clampf((_act_t - d[0]) / d[1], 0.0, 1.0), k)
+	if _act_t >= total or _act_on <= 0.0:
+		_last_act = _act
+		_act = ""
+		_next = randf_range(DATA.IDLE_EVERY[0], DATA.IDLE_EVERY[1])
+
+
+func begin(what: String) -> void:
+	_act = what
+	_act_t = 0.0
+	_act_on = 1.0
+	_act_dir = 1.0 if randf() < 0.5 else -1.0
+
+
+func _choose() -> String:
+	var list := ["look", "toe"]
+	if _free_hands() and _wound < 0.1:
+		list.append_array(["hips", "cuff", "shrug"])
+		if m.tails:
+			list.append_array(["scarf", "scarf"])
+	list = list.filter(func(a: String) -> bool: return a != _last_act)
+	return list.pick_random()
+
+
+## u : avancement de la tenue (0 … 1) ; k : part du geste.
+func _pose(what: String, u: float, k: float) -> void:
+	var a := m.gestures()
+	match what:
+		"scarf":
+			# Il resserre son foulard : deux mains au cou, une petite traction, le menton se dégage.
+			var pull := sin(clampf(u * 1.6 - 0.3, 0.0, 1.0) * PI)
+			a.reach(true, Vector3(0.2, 0.68 - pull * 0.045, 0.06 + pull * 0.05), k, Vector3(-0.3, -0.8, 1.0))
+			a.reach(false, Vector3(0.2, 0.68 - pull * 0.045, -0.06 - pull * 0.05), k, Vector3(-0.3, -0.8, -1.0))
+			m.head.rotation.z += (0.1 + 0.1 * pull) * k
+			m.head.rotation.x += sin(u * TAU) * 0.08 * k
+		"look":
+			# Par-dessus une épaule, puis l'autre.
+			var way := _act_dir * (1.0 - 2.0 * smoothstep(0.42, 0.62, u))
+			m.body.rotation.y += way * 0.24 * k
+			m.head.rotation.y += way * 0.62 * k
+			m.leg_l.rotation.y -= way * 0.24 * k
+			m.leg_r.rotation.y -= way * 0.24 * k
+		"hips":
+			a.reach(true, Vector3(0.05, 0.4, 0.235), k, Vector3(-0.5, 0.1, 1.0))
+			a.reach(false, Vector3(0.05, 0.4, -0.235), k, Vector3(-0.5, 0.1, -1.0))
+			m.body.rotation.z += 0.05 * k
+			m.head.rotation.y += sin(u * TAU) * 0.22 * _act_dir * k
+		"cuff":
+			# Il remonte sa manche gauche.
+			var tug := sin(clampf(u * 1.5 - 0.25, 0.0, 1.0) * PI)
+			a.reach(false, Vector3(0.25, 0.5, -0.06), k, Vector3(-0.2, -0.8, -1.0))
+			a.reach(true, Vector3(0.21 - tug * 0.06, 0.53, 0.0 - tug * 0.05), k, Vector3(-0.2, -0.6, 1.0))
+			m.head.rotation.z -= 0.2 * k
+			m.head.rotation.y += 0.12 * k
+		"toe":
+			# La pointe du pied tape deux fois derrière lui.
+			var tap := absf(sin(u * PI * 2.0)) * 0.24
+			m.leg_r.rotation.z = lerpf(m.leg_r.rotation.z, -0.22 + tap * 0.6, k)
+			m.shin_r.rotation.z = lerpf(m.shin_r.rotation.z, -0.7 - tap, k)
+			m.head.rotation.z -= 0.12 * k
+			m.body.rotation.x -= 0.04 * k
+		"shrug":
+			m.arm_l.rotation = m.arm_l.rotation.lerp(Vector3(0.5, 0, 0.15), k)
+			m.arm_r.rotation = m.arm_r.rotation.lerp(Vector3(-0.5, 0, 0.15), k)
+			m.body.position.y += 0.014 * sin(u * PI) * k
+			m.head.rotation.x += 0.2 * _act_dir * cos(u * PI) * k
+		"dust":
+			# Il s'époussette.
+			var brush := sin(u * PI * 5.0) * 0.045
+			a.reach(true, Vector3(0.2, 0.55 + brush, -0.03), k, Vector3(-0.3, -0.6, 1.0))
+			m.head.rotation.z -= 0.2 * k
+
+
+# ————————————————————————— Regard —————————————————————————
+
+func _look(delta: float, speed: float, busy: bool) -> void:
+	var want := Vector2.ZERO
+	var on := 0.0
+	if look_at != Vector3.INF and not busy and _act != "look":
+		var to := m.to_local(look_at)
+		var yaw := atan2(-to.z, to.x)
+		if absf(yaw) < 2.1:
+			var most := deg_to_rad(lerpf(DATA.GAZE_TURN, DATA.GAZE_WALK, clampf(speed / 3.0, 0.0, 1.0)))
+			want = Vector2(clampf(yaw, -most, most), clampf(atan2(to.y - CharacterModel.HEAD_Y, Vector2(to.x, to.z).length()), -0.3, 0.3))
+			on = 1.0
+	_heed = move_toward(_heed, on, delta * (6.0 if on > 0.0 else 3.0))
+	_yaw = lerpf(_yaw, want.x, 1.0 - exp(-10.0 * delta))
+	_pitch = lerpf(_pitch, want.y, 1.0 - exp(-10.0 * delta))
+	var k := smoothstep(0.0, 1.0, _heed)
+	m.head.rotation.y = lerpf(m.head.rotation.y, _yaw - m.body.rotation.y, k)
+	m.head.rotation.z += _pitch * k
+	# Les yeux vont voir avant la tête, puis se recentrent quand elle arrive.
+	var ahead := want.x - _yaw
+	if on == 0.0 and not busy:
+		ahead = sin(m._time * 0.37 + 0.55 + m._rhythm * 9.0) * 0.35 * smoothstep(0.35, 0.8, absf(sin(m._time * 0.21 + 0.3 + m._rhythm * 4.0)))
+	var eyes := Vector2(clampf(-ahead * 0.05, -0.02, 0.02), clampf(want.y * 0.05, -0.012, 0.012))
+	var now := m.gaze.lerp(eyes, 1.0 - exp(-28.0 * delta))
+	if now.distance_squared_to(m.gaze) > 1e-8:
+		m.set_gaze(now)
+
+
+# ————————————————————————— Tomber, se relever —————————————————————————
+
+## Étapes : [moment, bassin, buste (0 droit, + en arrière), pied gauche, pied droit, torsion, écart des jambes].
+const DROP := [
+	[0.0, Vector2(0.0, 0.324), 0.0, Vector2(0.0, 0.0), Vector2(0.0, 0.0), 0.0, 0.1],
+	[0.45, Vector2(-0.15, 0.25), 0.55, Vector2(0.06, 0.02), Vector2(0.13, 0.08), 0.15, 0.16],
+	[1.0, Vector2(-0.33, 0.15), 1.17, Vector2(-0.02, 0.05), Vector2(-0.01, 0.045), 0.0, 0.2]]
+const RISE := [
+	[0.0, Vector2(-0.33, 0.15), 1.17, Vector2(-0.02, 0.05), Vector2(-0.01, 0.045), 0.0, 0.2],
+	[0.34, Vector2(-0.29, 0.125), 0.62, Vector2(-0.02, 0.0), Vector2(-0.1, 0.0), -0.4, 0.16],
+	[0.68, Vector2(-0.1, 0.175), -0.5, Vector2(0.07, 0.0), Vector2(-0.2, 0.01), -0.12, 0.12],
+	[1.0, Vector2(0.0, 0.324), 0.0, Vector2(0.0, 0.0), Vector2(0.0, 0.0), 0.0, 0.1]]
+
+
+## Où il en est : à appeler à chaque image, avant animate. down : au sol (assommé, projeté, K.-O.) ;
+## left : temps qu'il lui reste à terre (s) ; fast : quelqu'un l'attend ou il court déjà. Renvoie 0 … 1.
+func floor_step(delta: float, down: bool, left: float, fast: bool) -> float:
+	if down and lying <= 0.0:
+		# Presque rien : il plie et se redresse, sans s'étaler.
+		rising = left < DATA.GET_UP + DATA.FALL
+	var up := 1.0
+	if down:
+		up = 0.0 if left > DATA.GET_UP or not rising and lying < 1.0 else 1.0 - left / DATA.GET_UP
+		if lying >= 1.0 and left <= DATA.GET_UP:
+			rising = true
+	elif lying > 0.0 and not rising:
+		if lying < 1.0:
+			# Relâché avant d'avoir touché terre : on finit la chute, puis on se relève.
+			up = 0.0
+		else:
+			rising = true
+	var goal := 1.0 - up
+	var was := lying
+	if goal > lying:
+		lying = move_toward(lying, goal, delta / DATA.FALL)
+		if lying >= 1.0:
+			rising = false
+	else:
+		# Debout pile quand on reprend la main ; s'il doit déjà courir, il se presse.
+		var rate := maxf(1.0 / DATA.GET_UP, lying / maxf(left, 0.12)) if down else 1.0 / (DATA.GET_UP_FAST if fast else DATA.GET_UP)
+		lying = move_toward(lying, goal, delta * rate)
+	_fell = _fell or lying >= 1.0
+	if was > 0.0 and lying <= 0.0:
+		rising = false
+		if _fell and calm and (not down or left < 0.06):
+			begin("dust")
+		_fell = false
+	return lying
+
+
+static func _key(list: Array, u: float) -> Array:
+	for i in range(1, list.size()):
+		if u <= list[i][0]:
+			var a: Array = list[i - 1]
+			var b: Array = list[i]
+			var k := smoothstep(0.0, 1.0, (u - a[0]) / (b[0] - a[0]))
+			return [u, a[1].lerp(b[1], k), lerpf(a[2], b[2], k), a[3].lerp(b[3], k), a[4].lerp(b[4], k), lerpf(a[5], b[5], k), lerpf(a[6], b[6], k)]
+	return list[-1]
+
+
+## Un point du sol (repère des pieds) vu depuis le corps.
+func _from_ground(p: Vector3) -> Vector3:
+	return m.body.transform.affine_inverse() * p
+
+
+func _lie() -> void:
+	var u := 1.0 - lying if rising else lying
+	var p := _key(RISE if rising else DROP, u)
+	# La pose laisse la place à la posture debout.
+	var k := 1.0 - smoothstep(0.78, 1.0, u) if rising else smoothstep(0.0, 0.25, u)
+	var torso: float = p[2]
+	var body := m.body
+	var stand_at := body.position
+	var stand := body.rotation
+	body.rotation = Vector3(0, 0, torso)
+	body.position = Vector3(p[1].x, p[1].y, 0) - Vector3(-HIP.y * sin(torso), HIP.y * cos(torso), 0)
+	for i in 2:
+		var leg: Node3D = [m.leg_l, m.leg_r][i]
+		var shin: Node3D = [m.shin_l, m.shin_r][i]
+		var foot: Vector2 = p[3 + i]
+		var b := CharacterModel._bend(m._to_body(foot) - Vector2(HIP.x, HIP.y), CharacterModel.THIGH, CharacterModel.SHIN)
+		leg.rotation = leg.rotation.lerp(Vector3(p[6] * (1.0 - 2.0 * i), 0, b.x + b.y), k)
+		shin.rotation = shin.rotation.lerp(Vector3(0, 0, -b.y - b.z), k)
+	body.rotation = stand.lerp(Vector3(0, p[5], torso), k)
+	body.position = stand_at.lerp(body.position, k)
+	m.head.rotation = m.head.rotation.lerp(Vector3(0, -p[5] * 0.5, -torso * 0.12 - (0.2 if rising and u > 0.4 else 0.0)), k)
+	# Bras : ouverts en tombant ; en se relevant, une main pousse sur le sol, l'autre sur le genou.
+	var a := m.gestures()
+	var flat := smoothstep(0.2, 0.9, u) if not rising else 1.0 - smoothstep(0.0, 0.25, u)
+	m.arm_l.rotation = m.arm_l.rotation.lerp(Vector3(lerpf(0.9, 1.1, flat), 0, lerpf(1.3, 0.45, flat)), k)
+	m.arm_r.rotation = m.arm_r.rotation.lerp(Vector3(lerpf(-0.9, -1.1, flat), 0, lerpf(1.3, 0.45, flat)), k)
+	m.fore_l.rotation = m.fore_l.rotation.lerp(Vector3(0, 0, 0.35), k)
+	m.fore_r.rotation = m.fore_r.rotation.lerp(Vector3(0, 0, 0.35), k)
+	if rising:
+		var push := (1.0 - flat) * k
+		var hand := Vector3(-0.5, 0.0, 0.3).lerp(Vector3(0.1, 0.02, 0.24), smoothstep(0.36, 0.62, u))
+		a.reach(true, _from_ground(hand), push)
+		a.reach(false, _from_ground(Vector3(0.08, 0.2, -0.13)), push * smoothstep(0.3, 0.6, u))
+
+
+# ————————————————————————— Foulard —————————————————————————
+
+## Les pans se couchent derrière lui quand il court, retombent, suivent la gravité quand il est penché.
+func scarf(delta: float, vel: Vector3) -> void:
+	if m.tails == null:
+		return
+	var dt := minf(delta, 0.033)
+	var goal := (-vel * 0.24).limit_length(2.6)
+	_wind_v += ((goal - _wind) * 95.0 - _wind_v * 11.0) * dt
+	_wind = (_wind + _wind_v * dt).limit_length(3.2)
+	var turn := m.tails.global_basis.orthonormalized().inverse()
+	var air := turn * _wind
+	# Le poids : à plat ventre ou en boule, « en bas » n'est plus vers ses pieds.
+	air += (turn * Vector3.DOWN - Vector3.DOWN) * 0.9
+	# Couché, il est allongé dessus.
+	air = air.lerp(Vector3(0.45, 0, 0), smoothstep(0.35, 0.8, lying) * (0.0 if rising and lying < 0.6 else 1.0))
+	if lying > 0.35:
+		m.tails.set_instance_shader_parameter("sway", Vector4(air.x, air.y, air.z, 4.0))
+		return
+	# Jamais à travers le dos.
+	air.x = minf(air.x, 0.05)
+	air.y = clampf(air.y, -1.0, 0.75)
+	m.tails.set_instance_shader_parameter("sway", Vector4(air.x, air.y, air.z, 4.0))

@@ -44,7 +44,13 @@ func show_look(look: Dictionary, masked := false) -> void:
 		_model.queue_free()
 	_model = CharacterModel.new(look)
 	_model.set_mask(masked)
+	if _model.clay:
+		# Le héros garde sa posture et respire, sans gestes qui cacheraient ce qu'on essaie.
+		_model.supple = true
+		_model.vital().calm = false
 	_view.add_child(_model)
+	for i in (20 if _model.clay else 0):
+		_model.animate(0.0, 0.05)
 	_place(0.0)
 
 
@@ -58,7 +64,7 @@ func _process(delta: float) -> void:
 
 func _place(delta: float) -> void:
 	_model.rotation.y = -PI / 2.0 + _turn
-	_model.animate(delta, 0.0)
+	_model.animate(0.0, delta)
 	var top := CharacterModel.HEAD_TOP * CharacterModel.SCALE
 	var face := (CharacterModel.HEAD_Y + 0.03) * CharacterModel.SCALE
 	var at := lerpf(top * 0.5, face, _zoom)

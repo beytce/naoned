@@ -523,7 +523,7 @@ func _cuff_step(delta: float) -> void:
 	var down: float = DATA.HANDS_UP + DATA.BEHIND
 	a.raised = smoothstep(0.0, DATA.HANDS_UP, t) * (1.0 - smoothstep(down, down + 0.22, t))
 	a.cuffed = smoothstep(down + 0.04, down + 0.28, t)
-	p.model.expression = "fear"
+	p.model.vital().feel("fear")
 	if t >= DATA.CUFF_CLICK and not _clicked:
 		_clicked = true
 		g.sound.play("cuffs", -6.0)

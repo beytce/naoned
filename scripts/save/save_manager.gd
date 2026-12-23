@@ -217,6 +217,32 @@ const OLD_LOOK_21 := {"outfit": "tank", "shirt": "#e4ded0", "pants": "#33466a", 
 const OLD_TRAITS := {"skin": ["#f0bd94", "#f6c8a4", "#dba47c"], "hair": ["#7a4527", "#5a3a2a", "#5a3c28"], "iris": ["#6b8f3a"]}
 
 
+## Étape 40, le nouveau héros : dans une partie d'avant (sans « neck »), qui portait encore la tenue de départ ou
+## le visage de départ reçoit les nouveaux ; ce qu'on avait acheté ou choisi reste.
+const OLD_OUTFIT_40 := {"outfit": "jacket", "coat": "#2fae9f", "pants": "#4668a6", "shoes": "#d2473a", "legs": "cuff"}
+const OLD_FACE_40 := {"head": "h", "eyes": "grown", "brows": "grown", "mouth": "smirk", "skin": "#e9b48b", "iris": "#5f7f94",
+	"beard": "stubble", "hair": "#63402a", "hair_base": "short"}
+
+
+static func _renewed(raw: Dictionary) -> Dictionary:
+	var out := raw.duplicate(true)
+	if out.has("neck"):
+		return out
+	if OLD_OUTFIT_40.keys().all(func(k): return out.get(k) == OLD_OUTFIT_40[k]):
+		for k: String in OLD_OUTFIT_40:
+			out[k] = Player.LOOK[k]
+		out.under = Player.LOOK.under
+	if OLD_FACE_40.keys().all(func(k): return out.get(k) == OLD_FACE_40[k]) and out.get("body", "m") == "m":
+		for k: String in OLD_FACE_40:
+			if Player.LOOK.has(k):
+				out[k] = Player.LOOK[k]
+			else:
+				out.erase(k)
+		if out.get("hair_style") == OLD_FACE_40.hair_base:
+			out.hair_style = Player.LOOK.hair_style
+	return out
+
+
 ## (La version 14 a existé en trois variantes, faites en parallèle : seule celle du coiffeur note le visage.)
 static func _look(raw, version := 13) -> Dictionary:
 	var out: Dictionary = Player.LOOK.duplicate(true)
@@ -229,6 +255,10 @@ static func _look(raw, version := 13) -> Dictionary:
 			if raw.get("mask_color") is String and Color.html_is_valid(raw.mask_color):
 				out.mask_color = raw.mask_color
 		return out
+	raw = _renewed(raw)
+	# Le foulard : enlevé, il le reste.
+	if raw.get("neck") is String and (raw.neck == "" or Color.html_is_valid(raw.neck)):
+		out.neck = raw.neck
 	# Une tenue enregistrée remplace celle de départ (blouson compris) ; le visage reste.
 	for k in ["outfit", "legs", "footwear"]:
 		out.erase(k)
@@ -244,6 +274,11 @@ static func _look(raw, version := 13) -> Dictionary:
 		out.hair_style = raw.hair_style
 	if raw.get("hair_base") in cuts:
 		out.hair_base = raw.hair_base
+	if not faced:
+		# Pas encore de coiffeur à cette époque : c'était la coupe de départ.
+		for k in ["hair_style", "hair_base"]:
+			if out.get(k) == "short":
+				out[k] = Player.LOOK[k]
 	if raw.get("outfit") in LOOK_OUTFITS:
 		out.outfit = raw.outfit
 	if raw.get("glasses") is bool and raw.glasses:

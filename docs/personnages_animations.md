@@ -1,6 +1,6 @@
-# Personnages et animations : analyse, inventaire et plan (à valider)
+# Personnages et animations : analyse, inventaire et plan (validés)
 
-Demande du porteur du 23 décembre 2026. Deux sujets seulement : des personnages plus beaux, et toutes les animations, personnages et objets. **Rien n'a été modifié dans le jeu.** Bâtiments, sols, ville, règles du jeu, missions, police, économie, sauvegarde et histoire ne bougent pas.
+Demande du porteur du 23 décembre 2026. Deux sujets seulement : des personnages plus beaux, et toutes les animations, personnages et objets. Bâtiments, sols, ville, règles du jeu, missions, police, économie, sauvegarde et histoire ne bougent pas.
 
 Mesures prises image par image, à 60 images par seconde, sur les deux vidéos déjà fournies (440 images de combat, 723 de balade). On reprend des principes et des durées, jamais un modèle, un personnage, un nom ou un son. Tout est resculpté dans Blender et animé dans Godot.
 
@@ -13,7 +13,7 @@ Mesures prises image par image, à 60 images par seconde, sur les deux vidéos d
 - **Les gestes du héros existent depuis le Témoin 2, pas ceux des autres.** Un agent, un voyou ou un garde sort son arme d'une image à l'autre.
 - **Beaucoup d'objets changent d'état d'un coup.** Coffre de banque, grille, porte du personnel, vitrine, conteneur, caisse dans les bras, passerelle du navire : fermé, puis ouvert, sans rien entre les deux.
 
-## Quatre décisions pour toi
+## Quatre décisions (réponses du porteur : 1.A, 2.A, 3.A, 4.A)
 
 | Question | Choix | Ma recommandation |
 |---|---|---|
@@ -242,7 +242,7 @@ Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chape
 
 | Étape | Contenu | Ce que tu reçois |
 |---|---|---|
-| 1. Le héros parfait | Sculpture, matière, visage, foulard, posture, attente, regard, coups, encaisser, se relever | Photos avant / après et une version Mac |
+| 1. Le héros parfait (livré, à valider) | Sculpture, matière, visage, foulard, posture, attente, regard, coups, encaisser, se relever | Photos avant / après, un film et une version Mac |
 | 2. Le parcours témoin | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
 | 3. Tous les personnages | Police, bandes, vigiles, douaniers, marchands, dockers, passants, garde-robe et coiffures | Planche complète et version Mac |
 | 4. Le reste des animations | Bateaux, lit, coiffeur, grues, passerelle, herbe, eau, traces | Films courts et version Mac |

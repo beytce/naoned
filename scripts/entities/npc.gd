@@ -116,6 +116,8 @@ static func random_look(r: RandomNumberGenerator) -> Dictionary:
 	return l.duplicate(true)
 
 
+## Écart à l'écran quand il est collé au joueur (affichage : voir _elbow_room dans game.gd).
+var nudge := Vector2.ZERO
 ## Temps passé à pousser contre quelque chose sans avancer, et temps où il se faufile (s).
 var stuck_t := 0.0
 var squeeze := 0.0

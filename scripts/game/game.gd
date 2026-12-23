@@ -1039,6 +1039,7 @@ func _physics(delta: float) -> void:
 	_jump_input()
 	swim_side.before(delta)
 	gestures.step(delta)
+	_land_blows(delta)
 	player.walk(delta, gestures.guide(camera.to_map(move)), Controls.running(), Input.is_action_pressed("jump"))
 	swim_side.after(delta, camera.to_map(move))
 	if player.landed > 0.0:
@@ -1057,6 +1058,7 @@ func _physics(delta: float) -> void:
 				effects.tracer(e.from, e.to)
 				if e.hit:
 					hud.flash_hurt()
+					_flinch(e.from, 0.7)
 					effects.star(player.pos2, _ground_at(player.pos2))
 			"zap":
 				sound.play("taser", -10.0)
@@ -1067,6 +1069,7 @@ func _physics(delta: float) -> void:
 				# Un passant (ou un membre de gang) frappe le joueur.
 				player.hurt(float(e.get("damage", RULES.NPC_PUNCH)))
 				hud.flash_hurt()
+				_flinch((e.npc as Npc).pos2, 0.45)
 				_impact(0.04, 0.25)
 				sound.play("punch", -10.0)
 				effects.star(player.pos2, _ground_at(player.pos2))
@@ -1307,9 +1310,21 @@ func _attack() -> void:
 	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles, null, _lock)
 	player.facing = res.facing
 	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
-	for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
-		_heist_event(e)
+	if w.kind != "melee":
+		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
+			_heist_event(e)
 	player.model.rotation.y = -player.facing
+	if w.kind == "melee":
+		# Le geste part tout de suite ; tout ce qu'il provoque arrive avec le poing, un dixième de seconde plus tard.
+		var third: bool = w.get("combo", false) and player.combo_t < Combat.COMBO_GAP and player.combo + 1 >= Combat.COMBO_HITS and res.hits.any(func(h): return h.npc)
+		var away := INF
+		for h in res.hits:
+			if h.npc:
+				away = minf(away, ((h.npc as Npc).model.global_position - player.model.global_position).length())
+		player.model.attack("melee", third, away)
+		sound.play("swing_heavy" if third or id in ["bat", "wrench"] else "swing_light", -13.0, 0.12)
+		_blows.append({"t": FigureActs.lands_after(id, third), "do": _strike_lands.bind(id, w, res)})
+		return
 	player.model.attack(w.kind)
 	match w.kind:
 		"gun":
@@ -1342,14 +1357,37 @@ func _attack() -> void:
 		"throw":
 			sound.play("throw", -8.0)
 			_throw_smoke(res.land, w)
-		_:
-			if not res.hits.is_empty():
-				sound.play("punch")
-				# Micro-pause à l'impact : le coup « porte ».
-				Controls.rumble(0.3, 0.6, 0.12)
-				_impact(0.06 if w.kind == "melee" or id == "fists" else 0.04, 0.12)
-				effects.star(res.hits[0].point, _ground_at(res.hits[0].point))
-				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
+	_hurt_by(w, res)
+
+
+## Coups de poing, de batte… en route : ils portent à la fin du geste (étape 40). Qui est touché et combien ça
+## fait mal est décidé à l'appui, comme avant.
+var _blows: Array[Dictionary] = []
+
+
+func _land_blows(delta: float) -> void:
+	for b in _blows.duplicate():
+		b.t -= delta
+		if b.t <= 0.0:
+			_blows.erase(b)
+			(b.do as Callable).call()
+
+
+func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
+	for e in heists.strike(player, _interior, []):
+		_heist_event(e)
+	res.hits = res.hits.filter(func(h): return (h.npc == null or is_instance_valid(h.npc)) and (h.vehicle == null or is_instance_valid(h.vehicle)))
+	if not res.hits.is_empty():
+		sound.play("punch")
+		# Micro-pause à l'impact : le coup « porte ».
+		Controls.rumble(0.3, 0.6, 0.12)
+		_impact(0.06, 0.12)
+		effects.star(res.hits[0].point, _ground_at(res.hits[0].point))
+		npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
+	_hurt_by(w, res)
+
+
+func _hurt_by(w: Dictionary, res: Dictionary) -> void:
 	for h in res.hits:
 		if h.npc and w.kind != "gun" and heists.takedown(h.npc, player.pos2):
 			# Garde assommé par derrière : il ne donne pas l'alerte.
@@ -1673,6 +1711,92 @@ func _update_lock() -> void:
 ## Choc ressenti : micro-pause (le temps ralentit presque à l'arrêt pendant stop secondes, en temps
 ## réel) et secousse de la caméra. Les vibrations sont réglées à part (Controls.rumble).
 var _stopping := false
+## Le joueur encaisse : le corps part dans le sens du coup, la tête suit, il grimace, le souffle coupé.
+func _flinch(from: Vector2, force: float) -> void:
+	if player.vehicle:
+		return
+	player.model.vital().hit(player.pos2 - from, force)
+	sound.play("hurt_breath", -12.0, 0.1)
+
+
+## Ce qui attire son regard : une menace d'abord, une voiture qui arrive, puis la personne à qui l'on peut parler
+## ou le passant qu'il croise (deux secondes, on ne dévisage pas).
+var _gaze: Node3D
+var _gaze_t := 0.0
+var _gaze_old: Node3D
+var _breath_t := 0.0
+var _idle_was := ""
+
+
+func _find_gaze() -> Node3D:
+	var at := player.pos2
+	var best: Node3D = null
+	var near := 14.0
+	for n in npcs.npcs:
+		if n.seen and n.state in [Npc.State.CHASE, Npc.State.FIGHT] and n.pos2.distance_to(at) < near:
+			near = n.pos2.distance_to(at)
+			best = n
+	if best:
+		return best
+	for v in vehicles:
+		var way := at - v.pos2
+		if v.seen and absf(v.speed) > 3.5 and way.length() < 13.0 and way.normalized().dot(v.forward * signf(v.speed)) > 0.8:
+			return v
+	var talk := npcs.nearest_talkable(at)
+	if talk and talk.state in [Npc.State.FIXED, Npc.State.TALK]:
+		return talk
+	near = 4.2
+	var ahead := Vector2.from_angle(player.facing)
+	for n in npcs.npcs:
+		var to := n.pos2 - at
+		if n.seen and n.alive and n != _gaze_old and to.length() < near and to.normalized().dot(ahead) > 0.1:
+			near = to.length()
+			best = n
+	return best
+
+
+## Deux grosses têtes ne se mélangent pas : à l'écran seulement, celui qui se tient contre le joueur est dessiné un
+## peu plus loin. Pour le jeu (coups, distances, chemins), personne n'a bougé.
+func _elbow_room(n: Npc) -> Vector2:
+	if player.vehicle or not n.alive or not n.state in [Npc.State.FIGHT, Npc.State.CHASE, Npc.State.WALK, Npc.State.IDLE] or n.has_meta("cuffing") or _busted >= 0.0:
+		return Vector2.ZERO
+	var off := n.glide.pos - player.glide.pos
+	var d := off.length()
+	if d > FigureActs.HEADS or d < 0.05:
+		return Vector2.ZERO
+	var by := off / d * (FigureActs.HEADS - d)
+	return Vector2.ZERO if world.blocked(n.pos2 + by, 0.3) else by
+
+
+func _live(delta: float) -> void:
+	var life := player.model.vital()
+	life.calm = police.stars == 0 and _brawl <= 0.0 and _lock == null and robbery.active.is_empty() and not heists.touch() and _busted < 0.0
+	life.wounded = clampf((Gestures.DATA.WOUNDED - player.health / RULES.PLAYER_HEALTH) * 8.0, 0.0, 1.0) if player.alive else 0.0
+	_gaze_t += delta
+	if not is_instance_valid(_gaze):
+		_gaze = null
+	if Engine.get_process_frames() % 10 == 0 and player.vehicle == null:
+		var to := _find_gaze()
+		if to != _gaze and (_gaze_t > 0.7 or to is Vehicle):
+			_gaze = to
+			_gaze_t = 0.0
+		elif _gaze is Npc and _gaze_t > 2.0 and (_gaze as Npc).state == Npc.State.WALK:
+			_gaze_old = _gaze
+	life.look_at = Vector3.INF
+	if _gaze:
+		var body: Node3D = _gaze.model
+		life.look_at = body.global_position + Vector3.UP * (1.0 if _gaze is Vehicle else 1.6)
+	if life.waiting() != _idle_was:
+		_idle_was = life.waiting()
+		if _idle_was in ["scarf", "cuff", "dust"]:
+			sound.play("draw_cloth", -24.0, 0.1)
+	# Le souffle court, blessé.
+	_breath_t -= delta
+	if life.wounded > 0.5 and _breath_t <= 0.0 and player.vehicle == null:
+		_breath_t = 2.7
+		sound.play("breath_tired", -22.0, 0.08)
+
+
 func _impact(stop: float, shake: float) -> void:
 	_shake = maxf(_shake, shake)
 	if stop <= 0.0 or _stopping or get_tree().paused:
@@ -2660,6 +2784,7 @@ func _police_event(e: Dictionary) -> void:
 				(e.npc as Npc).model.attack("gun")
 			if e.hit:
 				hud.flash_hurt()
+				_flinch(e.from, 0.7)
 				effects.star(player.pos2, _ground_at(player.pos2))
 		"roadblock":
 			hud.toast("Barrage de police devant !", 2.5)
@@ -3555,19 +3680,19 @@ func _process(delta: float) -> void:
 	player.model.set_weapon("fists" if swim_side.wet() or player.carrying != "" or gestures.busy() or _busted >= 0.0 else player.weapon)
 	acts.reload = player.reload_t / Player.reload_time(player.reload_id) if player.reload_t >= 0.0 and player.reload_id == player.model.weapon else -1.0
 	if not menu.is_open and not shop.is_open and not deals.is_open:
-		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
-		if player.stun_time > 0 and _busted < 0:
-			fall = maxf(fall, 0.85)
-		if player.air > 0.0 or absf(player.tumble) > 0.01:
-			fall = maxf(fall, 0.85)
-		# On tombe et on se relève d'un mouvement, jamais d'une image à l'autre.
-		_lying = move_toward(_lying, fall, delta * (9.0 if fall > _lying else 4.2))
-		fall = _lying
+		_live(delta)
+		# On tombe et on se relève d'un mouvement, jamais d'une image à l'autre : assis, un genou, debout.
+		var flying := player.air > 0.0 or absf(player.tumble) > 0.01
+		var down := not player.alive or flying or (player.stun_time > 0 and _busted < 0)
+		var was_lying := _lying
+		_lying = player.model.vital().floor_step(delta, down, INF if not player.alive or flying else player.stun_time, Controls.move().length() > 0.3)
+		if _lying >= 1.0 and was_lying < 1.0 and not flying:
+			sound.play("body_fall", -9.0, 0.08)
 		player.model.roll = 1.0 - player.roll_time / Player.ROLL_TIME if player.roll_time > 0.0 else 0.0
 		if _debug_roll >= 0.0:
 			player.model.roll = _debug_roll
 		player.model.crouch = lerpf(player.model.crouch, 1.0 if player.cover else 0.0, minf(1.0, delta * 10.0))
-		player.model.animate(player.speed(), delta, fall, 0.0, false, player.tumble)
+		player.model.animate(player.speed(), delta, _lying, 0.0, false, player.tumble)
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
@@ -3579,6 +3704,8 @@ func _process(delta: float) -> void:
 		n.glide.show()
 		var ny := n.ground(world) + 0.05
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
+		n.nudge = n.nudge.lerp(_elbow_room(n), 1.0 - exp(-14.0 * delta))
+		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
 		n.model.rotation.y = -n.glide.yaw
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
