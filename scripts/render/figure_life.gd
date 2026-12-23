@@ -86,7 +86,7 @@ func stance(delta: float, moving: float) -> void:
 			# La jambe libre se détend, genou plié.
 			var free := clampf(0.5 + 0.5 * _side * out, 0.0, 1.0)
 			leg.rotation.x += (0.2 * out + hold) * k
-			leg.rotation.z += (0.04 + 0.05 * out + 0.2 * free + 0.1 * _wound) * k
+			leg.rotation.z += (0.04 + 0.05 * out + 0.2 * free + 0.12 * _wound) * k
 			shin.rotation.z -= (0.08 + 0.34 * free) * k
 		m._step_squash += breath * lerpf(0.007, 0.018, _wound) * k
 		m.arm_l.rotation += Vector3(0.27 + breath * 0.025, 0, -0.1) * k
@@ -106,6 +106,8 @@ func stance(delta: float, moving: float) -> void:
 		m.body.rotation.x += 0.09 * sag
 		m.head.rotation.x -= 0.05 * sag
 		m.body.rotation.z -= 0.09 * limp
+		m.leg_l.rotation.z += 0.09 * limp
+		m.leg_r.rotation.z += 0.09 * limp
 
 
 # ————————————————————————— Par-dessus tout le reste —————————————————————————
@@ -118,9 +120,27 @@ func over(delta: float, speed: float) -> void:
 		m.gestures().reach(false, Vector3(0.155, 0.5, -0.03), _wound, Vector3(-0.6, -0.3, -1.0))
 	_look(delta, speed, busy)
 	_feel(delta)
+	if not busy and not m.driving and not m.riding and not m.scooting and m.sit < 0.01 and m.crouch < 0.01:
+		_soles(lerpf(1.0, _wound, clampf(speed, 0.0, 1.0)))
 	if lying > 0.0:
 		_lie()
 		_stay_above()
+
+
+## Talon et pointe de la semelle (repère du tibia).
+const SOLE := [Vector3(-0.085, -0.171, 0.02), Vector3(-0.085, -0.171, -0.02), Vector3(0.12, -0.171, 0.06), Vector3(0.12, -0.171, -0.06), Vector3(0.18, -0.168, 0)]
+
+
+## Debout, plié en deux ou boitant, ses semelles restent posées sur le sol, jamais dedans. (La marche en bonne santé
+## garde son rebond tel quel.)
+func _soles(k: float) -> void:
+	if k < 0.01:
+		return
+	var low := 0.0
+	for t: Array in [[m.leg_l, m.shin_l], [m.leg_r, m.shin_r]]:
+		for p: Vector3 in SOLE:
+			low = minf(low, (m.pivot.transform * (m.body.transform * (t[0].transform * (t[1].transform * p)))).y)
+	m.body.position.y -= low * k
 
 
 ## Points du corps qui touchent le sol en premier, [où (repère du corps), rayon] : la tête, le dos, les pans du blouson.

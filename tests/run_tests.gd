@@ -2163,6 +2163,24 @@ func _test_hero() -> void:
 	life.calm = false
 	for i in 60:
 		m.animate(0.0, 0.0167)
+	# Debout ou blessé, ses semelles sont posées sur le sol : ni dedans, ni en l'air.
+	for hurt: float in [0.0, 1.0]:
+		life.wounded = hurt
+		var low := 9.0
+		var high := -9.0
+		for i in 150:
+			m.animate(0.0, 0.0167)
+			if i > 70:
+				var sole := 9.0
+				for shin: Node3D in [m.shin_l, m.shin_r]:
+					for at: Vector3 in FigureLife.SOLE:
+						sole = minf(sole, (m.body.transform * ((shin.get_parent() as Node3D).transform * (shin.transform * at))).y)
+				low = minf(low, sole)
+				high = maxf(high, sole)
+		check(low > -0.01 and high < 0.015, "%s : ses pieds touchent le sol (de %.3f à %.3f)" % ["blessé" if hurt > 0.0 else "debout", low, high])
+	life.wounded = 0.0
+	for i in 60:
+		m.animate(0.0, 0.0167)
 	# Les coups : ils partent à l'appui, portent vite, tiennent la pose, et n'empêchent jamais d'enchaîner.
 	for id: String in ["fists", "wrench", "bat", "knife"]:
 		check(FigureActs.lands_after(id) <= 0.14 and FigureActs.lands_after(id) < WEAPONS[id].cooldown, "%s : le coup porte en %.2f s" % [id, FigureActs.lands_after(id)])
