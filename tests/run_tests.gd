@@ -2355,17 +2355,18 @@ func _test_hero() -> void:
 	life.calm = false
 	for i in 60:
 		m.animate(0.0, 0.0167)
-	# En roulade, il roule sur le sol : ni la tête, ni le dos, ni les pieds ne passent dessous.
+	# En roulade, il roule sur le sol : ni la tête, ni le dos, ni les pieds ne passent dessous. (Les pans du foulard
+	# sont du tissu : ils s'étalent, on ne les compte pas.)
 	var under := 9.0
 	for k in 41:
 		m.roll = k / 40.0
 		m.animate(0.0, 0.0125)
 		for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
-			if mi.mesh and mi.is_visible_in_tree():
+			if mi.mesh and mi.is_visible_in_tree() and not "neck_tails" in str(mi.mesh.get_meta("made_of", [])):
 				for at: Vector3 in CharacterModel.points_of(mi.mesh):
 					under = minf(under, (mi.global_transform * at).y - m.global_position.y)
 	m.roll = 0.0
-	check(under > -0.06, "roulade : rien ne passe sous le sol (au plus bas %.3f m)" % under)
+	check(under > -0.05, "roulade : rien ne passe sous le sol (au plus bas %.3f m)" % under)
 	for i in 60:
 		m.animate(0.0, 0.0167)
 	# Debout ou blessé, ses semelles sont posées sur le sol : ni dedans, ni en l'air.

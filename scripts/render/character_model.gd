@@ -73,7 +73,7 @@ var aim := 0.0
 var roll := 0.0
 ## Roulé en boule : [milieu, rayon] de ce qui peut toucher le sol, le crâne (dans le repère de la tête) et le dos
 ## (dans celui du corps) ; et le ventre, autour de quoi il tourne.
-const SKULL := [Vector3(-0.03, 0.14, 0), 0.4]
+const SKULL := [Vector3(-0.03, 0.14, 0), 0.42]
 const BACK := [[Vector3(-0.01, 0.74, 0.1), 0.24], [Vector3(-0.01, 0.74, -0.1), 0.24], [Vector3(-0.01, 0.42, 0), 0.25]]
 const BELLY := Vector3(0, 0.36, 0)
 var crouch := 0.0
