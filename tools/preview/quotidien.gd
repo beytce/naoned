@@ -4,9 +4,9 @@ extends "res://tools/preview/parcours.gd"
 ## xvfb-run … -s tools/preview/quotidien.gd -- dossier scène[,scène…] [une image sur N] [zoom × celui de la scène] [qualité]
 ## Scènes : bateau, eau, studio, coiffeur, cabine, grue, passerelle, rue, pluie, plage, champ, police.
 
-const SPOTS := {"bateau": [Vector2(386.0, 153.2), 11.0, 0.5], "eau": [Vector2(361.0, 140.4), 11.0, 0.45], "studio": [Vector2.INF, 10.0, 0.42],
+const SPOTS := {"bateau": [Vector2(792.0, 95.0), 11.0, 0.62], "eau": [Vector2(361.0, 140.4), 11.0, 0.45], "studio": [Vector2.INF, 10.0, 0.42],
 	"coiffeur": [Vector2.INF, 11.0, 0.42], "cabine": [Vector2.INF, 11.0, 0.42], "grue": [Vector2(691.0, 226.0), 14.0, 0.62], "passerelle": [Vector2(668.0, 222.0), 11.9, 0.8],
-	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(104.0, 93.0), 11.0, 0.5], "plage": [Vector2(-110.0, 262.0), 17.2, 0.5],
+	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(112.0, 110.9), 11.0, 0.5], "plage": [Vector2(-110.0, 262.0), 17.2, 0.5],
 	"champ": [Vector2.INF, 17.0, 0.5], "police": [Vector2(116.0, 87.5), 11.0, 0.85]}
 
 
@@ -119,26 +119,31 @@ func _open_ground(kind: String, near: Vector2, reach: float) -> Vector2:
 
 
 ## Un bateau à quai, une vedette de préférence, et où se tenir pour y monter.
-func _boat() -> Array:
+## Un bateau de cette sorte, tourné vers le nord (son pont arrière vers la caméra), et la place sur le quai pour y monter.
+func _boat(style: String) -> Array:
 	var best := []
 	for v: Vehicle in g.vehicles:
-		if v is Boat and v.kind != "police":
-			for d in 24:
-				var q: Vector2 = v.pos2 + Vector2.from_angle(d * TAU / 24.0) * (float(v.spec.width) * 0.5 + 1.0)
-				if not g.world.is_sea(q) and not g.world.blocked(q, 0.4) and (best.is_empty() or v.style == "vedette" and (best[0] as Vehicle).style != "vedette"):
+		if v is Boat and v.style == style and sin(v.heading) < 0.5:
+			for side: int in [-1, 1]:
+				var q: Vector2 = v.pos2 + v.forward * -0.6 + v.left_side() * side * (float(v.spec.width) * 0.5 + 1.5)
+				if not g.world.is_sea(q) and not g.world.blocked(q, 0.4):
 					best = [v, q]
 	return best
 
 
 func _f_bateau() -> void:
-	var b := _boat()
+	var b := _boat("chalutier")
 	put(b[1], ((b[0] as Vehicle).pos2 - (b[1] as Vector2)).angle())
 	g.camera.snap(p.pos2)
 	g._decor.build_around(p.pos2)
 	await _settle(60)
 	await shoot(8)
 	await press("action")
-	await shoot(50)
+	await shoot(36)
+	push(0.0, -1.0)
+	await shoot(40)
+	push(0, 0)
+	await shoot(24)
 	await press("action")
 	await shoot(34)
 
@@ -259,11 +264,13 @@ func _f_rue() -> void:
 	await shoot(40)
 
 
+const BENCH := Vector2(109.4, 109.3)
+
+
 func _f_pluie() -> void:
-	# Un vrai banc, tourné vers la caméra.
-	var seats: Array = g.npcs.seats.filter(func(s: Dictionary) -> bool: return not s.get("terrace", false) and s.taken == null and sin(float(s.facing)) > 0.5
-		and [Vector2(2.6, 1.6), Vector2(1.2, 2.0), Vector2(3.6, 0.4), Vector2(3.6, 3.0), Vector2(-1.0, 2.6)].all(func(o: Vector2) -> bool: return not g.world.blocked(s.pos + o, 0.7)))
-	seats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.pos as Vector2).distance_to(p.pos2) < (b.pos as Vector2).distance_to(p.pos2))
+	# Le banc de la place du Carillon : tourné vers la caméra, rien devant.
+	var seats: Array = g.npcs.seats.duplicate()
+	seats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.pos as Vector2).distance_to(BENCH) < (b.pos as Vector2).distance_to(BENCH))
 	var seat: Dictionary = seats[0]
 	put(seat.pos + Vector2(2.6, 1.6), PI - 0.4)
 	g.camera.snap(p.pos2)
@@ -312,8 +319,8 @@ func _f_champ() -> void:
 
 
 func _f_police() -> void:
-	# En pleine rue : l'agent crie « Halte ! », on lui lance un fumigène, on file.
-	var o: Npc = g.npcs.add_officer(p.pos2 + Vector2(11.5, 0.3), 991, true)
+	# En pleine rue : l'agent crie « Halte ! », on lui lance un fumigène, on file. La vue reste entre eux deux.
+	var o: Npc = g.npcs.add_officer(p.pos2 + Vector2(7.0, 0.8), 991, true)
 	o.facing = PI
 	p.ammo["smoke"] = 3
 	if not p.weapons.has("smoke"):
@@ -323,10 +330,10 @@ func _f_police() -> void:
 	await _settle(24)
 	await shoot(6)
 	g.police.crime("robbery", p.pos2)
-	await shoot(12)
+	await shoot(16)
 	await press("attack")
-	await shoot(8)
+	await shoot(26)
 	push(-1.0, 0.0)
-	await shoot(56)
+	await shoot(44)
 	push(0, 0)
-	await shoot(14)
+	await shoot(10)

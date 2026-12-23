@@ -1149,7 +1149,7 @@ var _starts := 0.0
 ## Moteur au ralenti (étape 40) : la caisse tremble un peu, le pot fume doucement ; il tousse plus fort au démarrage.
 ## Les électriques ne tremblent pas.
 func _idle(v: Vehicle, delta: float) -> void:
-	if v.two_wheels or v.wrecked or v.spec.get("electric", false) or not (v.occupied or not v.driver.is_empty()):
+	if not (v.occupied or not v.driver.is_empty()) or v.two_wheels or v.wrecked or v.spec.get("electric", false):
 		_starts = 0.0
 		return
 	var slow := 1.0 - smoothstep(0.3, 3.0, absf(v.speed))

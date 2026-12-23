@@ -27,6 +27,10 @@ var _last := {}
 var _sides := {}
 var _trail: Array[Dictionary] = []
 var _sent := -1
+var _turn := 0
+## Les voisins qui écartent l'herbe : choisis quelques fois par seconde, suivis à chaque image.
+var _close: Array = []
+var _look_t := 0.0
 var _mat := ShaderMaterial.new()
 
 
@@ -69,7 +73,10 @@ func update(delta: float, player: Player, npcs: Array, vehicles: Array, rain_wet
 	if on:
 		if player.vehicle == null and player.air <= 0.0 and not player.jumping and not player.swimming and not player.climbing and player.alive:
 			_walked(player, player.pos2, player.vel2, rain_wet, _wet / DATA.WET_FEET)
-		for n: Npc in npcs:
+		# Un passant sur quatre à chaque image : un pas dure bien plus longtemps que ça.
+		_turn = (_turn + 1) % 4
+		for i in range(_turn, npcs.size(), 4):
+			var n: Npc = npcs[i]
 			if n.seen and n.alive and n.vel2.length_squared() > 0.3 and n.pos2.distance_squared_to(player.pos2) < NEAR * NEAR:
 				_walked(n, n.pos2, n.vel2, rain_wet, 0.0)
 	_part(delta, player, npcs, vehicles)
@@ -141,20 +148,21 @@ func _part(delta: float, player: Player, npcs: Array, vehicles: Array) -> void:
 					_trail.pop_front()
 		for t in _trail:
 			list.append(Vector4(t.at.x, t.at.y, 0.7, pow(1.0 - float(t.age) / DATA.GRASS_BACK, 1.5) * 0.9))
-		var others: Array = []
-		for v: Vehicle in vehicles:
-			if v.seen and not v is Boat and v.pos2.distance_squared_to(player.pos2) < 900.0:
-				var r: float = float(v.spec.width) * 0.5 + 0.55
-				for k: float in ([0.3, -0.3] if not v.two_wheels else [0.0]):
-					others.append([v.pos2.distance_squared_to(player.pos2), Vector4(v.pos2.x + v.forward.x * float(v.spec.length) * k, v.pos2.y + v.forward.y * float(v.spec.length) * k, r, 1.0)])
-		for n: Npc in npcs:
-			if n.seen and n.alive and n.pos2.distance_squared_to(player.pos2) < 200.0:
-				others.append([n.pos2.distance_squared_to(player.pos2), Vector4(n.glide.pos.x, n.glide.pos.y, 0.7, 0.9)])
-		others.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-		for o: Array in others:
+		_look_t -= delta
+		if _look_t <= 0.0:
+			_look_t = 0.12
+			_neighbours(player, npcs, vehicles)
+		for o: Array in _close:
 			if list.size() >= TREADS:
 				break
-			list.append(o[1])
+			if not is_instance_valid(o[1]):
+				continue
+			if o[1] is Npc:
+				list.append(Vector4(o[1].glide.pos.x, o[1].glide.pos.y, 0.7, 0.9))
+			else:
+				var v: Vehicle = o[1]
+				var c: Vector2 = v.glide.pos + v.forward * float(v.spec.length) * float(o[2])
+				list.append(Vector4(c.x, c.y, float(v.spec.width) * 0.5 + 0.55, 1.0))
 	if list.is_empty() and _sent == 0:
 		return
 	_sent = list.size()
@@ -164,3 +172,22 @@ func _part(delta: float, player: Player, npcs: Array, vehicles: Array) -> void:
 	for m in materials:
 		m.set_shader_parameter("treads", out)
 		m.set_shader_parameter("tread_count", mini(list.size(), TREADS))
+
+
+## Les plus proches d'abord : [distance au carré, qui, où sur sa longueur].
+func _neighbours(player: Player, npcs: Array, vehicles: Array) -> void:
+	_close.clear()
+	var here := player.pos2
+	for v: Vehicle in vehicles:
+		if v.seen:
+			var d := v.pos2.distance_squared_to(here)
+			if d < 625.0 and not v is Boat:
+				for k: float in ([0.0] if v.two_wheels else [0.3, -0.3]):
+					_close.append([d, v, k])
+	for n: Npc in npcs:
+		if n.seen and n.alive:
+			var d := n.pos2.distance_squared_to(here)
+			if d < 200.0:
+				_close.append([d, n, 0.0])
+	_close.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_close.resize(mini(_close.size(), TREADS))
