@@ -120,6 +120,7 @@ const GROUPS := [
 	["Boutiques vivantes", "shop_life"],
 	["Le héros", "hero"],
 	["Tous les personnages", "people"],
+	["Au volant : têtes et chapeaux sous le toit", "under_roof"],
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Le studio", "home"],
@@ -2464,6 +2465,94 @@ func _test_people() -> void:
 		m.queue_free()
 	check(dull.is_empty(), "chaque petit geste existe et se voit %s" % [dull])
 	check(adrift.is_empty(), "les pieds restent au sol %s" % [adrift.slice(0, 6)])
+
+
+## Dans chaque véhicule fermé, aucune coiffure ni aucun chapeau ne traverse le toit ou les vitres, tout droit comme en virage.
+func _test_under_roof() -> void:
+	const MAKE := preload("res://tools/make_cabins.gd")
+	var bad := []
+	var stale := []
+	var closed := 0
+	for style: String in preload("res://data/vehicles.gd").STYLES:
+		var m := VehicleModel.new(Color.WHITE, style)
+		root.add_child(m)
+		var planes := MAKE.measure(m)
+		if str(planes) != str(VehicleModel.CABINS.get(style, [])):
+			stale.append(style)
+		if not planes.is_empty():
+			closed += 1
+			var top := _shell_of(m)
+			for hat: String in ["masses", "afro", "bun", "sunhat", "bowler", "police", "cap"]:
+				var look: Dictionary = Player.LOOK.duplicate(true)
+				look.hair_style = hat
+				m.set_driver(look)
+				var d := m.driver_figure()
+				for turn: float in [0.0, 1.0, -1.0]:
+					d.steer = turn
+					for i in 12:
+						d.animate(0.0, 0.05)
+					var n := _over_shell(m, d, top)
+					if n > 40:
+						bad.append("%s %s %d : %d points" % [style, hat, int(turn), n])
+		m.queue_free()
+	check(closed >= 17, "%d véhicules fermés mesurés" % closed)
+	check(stale.is_empty(), "assets/models/cabins.gd est à jour (sinon : tools/make_cabins.gd) %s" % [stale])
+	check(bad.is_empty(), "rien ne dépasse du toit ni des vitres %s" % [bad.slice(0, 8)])
+
+
+## Hauteur de la carrosserie vue d'en haut, par case de 4 cm.
+func _shell_of(m: VehicleModel) -> Dictionary:
+	const CELL := 0.04
+	var top := {}
+	var inv := m.body.global_transform.affine_inverse()
+	for mi: MeshInstance3D in m.body.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var t := inv * mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(vs.size()))
+			for k in range(0, idx.size(), 3):
+				var p0 := t * vs[idx[k]]
+				var p1 := t * vs[idx[k + 1]]
+				var p2 := t * vs[idx[k + 2]]
+				if maxf(p0.y, maxf(p1.y, p2.y)) < 0.9:
+					continue
+				var w := maxi(1, ceili(maxf(p0.distance_to(p1), maxf(p1.distance_to(p2), p2.distance_to(p0))) / (CELL * 0.6)))
+				for x in w + 1:
+					for y in w + 1 - x:
+						var q := p0 + (p1 - p0) * (float(x) / w) + (p2 - p0) * (float(y) / w)
+						var key := Vector2i(floori(q.x / CELL), floori(q.z / CELL))
+						top[key] = maxf(top.get(key, -1.0), q.y)
+	return top
+
+
+## Points de la tête du conducteur au-dessus de la carrosserie, une fois tassés comme à l'écran (figure_move.gdshaderinc).
+func _over_shell(m: VehicleModel, d: CharacterModel, top: Dictionary) -> int:
+	const CELL := 0.04
+	var inv := m.body.global_transform.affine_inverse()
+	var n := 0
+	for mi: MeshInstance3D in d.head.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var t := inv * mi.global_transform
+		var pts := CharacterModel.points_of(mi.mesh)
+		for i in range(0, pts.size(), 2):
+			var v := pts[i]
+			for w: Vector4 in d._walls:
+				var way := Vector3(w.x, w.y, w.z)
+				v -= way * maxf(0.0, v.dot(way) - w.w) * 0.95
+			var q := t * v
+			var h := -1.0
+			var least := 9.0
+			for k in 9:
+				var one: float = top.get(Vector2i(floori(q.x / CELL) + k % 3 - 1, floori(q.z / CELL) + k / 3 - 1), -1.0)
+				h = maxf(h, one)
+				least = minf(least, one)
+			# Toit plat : à fleur, c'est déjà trop ; au bord d'une vitre raide, la mesure est moins fine.
+			n += 2 * int(q.y > (least - 0.01 if h - least < 0.05 else h + 0.03))
+	return n
 
 
 func _test_hero() -> void:

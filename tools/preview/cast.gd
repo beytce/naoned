@@ -30,6 +30,11 @@ static func looks() -> Dictionary:
 	for sec: Dictionary in SALON.HAIR_SECTIONS + SALON.FACE_SECTIONS:
 		for m in sec.models.size():
 			out[sec.id + str(m)] = SALON.apply(Player.LOOK, sec.id, m)
+	# La barbe de trois jours sur chaque tête : « stub0 » … « stub6 ».
+	for h in SALON.ids("head").size():
+		var one: Dictionary = SALON.apply(Player.LOOK, "head", h)
+		one.beard = "stubble"
+		out["stub%d" % h] = one
 	return out
 
 

@@ -10,6 +10,9 @@ const CAR_SHADER := preload("res://scripts/render/car.gdshader")
 const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
 const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
 ## Matières du shader (car.gdshader) et couleurs, selon le nom donné dans Blender.
+const CABINS := preload("res://assets/models/cabins.gd").CABINS
+## Rayon du crâne, visage compris (unités de figurine).
+const SKULL := 0.35
 const KIND := {"paint": 1, "paint2": 1, "ribbed": 9, "trim": 2, "line": 2, "chrome": 3, "rubber": 4, "interior": 5, "seat": 5, "canvas": 5, "wood": 5,
 	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "tyre": 4, "hub": 11, "metal": 3, "plain": 2, "straw": 13, "gloss": 1, "paint3": 1, "sun": 3}
 const PART_COLORS := {"trim": "#2a2b30", "line": "#17171a", "chrome": "#e4e4e0", "rubber": "#232429", "interior": "#3c3734", "seat": "#a9845c", "canvas": "#3b3532",
@@ -750,6 +753,28 @@ func set_driver(look: Dictionary) -> void:
 	body.add_child(_driver)
 	if _boat.is_empty():
 		_driver.animate(0.0, 0.0)
+		_tuck(_driver)
+
+
+## L'habitacle autour d'une tête (assets/models/cabins.gd, écrit par tools/make_cabins.gd) : ce qui dépasserait du
+## toit ou des vitres se tasse dessous.
+func _tuck(figure: CharacterModel) -> void:
+	var out := PackedVector4Array()
+	# La tête tourne dans les virages : les parois proches comptent aussi vues de ces deux positions.
+	for look: float in [0.0, 1.0, -1.0]:
+		var turned := figure.head.transform.rotated_local(Vector3.UP, look * deg_to_rad(CharacterModel.GESTURES.HEAD_TURN))
+		var t := figure.transform * figure.body.transform * turned
+		for w: Array in CABINS.get(_style, []):
+			var n := Vector3(w[0], w[1], w[2])
+			var local := t.basis.transposed() * n
+			var far := (float(w[3]) - 0.06 - n.dot(t.origin)) / local.length()
+			local = local.normalized()
+			if far > (1.0 if look == 0.0 else 0.5) or (look != 0.0 and n.y > 0.95) or out.size() >= 40:
+				continue
+			# Arrondi : les conducteurs de même taille partagent leur matière.
+			out.append(Vector4(snappedf(local.x, 0.01), snappedf(local.y, 0.01), snappedf(local.z, 0.01), snappedf(far - 0.005, 0.01)))
+	if not out.is_empty():
+		figure.tuck(out)
 
 
 ## Met une figurine à la place du conducteur (repère de la caisse) : taille, place, mains et pieds.
@@ -764,7 +789,7 @@ func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	var size := CharacterModel.SCALE * float(look.get("scale", 1.0)) / scale.x
 	if not two and float(_rig.get("roof", 0.0)) > 0.0:
 		# La tête reste sous le toit.
-		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" or _rig.has("seats") else 0.0) - CharacterModel.HIP.y))
+		size = minf(size, (float(_rig.roof) - 0.08 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" or _rig.has("seats") else 0.0) - CharacterModel.HIP.y))
 	elif not two and not ENGINES.has(_style):
 		# Décapotable : un peu plus petit, à la mesure du pare-brise.
 		size *= 0.78
@@ -773,12 +798,26 @@ func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	_driver.riding = _style == "velo"
 	_driver.scooting = _style == "trottinette"
 	_driver.position = seat - Vector3(0, CharacterModel.HIP.y * size, 0) if _style != "trottinette" else seat
+	if not two:
+		_driver.position += _clear(_driver.transform * Vector3(0, CharacterModel.HEAD_Y + 0.02, 0), SKULL * size)
 	if two:
 		var feet := Vector2(_driver.position.x, _driver.position.y)
 		_driver.grip = (Vector2(_rig.grip[0], _rig.grip[1]) - feet) / size
 		if _rig.has("crank"):
 			_driver.pedals = (Vector2(_rig.crank[0], _rig.crank[1]) - feet) / size
 			_driver.crank_r = float(_rig.crank[2]) / size
+
+
+## Le crâne ne touche ni le pare-brise ni la vitre : de combien reculer ou se pousser.
+func _clear(at: Vector3, r: float) -> Vector3:
+	var out := Vector3.ZERO
+	for w: Array in CABINS.get(_style, []):
+		var over := Vector3(w[0], w[1], w[2]).dot(at + out) + r - float(w[3]) + 0.02
+		if over > 0.0:
+			var flat := Vector3(w[0], 0, w[2])
+			if flat.length() > 0.5:
+				out -= flat / flat.length_squared() * over
+	return out.limit_length(0.3)
 
 
 ## Où s'assoit un conducteur, dans le monde (échelle comprise) : le geste de monter y mène (Gestures).
@@ -869,7 +908,7 @@ func _sync_riders(v: Vehicle, delta: float) -> void:
 			var size := CharacterModel.SCALE * float(wanted[seat].get("scale", 1.0)) / scale.x
 			var at := _vec(_rig.seats[seat])
 			# Têtes et chapeaux restent sous le toit, loin des vitres et de la lunette arrière.
-			size = minf(size, (float(_rig.roof) - 0.05 - at.y) / (CharacterModel.HEAD_TOP + 0.12 - CharacterModel.HIP.y))
+			size = minf(size, (float(_rig.roof) - 0.08 - at.y) / (CharacterModel.HEAD_TOP + 0.12 - CharacterModel.HIP.y))
 			at.x = maxf(at.x, 0.55 - float(_rig.length) / 2.0)
 			at.z *= 0.86
 			c.scale = Vector3(size, size, size * scale.x / scale.z)
@@ -877,6 +916,7 @@ func _sync_riders(v: Vehicle, delta: float) -> void:
 			c.sit = 1.0
 			body.add_child(c)
 			c.animate(0.0, 0.0)
+			_tuck(c)
 			_riders[seat] = {"look": wanted[seat], "model": c}
 		elif Engine.get_process_frames() % 3 == seat % 3:
 			(_riders[seat].model as CharacterModel).animate(0.0, delta * 3.0)

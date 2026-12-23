@@ -489,7 +489,7 @@ func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary, 
 		_merged[key] = _merge(names, used, kinds)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _merged[key]
-	mi.material_override = _material()
+	mi.material_override = _tucked if _tucked and parent == head else _material()
 	# Une figurine fait quelques dizaines de pixels : version allégée dès que l'écart ne se voit plus.
 	mi.lod_bias = 0.36
 	mi.scale = stretch
@@ -557,6 +557,15 @@ func _merge(names: Array, colors: Dictionary, kinds: Dictionary) -> ArrayMesh:
 	return mesh
 
 
+## Le haut de sa tête, coiffure ou chapeau compris (au repos, unités de figurine) : de quoi l'asseoir sous un toit.
+func crown() -> float:
+	var top := HEAD_TOP
+	for mi: MeshInstance3D in head.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh and mi.visible:
+			top = maxf(top, HEAD_Y + ((head.transform * mi.transform) * mi.mesh.get_aabb()).end.y - head.position.y)
+	return top
+
+
 ## Les points d'une de ses pièces, sans rien demander à la carte graphique (elle ferait attendre toute l'image).
 static func points_of(mesh: Mesh) -> PackedVector3Array:
 	if not mesh.has_meta("made_of"):
@@ -600,6 +609,35 @@ func _move_piece(piece: MeshInstance3D, v: Vector4) -> void:
 		if piece.material_override == _plain_still or piece.material_override == _mat_plain:
 			piece.material_override = _plain_still if Vector3(v.x, v.y, v.z).length_squared() < 1e-6 else _mat_plain
 	piece.set_instance_shader_parameter("sway", v)
+
+
+## Dans une voiture fermée : les parois de l'habitacle (repère de la tête). Coiffure et chapeau s'y tassent.
+var _walls := PackedVector4Array()
+var _tucked: ShaderMaterial
+static var _tight_mats := {}
+
+
+func tuck(planes: PackedVector4Array) -> void:
+	_walls = planes
+	_tucked = _tight(planes)
+	_dress(head, _tucked)
+
+
+## Une matière par habitacle et par taille de conducteur, gardée d'une voiture à l'autre.
+func _tight(planes: PackedVector4Array) -> ShaderMaterial:
+	var key := "%s%s" % [_xray, planes]
+	if not _tight_mats.has(key):
+		if _tight_mats.size() > 200:
+			_tight_mats.clear()
+		var m := _material().duplicate() as ShaderMaterial
+		if m.next_pass:
+			m.next_pass = m.next_pass.duplicate()
+		for one: ShaderMaterial in [m, m.next_pass]:
+			if one:
+				one.set_shader_parameter("cabin", planes)
+				one.set_shader_parameter("walls", planes.size())
+		_tight_mats[key] = m
+	return _tight_mats[key]
 
 
 ## Silhouette visible à travers les murs, ou non (le joueur monte dans une voiture).
@@ -650,6 +688,8 @@ static func set_sky(c: Color) -> void:
 			if m == null:
 				continue
 			m.set_shader_parameter("sky", c)
+	for m: ShaderMaterial in _tight_mats.values():
+		m.set_shader_parameter("sky", c)
 
 
 ## Couleurs des armes modelées (tools/blender/accessories.py), par matériau.
@@ -769,6 +809,9 @@ var _fading: ShaderMaterial
 
 
 func _dress(n: Node, m: Material) -> void:
+	if n == head and _tucked:
+		_tucked = _tight(_walls)
+		m = _tucked
 	for c in n.get_children():
 		# L'ombre au sol garde sa propre matière (sinon : un carré blanc sous les pieds).
 		if c == shadow:
@@ -1116,9 +1159,10 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 			arm_r.rotation.z -= turn * 0.75
 			fore_l.rotation.x -= turn * 0.5
 			fore_r.rotation.x -= turn * 0.5
-			body.rotation.x = steer * 0.05
+			# Dans une voiture fermée, il ne penche pas contre sa vitre.
+			body.rotation.x = steer * 0.05 if _tucked == null or steer > 0.0 else 0.0
 			head.rotation.y = -steer * deg_to_rad(GESTURES.HEAD_TURN)
-			head.rotation.x = -steer * 0.05
+			head.rotation.x = -body.rotation.x
 	if riding or scooting:
 		_ride()
 		_stretched = true

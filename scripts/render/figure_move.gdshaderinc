@@ -10,6 +10,11 @@ const vec4 sway = vec4(0.0);
 instance uniform vec4 sway = vec4(0.0);
 #endif
 
+// Au volant : les parois de l'habitacle vues de la tête (xyz : vers dehors, w : distance). Cheveux et chapeaux s'y
+// tassent comme de la pâte au lieu de traverser le toit ou les vitres (CharacterModel.tuck).
+uniform vec4 cabin[40];
+uniform int walls = 0;
+
 void move_figure(inout vec3 at, inout vec3 nor, float along, float kind_of, float seed, mat4 model) {
 	// Clignement des yeux : chacun à son rythme (seed), par-ci par-là un double.
 	if (abs(kind_of - 9.0) < 0.5 || (abs(kind_of - 4.0) < 0.5)) {
@@ -42,5 +47,8 @@ void move_figure(inout vec3 at, inout vec3 nor, float along, float kind_of, floa
 		// Rien ne bouge au sommet du crâne ni aux épaules ; tout le mouvement est au bout.
 		float loose = sway.w < 1.5 ? smoothstep(0.12, -0.34, at.y) : smoothstep(0.64, 0.34, at.y);
 		at += (inverse(model) * vec4(sway.xyz * loose, 0.0)).xyz;
+	}
+	for (int i = 0; i < walls; i++) {
+		at -= cabin[i].xyz * max(0.0, dot(at, cabin[i].xyz) - cabin[i].w) * 0.95;
 	}
 }

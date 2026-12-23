@@ -7,6 +7,8 @@
 #
 # Chaque sommet porte dans ses UV : u = masque (rougeur de la peau, usure du tissu…), v = ombre douce
 # calculée par lancer de rayons (creux sombres). Les couleurs sont posées par le jeu, par matériau.
+import os
+import traceback
 import math
 
 import bpy
@@ -249,6 +251,15 @@ def gradient(sdf, p, h=0.004):
 	return g / np.maximum(length(g), 1e-9)[:, None]
 
 
+def _whole(vol, lo, hi):
+	"""Prévient quand la forme dépasse de sa boîte : elle sortirait tranchée net, avec un trou."""
+	for i, side in enumerate(("derrière", "à droite", "en bas")):
+		for k, name in ((0, side), (-1, ("devant", "à gauche", "en haut")[i])):
+			if np.take(vol, k, axis=i).min() < 0:
+				who = [t for t in traceback.extract_stack() if not t.filename.endswith("clay.py")]
+				print("TRANCHÉ %s (%.2f) : %s" % (name, (hi if k else lo)[i], " < ".join("%s:%d" % (os.path.basename(t.filename), t.lineno) for t in who[:-5:-1])), flush=True)
+
+
 def sculpt(sdf, lo, hi, step=0.011, tris=900, mask=None, soft=0.004):
 	"""Extrait la surface du volume entre les coins lo et hi, allégée à tris triangles."""
 	lo, hi = V(*lo), V(*hi)
@@ -256,6 +267,7 @@ def sculpt(sdf, lo, hi, step=0.011, tris=900, mask=None, soft=0.004):
 	ax = [lo[i] + np.arange(n[i]) * step for i in range(3)]
 	grid = np.stack(np.meshgrid(*ax, indexing="ij"), -1)
 	vol = sdf(grid.reshape(-1, 3)).reshape(n)
+	_whole(vol, lo, hi)
 	v, f, _, _ = measure.marching_cubes(vol, 0.0, spacing=(step,) * 3)
 	v = v + lo
 	# Recale les sommets sur la vraie surface.

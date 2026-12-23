@@ -55,6 +55,18 @@ func _run() -> void:
 				g.hud.visible = false
 			"mapsize":
 				print("joueur : carte %s, largeur %d m, milieu %s" % [g.city_map.map.size, g.city_map.map.span, g.city_map.map.framed])
+			"near":
+				# near rôle [indice] [écart x] [écart y] : à côté d'un habitant de ce rôle, le plus entouré des siens.
+				var those: Array = g.npcs.npcs.filter(func(n): return n.alive and String(n.look.get("role", "")) == w[1])
+				var crowd := func(n: Npc) -> int: return those.filter(func(o): return o.pos2.distance_to(n.pos2) < 9.0).size()
+				those.sort_custom(func(a, b): return crowd.call(a) > crowd.call(b))
+				if those.is_empty():
+					print("joueur : personne de ce rôle (%s)" % w[1])
+				else:
+					var one: Npc = those[mini(int(w[2]) if w.size() > 2 else 0, those.size() - 1)]
+					var off := Vector2(float(w[3]) if w.size() > 3 else 1.6, float(w[4]) if w.size() > 4 else 2.2)
+					g._debug_command(["tp %.2f %.2f" % [one.pos2.x + off.x, one.pos2.y + off.y]])
+					print("joueur : %s en %s (%d du même rôle)" % [w[1], one.pos2, those.size()])
 			"level":
 				# level 0|1|2 : fixe la qualité (sinon la machine d'essai, trop lente, passe en basse).
 				g._on_quality(int(w[1]))

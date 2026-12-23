@@ -248,6 +248,11 @@ func _build(focus_key := "") -> void:
 		item.clip_text = true
 		item.custom_minimum_size.x = 130 if not direct else 210
 		item.tooltip_text = s.name
+		# Un nom long s'écrit plus petit : il n'est jamais rogné.
+		var letters := 14
+		while letters > 10 and item.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, item.get_theme_font_size("font_size")).x > item.custom_minimum_size.x:
+			letters -= 1
+			item.add_theme_font_size_override("font_size", letters)
 		row.add_child(item)
 		var next := _button(">", Color("#efe7f5"), C.INK)
 		next.custom_minimum_size.x = 34
