@@ -199,7 +199,7 @@ func _casse() -> void:
 	await ticks(45)
 	var there := Vector2(p.model.global_position.x, p.model.global_position.z)
 	ok(p.model.hands().work == "drill", "il pousse la perceuse (%s)" % p.model.hands().work)
-	ok(there.distance_to(spot[0]) > 0.85, "derrière le trépied (%.2f m)" % there.distance_to(spot[0]))
+	ok(there.distance_to(spot[0]) > 0.7, "derrière le trépied (%.2f m)" % there.distance_to(spot[0]))
 	g.heists.cancel()
 	site.drill = {}
 	g.heists._set_door(site, "vault_door", true)

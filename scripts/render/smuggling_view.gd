@@ -10,6 +10,8 @@ const SHOW := 150.0
 var smuggling: Smuggling
 var world: ZoneWorld
 var material: Material
+## Celle des caisses : la silhouette du joueur ne se voit pas au travers.
+var held: Material
 var _crates := {}
 var _marks: Array[Node3D] = []
 ## {node, leaves: [Node3D], rods: [Node3D], k (0 fermé … 1 ouvert), t}
@@ -50,7 +52,7 @@ func mesh(model: String, paint := {}) -> Mesh:
 func _piece(parent: Node3D, model: String, paint := {}) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh(model, paint)
-	mi.material_override = material
+	mi.material_override = held if held and model.begins_with("crate_") else material
 	parent.add_child(mi)
 	return mi
 
@@ -125,7 +127,7 @@ func _sync_doors(d: Dictionary, delta: float) -> void:
 		var u := clampf((float(d.t) - float(times[0]) - i * 0.12) / float(times[1]), 0.0, 1.0)
 		var after := clampf((float(d.t) - float(times[0]) - i * 0.12 - float(times[1])) / float(times[2]), 0.0, 1.0)
 		var k := u * u * (3.0 - 2.0 * u) - sin(after * PI) * 0.05
-		(d.leaves[i][0] as Node3D).rotation.y = -float(d.leaves[i][1]) * deg_to_rad(104.0) * k
+		(d.leaves[i][0] as Node3D).rotation.y = -float(d.leaves[i][1]) * deg_to_rad(GESTURES.CONTAINER_SWING) * k
 
 
 ## De combien écarter le héros à l'écran (m) : il recule devant les battants qui s'ouvrent, et ne marche pas dans les

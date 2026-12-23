@@ -343,6 +343,17 @@ func decor_material() -> ShaderMaterial:
 	return _decor_mat
 
 
+## La même matière pour ce que le héros tient ou enjambe (caisses) : elle se marque à l'écran comme les figurines,
+## sa silhouette violette ne se dessine donc pas à travers.
+func held_material() -> ShaderMaterial:
+	var m := _decor_mat.duplicate() as ShaderMaterial
+	var marked := Shader.new()
+	marked.code = DECOR_SHADER.code.replace("specular_schlick_ggx;", "specular_schlick_ggx;\nstencil_mode write, compare_always, 1;")
+	m.shader = marked
+	glow_materials.append(m)
+	return m
+
+
 ## Allume la bonne couleur de chaque feu (vert, orange, rouge).
 func update_signals(signals: TrafficSignals) -> void:
 	if _lights == null:

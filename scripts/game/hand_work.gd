@@ -52,6 +52,8 @@ func update(delta: float) -> void:
 		_fast = 0.0
 		stand = Vector2.ZERO
 		stride = 0.0
+		h.slant = 0.0
+		h.near = 0
 		return
 	_working(h, delta)
 	_skid(h, delta)
@@ -67,8 +69,17 @@ var stand := Vector2.ZERO
 var stride := 0.0
 
 
+## Travaux de face contre une porte au nord : sans un quart de tour, son dos cacherait ses mains et l'outil.
+const FACING_IT := ["pry", "pick", "listen", "cut", "tap", "fill"]
+
+
 func _beside(h: FigureTasks, delta: float) -> void:
 	var goal := Vector2.ZERO
+	var turn := 0.0
+	if h.work in FACING_IT and sin(p.facing) < -0.6 and h.crate == Vector3.INF:
+		var side := 1.0 if not g.world.blocked(p.pos2 + Vector2(-DATA.WORK_STEP, 0), 0.25) else -1.0
+		goal = Vector2(-DATA.WORK_STEP * side, 0)
+		turn = -angle_difference(p.facing, -PI / 2.0 + side * DATA.WORK_TURN)
 	for id: String in g.heists.order:
 		var site: Dictionary = g.heists.sites[id]
 		if site.drill.is_empty() or p.pos2.distance_to(site.center) > 20.0:
@@ -76,13 +87,27 @@ func _beside(h: FigureTasks, delta: float) -> void:
 		var d: Array = g._heist_view.drill_spot(site)
 		var off: Vector2 = p.pos2 - d[0]
 		if h.work == "drill":
-			goal = (d[0] as Vector2) + (d[1] as Vector2) * 0.95 - p.pos2
+			# Derrière ses poignées et un peu sur le côté : la mèche et la porte restent visibles.
+			var way: Vector2 = d[1]
+			var across := Vector2(absf(way.y), way.x)
+			var here: Vector2 = d[0] + way * 0.5 + across * 0.66
+			goal = here - p.pos2
+			turn = -angle_difference(p.facing, (d[0] + way * 0.25 - here).angle())
 		elif off.length() < HeistView.DRILL_ROOM:
 			goal = (off.normalized() if off.length() > 0.02 else d[1]) * HeistView.DRILL_ROOM - off
 	if goal == Vector2.ZERO:
 		goal = g._smuggling_view.aside(p.pos2)
 	if goal != Vector2.ZERO and g.world.blocked(p.pos2 + goal, 0.25):
 		goal = Vector2.ZERO
+	# Quand il paie, de trois quarts lui aussi : le comptoir est au nord, sa tête cacherait sa main.
+	if p.vehicle == null and p.speed() < 0.3 and sin(p.facing) < -0.3 and _scenes.any(func(s: Dictionary) -> bool: return s.has("deal") and s.who[0] == p.model):
+		var side := -1 if p.weapon != "fists" or cos(p.facing) < -0.3 else 1
+		h.near = side
+		turn = -angle_difference(p.facing, -PI / 2.0 + side * DATA.COUNTER_TURN)
+	h.slant = move_toward(h.slant, turn, 4.5 * delta)
+	if h.slant == 0.0 or h.work != "":
+		h.near = 0
+	p.model.rotation.y += h.slant
 	var was := stand
 	stand = stand.move_toward(goal, 3.2 * delta)
 	stride = was.distance_to(stand) / maxf(delta, 0.001)
@@ -275,7 +300,7 @@ func _deal(buyer: CharacterModel, n: Npc, desk: Vector3, keep: bool, bye: Callab
 	n.facing = (Vector2(buyer.global_position.x, buyer.global_position.z) - n.pos2).angle()
 	var shop := String(n.get_meta("interior", ""))
 	var till: Vector3 = g._decor.rooms.till_at(shop)
-	_scenes.append({"who": [buyer, n], "t": 0.0, "steps": [
+	_scenes.append({"who": [buyer, n], "deal": true, "t": 0.0, "steps": [
 		[0.0, func() -> void: buyer.hands().begin("pay", desk, func() -> void: _at(n.pos2, "draw_cloth", -20.0), 0.8)],
 		[0.34, func() -> void: n.model.hands().begin("cash", till, func() -> void:
 			g._decor.rooms.ring(shop)
@@ -343,6 +368,7 @@ func crowd(delta: float) -> void:
 			_wind_up(n)
 		if n.state == Npc.State.SHOP and n.has_meta("shopper"):
 			_customer(n)
+		_by_the_counter(n, delta)
 		if n.police:
 			_officer(n, delta)
 		if n.model.role != "":
@@ -412,6 +438,37 @@ func _wind_up(n: Npc) -> void:
 	var arm := String(n.get_meta("arm", "fists"))
 	var d := n.pos2.distance_to(p.pos2)
 	h.wind = 1.0 if n.state == Npc.State.FIGHT and not arm in ["pistol", "taser"] and p.vehicle == null and d < DATA.WIND_FROM and n.punch_cooldown < DATA.WIND else 0.0
+
+
+## Au comptoir, le client se tient de trois quarts, un pas de côté : on voit sa main, le tiroir et le marchand au lieu
+## de sa nuque. À l'écran seulement, sa place dans la file ne change pas. Npc → pas fait (0 à 1), côté.
+var _turned := {}
+
+
+func _by_the_counter(n: Npc, delta: float) -> void:
+	var v: Dictionary = n.get_meta("shopper", {})
+	var there: bool = n.state == Npc.State.SHOP and v.get("stage", "") == "pay"
+	if not there and not _turned.has(n):
+		return
+	if not _turned.has(n):
+		var k: Npc = g.npcs.shop_life.shops[v.shop].keeper
+		if not is_instance_valid(k):
+			return
+		var ahead := (k.pos2 - n.pos2).normalized()
+		var side := Vector2(ahead.y, -ahead.x)
+		if g.world.blocked(n.pos2 + side * DATA.COUNTER_STEP, 0.25):
+			side = -side
+		_turned[n] = {"k": 0.0, "side": side, "turn": angle_difference(n.facing, (k.pos2 - n.pos2 - side * DATA.COUNTER_STEP * 1.8).angle())}
+	var t: Dictionary = _turned[n]
+	t.k = move_toward(float(t.k), 1.0 if there else 0.0, delta / 0.35)
+	var u := smoothstep(0.0, 1.0, float(t.k))
+	n.model.position += Vector3(t.side.x, 0, t.side.y) * DATA.COUNTER_STEP * u
+	n.model.rotation.y -= float(t.turn) * u
+	var h := n.model.hands()
+	h.slant = -float(t.turn) * u
+	h.near = (1 if float(t.turn) > 0.0 else -1) if t.k > 0.0 else 0
+	if t.k <= 0.0:
+		_turned.erase(n)
 
 
 func _customer(n: Npc) -> void:

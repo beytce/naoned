@@ -93,7 +93,7 @@ func busy() -> bool:
 
 func quiet() -> bool:
 	return what == "" and work == "" and _work_k <= 0.0 and wind <= 0.0 and _wind <= 0.0 and haste <= 0.0 and _haste <= 0.0 and relief <= 0.0 \
-		and crate == Vector3.INF and not m.keep_prop
+		and crate == Vector3.INF and not m.keep_prop and slant == 0.0
 
 
 ## Avancement du geste : 0 pendant l'anticipation, 0 … 1 pendant l'action, 1 ensuite.
@@ -103,6 +103,18 @@ func go() -> float:
 
 func _in_body(p: Vector3) -> Vector3:
 	return m.body.global_transform.affine_inverse() * p
+
+
+## Au comptoir, il se tient de trois quarts (tour ajouté au corps, rad) et se sert de la main que l'on voit
+## (1 la droite, -1 la gauche, 0 comme d'habitude). Donné par HandWork.
+var slant := 0.0
+var near := 0
+
+
+## Sur le comptoir, du côté de la main que l'on voit : sinon sa propre tête la cacherait.
+func _on_desk(p: Vector3) -> Vector3:
+	var q := _reachable(p)
+	return Vector3(0.36, q.y, 0.27 * near) if near != 0 else q
 
 
 ## Le point visé, ramené devant lui à portée de main.
@@ -125,11 +137,14 @@ func pose(delta: float, speed := 0.0) -> void:
 	if _wind > 0.0 and m.swing <= 0.0:
 		_arm_the_blow(smoothstep(0.0, 1.0, _wind))
 	_works(delta)
+	if slant != 0.0 and near != 0:
+		m.head.rotation.y -= slant * 0.65
 	if crate != Vector3.INF:
 		_hold_crate()
 	elif m.keep_prop and what == "":
 		# Le sachet dans la main, le bras plié.
-		m.gestures().reach(true, Vector3(0.17, 0.44, 0.2), 0.9, Vector3(-0.6, -0.4, 1.0))
+		var side := -1.0 if m.prop_left else 1.0
+		m.gestures().reach(not m.prop_left, Vector3(0.17, 0.44, 0.2 * side), 0.9, Vector3(-0.6, -0.4, side))
 	if what == "":
 		return
 	t += delta
@@ -152,7 +167,7 @@ func pose(delta: float, speed := 0.0) -> void:
 
 func _shot(id: String, u: float, k: float) -> void:
 	var a := m.gestures()
-	var r := _right
+	var r := _right if near == 0 or not id in ["pay", "receive"] else near > 0
 	var s := 1.0 if r else -1.0
 	var mir := Vector3(1, 1, s)
 	match id:
@@ -171,18 +186,20 @@ func _shot(id: String, u: float, k: float) -> void:
 		"pay":
 			# La main va à la poche, puis pose les billets devant lui.
 			var pocket := Vector3(a.ahead(0.42, 0.16) - 0.04, 0.4, 0.2)
-			var there := _reachable(at)
+			var there := _on_desk(at)
 			var way := pocket.lerp(there, smoothstep(0.0, 0.8, u)) * (mir if at == Vector3.INF else Vector3.ONE)
 			if at != Vector3.INF:
 				way = (pocket * mir).lerp(there, smoothstep(0.0, 0.8, u))
 			a.reach(r, way, k, Vector3(-0.3, -0.5, s))
-			if r:
+			if m.weapon == "fists" or not r:
+				m.prop_left = not r
 				m.hold_prop("notes_0", _touch.is_valid() and u > 0.02, Color("#7fa37a"))
 			m.body.rotation.z -= 0.1 * k * u
 			m.head.rotation.z -= 0.14 * k
 		"receive":
 			# Il prend ce qu'on lui tend et le range à sa ceinture.
-			var there := _reachable(at)
+			var there := _on_desk(at)
+			m.prop_left = not r and m.weapon == "fists"
 			var belt := Vector3(a.ahead(0.44, 0.17) - 0.02, 0.44, 0.24 * s)
 			a.reach(r, there.lerp(belt, smoothstep(0.35, 1.0, u)), k, Vector3(-0.4, -0.3, s))
 			m.head.rotation.z -= 0.12 * k
@@ -246,6 +263,7 @@ func _shot(id: String, u: float, k: float) -> void:
 			# Le marchand prend les billets et les range au tiroir.
 			var drawer := _reachable(at, 0.8, 0.5)
 			a.reach(true, Vector3(0.33, 0.62, 0.02).lerp(drawer, smoothstep(0.3, 1.0, u)), k, Vector3(-0.3, -0.3, 1.0))
+			m.prop_left = false
 			m.hold_prop("notes_0", u > 0.1 and u < 0.98, Color("#7fa37a"))
 			m.body.rotation.z -= 0.12 * k
 			m.head.rotation.z -= 0.16 * k

@@ -2400,7 +2400,7 @@ func _test_hero() -> void:
 	life.calm = true
 	var acted := {}
 	var drift := 0.0
-	for i in 60 * 40:
+	for i in 60 * 100:
 		m.animate(0.0, 0.0167)
 		acted[life.waiting()] = true
 		drift = maxf(drift, Vector2(m.body.position.x, m.body.position.z).length())

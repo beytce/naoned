@@ -236,6 +236,10 @@ Un seul film, le même trajet avant et après, joué avec les vrais boutons, 75 
 5. **La fuite.** Voiture, dérapage, portière d'agent.
 6. **Le quai.** Conteneur ouvert, caisse soulevée, chargée dans le coffre, barrière qui se lève.
 
+**Ce qui est livré.** Les gestes de ce trajet : regard vers le héros, arrêt talons plantés, payer et recevoir, coup annoncé, tomber et se relever, sursaut, fuite et retour au calme, masque, pied-de-biche, serrure, perceuse, butin glissé dans un sac qui grossit, appel radio, sortie de voiture d'un agent, prendre, porter et charger une caisse. Les objets : tiroir-caisse, grille et porte du personnel, porte ronde du coffre, coffre de voiture, portes de conteneur, barrière du port. Devant un comptoir, une serrure ou un coffre, le personnage se tient de trois quarts : la caméra est au sud, son dos cachait ses mains.
+
+**Écarts avec le plan.** Chez Nougat ne vend rien au héros : c'est un client qui paie et repart avec son sachet, et le héros fait son achat à l'Armurerie Poivre. L'appel radio ouvre la fuite au lieu de fermer le casse. Toute la police et tous les Chapeaux-Melon portent la nouvelle tenue, pas seulement ceux du trajet : deux uniformes différents côte à côte auraient paru une erreur. La vitrine, le rideau de fer, la passerelle, les grues et les autres gestes des fiches restent pour l'étape 4.
+
 Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chapeau-Melon, Monsieur Nougat et trois passants. Les autres gardent leur allure actuelle jusqu'à ta validation.
 
 ## 6. Étapes, chacune avec ton feu vert
@@ -243,13 +247,13 @@ Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chape
 | Étape | Contenu | Ce que tu reçois |
 |---|---|---|
 | 1. Le héros parfait (validé) | Sculpture, matière, visage, foulard, posture, attente, regard, coups, encaisser, se relever | Photos avant / après, un film et une version Mac |
-| 2. Le parcours témoin | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
+| 2. Le parcours témoin (livré, en attente de ta validation) | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
 | 3. Tous les personnages | Police, bandes, vigiles, douaniers, marchands, dockers, passants, garde-robe et coiffures | Planche complète et version Mac |
 | 4. Le reste des animations | Bateaux, lit, coiffeur, grues, passerelle, herbe, eau, traces | Films courts et version Mac |
 
 ## 7. Garanties
 
-- **Rien d'autre ne bouge.** Les commandes, la marche, les dégâts, les étoiles, les prix, les missions et la carte gardent leurs valeurs. Les 9 420 vérifications automatiques doivent rester au vert.
+- **Rien d'autre ne bouge.** Les commandes, la marche, les dégâts, les étoiles, les prix, les missions et la carte gardent leurs valeurs. Les vérifications automatiques doivent rester au vert.
 - **Sauvegardes gardées.** Une partie en cours s'ouvre telle quelle, avec ses vêtements et ses coupes.
 - **Aucune téléportation, aucun membre à travers un objet, aucune porte sans geste.** Le joueur simulé du Témoin 2 contrôle déjà les sauts de position et les durées. Il suivra tout le parcours et contrôlera aussi mains, portes et caisses.
 - **60 images par seconde visées.** Figurines environ 40 % plus légères ; gestes calculés seulement à l'écran ; herbe, traces et ronds dans l'eau limités autour du joueur et coupés en qualité basse. Le chiffre réel se lit sur ton Mac, avec le compteur des options : ici, je ne mesure que le travail demandé à la machine.

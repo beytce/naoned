@@ -379,6 +379,8 @@ func set_load(model: String, on: bool) -> void:
 ## Petit objet tenu dans la main droite (torchon, billets, sachet…) : modèle « xxx_0 », ou rien.
 var _prop: MeshInstance3D
 var _prop_id := ""
+## L'objet se tient dans la main gauche (celle qu'on voit, quand il est tourné vers la gauche de l'image).
+var prop_left := false
 
 
 func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
@@ -386,10 +388,11 @@ func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
 		if _prop and _prop_id == id:
 			_prop.visible = false
 		return
-	if _prop_id != id or _prop == null:
+	var arm := fore_l if prop_left else fore_r
+	if _prop_id != id or _prop == null or _prop.get_parent() != arm:
 		if _prop:
 			_prop.queue_free()
-		_prop = _mesh(fore_r, [id], {"cloth": tint, "plain": tint}, {})
+		_prop = _mesh(arm, [id], {"cloth": tint, "plain": tint}, {})
 		_prop.position = Vector3(0.03, -0.215, 0.0) * 0.95
 		_prop_id = id
 	_prop.visible = true

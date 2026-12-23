@@ -6,7 +6,7 @@ extends "res://tools/preview/gestes.gd"
 const BANK := "banque_carillon"
 var box := 1
 ## Où se tient la scène, l'heure, et la distance de la caméra (1 : celle du jeu).
-const PLACES := {"rue": [Vector2(98.0, 97.0), 11.0, 0.5], "nougat": [Vector2(102.0, 84.0), 11.0, 0.8], "accroc": [Vector2(98.0, 94.0), 11.0, 0.55],
+const PLACES := {"rue": [Vector2(98.0, 97.0), 11.0, 0.5], "nougat": [Vector2(102.0, 84.0), 11.0, 0.7], "accroc": [Vector2(98.0, 94.0), 11.0, 0.55],
 	"casse": [Vector2(239.8, 30.4), 21.0, 0.9], "fuite": [Vector2(239.8, 31.0), 18.6, 0.7], "quai": [Vector2(658.6, 176.7), 21.2, 0.6]}
 
 
@@ -68,9 +68,58 @@ func push(x: float, y: float) -> void:
 			Input.action_release(a[0])
 
 
+var only: Array[Dictionary] = []
+
+## DRY=1 (sans écran) : la scène se joue sans image et dit où en est chacun, pour la mettre au point en une minute.
+var dry := OS.get_environment("DRY") != ""
+
+
+func shoot(frames: int) -> void:
+	if not dry:
+		await super(frames)
+		return
+	for i in frames:
+		_hold_traffic()
+		await process_frame
+		if n % every == 0:
+			var q: Npc = null
+			for o: Npc in g.npcs.npcs:
+				if o.get_meta("gang", "") == "melon" and o.pos2.distance_to(p.pos2) < 12.0:
+					q = o
+			print("%3d  héros %s %.1f swing %.2f roule %.2f œuvre %s geste %s | %s" % [n / every, p.pos2, p.facing, p.model.swing, p.roll_time if "roll_time" in p else 0.0,
+				p.model.hands().work, p.model.hands().what, ("voiture " + str(p.vehicle != null) + " étoiles " + str(g.police.stars)) if q == null else "melon %s état %d vie %d attente %.2f à terre %.2f" % [q.pos2 - p.pos2, q.state, q.health, q.punch_cooldown, q.stun_time if "stun_time" in q else -1.0]])
+		n += 1
+
+
+## Un point de la rue à cette distance du joueur, à l'ouest, et le cap pour venir vers lui.
+func _on_road(d: float) -> Array:
+	var roads: Object = g.police.roads
+	var best := [p.pos2 + Vector2(-d, 0), 0.0]
+	var gap := INF
+	for e: Array in roads.edges:
+		var a: Vector2 = roads.nodes[e[0]].pos
+		var b: Vector2 = roads.nodes[e[1]].pos
+		for i in 21:
+			var q := a.lerp(b, i / 20.0)
+			var off := absf(q.distance_to(p.pos2) - d)
+			if q.x < p.pos2.x - d * 0.6 and off < gap and not g.world.blocked(q, 1.3):
+				gap = off
+				best = [q, (p.pos2 - q).angle()]
+	return best
+
+
 ## Les douaniers restent à l'autre bout du port pendant la prise.
 func _hold_traffic() -> void:
 	super()
+	# La fuite : une seule patrouille à l'image, celle de la scène.
+	if only.size() > 0:
+		for u: Dictionary in g.police.units.duplicate():
+			if not only.has(u):
+				for o: Npc in u.crew:
+					if is_instance_valid(o):
+						o.pos2 += Vector2(0, 160)
+				g.police.units.erase(u)
+				g._remove_vehicle(u.v)
 	if p.pos2.x > 520.0:
 		_send_away_customs()
 
@@ -141,23 +190,22 @@ func _street() -> void:
 			q.pos2.x += q.vel2.x / 30.0
 			q.facing = PI if q == lady else 0.0
 		await shoot(1)
-	push(0.9, 0.4)
-	await shoot(26)
-	push(0.5, 0.86)
-	await shoot(12)
+	push(0.95, 0.3)
+	await shoot(30)
+	push(0.6, 0.8)
+	await shoot(7)
 	push(-1.0, 0.0)
 	await press("sprint", 3)
 	await shoot(26)
 	push(0, 0)
 	await shoot(38)
-	# Par-dessus un bac à fleurs de la place.
-	await go(Vector2(100.0, 104.2), 60)
-	push(-1.0, 0.0)
-	await until(func() -> bool: return p.pos2.x < 97.9, 30)
+	# Par-dessus le parterre de la place, face à nous.
+	await go(Vector2(97.3, 102.8), 60)
+	await go(Vector2(95.1, 105.9), 60, 0.3)
+	push(0.0, 1.0)
+	await until(func() -> bool: return p.pos2.y > 107.1, 30)
 	await press("jump", 5)
-	await until(func() -> bool: return p.pos2.x < 91.8, 30)
-	push(0.3, 0.9)
-	await shoot(4)
+	await until(func() -> bool: return p.pos2.y > 111.2, 30)
 	push(0, 0)
 	await shoot(26)
 
@@ -171,8 +219,8 @@ func _shop() -> void:
 		life._dismiss(shop, q)
 	shop.active = true
 	shop.wait = 60.0
-	life._add(shop, float(shop.length) - 0.7)
-	dress(shop.queue[0], 2)
+	life._add(shop, float(shop.length) - 1.6)
+	dress(shop.queue[0], 1)
 	var gap: Vector2 = shop.it.door_outside
 	put(gap + Vector2(0.0, 1.9), -PI / 2.0)
 	await _settle(4)
@@ -182,7 +230,7 @@ func _shop() -> void:
 	push(-0.6, -0.4)
 	await shoot(2)
 	push(0, 0)
-	await shoot(112)
+	await shoot(88)
 	await go(keeper.pos2 + Vector2(1.7, 1.9), 40)
 	push(0, 0)
 	await shoot(4)
@@ -244,20 +292,26 @@ func _brawl() -> void:
 	push(-0.95, 0.3)
 	await press("roll", 2)
 	await shoot(16)
+	# Il se retourne vers lui, de profil devant la caméra.
+	melon.punch_cooldown = 1.6
+	push(0.32, 0.02)
+	await shoot(5)
 	push(0, 0)
-	await until(func() -> bool: return melon.pos2.distance_to(p.pos2) < 1.3, 40)
-	# De profil devant la caméra.
-	melon.pos2 = Vector2(p.pos2.x + 1.15, p.pos2.y + 0.15)
-	push(1.0, 0.1)
-	await shoot(2)
-	push(0, 0)
+	await until(func() -> bool: return melon.pos2.distance_to(p.pos2) < 1.25, 40)
 	melon.punch_cooldown = 2.5
 	for i in 3:
+		var way := (melon.pos2 - p.pos2).normalized() * 0.3
+		push(way.x, way.y)
 		await press("attack", 2)
-		await shoot(13)
-	await shoot(80)
-	melon.pos2 += Vector2(0, 40)
-	await shoot(40)
+		push(0, 0)
+		await shoot(12)
+	await shoot(52)
+	# Relevé, il a compris : il s'en va.
+	melon.provoked = false
+	melon.state = Npc.State.FLEE
+	melon.timer = 5.0
+	melon.threat = p.pos2
+	await shoot(60)
 
 
 ## 4. La nuit : masque, pied-de-biche, coffre qui s'ouvre, billets jusqu'au sac ; dehors, un agent appelle.
@@ -275,12 +329,12 @@ func _heist() -> void:
 			q.state = Npc.State.KNOCKED
 			q.timer = 900.0
 	var gate: Rect2 = g.heists.door_rect(site, "gate")
-	put(gate.get_center() + Vector2(0.0, 2.6), PI / 2.0)
+	put(gate.get_center() + Vector2(-1.9, 2.9), PI / 2.0)
 	await _settle()
 	await shoot(8)
 	await press("mask")
 	await shoot(22)
-	await go(gate.get_center() + Vector2(0.0, 1.1), 30, 0.2)
+	await go(gate.get_center() + Vector2(0.0, 1.45), 40, 0.25)
 	push(0, 0)
 	await shoot(3)
 	await press("action")
@@ -311,7 +365,7 @@ func _heist() -> void:
 	await shoot(58)
 	var pile: Dictionary = site.loot[2]
 	await go(g.heists.door_rect(site, "vault_door").get_center() + Vector2(-0.2, 0.4), 40, 0.3)
-	await go(pile.pos + Vector2(-0.6, 0.6), 60, 0.3)
+	await go(pile.pos + Vector2(-0.95, -0.2), 60, 0.3)
 	push(0, 0)
 	await shoot(3)
 	await press("action")
@@ -350,6 +404,8 @@ func _escape() -> void:
 	await until(func() -> bool: return p.vehicle == v and not p.get("acting"), 60)
 	push(1.0, 0.0)
 	await shoot(40)
+	# L'agent à pied est hors de l'image depuis longtemps.
+	cop.pos2 += Vector2(-70.0, 0.0)
 	push(-0.4, 0.9)
 	Input.action_press("handbrake")
 	await shoot(26)
@@ -359,15 +415,25 @@ func _escape() -> void:
 	push(0, 0)
 	Input.action_press("handbrake")
 	await shoot(16)
-	# La patrouille s'arrête en travers ; deux agents descendent.
-	var u := car("police", "#ffffff", p.pos2 + Vector2(-8.5, 0.6), 0.0, "police")
+	# La patrouille arrive pour de bon et s'arrête ; deux agents descendent ; il repart sous leur nez.
+	var from := _on_road(18.0)
+	var u := car("police", "#ffffff", from[0], rad_to_deg(from[1]), "police")
 	u.police = true
 	u.siren = true
-	var unit := {"v": u, "state": "drive", "aboard": 2, "crew": [], "route": [], "repath": 1.0, "stuck": 0.0, "reverse": 0.0}
+	u.driver = Npc.LOOKS.officer(12, NpcManager.POLICE_LOOK)
+	var unit := {"v": u, "state": "drive", "aboard": 2, "crew": [], "route": [], "repath": 0.0, "stuck": 0.0, "reverse": 0.0}
 	g.police.units.append(unit)
-	await shoot(4)
-	g.police._deploy(unit)
-	await shoot(56)
+	only.append(unit)
+	g.police.points = 60.0
+	if dry:
+		print("   départ ", u.pos2 - p.pos2, " ", u.heading)
+	await until(func() -> bool: return not (unit.crew as Array).is_empty(), 120)
+	if dry:
+		print("   patrouille ", u.pos2 - p.pos2, " ", unit.state, " ", unit.crew.size())
+	await shoot(26)
+	Input.action_release("handbrake")
+	push(0.9, 0.1)
+	await shoot(44)
 	Input.action_release("handbrake")
 
 
@@ -400,11 +466,9 @@ func _dock() -> void:
 	await press("action")
 	await shoot(46)
 	# La sortie.
-	g.player.vehicle = null
-	put(Vector2(647.0, 176.0), -PI / 2.0)
-	v.pos2 = Vector2(647.0, 178.0)
-	v.heading = -PI / 2.0
-	v.glide.snap(v.pos2, v.heading)
+	g._remove_vehicle(v)
+	v = car("berline", "#e8b53a", Vector2(650.0, 177.0), -90.0)
+	put(Vector2(650.0, 175.0), -PI / 2.0)
 	g._enter(v)
 	g.camera.snap(p.pos2)
 	var was := n

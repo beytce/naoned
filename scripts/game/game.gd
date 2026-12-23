@@ -217,6 +217,7 @@ func _ready() -> void:
 	VehicleModel.boat_material = _decor.decor_material()
 	harbor_side = PortGame.new(self)
 	_smuggling_view = SmugglingView.new(harbor_side.smuggling, world, _decor.decor_material())
+	_smuggling_view.held = _decor.held_material()
 	add_child(_smuggling_view)
 	farm_side = FarmGame.new(self)
 	swim_side = SwimSide.new(self)

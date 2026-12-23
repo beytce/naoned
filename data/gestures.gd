@@ -139,6 +139,13 @@ const WORK := [0.15, 0.15]
 ## distance quand c'est le premier.
 const WIND := 0.35
 const WIND_FROM := 2.6
+## Pas de côté du client au comptoir, pour qu'on voie ses mains (m, à l'écran seulement).
+const COUNTER_STEP := 0.42
+## … et le quart de tour du héros quand il paie, pour la même raison (rad).
+const COUNTER_TURN := 0.75
+## Devant une porte à forcer, une serrure, un coffre : un pas de côté et un quart de tour, pour voir l'outil (m, rad).
+const WORK_STEP := 0.34
+const WORK_TURN := 0.62
 
 ## Objets : [avant de bouger, mouvement, fin amortie].
 const DOOR := [0.08, 0.35, 0.5]
@@ -147,6 +154,8 @@ const VAULT := [0.4, 1.2, 0.3]
 const TILL := [0.03, 0.1, 0.2]
 const TILL_OPEN := 0.7
 const CONTAINER := [0.3, 0.9, 0.3]
+## Jusqu'où tournent les battants (degrés) : presque à plat contre les voisins, ils ne cachent pas le héros.
+const CONTAINER_SWING := 165.0
 const BOOT := [0.08, 0.25, 0.2]
 const BOOT_OPEN := 0.55
 const BARRIER := [0.2, 1.0, 0.3]
