@@ -1274,7 +1274,7 @@ func _crossing_draped(city: CityBuilder, pair: Array) -> void:
 		var under := city.layer_at(p)
 		if not under.is_empty() and under.layer == "road":
 			var look := city._layer_look(under)
-			if look[1] == P.setts:
+			if look[1] == P.setts or look[1] == P.slabs:
 				city.paint(p, along, 2.4, 0.42, Refit.D.INLAY, P.inlay)
 			else:
 				city.paint(p, along, 2.4, 0.4, Refit.D.PAINT if look[1] == P.macadam else C.MARKING)
@@ -2223,6 +2223,7 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	slab.call(length / 2.0, 0.08, d.height - 1.05, length - 0.2, 0.9, 0.16, shop_color, 0.06)
 	slab.call(length / 2.0, 0.12, d.height - 1.12, length - 0.1, 0.1, 0.2, frame, 0.03)
 	# Vitrines de part et d'autre de la porte : soubassement, glace, montants.
+	var h_goods := absi(hash(String(d.id)))
 	for seg in [[0.45, t_door - dw / 2.0 - 0.35], [t_door + dw / 2.0 + 0.35, length - 0.45]]:
 		var t0: float = seg[0]
 		var t1: float = seg[1]
@@ -2230,7 +2231,13 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 			continue
 		var mid := (t0 + t1) / 2.0
 		slab.call(mid, 0.04, CURB, t1 - t0, 0.55, 0.12, frame, 0.03)
-		slab.call(mid, 0.03, CURB + 0.55, t1 - t0, 1.95, 0.05, C.WINDOW_GLASS.lightened(0.08), 0.0)
+		# Rue témoin (étape 39) : la boutique est éclairée même en plein jour, le verre a la couleur de ses lampes.
+		var lit_up := Refit.witness(Vector2(d.x, d.y))
+		fk.glow = 1.0 if lit_up else 0.0
+		slab.call(mid, 0.03, CURB + 0.55, t1 - t0, 1.95, 0.05, Color("#ffd58a") if lit_up else C.WINDOW_GLASS.lightened(0.08), 0.0)
+		fk.glow = 0.0
+		if lit_up:
+			_window_goods(slab, t0, t1, h_goods + int(t0 * 10.0))
 		slab.call(mid, 0.05, CURB + 2.45, t1 - t0 + 0.1, 0.12, 0.1, frame, 0.03)
 		var n := maxi(1, roundi((t1 - t0) / 1.3))
 		for k in n + 1:
@@ -2251,6 +2258,22 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 		fk.box(e.x, CURB + 2.3, e.y, sw if horizontal else 0.04, 0.24, 0.04 if horizontal else sw, col, 0.0)
 		fk.sphere(e.x, CURB + 2.3, e.y, sw * 0.5, col, 0.45, 10)
 	_upper_floor(fk, d, wall_color)
+
+
+## Ce qu'on devine derrière la vitre : une étagère, des boîtes et des bocaux en ombres chaudes.
+func _window_goods(slab: Callable, t0: float, t1: float, draw: int) -> void:
+	var tones := [Color("#b5552f"), Color("#7f8f3c"), Color("#d08a35"), Color("#8c4a3a"), Color("#c9a15a")]
+	for row in 2:
+		var y := 0.55 + 0.12 + row * 0.85
+		slab.call((t0 + t1) / 2.0, 0.045, CURB + y - 0.08, t1 - t0 - 0.1, 0.07, 0.04, Color("#9a6237"), 0.0)
+		var t := t0 + 0.28
+		var k := draw + row * 3
+		while t < t1 - 0.25:
+			var w: float = [0.26, 0.4, 0.2, 0.32][k % 4]
+			var tall: float = [0.34, 0.24, 0.44, 0.3][(k / 2) % 4]
+			slab.call(t, 0.045, CURB + y, w, tall, 0.04, tones[k % tones.size()], 0.02)
+			t += w + 0.14
+			k += 1
 
 
 ## Étage d'habitation : murs, bandeau, fenêtres à volets, toit de tuiles à quatre pans.

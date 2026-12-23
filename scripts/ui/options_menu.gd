@@ -51,6 +51,8 @@ func _ready() -> void:
 			nearest = i
 	_items.append(MenuKit.picker("Zoom de la vue", [["tout près", 0.85], ["normal", 1.0], ["large", 1.3], ["loin", 1.7], ["très loin", 2.4]],
 		nearest, func(v: float) -> void: Settings.cam_zoom = v))
+	_items.append(MenuKit.picker("La vue, à pied", [["glisse vers où tu vas", true], ["reste centrée", false]], 0 if Settings.cam_ahead else 1,
+		func(v: bool) -> void: Settings.cam_ahead = v))
 	_items.append(MenuKit.picker("Flou maquette", [["aucun", 0.0], ["léger", 0.5], ["normal", 1.0], ["fort", 1.5]],
 		[0.0, 0.5, 1.0, 1.5].find(Settings.blur) if [0.0, 0.5, 1.0, 1.5].has(Settings.blur) else 2,
 		func(v: float) -> void: Settings.blur = v))

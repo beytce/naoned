@@ -8,6 +8,9 @@ uniform float fade = 1.0;
 // Ciel vu dans les reflets (suit l'heure).
 uniform vec3 sky : source_color = vec3(0.72, 0.84, 0.95);
 
+// Bas du vêtement et mèches qui traînent (étape 39) : xyz décalage (m, repère du monde), w : 1 cheveux, 2 buste.
+instance uniform vec4 sway = vec4(0.0);
+
 varying flat float kind;
 varying vec3 local;
 varying vec3 lnormal;
@@ -43,6 +46,11 @@ void vertex() {
 		float t = mod(TIME + COLOR.a * 37.0, period);
 		float shut = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.09, 0.16, t));
 		VERTEX.y = mix(VERTEX.y, -0.03 + (VERTEX.y + 0.03) * 0.1, shut);
+	}
+	if (sway.w > 0.5) {
+		// Rien ne bouge au sommet du crâne ni aux épaules ; tout le mouvement est au bout.
+		float loose = sway.w < 1.5 ? smoothstep(0.12, -0.34, VERTEX.y) : smoothstep(0.64, 0.34, VERTEX.y);
+		VERTEX += (inverse(MODEL_MATRIX) * vec4(sway.xyz * loose, 0.0)).xyz;
 	}
 }
 

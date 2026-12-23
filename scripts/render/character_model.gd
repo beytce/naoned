@@ -4,8 +4,15 @@ extends Node3D
 ## Chaque membre est articulé (coude, genou) ; toutes les pièces d'un même membre sont fondues en un
 ## seul maillage, avec une seule matière (figure.gdshader) : peu d'appels de dessin par personne.
 
-## Taille réelle (1,75 m environ) ; tête un peu grosse, façon figurine.
-const SCALE := 1.86
+## Taille à l'écran : la figurine mesure 2,50 m debout, coiffure comprise (HEAD_TOP × SCALE), comme avant.
+const SCALE := 1.826
+## Proportions de la vidéo du porteur (étape 39) : vue par la caméra du jeu, la tête fait 60 % de la hauteur, sur
+## un petit corps trapu. Les pièces modelées gardent leur forme : on tasse le corps et on agrandit la tête.
+const SQUAT := 0.9
+const STOUT := 1.06
+const TRUNK := Vector3(STOUT, SQUAT, STOUT)
+## Bras un peu moins raccourcis que le corps : les mains arrivent toujours où il faut.
+const ARM := Vector3(STOUT, 0.95, STOUT)
 const FIGURE_SHADER := preload("res://scripts/render/figure.gdshader")
 const XRAY_SHADER := preload("res://scripts/render/xray.gdshader")
 
@@ -24,14 +31,20 @@ const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "o
 const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["long", "rolled", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
 	"coat": ["thick", "coat", "cloth2"], "suit": ["long", "suit", "cloth"], "dress": ["short", "bare", "cloth"], "overalls": ["short", "bare", "cloth"],
 	"apron": ["long", "rolled", "cloth"], "uniform": ["short", "bare", "cloth"], "vest": ["long", "long", "cloth"], "tank": ["bare", "bare", "cloth"]}
-const HIP := Vector3(0, 0.36, 0.082)
-const SHOULDER := Vector3(0, 0.752, 0.178)
-const HEAD_Y := 1.055
-## Grosse tête de figurine (étape 35, demande du porteur) : presque la moitié de la hauteur.
-const HEAD_SIZE := 1.0
+const HIP := Vector3(0, 0.36 * SQUAT, 0.082 * STOUT)
+const SHOULDER := Vector3(0, 0.752 * SQUAT, 0.178 * STOUT)
+## Longueurs des segments : cuisse, mollet, bras, avant-bras.
+const THIGH := 0.17 * SQUAT
+const SHIN := 0.185 * SQUAT
+const UPPER := 0.15 * 0.95
+const FORE := 0.178 * 0.95
+## Centre de la tête : le menton reste posé sur le col.
+const HEAD_Y := 1.035
+## Taille de la tête modelée (1 : celle de l'étape 26).
+const HEAD_SIZE := 1.15
 ## Sommet du crâne (coiffure comprise), debout.
-const HEAD_TOP := 1.345
-const HAND := Vector3(0.03, -0.178, 0.0)
+const HEAD_TOP := 1.369
+const HAND := Vector3(0.03 * STOUT, -FORE, 0.0)
 ## Ce qui se tient canon vers l'avant.
 const GUNS := ["pistol", "shotgun", "taser", "revolver", "smg", "sniper", "pepper"]
 
@@ -69,6 +82,23 @@ static var _merged := {}
 static var _mat_plain: ShaderMaterial
 static var _mat_xray: ShaderMaterial
 static var _sky := Color(0.72, 0.84, 0.95)
+
+## Bras et jambes allongés pour atteindre un guidon ou des pédales (voir _bend).
+var _stretched := false
+## Tissu et cheveux qui suivent avec un temps de retard (étape 39) : décalage du bas du vêtement et des
+## mèches, en mètres du monde. Un ressort un peu mou : ça traîne au départ, ça dépasse à l'arrêt.
+var _torso: MeshInstance3D
+var _locks: MeshInstance3D
+## Part du mouvement que prend le bas de chaque vêtement (une robe vole, un tee-shirt à peine).
+const HEMS := {"dress": 1.0, "coat": 1.0, "jacket": 0.7, "hoodie": 0.6, "vest": 0.6, "suit": 0.6, "apron": 0.7}
+const SWAY_MAX := 0.12
+const SWAY_BY_SPEED := 0.013
+const SWAY_STIFF := 150.0
+const SWAY_DAMP := 11.0
+var _hem := 0.45
+var _sway := Vector3.ZERO
+var _sway_v := Vector3.ZERO
+var _was_at := Vector3.INF
 
 ## Assis (0 debout … 1 assis sur un banc) ; téléphone en main (le regarde en marchant).
 var sit := 0.0
@@ -147,18 +177,19 @@ func _init(look: Dictionary, xray := false) -> void:
 		var leg: Node3D = t[0]
 		leg.position = HIP * Vector3(1, 1, t[2])
 		body.add_child(leg)
-		_mesh(leg, [thigh], colors, kinds)
+		_mesh(leg, [thigh], colors, kinds, TRUNK)
 		var low: Node3D = t[1]
-		low.position = Vector3(0.004, -0.17, 0)
+		low.position = Vector3(0.004, -THIGH, 0)
 		leg.add_child(low)
-		_mesh(low, [shin, "shoe_" + footwear], colors, kinds)
+		_mesh(low, [shin, "shoe_" + footwear], colors, kinds, TRUNK)
 
 	# — Buste et sacs —
-	_mesh(body, ["torso_%s_%s" % [outfit, shape]], colors, kinds)
+	_torso = _mesh(body, ["torso_%s_%s" % [outfit, shape]], colors, kinds, TRUNK)
+	_hem = float(HEMS.get(outfit, 0.45))
 	for k: String in ["backpack", "bag"]:
 		if look.has(k):
 			var tint := Color(look[k])
-			_mesh(body, ["%s_%s" % [k, shape]], {"cloth": tint, "strap": tint.darkened(0.35), "metal": Color("#d9b65a"), "leather": Color("#6b4426")}, {})
+			_mesh(body, ["%s_%s" % [k, shape]], {"cloth": tint, "strap": tint.darkened(0.35), "metal": Color("#d9b65a"), "leather": Color("#6b4426")}, {}, TRUNK)
 
 	# — Bras —
 	var sl: Array = SLEEVES[outfit]
@@ -176,11 +207,11 @@ func _init(look: Dictionary, xray := false) -> void:
 		var arm: Node3D = t[0]
 		arm.position = SHOULDER * Vector3(1, 1, t[2] * (1.06 if shape == "b" else (0.9 if shape == "f" else 1.0)))
 		body.add_child(arm)
-		_mesh(arm, ["upper_%s_%s" % [sl[0], t[3]]], arm_colors, arm_kinds)
+		_mesh(arm, ["upper_%s_%s" % [sl[0], t[3]]], arm_colors, arm_kinds, ARM)
 		var low: Node3D = t[1]
-		low.position = Vector3(0, -0.15, 0.018 * t[2])
+		low.position = Vector3(0, -UPPER, 0.018 * STOUT * t[2])
 		arm.add_child(low)
-		_mesh(low, ["fore_%s_%s" % [look.get("sleeves", sl[1]), t[3]]], arm_colors, arm_kinds)
+		_mesh(low, ["fore_%s_%s" % [look.get("sleeves", sl[1]), t[3]]], arm_colors, arm_kinds, ARM)
 
 	# — Tête —
 	head.position = Vector3(0, HEAD_Y, 0)
@@ -225,7 +256,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		style = "tousled"
 	_hair = Node3D.new()
 	head.add_child(_hair)
-	_mesh(_hair, ["hair_" + style], hc, hk)
+	_locks = _mesh(_hair, ["hair_" + style], hc, hk)
 	# Masque (étape 17) : posé sur la tête, visible seulement quand on le met (set_mask).
 	var mask: String = look.get("mask", "")
 	if mask != "" and PlantKit.has("mask_" + mask):
@@ -241,7 +272,7 @@ func _init(look: Dictionary, xray := false) -> void:
 		fore_r.add_child(_phone)
 		_mesh(_phone, ["phone_0"], {"case": Color("#2f2a3a"), "screen": Color("#8fd6ff")}, {})
 	if look.get("clipboard", false):
-		_mesh(body, ["clipboard_0"], GEAR_COLORS, {})
+		_mesh(body, ["clipboard_0"], GEAR_COLORS, {}, TRUNK)
 		pose = "check"
 	var build: float = look.get("build", 1.0)
 	_build = build
@@ -307,6 +338,7 @@ func set_load(model: String, on: bool) -> void:
 		if _load:
 			_load.queue_free()
 		_load = Node3D.new()
+		_load.position.y = -0.62 * (1.0 - SQUAT)
 		body.add_child(_load)
 		_mesh(_load, [model], GEAR_COLORS, {})
 		_load_model = model
@@ -318,7 +350,7 @@ func set_load(model: String, on: bool) -> void:
 func set_umbrella(on: bool, color := Color("#2f3a52")) -> void:
 	if on and _umbrella == null:
 		_umbrella = Node3D.new()
-		_umbrella.position = Vector3(-0.06, 0.06, -0.05)
+		_umbrella.position = Vector3(-0.06, 0.12, -0.05)
 		body.add_child(_umbrella)
 		_mesh(_umbrella, ["umbrella_0"], {"cloth": color, "strap": Color("#2b2833")}, {})
 	if _umbrella:
@@ -333,7 +365,7 @@ func set_mask(on: bool) -> void:
 
 
 ## Assemble des pièces en un seul maillage. colors : matériau → couleur ; kinds : matériau → matière.
-func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary) -> MeshInstance3D:
+func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary, stretch := Vector3.ONE) -> MeshInstance3D:
 	pieces.append_array(names)
 	var key := "%s|%.2f" % [",".join(names), snappedf(_rhythm, 0.25)]
 	var used := {}
@@ -351,7 +383,8 @@ func _mesh(parent: Node3D, names: Array, colors: Dictionary, kinds: Dictionary) 
 	mi.mesh = _merged[key]
 	mi.material_override = _material()
 	# Une figurine fait quelques dizaines de pixels : version allégée dès que l'écart ne se voit plus.
-	mi.lod_bias = 0.45
+	mi.lod_bias = 0.36
+	mi.scale = stretch
 	parent.add_child(mi)
 	return mi
 
@@ -437,18 +470,32 @@ func xray() -> bool:
 
 ## Ombre portée du soleil : seulement pour les figurines proches (les autres gardent leur ombre de contact).
 func set_shadow(on: bool) -> void:
-	if on == _casts:
+	if int(on) == _casts:
 		return
-	_casts = on
+	_casts = int(on)
 	var todo: Array[Node] = [body]
 	while not todo.is_empty():
 		var n: Node = todo.pop_back()
 		todo.append_array(n.get_children())
+		# Les bras d'un passant n'ajoutent rien à son ombre au sol : ils n'en portent pas (autant de dessins en moins).
+		if n in [arm_l, arm_r]:
+			_mute(n)
+			for c in n.get_children():
+				todo.erase(c)
+			continue
 		if n is MeshInstance3D and n != shadow:
 			(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-var _casts := true
+## -1 : jamais réglé (le joueur : tout porte une ombre) ; 0 ou 1 pour les passants.
+var _casts := -1
+
+
+func _mute(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_mute(c)
 
 
 ## Couleur du ciel dans les reflets (jour, soir, nuit).
@@ -531,13 +578,13 @@ func _ride() -> void:
 	for i in 2:
 		var leg: Node3D = [leg_l, leg_r][i]
 		var shin: Node3D = [shin_l, shin_r][i]
-		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), 0.17, 0.185)
+		var a := _bend(_to_body(feet[i] + Vector2(-0.02, 0.0)) - Vector2(HIP.x, HIP.y), THIGH, SHIN, leg)
 		leg.rotation = Vector3(0, 0, a.x + a.y)
 		shin.rotation = Vector3(0, 0, -a.y - a.z)
 	for i in 2:
 		var arm: Node3D = [arm_l, arm_r][i]
 		var fore: Node3D = [fore_l, fore_r][i]
-		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), 0.15, 0.178)
+		var a := _bend(_to_body(grip) - Vector2(SHOULDER.x, SHOULDER.y), UPPER, FORE, arm)
 		arm.rotation = Vector3(0, 0, a.x - a.y)
 		fore.rotation = Vector3(0, 0, a.y + a.z)
 
@@ -549,7 +596,12 @@ func _to_body(p: Vector2) -> Vector2:
 
 ## Membre à deux segments qui atteint « to » (depuis l'épaule ou la hanche) : x = direction,
 ## y = écart du premier segment, z = pli restant du second.
-static func _bend(to: Vector2, l1: float, l2: float) -> Vector3:
+## limb : ce membre s'allonge un peu si « to » est trop loin (pédale en bas, guidon large).
+static func _bend(to: Vector2, l1: float, l2: float, limb: Node3D = null) -> Vector3:
+	if limb:
+		var k := clampf(to.length() / (l1 + l2 - 0.004), 1.0, 1.45)
+		limb.scale = Vector3.ONE * k
+		to /= k
 	var d := clampf(to.length(), absf(l1 - l2) + 0.02, l1 + l2 - 0.002)
 	var a := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
 	var b := acos(clampf((l2 * l2 + d * d - l1 * l1) / (2.0 * l2 * d), -1.0, 1.0))
@@ -579,6 +631,32 @@ var _build := 1.0
 var unseen := false
 var _joints: Array[Node3D] = []
 var _pose := PackedVector3Array()
+
+
+## Cheveux et tissu : poussés à l'opposé du mouvement, avec un temps de retard.
+func _drift(delta: float) -> void:
+	if delta <= 0.0 or not is_inside_tree():
+		return
+	var at := global_position
+	var vel := (at - _was_at) / delta if _was_at != Vector3.INF else Vector3.ZERO
+	_was_at = at
+	if vel.length() > 25.0:
+		# Déplacé d'un coup (retour près du joueur) : rien ne vole.
+		vel = Vector3.ZERO
+	var dt := minf(delta, 0.033)
+	var goal := (-vel * SWAY_BY_SPEED).limit_length(SWAY_MAX)
+	_sway_v += ((goal - _sway) * SWAY_STIFF - _sway_v * SWAY_DAMP) * dt
+	_sway = (_sway + _sway_v * dt).limit_length(SWAY_MAX)
+	if _sway.length_squared() < 1e-6 and _swaying == false:
+		return
+	_swaying = _sway.length_squared() >= 1e-6
+	if _torso:
+		_torso.set_instance_shader_parameter("sway", Vector4(_sway.x, _sway.y * 0.4, _sway.z, 2.0) * Vector4(_hem, _hem, _hem, 1.0))
+	if _locks:
+		_locks.set_instance_shader_parameter("sway", Vector4(_sway.x, _sway.y * 0.4, _sway.z, 1.0) * Vector4(0.8, 0.8, 0.8, 1.0))
+
+
+var _swaying := false
 
 
 ## Retombée : la figurine se tasse puis rebondit (weight : 0…1).
@@ -721,7 +799,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	body.scale.y = 1.0
 	if wave > 0.0:
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, 2.3, wave)
-		arm_r.rotation.x = lerpf(arm_r.rotation.x, -0.55, wave)
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, 0.6, wave)
 		fore_r.rotation = Vector3(sin(_time * 11.0) * 0.45 * wave, 0, lerpf(fore_r.rotation.z, 0.35, wave))
 	pivot.rotation.z = fall * PI / 2.1 + tumble
 	pivot.position.y = fall * 0.15
@@ -747,7 +825,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 			(t[1] as Node3D).rotation.z = 1.4 * ball
 	if crouch > 0.01:
 		# Accroupi derrière l'abri : plus bas, genoux pliés, tête rentrée.
-		body.position.y -= 0.17 * crouch
+		body.position.y -= 0.153 * crouch
 		body.rotation.z -= 0.12 * crouch
 		head.position.y -= 0.03 * crouch
 		leg_l.rotation.z = lerpf(leg_l.rotation.z, 1.35, crouch)
@@ -764,7 +842,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		for t: Array in [[arm_l, fore_l], [arm_r, fore_r]]:
 			(t[0] as Node3D).rotation.z = lerpf((t[0] as Node3D).rotation.z, 0.42, sit)
 			(t[1] as Node3D).rotation.z = lerpf((t[1] as Node3D).rotation.z, 0.75, sit)
-		pivot.position.y += sit * 0.05
+		pivot.position.y += sit * 0.094
 		pivot.position.x = -sit * 0.1
 	if driving:
 		for t: Array in [[leg_l, shin_l], [leg_r, shin_r]]:
@@ -776,6 +854,11 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		fore_r.rotation = Vector3(0.35, 0, 0.75)
 	if riding or scooting:
 		_ride()
+		_stretched = true
+	elif _stretched:
+		_stretched = false
+		for limb: Node3D in [arm_l, arm_r, leg_l, leg_r]:
+			limb.scale = Vector3.ONE
 	if _umbrella and _umbrella.visible:
 		# Sous le parapluie : bras droit plié devant, il ne balance plus ; pas de téléphone.
 		arm_r.rotation = Vector3(-0.05, 0, 0.35)
@@ -833,17 +916,19 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		"guide":
 			# Grands signes : les deux bras montent et descendent ensemble.
 			var up := 2.1 + sin(_time * 2.2) * 0.55
-			arm_l.rotation = Vector3(0.5, 0, up)
-			arm_r.rotation = Vector3(-0.5, 0, up)
+			arm_l.rotation = Vector3(-0.6, 0, up)
+			arm_r.rotation = Vector3(0.6, 0, up)
 	if swim > 0.01:
 		_swim_pose(speed)
 	if hands_up:
 		# Les mains en l'air (braquage), avec un petit tremblement.
 		var shake := sin(_time * 24.0) * 0.05
-		arm_l.rotation = Vector3(0.5, 0, 2.6 + shake)
-		arm_r.rotation = Vector3(-0.5, 0, 2.6 - shake)
+		# (Écartés : sinon la tête les cache.)
+		arm_l.rotation = Vector3(-0.75, 0, 2.5 + shake)
+		arm_r.rotation = Vector3(0.75, 0, 2.5 - shake)
 		fore_l.rotation = Vector3(0, 0, 0.45)
 		fore_r.rotation = Vector3(0, 0, 0.45)
+	_drift(delta)
 	if supple:
 		_settle(delta, 55.0)
 		if gun and _held:

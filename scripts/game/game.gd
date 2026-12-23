@@ -399,7 +399,9 @@ func _ready() -> void:
 	camera.snap(player.pos2)
 	camera.current = true
 	ViewFrame.seen = func(p: Vector2) -> bool: return camera.sees(p, _ground_at(p), -0.6)
-	hud.toast("Partie reprise" if not restored.is_empty() else "%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)], 3.0)
+	hud.place("%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)])
+	if not restored.is_empty():
+		hud.notify("Partie reprise")
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
 		_set_quality(1)
 		Controls.last_device = "touch"
@@ -874,7 +876,7 @@ func _setup_environment() -> void:
 	_sun.shadow_blur = 1.5
 	_sun.light_angular_distance = 0.0
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	_sun.directional_shadow_max_distance = 95.0
+	_sun.directional_shadow_max_distance = 84.0
 	_sun.rotation = Vector3(deg_to_rad(-45), deg_to_rad(-20), 0)
 	add_child(_sun)
 
@@ -1045,7 +1047,7 @@ func _physics(delta: float) -> void:
 				effects.tracer(e.from, e.to)
 				if e.hit:
 					hud.flash_hurt()
-					effects.star(player.pos2)
+					effects.star(player.pos2, _ground_at(player.pos2))
 			"zap":
 				sound.play("taser", -10.0)
 				effects.zap(e.from, e.to)
@@ -1057,7 +1059,7 @@ func _physics(delta: float) -> void:
 				hud.flash_hurt()
 				_impact(0.04, 0.25)
 				sound.play("punch", -10.0)
-				effects.star(player.pos2)
+				effects.star(player.pos2, _ground_at(player.pos2))
 				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
 	for e in line.update(delta, player):
 		_bus_event(e)
@@ -1120,7 +1122,7 @@ func _physics(delta: float) -> void:
 		var here := CITY.district_at(ZONE, player.pos2)
 		if here != _district:
 			if _district != "" and here != "":
-				hud.toast(here, 2.5)
+				hud.place(here)
 			_district = here
 		_trim_extras()
 
@@ -1313,7 +1315,7 @@ func _attack() -> void:
 				# Micro-pause à l'impact : le coup « porte ».
 				Controls.rumble(0.3, 0.6, 0.12)
 				_impact(0.06 if w.kind == "melee" or id == "fists" else 0.04, 0.12)
-				effects.star(res.hits[0].point)
+				effects.star(res.hits[0].point, _ground_at(res.hits[0].point))
 				npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	for h in res.hits:
 		if h.npc and w.kind != "gun" and heists.takedown(h.npc, player.pos2):
@@ -1328,7 +1330,7 @@ func _attack() -> void:
 			if w.get("combo", false) and player.combo_hit():
 				dmg *= 1.8
 				knock = true
-				effects.star(h.point)
+				effects.star(h.point, _ground_at(h.point))
 				_impact(0.09, 0.3)
 				Controls.rumble(0.5, 0.9, 0.18)
 			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
@@ -1795,7 +1797,7 @@ func _heist_event(e: Dictionary) -> void:
 			_save()
 		"shards":
 			effects.puff(e.pos)
-			effects.star(e.pos)
+			effects.star(e.pos, _ground_at(e.pos))
 		"loot":
 			_save.call_deferred()
 			hud.toast("+%d € de butin dans le sac (%d €)" % [int(e.value), player.loot_total()], 2.0)
@@ -2274,6 +2276,15 @@ func _update_route(delta: float) -> void:
 	_route = pts
 
 
+## Les ombres portent jusqu'à tant de mètres au-delà du joueur, selon la qualité (étape 39) : rien n'est
+## dessiné pour ce qui sort de l'image, et le recul du zoom ou de la voiture les emmène plus loin.
+var _shadow_past := 36.0
+## Argent au tour précédent (-1 : pas encore lu).
+var _wealth := -1
+## Secondes depuis le dernier coup (l'avance de la caméra attend que ce soit fini).
+var _brawl := 0.0
+
+
 ## En visant, la vue glisse vers la cible (et recule au fusil de précision) ; poursuivi, elle recule un peu.
 func _look_ahead() -> void:
 	camera.aim = Vector2.ZERO
@@ -2587,7 +2598,7 @@ func _police_event(e: Dictionary) -> void:
 				(e.npc as Npc).model.attack("gun")
 			if e.hit:
 				hud.flash_hurt()
-				effects.star(player.pos2)
+				effects.star(player.pos2, _ground_at(player.pos2))
 		"roadblock":
 			hud.toast("Barrage de police devant !", 2.5)
 		"spiked":
@@ -3427,8 +3438,12 @@ func _process(delta: float) -> void:
 	_dust_t -= delta
 	if _dust_t <= 0.0:
 		_dust_t = 0.16
-		if car == null and player.speed() > Player.WALK * 1.1 and player.air <= 0.0:
-			effects.dust(player.pos2 - player.vel2.normalized() * 0.3, _ground_at(player.pos2))
+		if car == null and player.speed() > Player.WALK * 1.1 and player.air <= 0.0 and not player.swimming:
+			var heel := player.pos2 - player.vel2.normalized() * 0.3
+			if world.surface_at(heel) == "grass":
+				effects.blades(heel, _ground_at(heel))
+			else:
+				effects.dust(heel, _ground_at(heel))
 		for v in vehicles:
 			if v.sim == null and not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":
 				var back: Vector2 = v.pos2 - v.forward * float(v.spec.length) * 0.4
@@ -3598,6 +3613,11 @@ func _process(delta: float) -> void:
 		eye_h = Terrain.WATER
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	_update_zoom(delta)
+	# Au combat, le cadre reste sur le joueur ; il ne glisse devant que quand on marche tranquille.
+	if player.model.swing > 0.0 or player.model.aim > 0.0 or _lock != null or player.model.pose != "":
+		_brawl = 1.5
+	_brawl = maxf(0.0, _brawl - delta)
+	camera.steady = _brawl > 0.0
 	_look_ahead()
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
@@ -3612,7 +3632,7 @@ func _process(delta: float) -> void:
 		var tm := _tilt.material as ShaderMaterial
 		var pv: Variant = tm.get_shader_parameter("focus")
 		var prev: Vector2 = pv if pv is Vector2 else Vector2(0.5, 0.54)
-		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
+		tm.set_shader_parameter("focus", prev.lerp(fp.clamp(Vector2(0.36, 0.38), Vector2(0.64, 0.6)) if car == null else fp.clamp(Vector2(0.2, 0.25), Vector2(0.8, 0.8)), minf(1.0, delta * 6.0)))
 
 	# Interface
 	# Ce qu'on peut faire ici : recalculé une image sur trois (cherche parmi toutes les voitures et les gens).
@@ -3710,6 +3730,15 @@ func _process(delta: float) -> void:
 	_update_pointer()
 	_update_threats()
 	hud.set_objective(missions.objective_text())
+	# (Par paliers de 12 m : sinon les bords d'ombre fourmillent.)
+	var reach := ceilf((camera.distance() + _shadow_past) / 12.0) * 12.0
+	if absf(reach - _sun.directional_shadow_max_distance) > 0.5:
+		_sun.directional_shadow_max_distance = reach
+	# Une vraie rentrée d'argent se fête un peu (pas au chargement d'une partie).
+	var wealth := player.money + player.dirty
+	if _wealth >= 0 and wealth - _wealth >= 20 and player.vehicle == null:
+		effects.twinkle(player.pos2, _ground_at(player.pos2))
+	_wealth = wealth
 	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
 
@@ -3717,7 +3746,7 @@ func _process(delta: float) -> void:
 
 
 ## Aide courte (étape 20) : seulement les commandes utiles dans la situation (à pied, en voiture),
-## affichée 14 s quand la situation ou la manette change, puis rangée (rappel dans le menu).
+## affichée 6 s la première fois, puis rangée (rappel dans le menu).
 func _update_help(delta := 0.0) -> void:
 	var special := harbor_side.help(Controls.last_device == "gamepad") if harbor_side and Controls.last_device != "touch" else ""
 	if special == "" and farm_side and Controls.last_device != "touch":
@@ -3736,7 +3765,7 @@ func _update_help(delta := 0.0) -> void:
 	# Une ligne courte, une seule fois à pied et une fois au volant ; tout le reste est dans le menu pause.
 	var mode := "car" if player.vehicle else "foot"
 	if not _help_seen.has(mode):
-		_help_seen[mode] = 9.0
+		_help_seen[mode] = 6.0
 	_help_seen[mode] = maxf(0.0, _help_seen[mode] - delta)
 	var pad: bool = Controls.last_device == "gamepad"
 	if Controls.last_device == "touch" or _help_seen[mode] <= 0.0:
@@ -3800,6 +3829,7 @@ func _set_quality(level: int) -> void:
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 4096][level] if modern else (2048 if level == 2 else 1024), true)
 	_env.ssao_enabled = modern and level > 0
 	_sun.shadow_blur = 1.5 if level > 0 else 0.5
+	_shadow_past = [16.0, 24.0, 36.0][level]
 	_env.glow_enabled = level > 0
 
 

@@ -32,7 +32,10 @@ void fragment() {
 	vec3 col = textureLod(screen_tex, uv, 0.0).rgb;
 	float dy = uv.y - focus.y;
 	float dx = abs(uv.x - focus.x);
-	float tall = smoothstep(mix(0.3, 0.42, room), mix(0.72, 0.85, room), dy < 0.0 ? -dy : dy * mix(1.15, 1.35, room));
+	// Vers le haut (loin), le flou commence plus tôt et monte plus vite que vers le bas (étape 39).
+	float up = smoothstep(mix(0.25, 0.42, room), mix(0.56, 0.85, room), -dy);
+	float down = smoothstep(mix(0.3, 0.42, room), mix(0.72, 0.85, room), dy * mix(1.15, 1.35, room));
+	float tall = max(up, down);
 	float side = smoothstep(mix(0.4, 0.45, room), 0.7, dx) * 0.5;
 	// Le joueur et ce qui l'entoure restent parfaitement nets.
 	float band = clamp(length(vec2(tall, side)), 0.0, 1.0) * blur;

@@ -8,14 +8,36 @@ const PITCH := deg_to_rad(45.0)
 ## Champ vertical étroit : peu de perspective, comme une maquette vue d'un peu loin.
 const FOV := 28.0
 ## Recul (m) selon ce qu'on fait. À pied, le personnage occupe un huitième de la hauteur de l'écran.
-const FAR_BY_MODE := {"foot": 32.0, "swim": 32.0, "car": 41.0, "inside": 24.0, "hall": 38.0, "crane": 66.0, "boat": 52.0}
+const FAR_BY_MODE := {"foot": 36.0, "swim": 34.0, "car": 41.0, "inside": 24.0, "hall": 38.0, "crane": 66.0, "boat": 52.0}
 ## Le joueur est un peu au-dessus du milieu de l'image : on voit mieux devant quand on descend.
 const LOW := 0.7
+
+## Avance à pied (étape 39) : quand on garde la même direction, le cadre glisse vers là où l'on va, d'un seul
+## mouvement. Part de l'image laissée devant : sur les côtés (largeur), vers le bas et vers le haut (hauteur).
+const AHEAD_SIDE := 0.12
+const AHEAD_DOWN := 0.10
+const AHEAD_UP := 0.04
+## Il faut tenir la même direction ce temps-là (s) : un virage ou un pas de côté ne fait pas tanguer l'image.
+const AHEAD_AFTER := 0.35
+## Durée du glissement (s), et du retour au centre quand on s'arrête.
+const AHEAD_TIME := 0.7
+const AHEAD_BACK := 1.2
+## Écart d'angle au-delà duquel on a changé de direction.
+const SAME_WAY := deg_to_rad(38.0)
 
 var focus := Vector2.ZERO
 var _dist := 27.0
 var _pitch := PITCH
 var _lead := Vector2.ZERO
+## Avance à pied : direction tenue, depuis combien de temps, repos, but et vitesse du glissement.
+var _way := Vector2.ZERO
+var _held := 0.0
+var _rest := 0.0
+var _ahead_to := Vector2.ZERO
+var _ahead := Vector2.ZERO
+var _ahead_v := Vector2.ZERO
+## Vrai quand on se bat : le cadre revient sur le joueur et n'en bouge plus.
+var steady := false
 ## Hauteur du sol sous le joueur (lissée) : la caméra monte avec les collines.
 var _height := 0.0
 ## Essais : rapproche la caméra (1 = normal).
@@ -110,9 +132,50 @@ static func zoom_by(by: float) -> bool:
 	return Settings.cam_zoom != was
 
 
+## Recul de la caméra (m).
+func distance() -> float:
+	return _dist
+
+
 func snap(p: Vector2) -> void:
 	focus = p
 	_lead = Vector2.ZERO
+	_ahead = Vector2.ZERO
+	_ahead_v = Vector2.ZERO
+	_ahead_to = Vector2.ZERO
+	_held = 0.0
+
+
+## Où glisse le cadre à pied (m au sol). La direction doit être tenue un instant ; en changer garde l'avance
+## d'avant le temps que la nouvelle s'installe, s'arrêter la rend doucement.
+func _look_where_we_go(vel: Vector2, on: bool, delta: float) -> Vector2:
+	if not on:
+		_ahead_to = Vector2.ZERO
+		_held = 0.0
+	elif vel.length() > 1.5:
+		_rest = 0.0
+		if _way != Vector2.ZERO and absf(_way.angle_to(vel)) < SAME_WAY:
+			_held += delta
+			_way = _way.slerp(vel.normalized(), minf(1.0, delta * 4.0))
+		else:
+			_way = vel.normalized()
+			_held = 0.0
+		if _held >= AHEAD_AFTER:
+			var tall := 2.0 * _dist * tan(deg_to_rad(fov) / 2.0)
+			var view := get_viewport().get_visible_rect().size
+			var wide := tall * view.x / maxf(1.0, view.y)
+			_ahead_to = Vector2(_way.x * wide * AHEAD_SIDE, _way.y * tall / sin(_pitch) * (AHEAD_DOWN if _way.y > 0.0 else AHEAD_UP))
+	else:
+		_held = 0.0
+		_rest += delta
+		if _rest > 0.4:
+			_ahead_to = Vector2.ZERO
+	# Ressort sans rebond : départ et arrivée en douceur.
+	var rate := 4.6 / (AHEAD_TIME if _ahead_to != Vector2.ZERO or not on else AHEAD_BACK)
+	var dt := minf(delta, 0.05)
+	_ahead_v += ((_ahead_to - _ahead) * rate * rate - _ahead_v * 2.0 * rate) * dt
+	_ahead += _ahead_v * dt
+	return _ahead
 
 
 ## mode : une clé de FAR_BY_MODE. vel : vitesse au sol (pour regarder un peu devant, en véhicule seulement).
@@ -139,10 +202,10 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 	wanted *= (minf(_zoom, 1.6) if indoors else _zoom) * _tense * zoom * (1.45 if portrait else 1.0)
 	wanted = minf(wanted, DIST_MAX)
 	fov = lerpf(fov, FOV + (12.0 if portrait else 0.0), 1.0 - exp(-3.0 * delta))
-	# À pied, elle colle au joueur sans regarder devant : à chaque virage, une avance ferait tanguer l'image.
 	_lead = _lead.lerp(look, 1.0 - exp(-(3.0 if mode in ["car", "boat"] else 6.0) * delta))
 	_aim = _aim.lerp(aim, 1.0 - exp(-4.0 * delta))
-	focus = focus.lerp(target + _lead + _aim, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
+	var ahead := _look_where_we_go(vel, mode == "foot" and Settings.cam_ahead and not steady and aim == Vector2.ZERO, delta)
+	focus = focus.lerp(target + _lead + _aim + ahead, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-(8.0 if absf(_zoom - Settings.cam_zoom) > 0.01 else 2.5) * delta))
 	# À l'intérieur, un peu plus plongeant : on voit la salle entière, murs du fond compris.
 	_pitch = lerpf(_pitch, deg_to_rad({"inside": 52.0, "hall": 62.0, "crane": 52.0}.get(mode, rad_to_deg(PITCH))), 1.0 - exp(-3.0 * delta))

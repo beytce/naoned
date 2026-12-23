@@ -8,14 +8,22 @@ extends RefCounted
 const SKY := [Color("#9cc4de"), Color("#e79a63"), Color("#7a5a8e"), Color("#141c3a")]
 ## Ce qui éclaire les ombres : le ciel (bleu-violet), et par-dessous le rebond du sol chaud (fill).
 const AMBIENT := [Color("#b4c4e4"), Color("#9a90d8"), Color("#6c68bd"), Color("#5566b4")]
-const AMBIENT_ENERGY := [0.56, 0.54, 0.56, 0.7]
+const AMBIENT_ENERGY := [0.44, 0.42, 0.52, 0.78]
 const SUN := [Color("#fff2d6"), Color("#ffc07c"), Color("#ff7a4a"), Color("#8fa6e8")]
-const SUN_ENERGY := [1.35, 1.55, 0.6, 0.24]
+const SUN_ENERGY := [1.5, 1.7, 0.66, 0.34]
 const FILL := [Color("#fff0d4"), Color("#ffae7a"), Color("#d98aa0"), Color("#5a6cc0")]
-const FILL_ENERGY := [0.2, 0.2, 0.14, 0.07]
+const FILL_ENERGY := [0.13, 0.13, 0.12, 0.07]
 const FOG := [Color("#cfe0ea"), Color("#e9a578"), Color("#7d6196"), Color("#1d2748")]
 const FOG_DENSITY := [0.0003, 0.0010, 0.0020, 0.0018]
-const EXPOSURE := [0.84, 0.86, 0.98, 1.15]
+const EXPOSURE := [0.80, 0.82, 0.98, 1.18]
+## Le soleil n'est jamais dans le dos de la caméra : il vient toujours d'un côté (degrés au moins, au plus),
+## pour que les ombres traversent la rue au lieu de se cacher derrière les objets. Il change de côté en début
+## d'après-midi, en moins de deux heures de jeu.
+const ASIDE := 38.0
+const ASIDE_FAR := 66.0
+const SIDE_FROM := 12.4
+const SIDE_TO := 14.2
+const HIGHEST := 42.0
 
 var env: Environment
 var sun: DirectionalLight3D
@@ -50,6 +58,13 @@ static func moment_at(dark: float, hour: float) -> float:
 	return maxf(golden, 1.0) + (dark * 2.0 if dark <= 1.0 else 2.0)
 
 
+## Côté d'où vient le soleil (degrés ; positif : de l'est, il éclaire vers la gauche de l'écran).
+static func azimuth_at(hour: float) -> float:
+	var t := clampf((hour - 6.0) / 15.0, 0.0, 1.0)
+	var away := lerpf(ASIDE, ASIDE_FAR, pow(absf(t - 0.5) * 2.0, 1.5))
+	return away * lerpf(1.0, -1.0, smoothstep(SIDE_FROM, SIDE_TO, hour))
+
+
 ## hour : heure de la journée (le soleil se déplace d'est en ouest).
 func apply(dark: float, hour := 13.0) -> void:
 	var m := moment_at(dark, hour)
@@ -64,11 +79,11 @@ func apply(dark: float, hour := 13.0) -> void:
 	sun.light_energy = _blend(SUN_ENERGY, m)
 	fill.light_color = _blend(FILL, m)
 	fill.light_energy = _blend(FILL_ENERGY, m)
-	# Course du soleil : bas à l'est le matin, plus haut à midi, bas à l'ouest le soir, toujours au sud
-	# (façades face à la caméra en pleine lumière). Jamais très haut : les ombres restent longues.
+	# Course du soleil : bas à l'est le matin, plus haut à midi, bas à l'ouest le soir, toujours un peu au sud
+	# (façades face à la caméra éclairées) et toujours de côté. Jamais très haut : les ombres restent longues.
 	var t := clampf((hour - 6.0) / 15.0, 0.0, 1.0)
-	var elevation := lerpf(20.0, 50.0, sin(t * PI))
-	var azimuth := lerpf(64.0, -64.0, t)
+	var elevation := lerpf(22.0, HIGHEST, sin(t * PI))
+	var azimuth := azimuth_at(hour)
 	if m >= 2.0:
 		# La lune prend le relais, de l'autre côté.
 		var k := smoothstep(2.0, 3.0, m)

@@ -30,6 +30,21 @@ static func covers(p: Vector2, margin := 0.0) -> bool:
 	return false
 
 
+## Dans la rue témoin (étape 39) ?
+static func witness(p: Vector2) -> bool:
+	return (D.WITNESS.rect as Rect2).has_point(p)
+
+
+static func witness_street(st: Dictionary) -> bool:
+	return (D.WITNESS.streets as Array).any(func(s: String) -> bool: return String(st.id).begins_with(s))
+
+
+## Façade d'une maison de la rue témoin : la même, un ton en dessous (la boutique doit ressortir).
+static func hushed(c: Color) -> Color:
+	var out := Color.from_hsv(c.h, c.s * float(D.WITNESS.calm), c.v)
+	return out * Color(D.WITNESS.light, D.WITNESS.light, D.WITNESS.light) if out.get_luminance() > 0.62 else out
+
+
 ## Revêtement d'une rue refaite : {kind: "setts" (calade) ou "warm" (enrobé chaud), area}, {} pour les autres.
 static var _roads := {}
 
@@ -101,6 +116,8 @@ static func dress(b: Dictionary) -> Dictionary:
 		# Plus de dalle nue : un toit de tuiles, ou une terrasse habitée une fois sur quatre.
 		o.roof = "terrace" if h % 4 == 0 and minf(b.w, b.h) > 6.0 else ("hip" if h % 4 == 1 else "gable")
 	o.roof_color = a.roofs[(n * 2) % a.roofs.size()]
+	if witness(center(b)):
+		o.color = "#" + hushed(Color(String(o.color))).to_html(false)
 	return o
 
 
@@ -339,6 +356,13 @@ static func shop_dress(kit: MeshKit, d: Dictionary, fit: Dictionary, light: Call
 		var q: Vector2 = mid + along * t + out * o
 		PlantKit.place(kit, model, Vector3(q.x, y, q.y), face_viewer(ry) if model.begins_with("emblem_") else ry, Vector3.ONE * k, 1.0, colors, true)
 	var home: bool = d.get("home", false)
+	if witness(mid):
+		# L'entrée se voit de loin : seuil de pierre claire, paillasson.
+		var t_door := (float(d.door.at) - 0.5) * length
+		var door := mid + along * t_door + out * 0.5
+		var wide: float = d.door.width
+		kit.shape(MeshKit.rounded_box(wide + 0.9, 0.1, 0.95, 0.05, 2), Vector3(door.x, CURB_H + 0.05, door.y), Color("#dcc8a0"), Vector3(0, ry, 0))
+		kit.shape(MeshKit.rounded_box(wide - 0.1, 0.03, 0.5, 0.015, 1), Vector3(door.x, CURB_H + 0.115, door.y), Color("#8d5c36"), Vector3(0, ry, 0))
 	if String(fit.emblem) != "":
 		# Au bout du store, côté opposé à la porte : on ne cache ni l'enseigne ni l'entrée.
 		var end := 1.0 if float(d.door.at) <= 0.55 else -1.0

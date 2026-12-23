@@ -21,6 +21,9 @@ var quiet := false
 var _help_text := ""
 var gauges := Gauges.new()
 var held := HeldItem.new()
+## Nom du quartier où l'on arrive : petit, en bas à gauche, quelques secondes (étape 39).
+var _place: Label
+var _place_time := 0.0
 var _status: PanelContainer
 var _status_label: Label
 var _purse: Control
@@ -157,6 +160,11 @@ void fragment() {
 	_dirty.add_theme_constant_override("outline_size", 6)
 	_dirty.visible = false
 	root.add_child(_purse)
+
+	_place = _label(root, 22, CREAM)
+	_place.add_theme_color_override("font_outline_color", Color(PLATE, 0.8))
+	_place.add_theme_constant_override("outline_size", 7)
+	_place.modulate.a = 0.0
 
 	# Ce qui se passe (boulot, braquage, sac…), sous la croix des raccourcis.
 	_status = plate(0.62)
@@ -321,6 +329,13 @@ func toast(text: String, seconds := 2.5) -> void:
 		notify(_toast_label.text)
 	_toast_label.text = text
 	_toast_time = seconds
+
+
+## On arrive dans un quartier : son nom, sans plaque, en bas à gauche.
+func place(text: String, seconds := 3.0) -> void:
+	_place.text = text
+	_place.reset_size()
+	_place_time = seconds
 
 
 ## Ajoute une ligne au fil des messages (4 au plus, chacune 5 s).
@@ -597,6 +612,11 @@ func _process(delta: float) -> void:
 	_hurt_flash = maxf(0.0, _hurt_flash - delta * 1.8)
 	(_hurt.material as ShaderMaterial).set_shader_parameter("amount", _hurt_flash)
 	_blackout.color.a = move_toward(_blackout.color.a, _blackout_target, delta * 1.2)
+	_place_time -= delta
+	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if _place_time > 0.0 else 0.0, delta * 3.0)
+	_place.position = Vector2(24, view.y - _place.size.y - 20)
+	# Les poings n'ont rien à dire : ils s'effacent avec les raccourcis.
+	held.modulate.a = gauges.shown() if held.weapon == "fists" else 1.0
 	_toast_time -= delta
 	_toast.modulate.a = move_toward(_toast.modulate.a, 1.0 if _toast_time > 0 else 0.0, delta * 4)
 	_toast.reset_size()

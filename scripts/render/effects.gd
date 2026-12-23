@@ -10,6 +10,7 @@ static var _mats := {}
 static var _sphere: SphereMesh
 static var _box: BoxMesh
 static var _star_mesh: ArrayMesh
+static var _flash_mesh: ArrayMesh
 static var _shaded := {}
 
 
@@ -18,7 +19,8 @@ func _init() -> void:
 
 
 static func _mat(color: Color) -> StandardMaterial3D:
-	var key := color.to_html()
+	# (Une couleur peut dépasser 1 : elle éblouit un peu. to_html la ramènerait à 1.)
+	var key := str(color)
 	if not _mats.has(key):
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -67,6 +69,24 @@ static func _star() -> ArrayMesh:
 					st.add_vertex(vb); st.add_vertex(va); st.add_vertex(tip)
 		_star_mesh = st.commit()
 	return _star_mesh
+
+
+## Éclat à huit pointes inégales, plat : la forme d'un choc plutôt que celle d'une étoile.
+static func _flash() -> ArrayMesh:
+	if _flash_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var pts: Array[Vector3] = []
+		for k in 16:
+			var r: float = 0.2 if k % 2 else (0.56 if k % 4 == 0 else 0.36)
+			pts.append(Vector3(cos(k * TAU / 16.0), sin(k * TAU / 16.0), 0.0) * r)
+		st.set_normal(Vector3.BACK)
+		for k in 16:
+			st.add_vertex(Vector3.ZERO)
+			st.add_vertex(pts[(k + 1) % 16])
+			st.add_vertex(pts[k])
+		_flash_mesh = st.commit()
+	return _flash_mesh
 
 
 ## Effet avec vitesse et gravité (étincelles, confettis) ; spin : rotation (rad/s).
@@ -149,14 +169,50 @@ func puff(p: Vector2, height := 0.9) -> void:
 			Color(0.97, 0.96, 0.93, 0.95), randf_range(0.22, 0.34), randf_range(0.35, 0.55), 0.8)
 
 
-## Étoile jaune quand un coup de poing ou de batte porte.
-func star(p: Vector2) -> void:
-	# Une grosse étoile qui tourne et quatre petites qui jaillissent.
-	var big := _fly(_star(), _mat(Color(1.0, 0.86, 0.3, 1.0)), Vector3(p.x, 1.35, p.y), Vector3(0, 1.2, 0), 0.32, 0.5, 0.0, 9.0)
-	big.rotation.x = -0.9
+## Éclat quand un coup porte (étape 39) : grand et très bref — une étoile crème ourlée d'ocre, quatre éclats
+## en croix, une lueur au sol. Tout a disparu en un huitième de seconde : on le sent plus qu'on ne le voit.
+func star(p: Vector2, ground := 0.0) -> void:
+	var at := Vector3(p.x, ground + 1.35, p.y)
+	var turn := randf() * TAU
+	for k in 2:
+		var m := _add(_flash(), Color(2.6, 1.25, 0.22, 1.0) if k == 0 else Color(3.2, 3.0, 2.3, 1.0), at + Vector3(0, 0.02 * k, 0.05 * k), 0.12, 0.0)
+		# Face à la caméra, inclinée de 45°.
+		m.basis = Basis(Vector3.RIGHT, -PI / 4.0) * Basis(Vector3.BACK, turn)
+		_live[-1]["burst"] = 1.25 - 0.45 * k
+		m.scale = Vector3.ONE * 0.6
 	for k in 4:
+		var a := turn + PI / 4.0 + k * PI / 2.0
+		var way := Basis(Vector3.RIGHT, -PI / 4.0) * Vector3(cos(a), sin(a), 0.0)
+		var s := _fly(_ball(), _mat(Color(3.0, 2.4, 1.2, 1.0)), at + way * 0.6, way * 8.0, 0.13, 0.5, 0.0)
+		s.basis = Basis(Vector3.RIGHT, -PI / 4.0) * Basis(Vector3.BACK, a)
+		_live[-1]["shard"] = Vector3(0.5, 0.085, 0.085)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.82, 0.5)
+	glow.omni_range = 4.5
+	glow.shadow_enabled = false
+	glow.position = Vector3(p.x, ground + 1.0, p.y)
+	add_child(glow)
+	_live.append({"node": glow, "life": 0.1, "max": 0.1, "grow": 0.0, "light": 2.6})
+
+
+## Réussite (argent gagné, mission finie) : quelques paillettes crème qui montent et s'éteignent.
+func twinkle(p: Vector2, ground := 0.0) -> void:
+	for k in 8:
+		var a := k * TAU / 8.0 + randf_range(-0.3, 0.3)
+		var r := randf_range(0.5, 0.95)
+		_fly(_star(), _mat(Color(2.8, 2.6, 2.0, 1.0) if k % 3 else Color(2.6, 1.6, 0.5, 1.0)),
+			Vector3(p.x + cos(a) * r, ground + randf_range(0.7, 1.9), p.y + sin(a) * r * 0.7), Vector3(cos(a) * 0.5, randf_range(1.3, 2.4), sin(a) * 0.4),
+			randf_range(0.38, 0.55), randf_range(0.16, 0.28), 1.5, 7.0)
+
+
+## Brins qui sautent sous les pas dans l'herbe.
+func blades(p: Vector2, ground := 0.0) -> void:
+	for k in 3:
 		var a := randf() * TAU
-		_fly(_star(), _mat(Color(1.0, 0.95, 0.6, 1.0)), Vector3(p.x, 1.3, p.y), Vector3(cos(a) * 3.0, 3.0, sin(a) * 3.0), 0.4, 0.18, 12.0, 12.0)
+		var m := _fly(_bar(), _mat(Color(0.52, 0.68, 0.24, 1.0) if k % 2 else Color(0.4, 0.57, 0.2, 1.0)), Vector3(p.x, ground + 0.12, p.y),
+			Vector3(cos(a) * 1.1, randf_range(1.5, 2.4), sin(a) * 1.1), randf_range(0.28, 0.4), 0.3, 11.0, 9.0)
+		_live[-1]["shard"] = Vector3(0.16, 0.035, 0.05)
+		m.scale = Vector3(0.16, 0.035, 0.05)
 
 
 ## Étincelles en petites étoiles (choc de carrosserie) ; force : 0…1.
@@ -299,8 +355,16 @@ func _process(delta: float) -> void:
 					bump = 0.35 + 1.5 * sqrt(age)
 				m.scale = Vector3.ONE * e.size * k * bump
 				m.transparency = smoothstep(0.1 if e.has("swell") else 0.6, 1.0, age)
+			elif e.has("shard"):
+				var way := m.basis.orthonormalized()
+				m.basis = way.scaled_local(e.shard * maxf(0.15, minf(1.0, t * 2.0)))
 			else:
 				m.scale = Vector3.ONE * e.size * minf(1.0, t * 3.0) * Vector3(1, 0.25 if m.mesh == _box else 1.0, 1)
+			continue
+		if e.has("burst"):
+			# L'étoile du coup : elle s'ouvre d'un coup, puis se referme net.
+			var o := sin(minf(1.0, (1.0 - t) * 1.6 + 0.3) * PI / 2.0) * minf(1.0, t * 2.5)
+			m.basis = m.basis.orthonormalized().scaled_local(Vector3.ONE * maxf(0.05, e.burst * o))
 			continue
 		if e.has("rise"):
 			m.position.y += e.rise * delta

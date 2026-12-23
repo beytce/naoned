@@ -691,7 +691,7 @@ func set_driver(look: Dictionary) -> void:
 		size = minf(size, (float(_rig.roof) - 0.05 - seat.y) / (CharacterModel.HEAD_TOP + (0.16 if look.get("hair_style", "") == "bun" or _rig.has("seats") else 0.0) - CharacterModel.HIP.y))
 	elif not two and not ENGINES.has(_style):
 		# Décapotable : un peu plus petit, à la mesure du pare-brise.
-		size *= 0.86
+		size *= 0.78
 	_driver.scale = Vector3(size, size, size * scale.x / scale.z)
 	_driver.driving = not two
 	_driver.riding = _style == "velo"

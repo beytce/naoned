@@ -409,6 +409,11 @@ func _layer_look(sh: Dictionary) -> Array:
 	# Quartiers refaits (étape 33) : calade ou enrobé chaud, trottoir de pierre blonde, cours et quais dorés.
 	var fit := Refit.ground(sh, net)
 	if not fit.is_empty():
+		if _is_witness(sh):
+			match String(sh.layer):
+				"road": return [Refit.D.WITNESS.road, P.slabs, 0.0]
+				"curbstone": return [Refit.D.WITNESS.curb, P.curb, 1.0]
+				"sidewalk": return [Refit.D.WITNESS.sidewalk, P.flags, 1.0]
 		match String(sh.layer):
 			"road":
 				if fit.kind == "setts" and _setts_reach(sh):
@@ -451,6 +456,15 @@ func _layer_look(sh: Dictionary) -> Array:
 		"crop_salad", "crop_veg": return [Color("#94693f"), P.soil, 1.0]
 		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.court, 1.0]
 	return [QUAY_STONE, P.quay, 1.0]
+
+
+## Surface de la rue témoin (étape 39) ? Un coin de carrefour en est si toutes ses rues en sont.
+func _is_witness(sh: Dictionary) -> bool:
+	if sh.has("street"):
+		return Refit.witness_street(net.streets[sh.street])
+	if sh.has("streets"):
+		return (sh.streets as Array).all(func(i: int) -> bool: return Refit.witness_street(net.streets[i]))
+	return false
 
 
 # ———————————————————————— Repères des sols ————————————————————————
@@ -953,6 +967,15 @@ func _curbs(poly: PackedVector2Array) -> void:
 		var kb := world.curb_at(b)
 		# À la campagne, le bas-côté est au ras de la route : pas de bordure.
 		if ka < 0.02 and kb < 0.02:
+			continue
+		if Refit.witness(m):
+			# Rue témoin : arête arrondie, comme une pierre usée (elle avance un peu sur la chaussée).
+			var lip := -out * 0.07
+			var soft := Vector3(-out.x, 1.0, -out.y).normalized()
+			var stone: Color = Refit.D.WITNESS.curb
+			_quad(Vector3(a.x, ha + ka, a.y), Vector3(b.x, hb + kb, b.y), Vector3(b.x + lip.x, hb + kb - 0.06, b.y + lip.y), Vector3(a.x + lip.x, ha + ka - 0.06, a.y + lip.y), soft, stone.lightened(0.06), P.plain)
+			_quad(Vector3(a.x + lip.x, ha + ka - 0.06, a.y + lip.y), Vector3(b.x + lip.x, hb + kb - 0.06, b.y + lip.y), Vector3(b.x + lip.x, hb - 0.02, b.y + lip.y), Vector3(a.x + lip.x, ha - 0.02, a.y + lip.y),
+				Vector3(-out.x, 0, -out.y), stone.darkened(0.12), P.plain)
 			continue
 		_quad(Vector3(a.x, ha + ka, a.y), Vector3(b.x, hb + kb, b.y), Vector3(b.x, hb - 0.02, b.y), Vector3(a.x, ha - 0.02, a.y),
 			Vector3(-out.x, 0, -out.y), CURB_STONE_COLOR.darkened(0.08), P.plain)

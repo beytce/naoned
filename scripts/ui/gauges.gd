@@ -2,6 +2,8 @@ class_name Gauges
 extends Control
 ## Coin haut gauche (étape 35) : dix cœurs, une jauge quand elle sert (véhicule, souffle sous l'eau) et la
 ## croix des raccourcis. Pas de plaque derrière : tout est cerné d'ombre pour rester lisible.
+## Étape 39 : ne reste à l'écran que ce qui sert. Les cœurs, petits, disparaissent à pleine santé ; la croix se
+## montre quelques secondes (au départ, quand on s'en sert, quand on change de manette) puis s'efface.
 
 const RED := Color("#f0232b")
 const EMPTY := Color("#3a1016")
@@ -14,6 +16,23 @@ var gauge := {}
 var _font: Font
 var _beat := 0.0
 var _shown := 100.0
+## Secondes pendant lesquelles les raccourcis restent affichés.
+const SHOW_CROSS := 3.0
+var _cross_time := SHOW_CROSS
+var _hearts_time := 0.0
+var _cross_a := 1.0
+var _hearts_a := 0.0
+var _device := ""
+
+
+## Montre la croix des raccourcis un moment.
+func recall() -> void:
+	_cross_time = SHOW_CROSS
+
+
+## Présence des raccourcis (0 cachés … 1 affichés) : l'arme en main s'efface avec eux quand on n'en a pas.
+func shown() -> float:
+	return _cross_a
 
 
 func _init() -> void:
@@ -31,13 +50,26 @@ func set_gauge(label: String, value: float, color: Color) -> void:
 
 func _process(delta: float) -> void:
 	_shown = move_toward(_shown, health, delta * 70.0)
+	if Controls.last_device != _device:
+		_device = Controls.last_device
+		recall()
+	for a: String in ["phone", "mask", "outfit", "weapon_next", "weapon_prev"]:
+		if InputMap.has_action(a) and Input.is_action_just_pressed(a):
+			recall()
+	_cross_time -= delta
+	_hearts_time = 1.6 if _shown < 99.5 else _hearts_time - delta
+	_cross_a = move_toward(_cross_a, 1.0 if _cross_time > 0.0 else 0.0, delta * 4.0)
+	_hearts_a = move_toward(_hearts_a, 1.0 if _hearts_time > 0.0 else 0.0, delta * 4.0)
 	_beat += delta
 	queue_redraw()
 
 
 ## Où commence ce qui vient dessous (statut, objectif).
 func bottom() -> float:
-	return 146.0 if not gauge.is_empty() else 112.0
+	var y := 26.0 if _hearts_a > 0.0 else 0.0
+	if not gauge.is_empty():
+		y += 28.0
+	return y + 84.0 if _cross_a > 0.0 else y
 
 
 static func heart(c: Vector2, r: float) -> PackedVector2Array:
@@ -51,26 +83,27 @@ static func heart(c: Vector2, r: float) -> PackedVector2Array:
 func _draw() -> void:
 	if _font == null:
 		return
-	for i in HEARTS:
-		var c := Vector2(13.0 + i * 24.5, 14.0)
+	for i in (HEARTS if _hearts_a > 0.0 else 0):
+		var c := Vector2(9.0 + i * 15.5, 10.0)
 		var part := clampf(_shown / (100.0 / HEARTS) - i, 0.0, 1.0)
-		var r := 10.0
+		var r := 6.4
 		# Le dernier cœur entamé bat quand il en reste peu.
 		if health < 30.0 and part > 0.0 and _shown / 10.0 - i <= 1.0:
 			r *= 1.0 + 0.18 * maxf(0.0, sin(_beat * 9.0))
-		draw_colored_polygon(heart(c + Vector2(0, 1.5), r + 2.0), Color(0, 0, 0, 0.35))
-		draw_colored_polygon(heart(c, r), RED if part >= 1.0 else EMPTY)
+		draw_colored_polygon(heart(c + Vector2(0, 1.0), r + 1.6), Color(0, 0, 0, 0.4 * _hearts_a))
+		draw_colored_polygon(heart(c, r), Color(RED if part >= 1.0 else EMPTY, _hearts_a))
 		if part > 0.0 and part < 1.0:
 			var cut := Rect2(c.x - r - 2.0, c.y - r - 4.0, (2.0 * r + 4.0) * part, 2.0 * r + 8.0)
 			for p in Geometry2D.intersect_polygons(heart(c, r), PackedVector2Array([cut.position, Vector2(cut.end.x, cut.position.y), cut.end, Vector2(cut.position.x, cut.end.y)])):
-				draw_colored_polygon(p, RED)
+				draw_colored_polygon(p, Color(RED, _hearts_a))
 		if part > 0.2:
-			draw_circle(c + Vector2(-r * 0.42, -r * 0.35), r * 0.17, Color(1, 1, 1, 0.75))
-	var y := 34.0
+			draw_circle(c + Vector2(-r * 0.42, -r * 0.35), r * 0.17, Color(1, 1, 1, 0.75 * _hearts_a))
+	var y := 26.0 if _hearts_a > 0.0 else 2.0
 	if not gauge.is_empty():
 		_gauge(Rect2(2, y, 262, 19))
-		y += 32.0
-	_cross(Vector2(46, y + 40.0))
+		y += 28.0
+	if _cross_a > 0.0:
+		_cross(Vector2(46, y + 40.0))
 
 
 ## Jauge en flèche : son nom à gauche, la mesure à droite.
@@ -90,18 +123,18 @@ func _cross(c: Vector2) -> void:
 	if pad:
 		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 			var p := c + d * 9.5
-			draw_circle(p + Vector2(0, 1), 6.4, Color(0, 0, 0, 0.35))
-			draw_circle(p, 5.4, CREAM)
+			draw_circle(p + Vector2(0, 1), 6.4, Color(0, 0, 0, 0.35 * _cross_a))
+			draw_circle(p, 5.4, Color(CREAM, _cross_a))
 			var s := Vector2(-d.y, d.x)
-			draw_colored_polygon(PackedVector2Array([p + d * 3.0, p - d * 1.4 + s * 2.6, p - d * 1.4 - s * 2.6]), Color("#3a3230"))
+			draw_colored_polygon(PackedVector2Array([p + d * 3.0, p - d * 1.4 + s * 2.6, p - d * 1.4 - s * 2.6]), Color(Color("#3a3230"), _cross_a))
 	_phone(c + Vector2(0, -28))
 	_shirt(c + Vector2(-32, 0))
 	_gun(c + Vector2(33, 0))
 	_mask(c + Vector2(0, 29))
 	if not pad:
 		for k in [["T", Vector2(15, -28)], ["O", Vector2(-17, 9)], ["Tab", Vector2(12, 9)], ["M", Vector2(15, 32)]]:
-			draw_string_outline(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.6))
-			draw_string(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, CREAM)
+			draw_string_outline(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.6 * _cross_a))
+			draw_string(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(CREAM, _cross_a))
 
 
 func _shape(pts: Array, at: Vector2, k := 1.0) -> void:
@@ -110,13 +143,13 @@ func _shape(pts: Array, at: Vector2, k := 1.0) -> void:
 	for v: Vector2 in pts:
 		p.append(at + v * k)
 		q.append(at + v * k * 1.14 + Vector2(0, 1))
-	draw_colored_polygon(q, Color(0, 0, 0, 0.4))
-	draw_colored_polygon(p, CREAM)
+	draw_colored_polygon(q, Color(0, 0, 0, 0.4 * _cross_a))
+	draw_colored_polygon(p, Color(CREAM, _cross_a))
 
 
 func _phone(at: Vector2) -> void:
 	_shape([Vector2(-6, -10), Vector2(6, -10), Vector2(6, 10), Vector2(-6, 10)], at)
-	draw_rect(Rect2(at + Vector2(-4, -7), Vector2(8, 12)), Color("#3a3230"))
+	draw_rect(Rect2(at + Vector2(-4, -7), Vector2(8, 12)), Color(Color("#3a3230"), _cross_a))
 
 
 func _shirt(at: Vector2) -> void:
@@ -129,5 +162,5 @@ func _gun(at: Vector2) -> void:
 
 func _mask(at: Vector2) -> void:
 	_shape([Vector2(-11, -6), Vector2(-4, -5), Vector2(0, -3), Vector2(4, -5), Vector2(11, -6), Vector2(10, 2), Vector2(5, 6), Vector2(0, 2), Vector2(-5, 6), Vector2(-10, 2)], at)
-	draw_circle(at + Vector2(-5, -0.5), 2.2, Color("#3a3230"))
-	draw_circle(at + Vector2(5, -0.5), 2.2, Color("#3a3230"))
+	draw_circle(at + Vector2(-5, -0.5), 2.2, Color(Color("#3a3230"), _cross_a))
+	draw_circle(at + Vector2(5, -0.5), 2.2, Color(Color("#3a3230"), _cross_a))

@@ -104,6 +104,7 @@ const GROUPS := [
 	["Saut", "jump"],
 	["Mouvements lissés", "glide"],
 	["Caméra fixe : stick, nage, bandeau, façades", "fixed_view"],
+	["Rue témoin : vue qui devance, soleil, scènes, écran", "witness"],
 	["Décor sur un autre cœur", "decor_thread"],
 	["Intérieurs des boutiques", "rooms"],
 	["Voitures abîmées", "car_damage"],
@@ -2078,6 +2079,86 @@ func _test_gamepads() -> void:
 		OS.delay_msec(12)
 	check(not Controls.running(), "stick lâché : la course s'arrête")
 	Controls.setup()
+
+
+## Étape 39 : la vue devance le personnage en douceur, le soleil reste sur le côté, les scènes composées
+## laissent passer tout le monde, et l'écran se vide quand il n'a rien à dire.
+func _test_witness() -> void:
+	var cam := CameraRig.new()
+	root.add_child(cam)
+	await process_frame
+	var walk := func(vel: Vector2, seconds: float, at: Vector2) -> Array:
+		var worst := 0.0
+		for i in int(seconds * 60.0):
+			var was := cam.focus
+			at += vel / 60.0
+			cam.follow(at, vel, "foot", 0.0, 1.0 / 60.0)
+			worst = maxf(worst, (cam.focus - was - vel / 60.0).length() * 60.0)
+		return [at, cam.focus - at, worst]
+	cam.snap(Vector2(500, 500))
+	var res: Array = walk.call(Vector2.ZERO, 1.0, Vector2(500, 500))
+	res = walk.call(Vector2(6.4, 0), 0.3, res[0])
+	check(absf(res[1].x) < 0.7, "un petit pas ne déplace pas le cadre (%.2f m)" % res[1].x)
+	res = walk.call(Vector2(6.4, 0), 2.5, res[0])
+	check(res[1].x > 1.5 and res[1].x < 6.0, "en marchant vers l'est, on voit plus loin devant (%.1f m)" % res[1].x)
+	var there: float = res[1].x
+	res = walk.call(Vector2(-6.4, 0), 0.25, res[0])
+	check(res[1].x > there * 0.6, "un demi-tour bref ne fait pas basculer le cadre")
+	res = walk.call(Vector2(-6.4, 0), 2.5, res[0])
+	check(res[1].x < -1.5 and res[2] < 14.0, "vers l'ouest il passe devant de l'autre côté, sans à-coup (%.1f m, %.1f m/s au plus)" % [res[1].x, res[2]])
+	res = walk.call(Vector2.ZERO, 3.0, res[0])
+	check(res[1].length() < 0.4, "à l'arrêt, le personnage revient au centre")
+	cam.steady = true
+	res = walk.call(Vector2(6.4, 0), 2.0, res[0])
+	check(absf(res[1].x) < 0.7, "au combat, le cadre reste sur le personnage")
+	cam.free()
+	# Le soleil reste sur le côté (il en change vers 13 h) et ne saute pas d'une minute à l'autre.
+	var last := SkyLight.azimuth_at(7.0)
+	var calm := true
+	for i in range(1, 12 * 60):
+		var a := SkyLight.azimuth_at(7.0 + i / 60.0)
+		calm = calm and absf(angle_difference(deg_to_rad(a), deg_to_rad(last))) < deg_to_rad(3.0)
+		last = a
+	check(calm, "le soleil glisse sans saut toute la journée")
+	# Les scènes composées sont là, entières, et personne ne s'y cogne.
+	var scenes := {}
+	for p: Dictionary in ZONE.props:
+		if p.has("scene"):
+			scenes[p.scene] = int(scenes.get(p.scene, 0)) + 1
+	for s: Dictionary in preload("res://data/compositions.gd").SCENES:
+		check(scenes.get(s.id, 0) == s.props.size(), "scène « %s » entière (%d objets)" % [s.id, scenes.get(s.id, 0)])
+		for p: Dictionary in s.props:
+			check(p.type != "piece" or PlantKit.has(p.model), "scène « %s » : %s a un modèle" % [s.id, p.get("model", p.type)])
+	var E: GDScript = preload("res://data/economy.gd")
+	check(absf(E.sign_offset({"at": 0.5, "width": 1.6}).x) >= 2.6, "la pancarte « à vendre » laisse voir la porte")
+	# En pleine santé et sans rien faire, les cœurs et les raccourcis s'effacent ; blessé, les cœurs reviennent.
+	var g := Gauges.new()
+	root.add_child(g)
+	for i in 60 * 5:
+		g._process(1.0 / 60.0)
+	check(g._hearts_a == 0.0 and g._cross_a == 0.0 and g.bottom() == 0.0, "tranquille : rien à l'écran en haut à gauche")
+	g.health = 70.0
+	for i in 60:
+		g._process(1.0 / 60.0)
+	check(g._hearts_a == 1.0, "blessé : les cœurs reviennent")
+	g.recall()
+	for i in 30:
+		g._process(1.0 / 60.0)
+	check(g._cross_a == 1.0, "on s'en sert : les raccourcis reviennent")
+	g.free()
+	# Les effets s'éteignent vite, et tout est rendu.
+	var fx := Effects.new()
+	root.add_child(fx)
+	fx.star(Vector2.ZERO)
+	for i in 9:
+		fx._process(1.0 / 60.0)
+	check(fx._live.is_empty(), "l'éclat d'un coup a disparu en 0,15 s")
+	fx.twinkle(Vector2.ZERO)
+	fx.blades(Vector2.ZERO)
+	for i in 60:
+		fx._process(1.0 / 60.0)
+	check(fx._live.is_empty(), "paillettes et brins d'herbe s'éteignent")
+	fx.free()
 
 
 func _test_fixed_view() -> void:

@@ -332,6 +332,52 @@ void ground_alley(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout
 	rough = 0.62 + 0.2 * mid.a;
 }
 
+// Pierre calme de l'étape 39 : à peine une teinte par dalle, bord adouci, joint fin.
+vec3 quiet_stone(vec2 p, vec2 size, vec3 base, float px, float seed, inout float h) {
+	float row = floor(p.y / size.y);
+	// Longueurs inégales d'un rang à l'autre, joints décalés.
+	size.x *= 0.8 + 0.5 * hash(vec2(row, seed + 5.0));
+	p.x += size.x * (0.5 * mod(row, 2.0) + 0.6 * hash(vec2(row, seed)));
+	vec2 id = vec2(floor(p.x / size.x), row);
+	float k = hash(id + seed);
+	float k2 = hash(id + seed + 13.1);
+	vec2 f = p - id * size;
+	float d = stone(f, size, 0.16, 0.014 + 0.008 * k2);
+	float on = smoothstep(-px * 0.5, 0.03 + px, d);
+	h += 0.02 * smoothstep(0.0, 0.16, d);
+	vec3 st = base * mix(vec3(1.0), stone_tint(k), 0.55) * (0.94 + 0.11 * k2);
+	return mix(base * vec3(0.82, 0.78, 0.76), st, on);
+}
+
+// Chaussée de grandes dalles : la moitié du personnage, presque unies, une rangée de bordure plus claire.
+void ground_slabs(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.11, px);
+	float edge = near * 4.0;
+	vec3 base = c;
+	if (edge < 0.62 && at.z > 0.4) {
+		c = quiet_stone(vec2(at.x, edge), vec2(1.25, 0.62), base * vec3(1.38, 1.35, 1.28), px, 5.0, h);
+	} else {
+		c = quiet_stone(vec2(at.x, at.y + 0.6), vec2(1.55, 1.2), base, px, 3.0, h);
+		// Joint contre la rangée claire (sinon le relief saute d'une pierre à l'autre).
+		float seam = at.z > 0.4 ? smoothstep(0.0, 0.08 + px, edge - 0.62) : 1.0;
+		h *= seam;
+		c *= mix(0.84, 1.0, seam);
+	}
+	// Larges taches claires, comme du soleil resté dans la pierre ; un voile sombre au pied des trottoirs.
+	c *= mix(vec3(0.93, 0.94, 0.98), vec3(1.13, 1.09, 1.0), blot(0.7 * big.r + 0.3 * mid.r, 0.52, 0.12));
+	c *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.3, edge));
+	rough = 0.8;
+}
+
+// Trottoir calme : dalles d'un mètre et quelque, claires, sans salissure ; un peu d'ombre contre les murs.
+void ground_flags(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
+	vec4 mid = tex(g.yx, 0.13, px);
+	c = quiet_stone(vec2(at.x, at.y - 0.28), vec2(1.3, 0.92), c, px, 9.0, h);
+	c *= mix(vec3(0.95, 0.95, 0.98), vec3(1.07, 1.05, 1.0), blot(0.6 * big.r + 0.4 * mid.g, 0.52, 0.14));
+	c *= 1.0 - 0.3 * pow(1.0 - near, 3.0);
+	rough = 0.82;
+}
+
 // Calade chaude des rues refaites (étape 33) : rangs de pavés en travers, légèrement cintrés, deux
 // bandes de roulement polies plus claires, caniveaux de pierres longues, terre et mousse au bord.
 void ground_setts(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
@@ -782,7 +828,7 @@ void fragment() {
 	float n = noise(g * 1.3) * 0.5 + noise(g * 4.0) * 0.3 + noise(g * 11.0) * 0.2;
 	// Taille d'un pixel au sol : les détails trop fins pour l'écran s'effacent (pas de fourmillement).
 	float px = clamp(length(fwidth(g)) * 0.7, 0.002, 1.0);
-	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || (p >= 33 && p <= 38) || p == 41;
+	bool detailed = p == 3 || p == 4 || (p >= 11 && p <= 24) || p == 31 || (p >= 33 && p <= 38) || (p >= 41 && p <= 43);
 	bool soil = detailed && wnrm.y > 0.3;
 	float hh = 0.0;
 	vec3 plain = c;
@@ -808,12 +854,14 @@ void fragment() {
 		else if (p == 37) { ground_cement(g, px, c, hh, rough); }
 		else if (p == 38) { ground_tomette(g, px, c, hh, rough); }
 		else if (p == 41) { ground_dock(g, px, big, c, hh, rough); }
+		else if (p == 42) { ground_slabs(g, px, big, c, hh, rough); }
+		else if (p == 43) { ground_flags(g, px, big, c, hh, rough); }
 		else if (p == 24) { ground_marking(g, px, c, hh, rough); }
 		else if (p == 31) { ground_setts(g, px, big, c, hh, rough); }
 		else if (p == 33) { c = setts(g, vec2(0.42, 0.3), c, 0.0, px, 11.0, hh); c *= 0.9 + 0.2 * big.r; }
 		// Étape 35 : sols simples, comme peints. Le motif reste lisible mais ne prend plus le dessus.
 		if (p != 4 && p != 24 && p != 16) {
-			float calm = (p == 41 || (p >= 22 && p <= 38 && p != 24 && p != 31 && p != 33 && p != 34)) ? 0.8 : SIMPLE;
+			float calm = p >= 42 ? 1.0 : (p == 41 || (p >= 22 && p <= 38 && p != 24 && p != 31 && p != 33 && p != 34)) ? 0.8 : SIMPLE;
 			c = mix(plain * (p == 17 ? 1.0 : 0.94), c, calm);
 			hh *= calm;
 		}
@@ -946,7 +994,7 @@ void fragment() {
 	// (elles reflètent le ciel), la pluie y dessine des ronds ; les murs se marbrent un peu.
 	float puddle = 0.0;
 	if (wetness > 0.001) {
-		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || (p >= 11 && p != 17 && p != 22 && p != 23 && p < 29) || p == 31 || p == 33 || p == 34 || p == 41);
+		bool ground = up > 0.5 && (p == 0 || p == 1 || p == 2 || p == 3 || p == 9 || p == 10 || (p >= 11 && p != 17 && p != 22 && p != 23 && p < 29) || p == 31 || p == 33 || p == 34 || (p >= 41 && p <= 43));
 		if (ground || p == 5) {
 			// La peinture au sol reste lisible sous la pluie.
 			c *= mix(1.0, p == 24 ? 0.85 : 0.62, wetness);

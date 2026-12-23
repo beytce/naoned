@@ -79,6 +79,13 @@ const AREAS := [
 		"road": Color("#7f8494"), "sidewalk": Color("#d8bd92"), "curb": Color("#c0a888"), "ground": Color("#d6b080"),
 	},
 ]
+## Rue témoin de l'étape 39 : le tour de la place, devant Chez Nougat. Sol calmé (grandes dalles), façades un
+## ton en dessous, un seul point fort par écran (la boutique), arêtes de trottoir arrondies. À étendre quartier
+## par quartier, une fois validée. rect : zone (m) ; streets : début du nom des rues.
+const WITNESS := {"rect": Rect2(50, 54, 106, 122), "streets": ["ring_"],
+	"road": Color("#9a8b7b"), "sidewalk": Color("#c0a985"), "curb": Color("#cdb995"),
+	# Façades voisines : part de couleur gardée, et enduits très clairs un peu foncés.
+	"calm": 0.82, "light": 0.92}
 ## Enrobé des grandes rues : un gris-brun chaud, jamais le gris froid du bitume neuf ; peinture routière crème.
 const MACADAM := Color("#8b8a92")
 const PAINT := Color("#ecdfc3")

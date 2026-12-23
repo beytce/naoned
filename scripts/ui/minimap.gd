@@ -7,7 +7,7 @@ extends Control
 const C := preload("res://scripts/render/palette.gd")
 ## Mètres visibles d'un bord à l'autre.
 const SPAN := 120.0
-const SIZE := 160.0
+const SIZE := 132.0
 
 var zone: Dictionary
 ## {player: Vector2, heading: float, officers: [Vector2], units: [Vector2], contacts: [Vector2],

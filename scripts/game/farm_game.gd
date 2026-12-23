@@ -196,7 +196,7 @@ func _truffle_event(e: Dictionary) -> void:
 			p.vel2 *= 0.25
 			g.hud.flash_hurt()
 			g.sound.play("punch", -10.0)
-			g.effects.star(p.pos2)
+			g.effects.star(p.pos2, g._ground_at(p.pos2))
 		"caught":
 			g.hud.toast("Pris ! %s" % ("Le garde reprend ses %d g de truffes." % e.grams if e.grams > 0 else "Le garde a appelé la police."), 3.5)
 			g.sound.play("punch", -12.0)
@@ -207,7 +207,7 @@ func _truffle_event(e: Dictionary) -> void:
 func strike(from: Vector2, facing: float, traces: Array) -> void:
 	if truffles.strike(from, facing, traces):
 		g.city_audio.play("whine", -6.0)
-		g.effects.star(truffles.dog.pos)
+		g.effects.star(truffles.dog.pos, g._ground_at(truffles.dog.pos))
 
 
 ## Le joueur a été arrêté ou assommé.

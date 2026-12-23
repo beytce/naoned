@@ -476,6 +476,9 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_obox(c, 1.4, 0.5, rot, "garden"))
 		"pot":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.22, "tag": "garden"})
+		"piece":
+			if float(p.get("r", 0.0)) > 0.0:
+				out.append({"kind": "circle", "x": c.x, "y": c.y, "r": float(p.r), "tag": "garden"})
 		"laundry", "veg_row":
 			if p.type == "laundry":
 				out.append(_obox(c, float(p.get("size", 3.0)), 0.4, rot, "garden"))

@@ -12,7 +12,8 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 15
+const VERSION := 16
+const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
@@ -188,6 +189,7 @@ func run() -> void:
 	_street_furniture()
 	_sidewalk_extras()
 	_parking()
+	_compositions()
 	_clear_the_way()
 
 
@@ -752,6 +754,22 @@ func _walk_segments() -> void:
 					_segment_grid[key] = []
 				_segment_grid[key].append(_segments.size())
 		_segments.append(PackedVector2Array([pa, pb]))
+
+
+## Petites scènes composées à la main (data/compositions.gd) ; leur place est débarrassée de ce que le hasard
+## y avait mis, et _clear_the_way enlève ensuite ce qui gênerait un passant.
+func _compositions() -> void:
+	for scene: Dictionary in COMPOSITIONS.SCENES:
+		for p: Dictionary in scene.props:
+			var at := Vector2(p.x, p.y)
+			if not _areas.any(func(a: Rect2) -> bool: return a.has_point(at)):
+				continue
+			zone.props = zone.props.filter(func(o: Dictionary) -> bool:
+				return o.has("scene") or not o.get("generated", false) or not o.has("x") or Vector2(o.x, o.y).distance_to(at) > 1.1)
+			var add := p.duplicate()
+			add.generated = true
+			add.scene = scene.id
+			zone.props.append(add)
 
 
 ## Dernier passage : rien de généré (plante, clôture, scooter…) ne barre un chemin de passant, la porte

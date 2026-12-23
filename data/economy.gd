@@ -82,7 +82,8 @@ const LINES := {
 ## quand l'objet géant de l'enseigne est à gauche ; un pas en avant de la façade, sinon le store la cache.
 static func sign_offset(door: Dictionary) -> Vector2:
 	var s := -1.0 if float(door.at) <= 0.55 else 1.0
-	return Vector2(s * (float(door.get("width", 1.4)) / 2.0 + 1.3), 1.75)
+	# (Deux mètres à côté de la porte : elle ne cache pas l'entrée.)
+	return Vector2(s * (float(door.get("width", 1.4)) / 2.0 + 2.0), 1.75)
 
 
 static func level_cost(id: String, level: int) -> int:
