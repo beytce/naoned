@@ -26,6 +26,11 @@ var _kick := 0.0
 var _kick_deg := 0.0
 ## Rechargement en cours : avancement de 0 à 1 (négatif : non).
 var reload := -1.0
+## Écarte l'arme du corps, quelle que soit la pose (étape 40).
+var _clear: WeaponClear
+## La main revient de la ceinture ou du dos avec l'arme : où, et combien il en reste (1 → 0).
+var _from := ["", 0.0]
+var _long_l := false
 
 ## — Mains tendues vers un point du monde —
 var goal_l := Vector3.INF
@@ -63,7 +68,11 @@ func _init(model: CharacterModel) -> void:
 ## Rien en cours : la figurine peut s'en passer.
 func idle() -> bool:
 	return _say_t < 0.0 and _bye < 0.0 and calling <= 0.0 and raised <= 0.0 and cuffed <= 0.0 and _grab_l <= 0.0 \
-		and _grab_r <= 0.0 and goal_l == Vector3.INF and goal_r == Vector3.INF and not listening
+		and _grab_r <= 0.0 and goal_l == Vector3.INF and goal_r == Vector3.INF and not listening and not m.handy and not striking()
+
+
+func striking() -> bool:
+	return not _blow.is_empty() or _punched
 
 
 ## Mains libres, rien en route (étape 40) : ni arme qu'on sort ou qu'on recharge, ni porte, ni parole.
@@ -217,15 +226,15 @@ func _sweep() -> void:
 			_body_in(lerpf(-0.75, 0.6, go) * on, -0.08 * _hit, 0.07)
 			_blade = Vector3(cos(turn), lerpf(0.55, 0.1, minf(1.0, go * 1.6)) + 0.35 * smoothstep(0.6, 1.0, go), sin(turn))
 			var h := turn * 0.5
-			var grip := Vector3(0.06 + 0.25 * cos(h), 0.62, 0.27 * sin(h) + 0.02)
+			var grip := Vector3(0.1 + 0.2 * cos(h), 0.6, 0.29 * sin(h) + 0.03)
 			reach(true, grip, on, Vector3(-0.4, -1.0, 0.5))
-			reach(false, grip - _blade.normalized() * 0.05 + Vector3(0, -0.02, 0), on, Vector3(-0.4, -1.0, -0.5))
 		"wrench":
-			var turn := lerpf(2.3, -0.75, go)
+			# De haut en bas, en passant à côté de sa grosse tête : de l'épaule droite vers le genou gauche.
+			var turn := lerpf(2.1, -0.75, go)
 			_body_in(lerpf(-0.4, 0.45, go) * on, 0.16 * _wind - 0.22 * _hit, 0.06)
-			_blade = Vector3(cos(turn), sin(turn), 0.12)
-			var h := lerpf(1.7, -0.35, go)
-			reach(true, Vector3(0.05 + 0.28 * cos(h), 0.66 + 0.27 * sin(h), 0.2 - 0.12 * go), on, Vector3(-0.2, -0.4, 1.0))
+			_blade = Vector3(cos(turn), sin(turn), lerpf(0.75, -0.3, go))
+			var h := lerpf(1.35, -0.35, go)
+			reach(true, Vector3(0.05 + 0.27 * cos(h), 0.62 + 0.2 * sin(h), lerpf(0.4, 0.06, go)), on, Vector3(-0.2, -0.4, 1.0))
 			reach(false, Vector3(0.18, 0.6, -0.17), on * 0.8, Vector3(-0.3, -1.0, -0.8))
 		_:
 			# Couteau : une entaille rapide, d'en haut à droite vers la gauche.
@@ -355,25 +364,74 @@ func _dress() -> void:
 			continue
 		var n := Node3D.new()
 		m.body.add_child(n)
-		var gun: bool = id in CharacterModel.GUNS and id != "pepper"
-		if p == "hip":
-			n.position = Vector3(0.015, CharacterModel.HIP.y + 0.05, 0.158 * CharacterModel.STOUT)
-			# Canon ou lame vers le bas, contre la cuisse.
-			n.rotation = Vector3(-0.12, 0, -PI / 2.0 if gun else 0.0)
-			n.scale = Vector3.ONE * 0.85
-		else:
-			var deep := -0.3 if m._look.has("backpack") else -0.165
-			if gun:
-				var up := Vector3(0.0, 0.86, 0.51)
-				var out := Vector3(-1, 0, 0)
-				n.transform = Transform3D(Basis(up, out, up.cross(out)), Vector3(deep, 0.5, -0.03))
-			else:
-				n.position = Vector3(deep, 0.86, 0.17)
-				n.rotation = Vector3(0.55, 0, 0)
-		if p == "back" and gun:
-			n.scale = Vector3.ONE * 0.74
+		n.transform = _slots_place(p, id)
 		m._weapon_mesh(n, id)
 		_slots[p] = n
+
+
+var _places := {}
+
+
+func _slots_place(p: String, id: String) -> Transform3D:
+	var key := p + ("+" if id in CharacterModel.GUNS and id != "pepper" else "-")
+	if not _places.has(key):
+		_places[key] = _slot_place(p, id)
+	return _places[key]
+
+
+## Où se range une arme (repère du corps), mesuré sur ce qu'il porte : contre la hanche, un peu en arrière, canon ou
+## lame vers le bas ; ou en travers du dos, sous la tête, la poignée du côté de la main droite.
+func _slot_place(p: String, id: String) -> Transform3D:
+	var gun: bool = id in CharacterModel.GUNS and id != "pepper"
+	if p == "hip":
+		# À plat contre la hanche, derrière le bras qui balance.
+		var out := Vector3(-0.72, 0, 0.694)
+		var side := Vector3(0.694, 0, 0.72)
+		var top := CharacterModel.HIP.y + 0.085
+		var far := _skin(func(q: Vector3) -> bool: return absf(q.dot(side)) < 0.05 and q.y > top - 0.22 and q.y < top + 0.05, out) + 0.036
+		var turn := Basis(side, Vector3.UP, side.cross(Vector3.UP))
+		return Transform3D(turn * Basis(Vector3(0, 0, 1), -PI / 2.0 if gun else 0.0), out * far + Vector3(0, top, 0))
+	# La sangle descend de l'épaule droite vers la hanche gauche.
+	var along := Vector3(0, -0.46, -0.888)
+	var grip := Vector3(0, 0.69, 0.27)
+	var length := 0.76
+	var deep := _skin(func(q: Vector3) -> bool:
+		var t := clampf(Vector2(q.y - grip.y, q.z - grip.z).dot(Vector2(along.y, along.z)), -0.2, length)
+		return Vector2(q.y - grip.y - along.y * t, q.z - grip.z - along.z * t).length() < 0.075, Vector3(-1, 0, 0))
+	grip.x = -deep - 0.045
+	if gun:
+		return Transform3D(Basis(along, Vector3(0, 0.888, -0.46), Vector3(1, 0, 0)), grip)
+	grip.x -= 0.03
+	return Transform3D(Basis(Vector3(1, 0, 0), -along, Vector3(1, 0, 0).cross(-along)), grip)
+
+
+## Demi-largeur de sa tenue aux hanches (manteau, robe).
+func _girth() -> float:
+	if not _places.has("girth"):
+		_places["girth"] = Transform3D(Basis(), Vector3(0, 0, _skin(func(q: Vector3) -> bool: return q.y > 0.3 and q.y < 0.5, Vector3(0, 0, 1))))
+	return _places["girth"].origin.z
+
+
+## Jusqu'où va son vêtement (ou son sac) dans une direction, là où ce filtre le demande.
+func _skin(near: Callable, way: Vector3) -> float:
+	var most := 0.0
+	for c in m.body.get_children():
+		if c is MeshInstance3D and c != m.tails:
+			var mi: MeshInstance3D = c
+			most = maxf(most, _reach_of(mi.mesh, mi.transform, near, way))
+	if m._locks and way.x < 0.0:
+		# Les cheveux longs tombent dans le dos.
+		most = maxf(most, _reach_of(m._locks.mesh, Transform3D(Basis.from_scale(m.head.scale), m.head.position) * m._locks.transform, near, way))
+	return most
+
+
+static func _reach_of(mesh: Mesh, xf: Transform3D, near: Callable, way: Vector3) -> float:
+	var most := 0.0
+	for v: Vector3 in CharacterModel.points_of(mesh):
+		var q := xf * v
+		if q.dot(way) > most and near.call(q):
+			most = q.dot(way)
+	return most
 
 
 ## Les armes possédées ont changé (achat, confiscation).
@@ -419,20 +477,27 @@ static func _to(n: Node3D, r: Vector3, k: float) -> void:
 
 ## La main va à la ceinture, ou derrière l'épaule.
 func _hand_to(p: String, k: float) -> void:
+	_from = [p, k]
 	if p == "hip":
-		reach(true, Vector3(0.03, CharacterModel.HIP.y + 0.08, 0.25), k, Vector3(-1, 0.1, 0.5))
+		var there := _slots_place(p, m.weapon if m.weapon != "fists" else want).origin
+		var way := Vector3(0.03, 0.46, _girth() + 0.1).lerp(there, smoothstep(0.45, 1.0, k))
+		reach(true, way, smoothstep(0.0, 0.45, k), Vector3(-1, 0.1, 0.8))
 	elif p == "back":
-		_to(m.arm_r, Vector3(-0.42, 0, 2.75), k)
-		_to(m.fore_r, Vector3(0, 0, 1.75), k)
-		m.body.rotation.y += 0.14 * k
+		# Par le côté : devant, puis au large de l'épaule, puis derrière.
+		var way := Vector3(0.02, 0.64, 0.46).lerp(Vector3(-0.2, 0.7, 0.33), smoothstep(0.5, 1.0, k))
+		reach(true, way, smoothstep(0.0, 0.5, k), Vector3(-0.2, -0.5, 1.0))
+		m.body.rotation.y -= 0.18 * k
 
 
 ## Avant le lissage des articulations.
 func joints(delta: float) -> void:
-	var hero := m.supple
-	if hero:
+	_from = ["", 0.0]
+	if _long_l:
+		_long_l = false
+		m.arm_l.scale = Vector3.ONE
+	if m.supple or m.handy:
 		_armed(delta)
-		_step_blow(delta)
+	_step_blow(delta)
 	_grab_l = move_toward(_grab_l, 0.0 if goal_l == Vector3.INF else 1.0, delta * (12.0 if goal_l != Vector3.INF else 6.0))
 	_grab_r = move_toward(_grab_r, 0.0 if goal_r == Vector3.INF else 1.0, delta * (12.0 if goal_r != Vector3.INF else 6.0))
 	if goal_l != Vector3.INF:
@@ -489,7 +554,12 @@ func _armed(delta: float) -> void:
 	var up := gun and (aiming or m.aim > 0.0) and reload < 0.0
 	_aim = move_toward(_aim, 1.0 if up else 0.0, delta / (DATA.AIM_UP if up else DATA.AIM_DOWN))
 	_kick = maxf(0.0, _kick - delta / DATA.RECOIL_BACK)
-	if m.airborne or m.roll > 0.0 or m.swim > 0.01:
+	if m.swim > 0.01:
+		return
+	if m.roll > 0.0 or m.life and m.life.lying > 0.0 or m.pivot.rotation.z > 0.3:
+		# En boule ou à terre : l'arme part sur le côté, loin de lui.
+		if m.weapon != "fists" and m.roll > 0.0:
+			reach(true, Vector3(0.06, 0.56, SIDE + 0.17), 1.0, Vector3(-0.4, -1.0, 0.4))
 		return
 	var hand := _swap(delta)
 	if m.swing > 0.0 or m.pose != "":
@@ -497,24 +567,19 @@ func _armed(delta: float) -> void:
 	var carry: String = DATA.CARRY.get(m.weapon, "one" if m.weapon != "fists" else "")
 	var step := sin(m.phase) * minf(1.0, m._pace / 3.0)
 	var aim := smoothstep(0.0, 1.0, _aim)
+	var back := deg_to_rad(_kick_deg) * _kick * _kick
 	match carry:
 		"one":
-			_to(m.arm_r, Vector3(-0.14, 0, 0.18 + step * 0.16), 1.0 - aim)
-			_to(m.fore_r, Vector3(0, 0, 1.05), 1.0 - aim)
+			reach(true, Vector3(0.18 + step * 0.035, 0.47, maxf(SIDE, _girth() + 0.02)), 1.0 - aim, Vector3(-0.7, -0.9, 0.7))
 		"shoulder":
-			_to(m.arm_r, Vector3(-0.3, 0, 0.42 + step * 0.06), 1.0)
-			_to(m.fore_r, Vector3(0, 0, 1.95), 1.0)
+			reach(true, Vector3(0.17, 0.6 + step * 0.008, SIDE + 0.01), 1.0, Vector3(-0.2, -1.0, 0.7))
 		"two":
-			reach(true, Vector3(0.1, 0.45 + step * 0.012, 0.17), 1.0 - aim)
-			reach(false, _along(0.3, false), 1.0 - aim)
+			# De profil : épaule gauche en avant, crosse contre l'épaule droite, sous le menton.
+			m.body.rotation.y -= 0.5 * aim
+			m.head.rotation.y += 0.46 * aim
+			reach(true, Vector3(0.25, 0.48 + step * 0.01, 0.16).lerp(Vector3(0.27 - back * 0.2, 0.62, 0.1), aim), 1.0, Vector3(-0.4, -0.8, 1.0))
 	if gun and aim > 0.0:
-		var back := deg_to_rad(_kick_deg) * _kick * _kick
-		if carry == "two":
-			reach(true, Vector3(0.17 - back * 0.25, 0.70, 0.13), aim)
-			reach(false, _along(0.3, true), aim)
-			m.body.rotation.y += 0.22 * aim
-			m.head.rotation.y -= 0.2 * aim
-		else:
+		if carry != "two":
 			# Épaule en avant, bras presque tendu : on voit d'un coup ce qu'il vise.
 			_to(m.arm_r, Vector3(0.1, 0, 1.5 + back), aim)
 			_to(m.fore_r, Vector3(0, 0, 0.08 + back * 0.6), aim)
@@ -524,30 +589,21 @@ func _armed(delta: float) -> void:
 			_to(m.arm_l, Vector3(0.12, 0, -0.25), aim * 0.8)
 		m.body.rotation.z += back * 0.35 * aim
 	if reload >= 0.0:
-		_reload_pose(carry == "two")
+		_reload_pose()
 	if hand[0] != "":
 		_hand_to(hand[0], hand[1])
 
 
-## Le point du canon où se pose la main gauche.
-func _along(at: float, aimed: bool) -> Vector3:
-	var grip := Vector3(0.17, 0.70, 0.13) if aimed else Vector3(0.1, 0.45, 0.17)
-	return grip + _barrel(aimed) * at * (0.7 if m.weapon == "smg" else 1.0) + Vector3(0, -0.03, 0)
+## Main d'une arme qui pend, juste à côté du blouson (z).
+const SIDE := 0.31
+## Où pointe une arme portée (repère du corps) : canon vers le bas, outil vers le haut, batte sur l'épaule, fusil en travers.
+const REST := {"gun": Vector3(0.86, -0.46, 0.2), "tool": Vector3(0.88, 0.42, 0.2), "shoulder": Vector3(-0.6, 0.55, 0.46), "two": Vector3(0.1, 0.56, -0.8)}
 
 
-static func _barrel(aimed: bool) -> Vector3:
-	return Vector3(0.98, 0.0, -0.18).normalized() if aimed else Vector3(0.42, 0.5, -0.76).normalized()
-
-
-## Il baisse l'arme devant lui, la main gauche va chercher de quoi la remplir, et la remet.
-func _reload_pose(two: bool) -> void:
+## Il baisse l'arme devant lui ; la main gauche va chercher de quoi la remplir, et la remet (voir lay).
+func _reload_pose() -> void:
 	var k := smoothstep(0.0, 0.12, reload) * (1.0 - smoothstep(0.85, 1.0, reload))
-	reach(true, Vector3(0.2, 0.5, 0.1), k)
-	var way := smoothstep(0.12, 0.38, reload) - smoothstep(0.45, 0.66, reload)
-	var under := Vector3(0.24, 0.44, 0.05) + (Vector3(0.1, 0.03, -0.06) if two else Vector3.ZERO)
-	var belt := Vector3(0.06, CharacterModel.HIP.y + 0.04, -0.2)
-	var tap := sin(clampf((reload - 0.66) / 0.14, 0.0, 1.0) * PI) * 0.05
-	reach(false, under.lerp(belt, way) + Vector3(0, -tap, 0), k)
+	reach(true, Vector3(0.27, 0.5, 0.13), k)
 	m.head.rotation.z -= 0.24 * k
 	m.head.rotation.y += 0.08 * k
 
@@ -647,45 +703,126 @@ func _cuff_mesh() -> Node3D:
 	return n
 
 
-## Après le lissage : l'arme se tient droite dans la main, quelle que soit la pose du bras.
+## Après le lissage : l'arme se tient droite dans la main, quelle que soit la pose du bras, et ne traverse jamais le corps.
 func lay() -> void:
-	if m._held == null or m.weapon == "fists":
+	if m._held == null or m.weapon == "fists" or m.swim > 0.01:
 		return
-	if not m.supple:
-		return
-	var gun := m.weapon in CharacterModel.GUNS
+	var id := m.weapon
+	var gun := id in CharacterModel.GUNS and id != "pepper"
+	var carry: String = DATA.CARRY.get(id, "one")
 	var aim := smoothstep(0.0, 1.0, _aim)
-	var arm := (m.arm_r.basis * m.fore_r.basis).orthonormalized()
+	# Droit devant lui, même quand le buste tourne ou se penche.
+	var ahead := m.body.transform.basis.orthonormalized().inverse() * Vector3.RIGHT.rotated(Vector3(0, 0, 1), deg_to_rad(_kick_deg) * _kick * 1.3)
+	var b: Basis
+	if gun:
+		var low: Vector3 = REST.two if carry == "two" else REST.gun
+		b = _aimed_basis(low.normalized().slerp(ahead, aim))
+	else:
+		b = _pointing(REST[carry] if carry == "shoulder" else REST.tool)
 	if m.swing > 0.0 and not gun:
 		# L'arme prolonge le geste ; elle rejoint sa place à la fin du retour.
-		var y := -_blade.normalized()
-		var x := y.cross(Vector3.UP).cross(y).normalized()
-		m._held.basis = m._held.basis.orthonormalized().slerp((arm.inverse() * Basis(x, y, x.cross(y))).orthonormalized(), clampf((_wind + _hit) * 1.4, 0.35, 1.0))
-		return
-	if m.swing > 0.0 or m.roll > 0.0 or m.airborne:
-		m._held.rotation = Vector3.ZERO if not gun else Vector3(0, 0, -(m.arm_r.rotation.z + m.fore_r.rotation.z))
-		return
-	var want_basis: Basis
-	match String(DATA.CARRY.get(m.weapon, "one")):
-		"shoulder":
-			# Posée sur l'épaule, la tête de la batte vers l'arrière et vers le haut.
-			want_basis = Basis(Vector3(0, 0, 1), 4.05) * Basis(Vector3(1, 0, 0), 0.22)
-		"two":
-			var rest := _aimed_basis(_barrel(false))
-			want_basis = rest.slerp(_aimed_basis(_barrel(true)), aim)
-		_:
-			if gun:
-				var low := Basis(Vector3(0, 0, 1), -0.5)
-				var level := Basis(Vector3(0, 1, 0), -0.24) * Basis(Vector3(0, 0, 1), deg_to_rad(_kick_deg) * _kick * 1.3 - m.body.rotation.z)
-				want_basis = low.slerp(level, aim)
-			else:
-				want_basis = Basis(Vector3(0, 0, 1), 1.95 if m.weapon == "wrench" else 1.5)
+		b = b.slerp(_pointing(_blade), clampf((_wind + _hit) * 1.4, 0.0, 1.0))
+	elif m.roll > 0.0 or m.life and m.life.lying > 0.0 or m.pivot.rotation.z > 0.3:
+		# En boule : loin sur le côté. À terre : le long de la tête, à bout de bras.
+		var out := Vector3(0.05, 0.12, 1.0) if m.roll > 0.0 else Vector3(0.15, 1.0, 0.3) if gun else Vector3(0.1, 0.55, 0.85)
+		b = _aimed_basis(out) if gun else _pointing(out)
 	if reload >= 0.0 and gun:
 		var k := smoothstep(0.0, 0.12, reload) * (1.0 - smoothstep(0.85, 1.0, reload))
-		want_basis = want_basis.orthonormalized().slerp(Basis(Vector3(0, 0, 1), 0.65) * Basis(Vector3(1, 0, 0), -0.4), k)
-	m._held.basis = (arm.inverse() * want_basis).orthonormalized()
+		b = b.slerp(_aimed_basis(Vector3(0.8, 0.42, -0.42).normalized()) * Basis(Vector3(1, 0, 0), -0.4), k)
+	var grip := _grip()
+	if _from[1] > 0.0:
+		# Elle quitte sa place telle qu'elle y était rangée.
+		var there := _slots_place(_from[0], id).basis.orthonormalized()
+		if _from[0] == "back":
+			# Dressée le temps de passer à côté de l'épaule.
+			var up := Vector3(0.1, 0.9, 0.5)
+			b = b.slerp(_aimed_basis(up) if gun else _pointing(up), smoothstep(0.0, 0.5, _from[1])).slerp(there, smoothstep(0.5, 1.0, _from[1]))
+		else:
+			b = b.slerp(there, smoothstep(0.0, 1.0, _from[1]))
+	if _clear == null:
+		_clear = WeaponClear.new(m)
+	var free := _clear.clear(id, grip, b.orthonormalized(), 0.24 if _from[1] > 0.0 else 0.15)
+	if _clear.left_in > 0.02 and m.life and m.life.lying > 0.0:
+		# Il tombe ou se relève : on prend le côté le plus dégagé.
+		var limb := (m.arm_r.basis * m.fore_r.basis).orthonormalized()
+		var best := _clear.left_in
+		for way: Vector3 in [limb.x, -limb.y, limb.z, -limb.x, Vector3(0.2, 0.2, 1.0), Vector3(1.0, 0.3, 0.5)]:
+			var other := _clear.clear(id, grip, _aimed_basis(way) if gun else _pointing(way), 0.15)
+			if _clear.left_in < best:
+				best = _clear.left_in
+				free = other
+	var arm_was := m.arm_r.scale
+	if free.origin.distance_to(grip) > 0.002:
+		reach(true, free.origin - _palm(), 1.0, _elbow_way())
+		m.arm_r.scale = arm_was
+	m._held.basis = ((m.arm_r.basis * m.fore_r.basis).orthonormalized().inverse() * free.basis).orthonormalized()
+	_left_hand(id, carry, gun, aim)
+
+
+## La paume n'est pas tout à fait au bout de l'avant-bras.
+func _palm() -> Vector3:
+	return (m.arm_r.basis * m.fore_r.basis).orthonormalized() * Vector3(CharacterModel.HAND.x, 0, 0)
+
+
+## Où est la main droite (repère du corps).
+func _grip() -> Vector3:
+	return m.arm_r.transform * (m.fore_r.transform * CharacterModel.HAND)
+
+
+## De quel côté est son coude en ce moment : on le garde quand la main se décale.
+func _elbow_way() -> Vector3:
+	var elbow := m.arm_r.transform * m.fore_r.position
+	return elbow - (m.arm_r.position + _grip()) * 0.5
+
+
+## La main gauche tient l'arme longue, ou apporte de quoi la recharger : elle suit l'arme, où qu'elle soit.
+func _left_hand(id: String, carry: String, gun: bool, aim: float) -> void:
+	if m.life and m.life.lying > 0.0 or m.roll > 0.0 or _grab_l > 0.0:
+		return
+	var held := m.arm_r.transform * (m.fore_r.transform * m._held.transform)
+	var out := 1.0 - smoothstep(0.0, 0.5, float(_from[1]))
+	if reload >= 0.0 and gun:
+		var k := smoothstep(0.0, 0.12, reload) * (1.0 - smoothstep(0.85, 1.0, reload))
+		var way := smoothstep(0.12, 0.38, reload) - smoothstep(0.45, 0.66, reload)
+		var tap := sin(clampf((reload - 0.66) / 0.14, 0.0, 1.0) * PI) * 0.05
+		var under := held * Vector3(0.1 if carry == "two" else 0.0, -0.14, 0)
+		var belt := Vector3(0.1, CharacterModel.HIP.y + 0.06, -0.31)
+		reach(false, under.lerp(belt, way) + Vector3(0, -tap, 0), k)
+		if carry == "two":
+			_hold_left(held * Vector3(FORE_END[id], -0.05, 0), 1.0 - k)
+		return
+	if carry == "two":
+		_hold_left(held * Vector3(FORE_END[id], -0.05, 0), out)
+	elif id == "bat" and m.swing > 0.0:
+		# Les deux mains sur le manche.
+		_hold_left(held * Vector3(0, -0.11, 0), clampf((_wind + _hit) * 1.4, 0.0, 1.0) * out)
+
+
+## Où la main gauche tient une arme longue (le long du canon).
+const FORE_END := {"smg": 0.17, "shotgun": 0.25, "sniper": 0.24}
+
+
+## Bras courts : il s'étire un peu s'il le faut, la main ne lâche pas l'arme.
+func _hold_left(at: Vector3, k: float) -> void:
+	if k <= 0.0:
+		return
+	var far := (at - m.arm_l.position).length() / (CharacterModel.UPPER + CharacterModel.FORE - 0.01)
+	if far > 1.0:
+		m.arm_l.scale = Vector3.ONE * lerpf(1.0, minf(far, 1.45), k)
+		_long_l = true
+	reach(false, at, k, Vector3(-0.2, -1.0, -0.6))
+
+
+## Batte, clé, lame : l'arme pend sous la main (-y) ; ici elle pointe vers `to`.
+static func _pointing(to: Vector3) -> Basis:
+	var y := -to.normalized()
+	var x := y.cross(Vector3.UP).cross(y)
+	x = x.normalized() if x.length() > 0.01 else Vector3.RIGHT
+	return Basis(x, y, x.cross(y))
 
 
 static func _aimed_basis(barrel: Vector3) -> Basis:
-	var z := barrel.cross(Vector3.UP).normalized()
+	barrel = barrel.normalized()
+	var z := barrel.cross(Vector3.UP)
+	z = z.normalized() if z.length() > 0.01 else Vector3(0, 0, 1)
 	return Basis(barrel, z.cross(barrel).normalized(), z)

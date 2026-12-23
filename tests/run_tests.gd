@@ -5,6 +5,7 @@ extends SceneTree
 ## La ville entière (tous les quartiers) : les tests vérifient la carte assemblée.
 var ZONE: Dictionary = preload("res://data/city.gd").MAP
 const RULES := preload("res://data/rules.gd")
+const BodyProbe := preload("res://tools/preview/body_probe.gd")
 
 var _failures := 0
 var _count := 0
@@ -118,6 +119,7 @@ const GROUPS := [
 	["Météo", "weather"],
 	["Boutiques vivantes", "shop_life"],
 	["Le héros", "hero"],
+	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
 	["La ligne de bus", "bus"],
@@ -2147,6 +2149,102 @@ func _test_gestures() -> void:
 
 
 ## Étape 40 : la figurine du héros, ses coups, sa posture, tomber et se relever, son foulard.
+## Les armes contre le corps, pose après pose (la planche complète : tools/preview/weapon_lab.gd).
+func _test_weapons_held() -> void:
+	var worst := func(m: CharacterModel, body: Array, id: String, most: Dictionary) -> void:
+		if m._held == null or m.weapon != id:
+			return
+		var c: Dictionary = BodyProbe.crossing(m, body, m._held, id, true)
+		for part: String in c:
+			if c[part] > most.get("cm", 0.0):
+				most.cm = c[part]
+				most.part = part
+	var says := func(most: Dictionary) -> String:
+		return "%.1f cm%s" % [most.get("cm", 0.0), " dans : " + String(most.part) if most.has("part") else ""]
+	# Le héros : au repos, en marche, en courant, en visant ou en frappant, puis en la rangeant.
+	var m := CharacterModel.new(Player.LOOK)
+	m.supple = true
+	root.add_child(m)
+	m.vital().calm = false
+	for i in 20:
+		m.animate(0.0, 0.0167)
+	var body := BodyProbe.parts(m)
+	for id: String in ["bat", "wrench", "knife", "pistol", "revolver", "smg", "shotgun", "sniper"]:
+		var a := m.gestures()
+		a.set_owned(["fists", id])
+		var most := {}
+		m.set_weapon(id)
+		for i in 150:
+			m.animate(0.0 if i < 70 else 6.4 if i < 110 else 9.4, 0.0167)
+			if i % 4 == 0:
+				worst.call(m, body, id, most)
+		check(most.get("cm", 0.0) <= 4.0, "%s : sortie et portée sans traverser le corps (%s)" % [id, says.call(most)])
+		most = {}
+		if id in CharacterModel.GUNS:
+			a.aiming = true
+			for i in 60:
+				if i == 40:
+					a.kick(id)
+				m.animate(0.0 if i < 30 else 5.0, 0.0167)
+				if i % 3 == 0:
+					worst.call(m, body, id, most)
+			a.aiming = false
+		else:
+			m.attack("melee", false, INF)
+			for i in 44:
+				m.animate(0.0, 0.0167)
+				worst.call(m, body, id, most)
+		check(most.get("cm", 0.0) <= 6.0, "%s : %s sans traverser le corps (%s)" % [id, "viser" if id in CharacterModel.GUNS else "frapper", says.call(most)])
+		for i in 30:
+			m.animate(0.0, 0.0167)
+		m.set_weapon("fists")
+		for i in 40:
+			m.animate(0.0, 0.0167)
+		if FigureActs.place_of(id) != "":
+			most = {}
+			for p: String in a._slots:
+				if a._slot_ids[p] == id:
+					for i in 60:
+						m.animate(0.0 if i < 20 else 6.4, 0.0167)
+						if i % 6 == 0:
+							var c: Dictionary = BodyProbe.crossing(m, body, a._slots[p], id, false)
+							for part: String in c:
+								if c[part] > most.get("cm", 0.0):
+									most.cm = c[part]
+									most.part = part
+			check(most.get("cm", 0.0) <= 4.0, "%s : rangée sans traverser le corps (%s)" % [id, says.call(most)])
+	m.free()
+	# Agents et bandes : les mêmes gestes, ils sortent leur arme au lieu de l'avoir d'un coup en main.
+	for one: Array in [["officer", "pistol"], ["officer", "taser"], ["member", "bat"], ["member", "knife"]]:
+		var r := RandomNumberGenerator.new()
+		r.seed = 5
+		var look: Dictionary = Npc.LOOKS.officer(3, NpcManager.POLICE_LOOK) if one[0] == "officer" else Npc.LOOKS.member(r, ZONE.gangs.filter(func(g: Dictionary) -> bool: return g.id == "lapins")[0].look)
+		var n := CharacterModel.new(look)
+		root.add_child(n)
+		for i in 20:
+			n.animate(0.0, 0.0167)
+		var solid := BodyProbe.parts(n)
+		var most := {}
+		n.set_weapon(one[1])
+		var out := 0.0
+		while (n._held == null or n.weapon != one[1]) and out < 1.0:
+			n.animate(0.0, 0.0167)
+			out += 0.0167
+		check(out > 0.03 and out <= 0.25, "%s : l'arme sort d'un geste (%.2f s)" % [one[1], out])
+		for i in 90:
+			if i == 50:
+				n.attack("gun" if one[1] in CharacterModel.GUNS else "melee")
+			n.animate(0.0 if i < 30 else 4.0, 0.0167)
+			if i % 3 == 0:
+				worst.call(n, solid, one[1], most)
+		check(most.get("cm", 0.0) <= 6.0, "%s dans une autre main : rien ne traverse le corps (%s)" % [one[1], says.call(most)])
+		n.set_weapon("")
+		for i in 40:
+			n.animate(0.0, 0.0167)
+		check(n._held == null or n.weapon == "fists", "%s : rangée quand il renonce" % one[1])
+		n.free()
+
+
 func _test_hero() -> void:
 	const G := preload("res://data/gestures.gd")
 	const WEAPONS := preload("res://data/weapons.gd").WEAPONS

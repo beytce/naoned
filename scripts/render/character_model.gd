@@ -468,7 +468,19 @@ func _merge(names: Array, colors: Dictionary, kinds: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := MeshLod.build(arrays, parts)
+	mesh.set_meta("made_of", names.duplicate())
 	return mesh
+
+
+## Les points d'une de ses pièces, sans rien demander à la carte graphique (elle ferait attendre toute l'image).
+static func points_of(mesh: Mesh) -> PackedVector3Array:
+	if not mesh.has_meta("made_of"):
+		return mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var all := PackedVector3Array()
+	for n: String in mesh.get_meta("made_of"):
+		for part: Dictionary in PlantKit.parts(n):
+			all.append_array(part.arrays[Mesh.ARRAY_VERTEX])
+	return all
 
 
 func _material() -> ShaderMaterial:
@@ -573,18 +585,24 @@ func set_gaze(to: Vector2) -> void:
 		_face.set_instance_shader_parameter("sway", Vector4(to.x, to.y, 0, 3))
 
 
-## Change l'objet tenu en main. Le héros le sort et le range (FigureActs) ; les autres l'ont aussitôt.
+## Il a déjà eu une arme : FigureActs la sort, la porte et la range, comme pour le héros.
+var handy := false
+
+
+## Change l'objet tenu en main : on le sort et on le range d'un geste (FigureActs).
 func set_weapon(id: String) -> void:
-	if supple:
+	if id == "":
+		id = "fists"
+	if not supple and not handy:
+		if id == "fists":
+			return
+		handy = true
+	if supple or handy:
 		gestures().want = id
-		if _held == null:
+		if _held == null and supple:
 			acts.ready_now()
 			if _held == null:
 				_hold(id)
-		return
-	if id == weapon and _held != null:
-		return
-	_hold(id)
 
 
 func _hold(id: String) -> void:
@@ -608,13 +626,14 @@ func _weapon_mesh(parent: Node3D, id: String) -> void:
 ## Lance l'animation d'attaque. kind : "melee", "stun" ou "gun".
 func attack(kind: String, heavy := false, away := INF) -> void:
 	_swing_kind = kind
-	if kind == "melee" and supple:
+	if kind == "melee":
 		gestures().strike(weapon, heavy, away)
-	elif kind == "melee":
-		swing = 1.0
 	else:
 		aim = 0.7
 		if acts:
+			if not acts.in_hand():
+				# Il tire avant d'avoir fini de la sortir.
+				acts.ready_now()
 			acts.kick(weapon)
 
 
@@ -843,6 +862,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if supple and delta > 0.0:
 		_pace = lerpf(_pace, speed, 1.0 - exp(-30.0 * delta))
 		speed = _pace
+	elif not supple:
+		_pace = speed
 	var moving := minf(1.0, speed / 1.6)
 	var run := smoothstep(7.0, 9.2, speed) if supple else smoothstep(2.6, 5.5, speed)
 	# Le joueur trottine : cinq pas par seconde en marchant, six en courant (mesuré sur la vidéo).
@@ -982,16 +1003,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		head.rotation = Vector3(0, 0.0, -0.28)
 	# Coups et visée par-dessus la marche
 	var gun := weapon in GUNS
-	if swing > 0 and not supple:
-		swing = maxf(0.0, swing - delta * 4.0)
-		# Bras armé en arrière, puis détente vers l'avant avec tout le buste.
-		var t := minf(1.0, (1.0 - swing) * 1.6)
-		arm_r.rotation = Vector3(-0.5 * swing, 0, lerpf(-1.0, 1.75, t))
-		fore_r.rotation = Vector3(0, 0, lerpf(1.7, 0.12, t))
-		arm_l.rotation.z = lerpf(0.9, -0.3, t)
-		fore_l.rotation.z = 1.5
-		body.rotation.y += lerpf(-0.45, 0.4, t) * minf(1.0, swing * 3.0)
-	elif aim > 0:
+	if aim > 0:
 		aim = maxf(0.0, aim - delta)
 		arm_r.rotation = Vector3(0.12, 0, 1.52)
 		fore_r.rotation = Vector3(0, 0, 0.05)
@@ -1041,8 +1053,11 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if life:
 		life.over(delta, speed)
 	_drift(delta)
-	if supple:
+	if supple or handy or acts and acts.striking():
 		_settle(delta, 55.0)
+	elif not _joints.is_empty():
+		_joints.clear()
+		_pose.clear()
 	if acts:
 		acts.lay()
 

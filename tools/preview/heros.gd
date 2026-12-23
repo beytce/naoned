@@ -3,7 +3,7 @@ extends SceneTree
 ## godot … -s tools/preview/heros.gd -- <quoi> <sortie.png>
 ##   turn : quatre angles de près ; game : vu par la caméra du jeu ; face : visage et expressions ;
 ##   wear : le héros habillé autrement (boutique, coiffeur, visage) ; wind : le foulard selon l'allure ; bande:jab,cross,fall… : chaque geste image par image (une ligne par
-##   geste ; ajouter @150 pour le voir tourné à 150°) ; tri : nombre de triangles (sans image).
+##   geste ; ajouter @150 pour le voir tourné à 150°) ; armes:bat,pistol… : chaque arme portée, visée, rangée (une ligne par arme) ; tri : nombre de triangles (sans image).
 
 var cam := Camera3D.new()
 
@@ -43,6 +43,13 @@ func _run() -> void:
 			_strip(rows[i], (i - (rows.size() - 1) / 2.0) * 4.5)
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 		cam.size = 9.6
+		_aim(Vector3(0, 30.0 * sin(0.7) + 0.95, 30.0 * cos(0.7)), Vector3(0, 0.95, 0))
+	if kind.begins_with("armes:"):
+		var list := kind.trim_prefix("armes:").split(",")
+		for i in list.size():
+			_arms(list[i], (i - (list.size() - 1) / 2.0) * 4.3)
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = 3.2 * list.size()
 		_aim(Vector3(0, 30.0 * sin(0.7) + 0.95, 30.0 * cos(0.7)), Vector3(0, 0.95, 0))
 	match kind:
 		"turn":
@@ -162,6 +169,39 @@ func _strip(what: String, z: float) -> void:
 				lying = life.floor_step(dt, left > 0.0, left, false)
 			m.animate({"limp": 6.4, "run": 9.4}.get(name, 0.0), dt, lying)
 		# Le visage ne se remodèle qu'une fois par image : ici on le pose à la main.
+		m._put_face(m.expression)
+
+
+## Une arme : au repos (de face, de trois quarts, de dos), en marchant, en courant, en visant ou en frappant (deux
+## moments), rechargée ou accroupi, rangée (de dos, de côté).
+func _arms(id: String, z: float) -> void:
+	var gun: bool = id in CharacterModel.GUNS
+	for i in 10:
+		var m := _person(Player.LOOK, Vector3(-12.6 + i * 2.8, 0, z), [80.0, 20.0, -110.0, 35.0, -30.0, 35.0, -60.0, 60.0, -110.0, 20.0][i])
+		var a := m.gestures()
+		m.vital().calm = false
+		a.set_owned(["fists", id])
+		if i < 8:
+			m.set_weapon(id)
+		for k in 50:
+			m.animate(0.0, 1.0 / 60.0)
+		match i:
+			3: _walk(m, 6.4)
+			4: _walk(m, 9.4)
+			5, 6:
+				if gun:
+					a.aiming = true
+				else:
+					m.attack("melee")
+				for k in 20 if gun else [6, 11][i - 5]:
+					m.animate(0.0, 1.0 / 60.0)
+			7:
+				for k in 30:
+					if gun:
+						a.reload = 0.35
+					else:
+						m.crouch = minf(1.0, m.crouch + 0.1)
+					m.animate(0.0, 1.0 / 60.0)
 		m._put_face(m.expression)
 
 

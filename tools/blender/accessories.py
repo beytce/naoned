@@ -146,10 +146,12 @@ def umbrella():
 
 
 def weapons():
+	# Longueurs prises sur la figurine (bras courts, grosse tête) : une arme plus longue traverserait forcément le corps.
 	b = Builder("weapon_bat", 24, smooth_angle=0.75)
 	b.add(ball((0, 0, 0.06), 0.05, 2, 1, 1, 0.5), "wood", shade)
-	b.add(tube((0, 0, 0.05), (0, 0, -0.32), 0.032, 0.04, 10), "grip", shade)
-	b.add(tube((0, 0, -0.3), (0, 0, -0.9), 0.042, 0.075, 12), "wood", shade)
+	b.add(tube((0, 0, 0.05), (0, 0, -0.26), 0.031, 0.037, 10), "grip", shade)
+	b.add(tube((0, 0, -0.25), (0, 0, -0.69), 0.038, 0.072, 14), "wood", shade)
+	b.add(ball((0, 0, -0.69), 0.072, 2, 1, 1, 0.62), "wood", shade)
 	b.finish()
 
 	b = Builder("weapon_knife", 25, smooth_angle=0.75)
@@ -179,14 +181,14 @@ def weapons():
 	b.finish()
 
 	b = Builder("weapon_shotgun", 28, smooth_angle=0.75)
-	b.add(tube((-0.02, 0, 0.0), (0.64, 0, 0.0), 0.028, 0.028, 10), "metal", shade)
-	b.add(tube((0.0, 0, -0.045), (0.5, 0, -0.045), 0.022, 0.022, 8), "metal", shade)
-	b.add(rbox(0.28, 0.44, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)  # pompe
+	b.add(tube((-0.02, 0, 0.0), (0.6, 0, 0.0), 0.028, 0.028, 10), "metal", shade)
+	b.add(tube((0.0, 0, -0.045), (0.47, 0, -0.045), 0.022, 0.022, 8), "metal", shade)
+	b.add(rbox(0.2, 0.38, -0.038, 0.038, -0.08, -0.015, 0.025, 2), "wood", shade)  # pompe
 	b.add(rbox(-0.08, 0.06, -0.034, 0.034, -0.07, 0.035, 0.02, 2), "metal", shade)  # boîte de culasse
-	bm = rbox(-0.34, -0.06, -0.034, 0.034, -0.12, 0.02, 0.03, 2, taper=None)
+	bm = rbox(-0.19, -0.06, -0.032, 0.032, -0.085, 0.02, 0.028, 2, taper=None)
 	for v in bm.verts:
-		if v.co.x < -0.2 and v.co.z < -0.05:
-			v.co.z -= 0.05
+		if v.co.x < -0.13 and v.co.z < -0.05:
+			v.co.z -= 0.02
 	b.add(bm, "wood", shade)
 	b.finish()
 
@@ -225,19 +227,19 @@ def weapons():
 	b.add(tube((0.24, 0, 0.015), (0.33, 0, 0.015), 0.012, 0.012, 8), "metal", plain)
 	b.add(rbox(-0.02, 0.03, -0.022, 0.022, -0.16, -0.02, 0.012, 2), "grip", shade)
 	b.add(rbox(0.07, 0.11, -0.018, 0.018, -0.2, -0.02, 0.01, 1), "metal", shade)
-	b.add(rbox(-0.2, -0.06, -0.012, 0.012, -0.02, 0.03, 0.008, 1), "grip", plain)
+	b.add(rbox(-0.14, -0.05, -0.014, 0.014, -0.03, 0.035, 0.008, 1), "grip", plain)
 	b.finish()
 
 	b = Builder("weapon_sniper", 45, smooth_angle=0.75)
-	b.add(tube((-0.02, 0, 0.0), (0.82, 0, 0.0), 0.018, 0.018, 10), "metal", shade)
+	b.add(tube((-0.02, 0, 0.0), (0.74, 0, 0.0), 0.018, 0.018, 10), "metal", shade)
 	b.add(tube((0.05, 0, 0.07), (0.32, 0, 0.07), 0.026, 0.026, 12), "grip", shade)
 	for x in (0.1, 0.27):
 		b.add(rbox(x - 0.012, x + 0.012, -0.01, 0.01, 0.0, 0.05, 0.004, 1), "grip", plain)
 	b.add(rbox(-0.08, 0.36, -0.032, 0.032, -0.07, 0.025, 0.02, 2), "wood", shade)
-	bm = rbox(-0.4, -0.08, -0.03, 0.03, -0.12, 0.025, 0.025, 2, taper=None)
+	bm = rbox(-0.2, -0.07, -0.03, 0.03, -0.085, 0.025, 0.025, 2, taper=None)
 	for v in bm.verts:
-		if v.co.x < -0.25 and v.co.z < -0.05:
-			v.co.z -= 0.04
+		if v.co.x < -0.14 and v.co.z < -0.05:
+			v.co.z -= 0.02
 	b.add(bm, "wood", shade)
 	b.finish()
 
