@@ -204,11 +204,12 @@ def limbs():
 	sides("upper_thick", [("cloth", upper)])
 	sides("fore_rib", [("cloth", A(sleeve, 240)), ("rib", A(cuff, 200)), ("skin", A(hand, 460, (-0.06, -0.07, -0.31), (0.13, 0.09, -0.07), 0.0068, red))])
 	Lg = lambda f, tris, step=0.009, mask=None: sculpt(f, (-0.14, -0.14, -0.26), (0.2, 0.14, 0.12), step, tris, mask)
-	put("thigh_pants_c", [("pants", Lg(cone((0, 0, 0.0), (0.004, 0, -0.17), 0.085, 0.072), 220))], dist=0.1, strength=0.6)
-	straight = both(cone((0, 0, 0.0), (0, 0, -0.135), 0.0725, 0.069), above(-0.12), 0.012)
+	# La cuisse recouvre le mollet, d'un pli net au genou : deux surfaces de même rayon s'entremêlaient.
+	put("thigh_pants_c", [("pants", Lg(both(cone((0, 0, 0.0), (0.003, 0, -0.17), 0.085, 0.0765), above(-0.192), 0.012), 230))], dist=0.1, strength=0.6)
+	straight = both(cone((0, 0, 0.0), (0, 0, -0.135), 0.0685, 0.069), above(-0.12), 0.012)
 	turn = both(cone((0, 0, -0.07), (0, 0, -0.13), 0.082, 0.083), lambda p: np.abs(p[..., 2] + 0.104) - 0.024, 0.014)
 	put("shin_cuff_c", [("pants", Lg(straight, 200)), ("pants", Lg(turn, 240, mask=lambda p: np.ones(len(p)) * 0.8))], dist=0.1, strength=0.6)
-	put("shin_pants_c", [("pants", Lg(both(cone((0, 0, 0.0), (0.002, 0, -0.16), 0.0725, 0.078), above(-0.148), 0.014), 260))], dist=0.1, strength=0.6)
+	put("shin_pants_c", [("pants", Lg(both(cone((0, 0, 0.0), (0.002, 0, -0.16), 0.0685, 0.078), above(-0.148), 0.014), 260))], dist=0.1, strength=0.6)
 	sneaker()
 
 
