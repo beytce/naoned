@@ -3196,7 +3196,7 @@ func _process(delta: float) -> void:
 	player.model.lift = maxf(0.0, _hop_y - player.under)
 	player.model.airborne = player.jumping
 	player.model.rise = player.hop_v
-	player.show_facing(delta)
+	player.show_facing()
 	swim_side.draw(delta)
 	player.model.set_weapon("fists" if swim_side.wet() else player.weapon)
 	if not menu.is_open and not shop.is_open:

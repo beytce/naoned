@@ -2050,6 +2050,40 @@ func _test_fixed_view() -> void:
 	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 30.0).throttle < -0.5, "virage serré à 108 km/h : il freine de lui-même")
 	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 8.0).throttle > 0.3, "le même à 29 km/h : il garde les gaz")
 	check(drive.steer(0.1, Vector2.from_angle(0.1), 0.0, 0.0, 30.0).throttle > 0.9, "presque droit : il ne freine pas")
+	# À pied : franc et droit (retour du porteur : « la tête est hyper lourde »).
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var h := Player.new()
+	stage.add_child(h)
+	await physics_frame
+	var worst := [0.0, 0.0]
+	var go := func(ticks: int, dir: Vector2, done: Callable) -> int:
+		for i in ticks:
+			await physics_frame
+			h.walk(1.0 / 60, dir, false, false)
+			h.glide.step(h.pos2, h.facing)
+			h.glide.snap(h.pos2, h.facing)
+			h.show_facing()
+			h.model.animate(h.speed(), 1.0 / 60)
+			# Inclinaison du sommet de la tête par rapport à la verticale, et hauteur de la tête.
+			var up: Vector3 = h.model.head.global_transform.basis.y.normalized()
+			worst[0] = maxf(worst[0], rad_to_deg(up.angle_to(Vector3.UP)))
+			if done.call():
+				return i + 1
+		return ticks
+	var never := func() -> bool: return false
+	h.facing = 0.0
+	var ticks: int = await go.call(30, Vector2.RIGHT, func() -> bool: return h.vel2.x > Player.WALK * 0.98)
+	check(ticks <= 5, "départ : à pleine vitesse en %d ms" % roundi(ticks * 16.7))
+	await go.call(30, Vector2.RIGHT, never)
+	ticks = await go.call(30, Vector2.LEFT, func() -> bool: return absf(angle_difference(h.facing, PI)) < 0.15)
+	check(ticks <= 8, "demi-tour : retourné en %d ms" % roundi(ticks * 16.7))
+	for dir: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
+		await go.call(14, dir, never)
+	ticks = await go.call(30, Vector2.ZERO, func() -> bool: return h.vel2.length() < 0.05)
+	check(ticks <= 5, "arrêt net en %d ms" % roundi(ticks * 16.7))
+	check(worst[0] < 5.0, "la tête reste droite dans les virages (%.1f° au plus)" % worst[0])
+	stage.queue_free()
 	# Nager, plonger, sortir.
 	var w := ZoneWorld.new(ZONE)
 	var sea := Vector2.INF

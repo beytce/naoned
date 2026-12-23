@@ -112,14 +112,11 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 			look = vel / 6.0 + vel.normalized() * 8.0 * (1.0 - exp(-v * 0.08))
 			look.y *= 1.25 if look.y > 0.0 else 0.8
 			wanted += v * 0.75
-		"foot", "swim":
-			look = vel * 0.17
-		"hall":
-			look = vel * 0.15
 	wanted *= Settings.cam_far * zoom * (1.45 if portrait else 1.0)
 	fov = lerpf(fov, FOV + (12.0 if portrait else 0.0), 1.0 - exp(-3.0 * delta))
+	# À pied, elle colle au joueur sans regarder devant : à chaque virage, une avance ferait tanguer l'image.
 	_lead = _lead.lerp(look, 1.0 - exp(-(3.0 if mode in ["car", "boat"] else 6.0) * delta))
-	focus = focus.lerp(target + _lead, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 9.0) * delta))
+	focus = focus.lerp(target + _lead, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-2.5 * delta))
 	# À l'intérieur, un peu plus plongeant : on voit la salle entière, murs du fond compris.
 	_pitch = lerpf(_pitch, deg_to_rad({"inside": 52.0, "hall": 62.0, "crane": 52.0}.get(mode, rad_to_deg(PITCH))), 1.0 - exp(-3.0 * delta))

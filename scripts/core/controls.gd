@@ -128,7 +128,8 @@ static func note_event(e: InputEvent) -> void:
 static func move() -> Vector2:
 	if touch_active:
 		return touch_stick
-	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	# Peu de manettes atteignent vraiment le bout de leur course : à 85 %, c'est déjà à fond.
+	return (Input.get_vector("move_left", "move_right", "move_up", "move_down") / 0.85).limit_length(1.0)
 
 
 ## Course lancée d'un clic (stick gauche, ou Maj en mode « à bascule »), et temps depuis que le stick est au repos.

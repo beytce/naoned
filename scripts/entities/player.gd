@@ -13,6 +13,10 @@ const MASK := 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER | ZoneWorld.QUAY_LAYE
 ## Stick à fond : pas vif (mesuré sur la vidéo du porteur) ; à moitié : on flâne. Clic du stick gauche : course.
 const WALK := 4.8
 const RUN := 7.8
+## Franchise des mouvements : élan au sol et en l'air (m/s²), vitesse à laquelle il se retourne (rad/s).
+const PUSH := 95.0
+const PUSH_AIR := 40.0
+const TURN := 34.0
 
 ## Blouson turquoise sur marinière, jean retroussé, baskets rouges ; un visage d'adulte (barbe de trois jours).
 const LOOK := {
@@ -427,8 +431,6 @@ var carrying := ""
 var glide := Glide.new()
 
 
-## Vitesse de rotation (rad/s) : on pivote en souplesse, sans à-coup au départ ni à l'arrivée.
-var _turn := 0.0
 
 
 ## jump_held : bouton de saut enfoncé (un appui bref fait un petit saut).
@@ -447,7 +449,6 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		position = vehicle.position
 		facing = vehicle.heading
 		vel2 = Vector2.ZERO
-		_turn = 0.0
 		return
 	if not alive or stun_time > 0:
 		move = Vector2.ZERO
@@ -469,7 +470,6 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		if roll_time == 0.0:
 			_roll_wait = ROLL_COOLDOWN
 		vel2 = roll_dir * ROLL_SPEED * (0.55 + 0.45 * (roll_time / ROLL_TIME))
-		_turn = 0.0
 		_slide()
 		return
 	if Flight.step(self, delta):
@@ -479,19 +479,17 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		# À terre : on glisse et on s'arrête.
 		vel2 *= exp(-5.0 * delta)
 	else:
-		# Étape 35 : départ, arrêt et demi-tour presque immédiats (un dixième de seconde), la figurine va
-		# où le stick la pousse sans glisser. En plein saut, on se dirige encore, plus mollement.
-		var rate := 20.0 if target.length() > vel2.length() + 0.1 else 24.0
-		if jumping:
-			rate = 7.0
-		elif swimming:
-			rate = 5.0
-		vel2 = vel2.lerp(target, 1.0 - exp(-rate * delta))
-		var want := 0.0
+		# Départ, arrêt et demi-tour francs, comme dans les vidéos du porteur : la vitesse voulue est atteinte
+		# en trois ou quatre tours de jeu et s'arrête net, sans traîne. En plein saut, un peu plus mollement.
+		if swimming:
+			vel2 = vel2.lerp(target, 1.0 - exp(-7.0 * delta))
+		else:
+			vel2 = vel2.move_toward(target, (PUSH_AIR if jumping else PUSH) * delta)
+		# Il se tourne d'un bloc, tout de suite, sans dépasser : un demi-tour prend un dixième de seconde.
 		if move.length() > 0.1:
-			want = clampf(angle_difference(facing, move.angle()) * 22.0, -26.0, 26.0)
-		_turn = lerpf(_turn, want, 1.0 - exp(-(12.0 if jumping else 45.0) * delta))
-		facing = wrapf(facing + _turn * delta, -PI, PI)
+			var off := angle_difference(facing, move.angle())
+			var most := (TURN * 0.4 if swimming else TURN) * delta
+			facing = wrapf(facing + clampf(off * 0.55, -most, most) if absf(off) > 0.02 else move.angle(), -PI, PI)
 	_slide()
 
 
@@ -502,8 +500,8 @@ func _slide() -> void:
 	vel2 = Vector2(velocity.x, velocity.z)
 
 
-## La figurine se tourne vers où il regarde (à chaque image, en douceur).
-func show_facing(delta: float) -> void:
-	model.rotation.y = lerp_angle(model.rotation.y, -glide.yaw, 1.0 - exp(-40.0 * delta))
+## La figurine à l'écran : là où il est, tournée vers où il regarde (sans retard ajouté).
+func show_facing() -> void:
+	model.rotation.y = -glide.yaw
 	model.position.x = glide.pos.x - position.x
 	model.position.z = glide.pos.y - position.z
