@@ -71,6 +71,11 @@ var swing := 0.0
 var aim := 0.0
 ## Lot D : roulade (0 → 1 pendant la culbute) et accroupi à couvert (0 debout … 1 accroupi).
 var roll := 0.0
+## Roulé en boule : [milieu, rayon] de ce qui peut toucher le sol, le crâne (dans le repère de la tête) et le dos
+## (dans celui du corps) ; et le ventre, autour de quoi il tourne.
+const SKULL := [Vector3(-0.03, 0.14, 0), 0.4]
+const BACK := [[Vector3(-0.01, 0.74, 0.1), 0.24], [Vector3(-0.01, 0.74, -0.1), 0.24], [Vector3(-0.01, 0.42, 0), 0.25]]
+const BELLY := Vector3(0, 0.36, 0)
 var crouch := 0.0
 var _swing_kind := "melee"
 var _alpha := 1.0
@@ -835,6 +840,22 @@ func bounce(weight: float) -> void:
 	_squash_v -= 1.2 + 2.6 * weight
 
 
+## Hauteur du point le plus bas du corps (crâne, dos, semelles) au-dessus du point où se tient la figurine.
+func _lowest() -> float:
+	var trunk := pivot.transform * body.transform
+	var low := INF
+	# Le corps tassé l'est aussi dans son épaisseur, dans le sens où il est tassé.
+	var flat := lerpf(1.0, body.scale.y, absf(trunk.basis.y.normalized().y))
+	for b: Array in BACK:
+		low = minf(low, (trunk * (b[0] as Vector3)).y - float(b[1]) * flat)
+	low = minf(low, (trunk * (head.transform * (SKULL[0] as Vector3))).y - float(SKULL[1]) * flat)
+	for shin: Node3D in [shin_l, shin_r]:
+		var foot := trunk * ((shin.get_parent() as Node3D).transform * shin.transform)
+		for at: Vector3 in FigureLife.SOLE:
+			low = minf(low, (foot * at).y)
+	return low
+
+
 ## En l'air : un genou monte, les bras s'ouvrent ; les jambes se tendent vers le sol en redescendant.
 func _airborne_pose(delta: float) -> void:
 	_air_k = move_toward(_air_k, 1.0 if airborne else 0.0, delta * (11.0 if airborne else 9.0))
@@ -956,7 +977,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	# Corps : rebond, épaules qui tournent, buste penché en courant, respiration à l'arrêt.
 	body.position.y = absf(cos(phase)) * lerpf(0.022, 0.06, run) * moving - 0.012 * moving
 	body.rotation = Vector3(sin(phase) * 0.035 * moving, s * lerpf(0.1, 0.16, run) * moving, -0.03 * moving - run * 0.13)
-	head.position.y = HEAD_Y + breath * 0.004 * still
+	head.position = Vector3(0, HEAD_Y + breath * 0.004 * still, 0)
 	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
 	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
@@ -985,7 +1006,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, 2.3, wave)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, 0.6, wave)
 		fore_r.rotation = Vector3(sin(_time * 11.0) * 0.45 * wave, 0, lerpf(fore_r.rotation.z, 0.35, wave))
-	pivot.rotation.z = fall * PI / 2.1 + tumble
+	pivot.rotation = Vector3(0, 0, fall * PI / 2.1 + tumble)
 	pivot.position.y = fall * 0.15
 	pivot.position.x = 0.0
 	if life and life.lying > 0.0:
@@ -1002,17 +1023,22 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if supple:
 		_airborne_pose(delta)
 	if roll > 0.0:
-		# Culbute en avant, roulé en boule (le corps tourne autour de son ventre).
+		# Culbute en avant, roulé en boule : il passe sur l'épaule, le menton rentré, et ce qui est le plus bas (la
+		# tête, le dos ou les semelles) pose toujours sur le sol, jamais dedans.
 		var ball := sin(roll * PI)
-		pivot.rotation.z -= roll * TAU
-		pivot.position.y += ball * 0.45
 		body.scale.y = 1.0 - 0.25 * ball
+		head.rotation.z -= 0.75 * ball
+		head.position += Vector3(0.17, -0.2, 0) * ball
+		pivot.rotation.z -= roll * TAU
+		pivot.rotation.x = 0.45 * ball
 		for t: Array in [[leg_l, shin_l], [leg_r, shin_r]]:
-			(t[0] as Node3D).rotation.z = 1.7 * ball
-			(t[1] as Node3D).rotation.z = -1.9 * ball
+			(t[0] as Node3D).rotation.z = lerpf((t[0] as Node3D).rotation.z, 1.7, ball)
+			(t[1] as Node3D).rotation.z = lerpf((t[1] as Node3D).rotation.z, -1.9, ball)
 		for t: Array in [[arm_l, fore_l], [arm_r, fore_r]]:
-			(t[0] as Node3D).rotation.z = 0.9 * ball
-			(t[1] as Node3D).rotation.z = 1.4 * ball
+			(t[0] as Node3D).rotation.z = lerpf((t[0] as Node3D).rotation.z, 0.9, ball)
+			(t[1] as Node3D).rotation.z = lerpf((t[1] as Node3D).rotation.z, 1.4, ball)
+		pivot.position.y -= _lowest()
+		pivot.position.x += (BELLY - pivot.basis * BELLY).x * ball
 	if crouch > 0.01:
 		# Accroupi derrière l'abri : plus bas, genoux pliés, tête rentrée.
 		body.position.y -= 0.153 * crouch

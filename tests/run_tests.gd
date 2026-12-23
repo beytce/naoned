@@ -2355,6 +2355,19 @@ func _test_hero() -> void:
 	life.calm = false
 	for i in 60:
 		m.animate(0.0, 0.0167)
+	# En roulade, il roule sur le sol : ni la tête, ni le dos, ni les pieds ne passent dessous.
+	var under := 9.0
+	for k in 41:
+		m.roll = k / 40.0
+		m.animate(0.0, 0.0125)
+		for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh and mi.is_visible_in_tree():
+				for at: Vector3 in CharacterModel.points_of(mi.mesh):
+					under = minf(under, (mi.global_transform * at).y - m.global_position.y)
+	m.roll = 0.0
+	check(under > -0.06, "roulade : rien ne passe sous le sol (au plus bas %.3f m)" % under)
+	for i in 60:
+		m.animate(0.0, 0.0167)
 	# Debout ou blessé, ses semelles sont posées sur le sol : ni dedans, ni en l'air.
 	for hurt: float in [0.0, 1.0]:
 		life.wounded = hurt

@@ -1,5 +1,5 @@
 extends SceneTree
-## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|game|idle|face> <sortie.png> [rôle,rôle…]
+## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|game|idle|face|roll> <sortie.png> [rôle,rôle…]
 ## ou -- hands <sortie.png> <geste,geste…> [rôle] [angle] : chaque geste utile (FigureTasks) en trois instants.
 
 var cam := Camera3D.new()
@@ -70,6 +70,19 @@ func _run() -> void:
 							m.animate(0.0, 1.0 / 60.0)
 			cam.size = 2.75 * who.size()
 			_aim(0.7)
+		"roll":
+			# La roulade, image par image, de profil.
+			for i in 14:
+				var m := _person(all.get(args[2] if args.size() > 2 else "hero", all.hero), Vector3((i % 7 - 3) * 2.6, 0, (i / 7) * 4.0 - 2.0), 0.0)
+				m.supple = true
+				m.vital()
+				for k in 20:
+					m.animate(0.0, 1.0 / 60.0)
+				for k in i + 1:
+					m.roll = (k + 1) / 15.0
+					m.animate(0.0, 1.0 / 30.0)
+			cam.size = 7.6
+			_aim(0.62)
 		"hands":
 			var look: Dictionary = all[args[3]] if args.size() > 3 else all.hero
 			var deg := float(args[4]) if args.size() > 4 else 55.0
