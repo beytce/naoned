@@ -83,8 +83,8 @@ const AREAS := [
 const MACADAM := Color("#8b8a92")
 const PAINT := Color("#ecdfc3")
 const INLAY := Color("#efe2c4")
-## Toits des ateliers et des hangars : tôle patinée, brune, rouille ou vert-de-gris.
-const TIN := ["#8a6656", "#7d8580", "#9c644a", "#6f7a78"]
+## Toits des ateliers et des hangars : tôle peinte, comme les hangars du port (étape 36).
+const TIN := ["#3f9a9a", "#d8694a", "#e0a946", "#5b86b8", "#6fa877"]
 
 const DOORS := ["#5b3524", "#2f4b58", "#3f5a43", "#7c3226", "#6b4a2c"]
 ## Bractées de bougainvillier et fleurs des jarres.

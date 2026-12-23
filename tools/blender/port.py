@@ -16,6 +16,8 @@ from mathutils import Vector, Matrix
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from plants import lin, scale_col, Builder, solid  # noqa: E402
 from city import ao, bx, soft, tube, cyl, prism  # noqa: E402
+from plants import blob, cone  # noqa: E402
+from emblems import lathe, plate, ring  # noqa: E402
 
 OUT = sys.argv[-1] if sys.argv[-1].endswith(".glb") else "port_kit.glb"
 W = lin("#ffffff")
@@ -31,6 +33,10 @@ RUST = lin("#8f4a30")
 GLASS = lin("#5f7f96")
 ORANGE = lin("#e8662f")
 ROPE = lin("#d8c08c")
+
+
+def T3(x, y, z):
+	return Matrix.Translation((x, y, z))
 
 
 def lattice(b, a, c, size, r, mat, col, bays, up=Vector((0, 0, 1)), taper=1.0):
@@ -220,36 +226,98 @@ def hook():
 # ———————————————————————— Conteneurs, palettes ————————————————————————
 
 def container(name="container_20", L=6.06):
-	"""Conteneur : parois en tôle ondulée, cornières, portes et barres de fermeture à un bout (+x)."""
-	b = Builder(name, 210, smooth_angle=0.4)
+	"""Conteneur de jouet : grosses nervures arrondies, cadre épais plus clair, toit nervuré, portes à un bout (+x)."""
+	b = Builder(name, 210, smooth_angle=0.7)
 	hw, h = 1.22, 2.59
-	col = ao(W, 0, h, 0.72)
-	n = int(L / 0.42)
+	col = ao(W, 0, h, 0.74)
+	n = 11
 	for s in (-1, 1):
 		bm = bmesh.new()
 		row = []
 		for k in range(n * 4 + 1):
-			x = -L / 2 + 0.12 + (L - 0.24) * k / (n * 4)
-			inn = [0.0, 0.0, 0.06, 0.06][k % 4]
-			row.append((bm.verts.new((x, s * (hw - 0.03 - inn), 0.14)), bm.verts.new((x, s * (hw - 0.03 - inn), h - 0.1))))
+			x = -L / 2 + 0.16 + (L - 0.32) * k / (n * 4)
+			inn = 0.05 - 0.05 * math.cos(k * math.tau / 4)
+			row.append((bm.verts.new((x, s * (hw - 0.05 - inn), 0.2)), bm.verts.new((x, s * (hw - 0.05 - inn), h - 0.16))))
 		for k in range(n * 4):
 			f = [row[k][0], row[k + 1][0], row[k + 1][1], row[k][1]]
 			bm.faces.new(f if s < 0 else f[::-1])
 		b.add(bm, "paint", col)
-	b.add(bx(-L / 2 + 0.05, L / 2 - 0.05, -hw + 0.09, hw - 0.09, h - 0.1, h - 0.03), "paint", solid(scale_col(W, 0.96)))
-	b.add(bx(-L / 2 + 0.03, -L / 2 + 0.1, -hw + 0.06, hw - 0.06, 0.1, h - 0.06), "paint", col)
-	b.add(bx(L / 2 - 0.1, L / 2 - 0.03, -hw + 0.06, hw - 0.06, 0.1, h - 0.06), "paint", col)
-	for x in (-L / 2 + 0.06, L / 2 - 0.06):
-		for y in (-hw + 0.06, hw - 0.06):
-			b.add(bx(x - 0.07, x + 0.07, y - 0.07, y + 0.07, 0, h), "paint", solid(scale_col(W, 0.78)))
-	for y in (-hw + 0.06, hw - 0.06):
-		b.add(bx(-L / 2, L / 2, y - 0.06, y + 0.06, 0, 0.16), "paint", solid(scale_col(W, 0.7)))
-		b.add(bx(-L / 2, L / 2, y - 0.05, y + 0.05, h - 0.12, h), "paint", solid(scale_col(W, 0.8)))
-	b.add(bx(L / 2 - 0.02, L / 2 + 0.0, -0.02, 0.02, 0.15, h - 0.12), "plain", solid(DARK))
-	for y in (-0.85, -0.3, 0.3, 0.85):
-		b.add(tube((L / 2 + 0.03, y, 0.12), (L / 2 + 0.03, y, h - 0.1), 0.025, 4), "metal", solid(ZINC))
-	b.add(bx(L / 2 - 0.03, L / 2 + 0.01, 0.35, 0.8, 1.7, 2.2), "plain", solid(WHITE))
+	# Toit : ondulé en travers, dans son cadre.
+	bm = bmesh.new()
+	row = []
+	for k in range(n * 4 + 1):
+		x = -L / 2 + 0.16 + (L - 0.32) * k / (n * 4)
+		z = h - 0.09 + 0.03 * math.cos(k * math.tau / 4)
+		row.append((bm.verts.new((x, -hw + 0.12, z)), bm.verts.new((x, hw - 0.12, z))))
+	for k in range(n * 4):
+		bm.faces.new([row[k][0], row[k + 1][0], row[k + 1][1], row[k][1]])
+	b.add(bm, "paint", solid(scale_col(W, 0.97)))
+	for x in (-L / 2 + 0.1, L / 2 - 0.1):
+		b.add(bx(x - 0.03, x + 0.03, -hw + 0.1, hw - 0.1, 0.1, h - 0.06), "paint", col)
+	# Cadre épais aux arêtes rondes, un ton plus clair ; coins de fonte crème.
+	frame = ao(scale_col(W, 1.12), 0, h, 0.8)
+	for x in (-L / 2 + 0.1, L / 2 - 0.1):
+		for y in (-hw + 0.1, hw - 0.1):
+			b.add(soft(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 0.02, h - 0.02, 0.035), "paint", frame)
+			for z in (0.0, h - 0.17):
+				b.add(soft(x - 0.125, x + 0.125, y - 0.125, y + 0.125, z, z + 0.18, 0.035), "plain", solid(lin("#efe0c0")))
+		for z in (0.02, h - 0.17):
+			b.add(bx(x - 0.08, x + 0.08, -hw + 0.1, hw - 0.1, z, z + 0.15), "paint", frame)
+	for y in (-hw + 0.09, hw - 0.09):
+		b.add(soft(-L / 2 + 0.1, L / 2 - 0.1, y - 0.09, y + 0.09, 0.02, 0.22, 0.03), "paint", ao(scale_col(W, 0.95), 0, h, 0.8))
+		b.add(soft(-L / 2 + 0.1, L / 2 - 0.1, y - 0.09, y + 0.09, h - 0.19, h, 0.03), "paint", solid(scale_col(W, 1.12)))
+	b.add(bx(L / 2 - 0.07, L / 2 - 0.03, -0.025, 0.025, 0.15, h - 0.12), "plain", solid(DARK))
+	for y in (-0.8, -0.3, 0.3, 0.8):
+		b.add(tube((L / 2 + 0.0, y, 0.16), (L / 2 + 0.0, y, h - 0.14), 0.035, 5), "metal", solid(lin("#efe0c0")))
 	return b.finish()
+
+
+def marks():
+	"""Grandes marques peintes en crème sur les conteneurs (plaques minces, face vers -y, 1,5 m, centrées)."""
+	def disc(b, r, x=0.0, z=0.0, col=None, y=0.0, seg=18, sx=1.0):
+		pts = [(x + math.cos(k * math.tau / seg) * r * sx, z + math.sin(k * math.tau / seg) * r) for k in range(seg)]
+		b.add(plate(pts, 0.03, Matrix.Translation((0, y, 0)), 0.0), "paint" if col is None else "plain", solid(W if col is None else lin(col)))
+
+	def shape(b, pts, col=None, y=0.0):
+		b.add(plate(pts, 0.03, Matrix.Translation((0, y, 0)), 0.0), "paint" if col is None else "plain", solid(W if col is None else lin(col)))
+	# 0 : le bonbon de Port-Mirabelle. 1 : une sardine. 2 : une ancre. 3 : un soleil. 4 : une vague. 5 : une mirabelle.
+	b = Builder("cargo_mark_0", 300, smooth_angle=0.3)
+	disc(b, 0.42)
+	for s in (-1, 1):
+		shape(b, [(s * 0.38, 0.0), (s * 0.86, 0.34), (s * 0.76, 0.0), (s * 0.86, -0.34)][::s])
+	b.finish()
+	b = Builder("cargo_mark_1", 301, smooth_angle=0.3)
+	disc(b, 0.34, -0.12, 0.0, sx=1.9)
+	shape(b, [(0.42, 0.0), (0.9, 0.36), (0.78, 0.0), (0.9, -0.36)])
+	b.finish()
+	b = Builder("cargo_mark_2", 302, smooth_angle=0.3)
+	shape(b, [(-0.09, -0.62), (0.09, -0.62), (0.09, 0.42), (-0.09, 0.42)])
+	shape(b, [(-0.36, 0.2), (0.36, 0.2), (0.36, 0.36), (-0.36, 0.36)])
+	b.add(ring(0.17, 0.07, 12, Matrix.Translation((0, 0, 0.6)) @ Matrix.Diagonal((1, 0.25, 1, 1)), sides=4), "paint", solid(W))
+	b.add(ring(0.55, 0.09, 12, Matrix.Translation((0, 0, -0.1)) @ Matrix.Diagonal((1, 0.2, 1, 1)), arc=math.pi, start=math.pi, sides=4), "paint", solid(W))
+	for s in (-1, 1):
+		shape(b, [(s * 0.34, -0.12), (s * 0.76, -0.12), (s * 0.58, 0.2)][::s])
+	b.finish()
+	b = Builder("cargo_mark_3", 303, smooth_angle=0.3)
+	disc(b, 0.36)
+	for k in range(8):
+		a = k * math.tau / 8
+		u, v = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+		shape(b, [(u[0] * 0.46 + v[0] * 0.13, u[1] * 0.46 + v[1] * 0.13), (u[0] * 0.46 - v[0] * 0.13, u[1] * 0.46 - v[1] * 0.13), (u[0] * 0.78, u[1] * 0.78)][::-1])
+	b.finish()
+	b = Builder("cargo_mark_4", 304, smooth_angle=0.3)
+	for lv in range(3):
+		z0 = 0.42 - lv * 0.42
+		top = [(-0.9 + k * 0.1, z0 + 0.11 * math.sin(k * 1.05 + lv)) for k in range(19)]
+		for k in range(18):
+			(xa, za), (xc, zc) = top[k], top[k + 1]
+			shape(b, [(xa, za - 0.2), (xc, zc - 0.2), (xc, zc), (xa, za)])
+	b.finish()
+	b = Builder("cargo_mark_5", 305, smooth_angle=0.3)
+	disc(b, 0.44, 0.0, -0.12)
+	shape(b, [(-0.02, 0.3), (0.08, 0.3), (0.16, 0.62), (0.06, 0.64)])
+	shape(b, [(0.12, 0.46), (0.34, 0.36), (0.62, 0.5), (0.42, 0.68), (0.2, 0.62)])
+	b.finish()
 
 
 def deck(b, k=1.0):
@@ -702,43 +770,64 @@ def truck():
 # ———————————————————————— Terre-plein ————————————————————————
 
 def silo():
-	"""Silo à grain en tôle ondulée, échelle à crinoline, toit conique. Rayon 3,4 m, 15 m."""
-	b = Builder("silo_0", 250, smooth_angle=0.5)
-	n = 28
-	for k in range(10):
-		z = 1.0 + k * 1.2
-		b.add(cyl(3.4, 3.4, 1.14, z, n), "metal", ao(lin("#c9cfcf"), 0, 14, 0.8))
-		b.add(cyl(3.47, 3.47, 0.08, z + 1.12, n), "metal", solid(lin("#a7afb0")))
-	b.add(cyl(3.6, 3.6, 1.0, 0, n), "plain", ao(lin("#b9b2a5"), 0, 1, 0.75))
-	b.add(cyl(3.6, 0.5, 1.8, 13.0, n), "metal", solid(lin("#b5bdbd")))
-	b.add(cyl(0.55, 0.55, 0.5, 14.7, 10), "metal", solid(lin("#8f989a")))
-	for x in (-0.25, 0.25):
-		b.add(tube((x, -3.62, 0.4), (x, -3.62, 14.0), 0.035, 4), "plain", solid(YELLOW))
-	for k in range(26):
-		b.add(tube((-0.25, -3.62, 0.7 + k * 0.5), (0.25, -3.62, 0.7 + k * 0.5), 0.02, 3), "plain", solid(YELLOW))
+	"""Silo à grain de jouet : corps crème bombé par anneaux, deux bandes peintes, chapeau pointu peint, grosse échelle. Rayon 3,4 m, 15 m."""
+	b = Builder("silo_0", 250, smooth_angle=0.7)
+	n = 26
+	body = lin("#f3e6cb")
+	for k in range(7):
+		z = 1.0 + k * 1.72
+		painted = k in (0, 5)
+		prof = [(3.28, 0.0), (3.42, 0.2), (3.42, 1.46), (3.28, 1.68)]
+		b.add(lathe(prof, n, Matrix.Translation((0, 0, z))), "paint" if painted else "plain", ao(W if painted else body, 0, 12, 0.82))
+	b.add(lathe([(3.75, 0.0), (3.75, 0.8), (3.6, 1.0)], n, Matrix()), "plain", ao(lin("#c98a6a"), 0, 1, 0.72))
+	# Chapeau : cône peint, bord épais, boule.
+	b.add(lathe([(3.2, 12.95), (3.85, 13.0), (3.85, 13.22), (3.55, 13.4), (0.45, 15.3)], n, Matrix()), "paint", ao(W, 12.5, 15, 0.86))
+	b.add(lathe([(0.3, 15.2), (0.55, 15.45), (0.55, 15.7), (0.25, 15.95)], 12, Matrix()), "plain", solid(lin("#f3e6cb")))
+	# Porte ronde et hublot, face à la mer.
+	for r, y, c in ((0.95, -3.5, "#f3e6cb"), (0.76, -3.6, "#7a4a34")):
+		b.add(lathe([(r, 0.0), (r, 0.2), (r - 0.06, 0.26)], 18, Matrix.Translation((-1.2, y + 0.22, 1.25)) @ Matrix.Rotation(math.pi / 2, 4, "X")), "plain", solid(lin(c)))
+	cream = lin("#fff4dc")
+	for x in (0.95, 1.55):
+		b.add(tube((x, -3.46, 0.3), (x, -3.46, 13.2), 0.07, 6), "plain", solid(cream))
+	for k in range(24):
+		b.add(tube((0.95, -3.46, 0.7 + k * 0.52), (1.55, -3.46, 0.7 + k * 0.52), 0.045, 5), "plain", solid(cream))
 	return b.finish()
 
 
 def big_tank():
-	"""Cuve de stockage basse et large, escalier en spirale. Rayon 5,5 m, 7 m de haut. Bande « paint »."""
-	b = Builder("big_tank_0", 251, smooth_angle=0.5)
-	n = 32
-	b.add(cyl(5.8, 5.8, 0.4, 0, n), "plain", solid(lin("#b9b2a5")))
-	b.add(cyl(5.5, 5.5, 6.4, 0.4, n), "plain", ao(WHITE, 0, 7, 0.75))
-	b.add(cyl(5.53, 5.53, 1.0, 4.4, n), "paint", solid(W))
-	b.add(cyl(5.6, 5.6, 0.14, 6.75, n), "metal", solid(ZINC))
-	b.add(cyl(5.5, 0.6, 0.8, 6.85, n), "plain", solid(scale_col(WHITE, 0.92)))
+	"""Cuve de stockage ronde comme une boîte à gâteaux : rayures peintes, dôme peint, escalier en spirale. Rayon 5,5 m, 7 m."""
+	b = Builder("big_tank_0", 251, smooth_angle=0.7)
+	n = 36
+	b.add(lathe([(5.9, 0.0), (5.9, 0.4), (5.75, 0.55)], n, Matrix()), "plain", ao(lin("#c98a6a"), 0, 0.5, 0.75))
+	b.add(cyl(5.5, 5.5, 6.0, 0.5, n), "plain", ao(lin("#fbf0da"), 0, 7, 0.78))
+	# Une rayure sur deux, posée sur la cuve.
+	for k in range(0, n, 4):
+		bm = bmesh.new()
+		cols = []
+		for i in range(3):
+			a = (k + i) * math.tau / n
+			cols.append((bm.verts.new((math.cos(a) * 5.54, math.sin(a) * 5.54, 0.55)), bm.verts.new((math.cos(a) * 5.54, math.sin(a) * 5.54, 5.7))))
+		for i in range(2):
+			bm.faces.new([cols[i][0], cols[i + 1][0], cols[i + 1][1], cols[i][1]])
+		b.add(bm, "paint", ao(W, 0, 7, 0.8))
+	b.add(lathe([(5.5, 5.6), (5.75, 5.75), (5.75, 6.45), (5.5, 6.6)], n, Matrix()), "plain", solid(lin("#fff4dc")))
+	b.add(lathe([(5.5, 6.5), (4.9, 7.0), (3.4, 7.45), (1.0, 7.7)], n, Matrix()), "paint", solid(scale_col(W, 0.98)))
+	b.add(lathe([(0.9, 7.6), (0.9, 7.95), (0.6, 8.1)], 14, Matrix()), "plain", solid(lin("#fff4dc")))
 	steps = 22
 	for k in range(steps):
 		a = -1.9 + k * 0.085
-		z = 0.5 + k * 6.2 / steps
-		p = Vector((math.cos(a) * 5.95, math.sin(a) * 5.95, z))
-		bm = bx(-0.42, 0.42, -0.2, 0.2, -0.03, 0.03)
+		z = 0.6 + k * 5.9 / steps
+		p = Vector((math.cos(a) * 5.98, math.sin(a) * 5.98, z))
+		bm = bx(-0.42, 0.42, -0.22, 0.22, -0.05, 0.05)
 		bm.transform(Matrix.Translation(p) @ Matrix.Rotation(a, 4, "Z"))
-		b.add(bm, "metal", solid(ZINC))
-		b.add(tube((math.cos(a) * 6.35, math.sin(a) * 6.35, z), (math.cos(a) * 6.35, math.sin(a) * 6.35, z + 1.0), 0.025, 3), "plain", solid(YELLOW))
-	b.add(tube((0, -6.6, 0.8), (0, -5.5, 0.8), 0.16, 8), "paint", solid(W))
-	b.add(tube((0, -6.6, 0.8), (0, -6.6, 0), 0.16, 8), "paint", solid(W))
+		b.add(bm, "plain", solid(lin("#e9c27a")))
+		if k % 2 == 0:
+			b.add(tube((math.cos(a) * 6.35, math.sin(a) * 6.35, z), (math.cos(a) * 6.35, math.sin(a) * 6.35, z + 1.0), 0.045, 5), "plain", solid(lin("#fff4dc")))
+		if k < steps - 1:
+			a2, z2 = -1.9 + (k + 1) * 0.085, 0.6 + (k + 1) * 5.9 / steps
+			b.add(tube((math.cos(a) * 6.35, math.sin(a) * 6.35, z + 1.0), (math.cos(a2) * 6.35, math.sin(a2) * 6.35, z2 + 1.0), 0.05, 5), "plain", solid(lin("#fff4dc")))
+	b.add(tube((0, -6.6, 0.8), (0, -5.5, 0.8), 0.22, 10), "paint", solid(W))
+	b.add(tube((0, -6.6, 0.95), (0, -6.6, 0), 0.22, 10), "paint", solid(W))
 	return b.finish()
 
 
@@ -760,18 +849,27 @@ def light_mast():
 
 
 def booth():
-	"""Guérite de l'entrée du port : vitrée sur trois côtés, toit débordant."""
-	b = Builder("guard_booth_0", 253, smooth_angle=0.6)
-	b.add(soft(-1.3, 1.3, -1.0, 1.0, 0, 1.1, 0.05), "paint", ao(W, 0, 1.1, 0.75))
-	for x in (-1.24, 1.24):
-		for y in (-0.94, 0.94):
-			b.add(bx(x - 0.07, x + 0.07, y - 0.07, y + 0.07, 1.1, 2.5), "plain", solid(WHITE))
-	b.add(bx(-1.2, 1.2, -0.96, -0.9, 1.1, 2.5), "glass", solid(GLASS))
-	b.add(bx(-1.2, 1.2, 0.9, 0.96, 1.1, 2.5), "plain", solid(WHITE))
-	for x in (-1.22, 1.22):
-		b.add(bx(x - 0.03, x + 0.03, -0.9, 0.9, 1.1, 2.5), "glass", solid(GLASS))
-	b.add(soft(-1.7, 1.7, -1.5, 1.3, 2.5, 2.72, 0.06), "plain", solid(lin("#d5d8d6")))
-	b.add(soft(-0.2, 0.2, -1.45, -1.3, 2.35, 2.48, 0.03), "lamp", solid(lin("#fff3cf")))
+	"""Guérite de l'entrée du port : soubassement peint, grandes vitres, chapeau rond à liseré, jardinière."""
+	b = Builder("guard_booth_0", 253, smooth_angle=0.7)
+	b.add(soft(-1.3, 1.3, -1.0, 1.0, 0, 1.1, 0.1), "paint", ao(W, 0, 1.1, 0.75))
+	b.add(soft(-1.36, 1.36, -1.06, 1.06, 1.04, 1.18, 0.05), "plain", solid(lin("#fff4dc")))
+	for x in (-1.2, 1.2):
+		for y in (-0.9, 0.9):
+			b.add(soft(x - 0.1, x + 0.1, y - 0.1, y + 0.1, 1.1, 2.5, 0.03), "plain", solid(lin("#fff4dc")))
+	b.add(bx(-1.15, 1.15, -0.92, -0.86, 1.1, 2.5), "glass", solid(lin("#8fc3cf")))
+	b.add(bx(-1.15, 1.15, 0.86, 0.92, 1.1, 2.5), "plain", solid(lin("#fff4dc")))
+	for x in (-1.18, 1.18):
+		b.add(bx(x - 0.03, x + 0.03, -0.86, 0.86, 1.1, 2.5), "glass", solid(lin("#8fc3cf")))
+	b.add(soft(-1.75, 1.75, -1.5, 1.35, 2.46, 2.68, 0.08), "plain", solid(lin("#fff4dc")))
+	b.add(soft(-1.55, 1.55, -1.3, 1.15, 2.62, 2.92, 0.13), "paint2", solid(W))
+	b.add(soft(-0.2, 0.2, -1.45, -1.3, 2.34, 2.47, 0.03), "lamp", solid(lin("#fff3cf")))
+	# Jardinière sous la vitre.
+	b.add(soft(-0.9, 0.9, -1.3, -1.0, 0.62, 0.9, 0.04), "wood", solid(lin("#a5653a")))
+	rng = random.Random(6)
+	for k in range(8):
+		x = -0.76 + k * 0.215
+		b.add(blob(0.15, 0, T3(x, -1.15, 0.95), rng, 0.1), "leaves", solid(lin("#3f9a52")))
+		b.add(blob(0.075, 0, T3(x + 0.05, -1.24, 1.05), rng, 0.05), "flower", solid(lin(["#e8513f", "#ffd15a", "#fff4dc"][k % 3])))
 	return b.finish()
 
 
@@ -788,39 +886,122 @@ def barrier():
 
 
 def fence():
-	"""Clôture grillagée du port, panneau de 3 m : poteaux, lisses, grille à larges mailles, barbelés."""
-	b = Builder("port_fence_0", 255, smooth_angle=0.6)
+	"""Clôture du port, panneau de 3 m : muret bas, gros poteaux ronds peints, mailles larges, main courante crème."""
+	b = Builder("port_fence_0", 255, smooth_angle=0.7)
+	b.add(soft(-1.5, 1.5, -0.17, 0.17, 0, 0.42, 0.06), "plain", ao(lin("#d9a982"), 0, 0.42, 0.75))
 	for x in (-1.5, 1.5):
-		b.add(tube((x, 0, 0), (x, 0, 2.3), 0.04, 5), "metal", solid(ZINC))
-		b.add(tube((x, 0, 2.3), (x, -0.25, 2.6), 0.03, 4), "metal", solid(ZINC))
-	for z in (0.12, 2.2):
-		b.add(tube((-1.5, 0, z), (1.5, 0, z), 0.025, 3), "metal", solid(ZINC))
-	for k in range(9):
-		x = -1.5 + k * 0.375
-		if x + 0.75 <= 1.51:
-			b.add(tube((x, 0, 0.12), (x + 0.75, 0, 2.2), 0.009, 3), "metal", solid(ZINC))
-			b.add(tube((x + 0.75, 0, 0.12), (x, 0, 2.2), 0.009, 3), "metal", solid(ZINC))
-	for y, z in ((-0.12, 2.44), (-0.24, 2.58)):
-		b.add(tube((-1.5, y, z), (1.5, y, z), 0.012, 3), "metal", solid(IRON))
+		b.add(tube((x, 0, 0.3), (x, 0, 1.95), 0.085, 8), "paint", solid(W))
+		b.add(cyl(0.12, 0.05, 0.14, 1.93, 8, x, 0), "plain", solid(lin("#fff4dc")))
+	for z in (0.55, 1.78):
+		b.add(tube((-1.5, 0, z), (1.5, 0, z), 0.045, 6), "plain", solid(lin("#fff4dc")))
+	for k in range(-2, 7):
+		for s in (0, 1):
+			x0, x1 = -1.5 + k * 0.5, -1.5 + k * 0.5 + 1.0
+			z0, z1 = 0.55, 1.78
+			if x0 < -1.5:
+				z0 += (z1 - z0) * (-1.5 - x0)
+				x0 = -1.5
+			if x1 > 1.5:
+				z1 -= (z1 - 0.55) * (x1 - 1.5)
+				x1 = 1.5
+			if x1 - x0 < 0.05:
+				continue
+			if s:
+				b.add(tube((-x0, 0, z0), (-x1, 0, z1), 0.018, 4), "plain", solid(lin("#efe0c0")))
+			else:
+				b.add(tube((x0, 0, z0), (x1, 0, z1), 0.018, 4), "plain", solid(lin("#efe0c0")))
 	return b.finish()
 
 
 def office():
-	"""Bureau de chantier du contremaître : cabine posée sur cales, marches, fenêtre, climatiseur."""
-	b = Builder("port_office_0", 256, smooth_angle=0.5)
-	b.add(soft(-3.0, 3.0, -1.25, 1.25, 0.3, 2.95, 0.05), "paint", ao(W, 0.2, 2.9, 0.8))
+	"""Bureau du contremaître : cabine ronde sur cales, toit peint, store rayé, fenêtres à croisillons, jardinières."""
+	b = Builder("port_office_0", 256, smooth_angle=0.7)
+	cream = lin("#fff4dc")
+	b.add(soft(-3.0, 3.0, -1.25, 1.25, 0.3, 2.95, 0.12), "paint", ao(W, 0.2, 2.9, 0.8))
 	for x in (-2.6, 0, 2.6):
-		b.add(bx(x - 0.2, x + 0.2, -1.1, 1.1, 0, 0.3), "plain", solid(lin("#a8a296")))
-	b.add(bx(-3.1, 3.1, -1.4, 1.35, 2.92, 3.04), "plain", solid(WHITE))
-	b.add(bx(-0.4, 0.55, -1.29, -1.24, 0.35, 2.45), "plain", solid(lin("#e9e6dd")))
-	b.add(bx(0.35, 0.45, -1.33, -1.28, 1.3, 1.42), "metal", solid(DARK))
-	for x0, x1 in ((-2.6, -0.8), (0.95, 2.6)):
-		b.add(bx(x0 - 0.07, x1 + 0.07, -1.29, -1.24, 1.13, 2.27), "plain", solid(WHITE))
-		b.add(bx(x0, x1, -1.31, -1.26, 1.2, 2.2), "glass", solid(GLASS))
+		b.add(soft(x - 0.24, x + 0.24, -1.1, 1.1, 0, 0.34, 0.04), "plain", solid(lin("#c98a6a")))
+	b.add(soft(-3.05, 3.05, -1.3, 1.3, 0.3, 0.62, 0.06), "paint2", solid(W))
+	b.add(soft(-3.2, 3.2, -1.45, 1.45, 2.86, 3.08, 0.08), "plain", solid(cream))
+	b.add(soft(-3.0, 3.0, -1.25, 1.25, 3.0, 3.3, 0.14), "paint2", solid(W))
+	b.add(soft(-0.45, 0.6, -1.33, -1.2, 0.35, 2.4, 0.04), "plain", solid(cream))
+	b.add(soft(-0.32, 0.47, -1.37, -1.24, 0.42, 2.28, 0.03), "door", solid(lin("#a5533a")))
+	b.add(blob(0.05, 0, T3(0.34, -1.4, 1.3), random.Random(1), 0.0), "metal", solid(lin("#e9c27a")))
+	rng = random.Random(9)
+	for x0, x1 in ((-2.5, -0.9), (1.05, 2.5)):
+		b.add(soft(x0 - 0.1, x1 + 0.1, -1.33, -1.22, 1.12, 2.3, 0.03), "plain", solid(cream))
+		b.add(bx(x0, x1, -1.35, -1.28, 1.22, 2.2), "glass", solid(lin("#8fc3cf")))
+		b.add(bx((x0 + x1) / 2 - 0.035, (x0 + x1) / 2 + 0.035, -1.37, -1.3, 1.2, 2.2), "plain", solid(cream))
+		b.add(soft(x0, x1, -1.62, -1.3, 0.86, 1.1, 0.04), "wood", solid(lin("#a5653a")))
+		for k in range(6):
+			x = x0 + 0.13 + k * (x1 - x0 - 0.26) / 5
+			b.add(blob(0.15, 0, T3(x, -1.47, 1.14), rng, 0.1), "leaves", solid(lin("#3f9a52")))
+			b.add(blob(0.075, 0, T3(x + 0.04, -1.56, 1.24), rng, 0.05), "flower", solid(lin(["#e8513f", "#ffd15a", "#fff4dc"][k % 3])))
+	# Store rayé tout le long.
+	for k in range(12):
+		x = -3.0 + k * 0.5
+		bm = bmesh.new()
+		v = [bm.verts.new(q) for q in ((x, -1.25, 2.86), (x + 0.5, -1.25, 2.86), (x + 0.5, -2.05, 2.5), (x, -2.05, 2.5), (x, -2.05, 2.3), (x + 0.25, -2.05, 2.22), (x + 0.5, -2.05, 2.3))]
+		bm.faces.new([v[3], v[2], v[1], v[0]])
+		bm.faces.new([v[4], v[5], v[6], v[2], v[3]])
+		b.add(bm, "paint2" if k % 2 else "plain", solid(W if k % 2 else cream))
 	for k in range(2):
-		b.add(bx(-0.55, 0.7, -1.55 - k * 0.3, -1.25 - k * 0.3, 0, 0.3 - k * 0.15), "metal", solid(ZINC))
-	b.add(soft(2.98, 3.4, -0.4, 0.4, 1.8, 2.4, 0.05), "plain", solid(lin("#dcdcd6")))
+		b.add(soft(-0.6, 0.75, -1.65 - k * 0.34, -1.25 - k * 0.34, 0, 0.3 - k * 0.15, 0.03), "wood", solid(lin("#b98a55")))
 	return b.finish()
+
+
+def dock_dress():
+	"""Ce qui égaie le port : pneus fleuris, manche à air, lampe d'atelier, caisses de couleur, croc de grue géant."""
+	cream = lin("#fff4dc")
+	for i, blooms in enumerate((["#e8513f", "#ffd15a"], ["#fff4dc", "#d6496a"])):
+		b = Builder("tyre_planter_%d" % i, 310 + i, smooth_angle=0.9)
+		rng = random.Random(20 + i)
+		b.add(ring(0.52, 0.24, 18, Matrix.Translation((0, 0, 0.24)) @ Matrix.Rotation(math.pi / 2, 4, "X"), sides=8), "paint", ao(W, 0, 0.48, 0.72))
+		b.add(cyl(0.45, 0.45, 0.1, 0.24, 12), "bark", solid(lin("#6b4632")))
+		for k in range(9):
+			a, r = k * 2.4, 0.12 + 0.2 * (k % 3) / 2
+			b.add(blob(rng.uniform(0.2, 0.28), 1, T3(math.cos(a) * r, math.sin(a) * r, 0.46 + 0.1 * (k % 2)), rng, 0.18), "leaves", solid(lin(["#3f9a52", "#4fae58", "#2f8548"][k % 3])))
+		for k in range(13):
+			a, r = k * 2.4 + 0.5, 0.14 + 0.32 * (k % 4) / 3
+			b.add(blob(0.085, 0, T3(math.cos(a) * r, math.sin(a) * r, 0.76 - 0.1 * (k % 4) / 3), rng, 0.05), "flower", solid(lin(blooms[k % 2])))
+		b.finish()
+	b = Builder("wind_sock_0", 312, smooth_angle=0.7)
+	b.add(cyl(0.3, 0.22, 0.3, 0, 10), "plain", solid(lin("#c98a6a")))
+	b.add(cyl(0.07, 0.05, 6.2, 0.2, 8), "plain", solid(cream))
+	b.add(blob(0.12, 1, T3(0, 0, 6.45), random.Random(2), 0.0), "plain", solid(lin("#e9c27a")))
+	for k in range(5):
+		r0, r1 = 0.42 - k * 0.055, 0.42 - (k + 1) * 0.055
+		x0 = 0.2 + k * 0.55
+		b.add(cone(r0, r1, 0.55, 12, Matrix.Translation((x0, 0, 6.1 - k * k * 0.045)) @ Matrix.Rotation(math.pi / 2 + 0.05 * k, 4, "Y")), "plain", solid(lin("#e8513f") if k % 2 == 0 else cream))
+	b.finish()
+	# Lampe émaillée, accrochée à un mur (contre y = 0, face à -y).
+	b = Builder("dock_lamp_0", 313, smooth_angle=0.8)
+	b.add(tube((0, 0, 0.25), (0, -0.55, 0.42), 0.035, 6), "metal", solid(IRON))
+	b.add(tube((0, -0.55, 0.42), (0, -0.55, 0.25), 0.035, 6), "metal", solid(IRON))
+	b.add(lathe([(0.09, 0.28), (0.13, 0.2), (0.36, 0.02), (0.4, -0.04)][::-1], 16, Matrix.Translation((0, -0.55, 0))), "paint", solid(W))
+	b.add(blob(0.13, 1, T3(0, -0.55, -0.03), random.Random(3), 0.0), "lamp", solid(lin("#ffe6a8")))
+	b.finish()
+	# Caisses de bois de couleur, empilées.
+	b = Builder("dock_crates_0", 314, smooth_angle=0.7)
+	for x, y, z, s, c, r in ((-0.55, 0, 0, 0.95, "#d98a4a", 0.05), (0.5, 0.08, 0, 0.85, "#5f9aa8", -0.12), (-0.1, 0.05, 0.95, 0.8, "#e0b04a", 0.2)):
+		xf = Matrix.Translation((x, y, z)) @ Matrix.Rotation(r, 4, "Z")
+		def put(bm, col):
+			bm.transform(xf)
+			b.add(bm, "wood", ao(col, z, z + s, 0.8))
+		h = s / 2
+		put(soft(-h + 0.03, h - 0.03, -h + 0.03, h - 0.03, 0.02, s - 0.02, 0.02), scale_col(lin(c), 0.85))
+		for e in (-1, 1):
+			for z0 in (0.0, s - 0.14):
+				put(soft(-h, h, e * (h - 0.03) - 0.05, e * (h - 0.03) + 0.05, z0, z0 + 0.14, 0.02), lin(c))
+				put(soft(e * (h - 0.03) - 0.05, e * (h - 0.03) + 0.05, -h, h, z0, z0 + 0.14, 0.02), lin(c))
+			for q in (-1, 1):
+				put(soft(e * (h - 0.07) - 0.07, e * (h - 0.07) + 0.07, q * (h - 0.02) - 0.04, q * (h - 0.02) + 0.04, 0, s, 0.02), lin(c))
+	b.finish()
+	# Croc de grue géant (enseigne des hangars, 1 m, face à -y).
+	b = Builder("emblem_hook_0", 315, smooth_angle=0.8)
+	b.add(lathe([(0.12, 0.72), (0.2, 0.76), (0.2, 0.96), (0.12, 1.0)], 14, Matrix()), "paint", solid(W))
+	b.add(tube((0, 0, 0.5), (0, 0, 0.75), 0.07, 8), "plain", solid(cream))
+	b.add(ring(0.24, 0.085, 18, Matrix.Translation((0, 0, 0.27)), arc=math.pi * 1.45, start=-math.pi * 0.95, sides=8), "plain", solid(cream))
+	b.finish()
 
 
 def big_bollard():
@@ -1109,7 +1290,7 @@ def rack(name, seed):
 	"""Rayonnage à palettes : 3 m de long (x), 1,1 m de profondeur, trois niveaux garnis."""
 	b = Builder(name, seed, smooth_angle=0.6)
 	rng = random.Random(seed)
-	blue, orange = lin("#2f5f8a"), lin("#e07b30")
+	blue, orange = lin("#2f8f9c"), lin("#f0923c")
 	for x in (-1.46, 1.46):
 		for y in (-0.5, 0.5):
 			b.add(bx(x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0, 4.7), "metal", solid(blue))
@@ -1370,7 +1551,8 @@ def main():
 	for fn in (gantry, trolley, spreader, jib_base, jib_top, hook, container, pallet_empty, pallet_boxes, pallet_sacks,
 			pallet_barrels, pallet_fruit, cargo_ship, coaster, trawler, tug, forklift, truck, silo, big_tank, light_mast,
 			booth, barrier, fence, office, big_bollard, rope_coil, nets, fish_crates, cable_drum, logs, coils, bigbags,
-			gate_arch, quay_tyre, buoy, docker_gear, truck_flat, racks, workbench, speedboat, customs_boat, gangway, open_doors, contraband):
+			gate_arch, quay_tyre, buoy, docker_gear, truck_flat, racks, workbench, speedboat, customs_boat, gangway, open_doors, contraband,
+			marks, dock_dress):
 		fn()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_yup=True, export_apply=True,
 		export_normals=True, export_vertex_color="ACTIVE", export_materials="EXPORT", export_cameras=False, export_lights=False)

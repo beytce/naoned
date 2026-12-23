@@ -508,6 +508,9 @@ var _fading: ShaderMaterial
 
 func _dress(n: Node, m: Material) -> void:
 	for c in n.get_children():
+		# L'ombre au sol garde sa propre matière (sinon : un carré blanc sous les pieds).
+		if c == shadow:
+			continue
 		if c is MeshInstance3D:
 			(c as MeshInstance3D).material_override = m
 		_dress(c, m)

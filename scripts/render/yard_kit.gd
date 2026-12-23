@@ -154,8 +154,9 @@ static func work_building(kit: MeshKit, b: Dictionary, top: float, blind: Callab
 	kit.pattern = P.metal if tin else P.brick
 	kit.box(cx, 0.1, cz, b.w, top - 0.1, b.h, color, 0.0)
 	kit.pattern = P.plain
-	kit.box(cx, -0.3, cz, b.w + 0.12, 1.2, b.h + 0.12, Color("#b0a99c"))
-	var trim := Color("#d8cdb8") if not tin else color.darkened(0.25)
+	kit.box(cx, -0.3, cz, b.w + 0.12, 1.2, b.h + 0.12, Color("#c98a6a"))
+	kit.box(cx, 0.88, cz, b.w + 0.2, 0.12, b.h + 0.2, Color("#f3e2c2"))
+	var trim := Color("#f3e2c2")
 	# Façade : pilastres, grand portail, baies d'atelier à petits carreaux.
 	for side: String in ["n", "s", "e", "w"]:
 		var horizontal := side == "n" or side == "s"
@@ -178,7 +179,7 @@ static func work_building(kit: MeshKit, b: Dictionary, top: float, blind: Callab
 				# Rideau de fer.
 				kit.pattern = P.metal
 				kit.box(q.x + out.normalized().x * 0.03, CURB, q.y + out.normalized().y * 0.03, bw if horizontal else 0.12, 3.2, 0.12 if horizontal else bw,
-					Color(["#4f7a8a", "#a8523c", "#6f8a5a", "#8b8f92"][h % 4]))
+					Color(["#2f9a9c", "#e2694a", "#f0b63c", "#4d7fbe"][h % 4]))
 				kit.pattern = P.plain
 				kit.box(q.x, CURB + 3.2, q.y, bw + 0.3 if horizontal else 0.3, 0.22, 0.3 if horizontal else bw + 0.3, trim)
 				continue
@@ -191,10 +192,11 @@ static func work_building(kit: MeshKit, b: Dictionary, top: float, blind: Callab
 			kit.glow = 0.0
 			for m in 4:
 				var u: Vector2 = q + along * (-bw / 2.0 + bw * m / 3.0)
-				kit.box(u.x, y0, u.y, 0.07 if horizontal else 0.15, wh, 0.15 if horizontal else 0.07, C.RAILING)
-			kit.box(q.x, y0 + wh * 0.5, q.y, bw if horizontal else 0.15, 0.07, 0.15 if horizontal else bw, C.RAILING)
+				kit.box(u.x, y0, u.y, 0.07 if horizontal else 0.15, wh, 0.15 if horizontal else 0.07, trim)
+			kit.box(q.x, y0 + wh * 0.5, q.y, bw if horizontal else 0.15, 0.07, 0.15 if horizontal else bw, trim)
 			kit.box(q.x, y0 - 0.12, q.y, bw + 0.2 if horizontal else 0.24, 0.12, 0.24 if horizontal else bw + 0.2, trim)
 	kit.box(cx, top - 0.22, cz, b.w + 0.14, 0.24, b.h + 0.14, trim)
+	kit.box(cx, top - 0.02, cz, b.w + 0.3, 0.14, b.h + 0.3, trim)
 	kit.pattern = P.metal
 	if String(b.roof) == "shed":
 		var n := maxi(2, roundi(b.w / 4.5))
@@ -206,7 +208,7 @@ static func work_building(kit: MeshKit, b: Dictionary, top: float, blind: Callab
 			kit.box(x + 0.02, top + 0.2, cz, 0.06, 1.35, b.h - 0.6, C.WINDOW_GLASS.lightened(0.15))
 			kit.glow = 0.0
 			for m in maxi(2, roundi(b.h / 1.6)) + 1:
-				kit.box(x + 0.04, top + 0.2, cz - b.h / 2.0 + 0.3 + (b.h - 0.6) * m / maxi(2, roundi(b.h / 1.6)), 0.08, 1.35, 0.07, C.RAILING)
+				kit.box(x + 0.04, top + 0.2, cz - b.h / 2.0 + 0.3 + (b.h - 0.6) * m / maxi(2, roundi(b.h / 1.6)), 0.08, 1.35, 0.07, trim)
 	else:
 		var along_x: bool = b.w >= b.h
 		var length: float = (b.w if along_x else b.h) + 0.5

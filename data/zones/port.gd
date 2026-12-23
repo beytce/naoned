@@ -52,7 +52,10 @@ const ZONE := {
 
 	"landuse": [
 		# Le terre-plein, jusqu'au quai.
-		{"kind": "tarmac", "poly": [[190, 49], [220, 47], [251, 49], [264, 49], [264, 69.8], [180.5, 69.8], [181, 62]]},
+		{"kind": "tarmac", "poly": [[186.6, 52.2], [212.8, 52.2], [212.8, 46], [219.4, 46], [219.4, 52.2], [257.2, 52.2], [257.2, 49], [264, 49], [264, 69.8], [180.5, 69.8], [181, 62]]},
+		# Bande d'herbe entre la rue et la clôture, ouverte à l'entrée (étape 36).
+		{"kind": "lawn", "poly": [[187.6, 49], [212.8, 46], [212.8, 52.2], [186.6, 52.2]]},
+		{"kind": "lawn", "poly": [[219.4, 46], [257.2, 49], [257.2, 52.2], [219.4, 52.2]]},
 		{"kind": "concrete", "poly": [[180.5, 69.8], [264, 69.8], [264, 76], [180, 76]]},
 		# Le quai de pêche, à l'est.
 		{"kind": "concrete", "poly": [[252.5, 14], [252.5, 3], [264, 3], [264, 49], [252, 49], [254.5, 32]]},
@@ -175,6 +178,8 @@ const ZONE := {
 			{"type": "pallets", "x": 604.2, "y": 162.4}, {"type": "pallets", "x": 602, "y": 162.4, "rot": 12},
 			{"type": "pallet_pile", "x": 638.2, "y": 176}, {"type": "pallet_pile", "x": 638.2, "y": 173.8, "rot": 4},
 			{"type": "drums", "x": 638.4, "y": 170.6},
+			{"type": "dock_crates", "x": 637.2, "y": 166.4, "rot": 8}, {"type": "dock_crates", "x": 737.6, "y": 166, "rot": -10},
+			{"type": "dock_crates", "x": 781.4, "y": 112, "rot": 80}, {"type": "dock_crates", "x": 546.6, "y": 270, "rot": 12},
 			# Silos et cuves, à l'est du parc.
 			{"type": "silo", "x": 746, "y": 167}, {"type": "silo", "x": 754, "y": 167}, {"type": "silo", "x": 762, "y": 167},
 			{"type": "big_tank", "x": 779, "y": 170, "color": "#3f8a86"}, {"type": "big_tank", "x": 779, "y": 188, "color": "#c9603a"},
@@ -201,6 +206,13 @@ const ZONE := {
 			{"type": "big_bollard", "x": 790.6, "y": 42}, {"type": "big_bollard", "x": 790.6, "y": 60}, {"type": "big_bollard", "x": 790.6, "y": 82},
 			{"type": "big_bollard", "x": 790.6, "y": 100}, {"type": "big_bollard", "x": 790.6, "y": 122}, {"type": "big_bollard", "x": 790.6, "y": 138},
 			{"type": "rope_coil", "x": 789.2, "y": 62}, {"type": "rope_coil", "x": 789.2, "y": 102},
+			# Palmiers le long de la clôture, bacs plantés et marchandises sur les quais (étape 36).
+			{"type": "tree", "x": 577, "y": 153.6, "species": "palm", "size": 1}, {"type": "tree", "x": 589, "y": 153.2, "species": "palm", "size": 1.08}, {"type": "tree", "x": 601, "y": 152.8, "species": "palm", "size": 1.16}, {"type": "tree", "x": 613, "y": 152.6, "species": "palm", "size": 1}, {"type": "tree", "x": 625, "y": 152.4, "species": "palm", "size": 1.08}, {"type": "tree", "x": 668, "y": 152.4, "species": "palm", "size": 1.16}, {"type": "tree", "x": 682, "y": 152.6, "species": "palm", "size": 1}, {"type": "tree", "x": 696, "y": 152.8, "species": "palm", "size": 1.08}, {"type": "tree", "x": 710, "y": 153.2, "species": "palm", "size": 1.16}, {"type": "tree", "x": 724, "y": 153.6, "species": "palm", "size": 1}, {"type": "tree", "x": 738, "y": 154, "species": "palm", "size": 1.08}, {"type": "tree", "x": 752, "y": 154.4, "species": "palm", "size": 1.16},
+			{"type": "tub", "x": 767.8, "y": 24}, {"type": "tub", "x": 764, "y": 40}, {"type": "tub", "x": 764.4, "y": 58}, {"type": "tub", "x": 767.8, "y": 76}, {"type": "tub", "x": 769.6, "y": 94}, {"type": "tub", "x": 768.6, "y": 112}, {"type": "tub", "x": 765.2, "y": 130}, {"type": "tub", "x": 549.2, "y": 240}, {"type": "tub", "x": 547.4, "y": 256}, {"type": "tub", "x": 543.4, "y": 276}, {"type": "tub", "x": 532, "y": 300},
+			{"type": "fish_crates", "x": 773, "y": 48, "rot": 4}, {"type": "dock_crates", "x": 770.6, "y": 52.4, "rot": 20}, {"type": "fishing_nets", "x": 773.4, "y": 66, "rot": 20},
+			{"type": "cable_drum", "x": 772, "y": 86.8, "rot": 50}, {"type": "fish_crates", "x": 773, "y": 92, "rot": -6}, {"type": "pallet_pile", "x": 772.4, "y": 95.8, "rot": 10},
+			{"type": "fish_crates", "x": 773, "y": 132, "rot": 3}, {"type": "dock_crates", "x": 769.4, "y": 126, "rot": -14}, {"type": "fishing_nets", "x": 771, "y": 34, "rot": -20},
+			{"type": "bench", "x": 767.4, "y": 72, "rot": 270, "court": true}, {"type": "bench", "x": 769.6, "y": 106, "rot": 270, "court": true},
 			# Pointe des remorqueurs.
 			{"type": "big_bollard", "x": 556.6, "y": 240}, {"type": "big_bollard", "x": 556.6, "y": 257}, {"type": "big_bollard", "x": 556.6, "y": 283},
 			{"type": "rope_coil", "x": 555, "y": 258.6}, {"type": "cable_drum", "x": 551, "y": 292, "rot": 30}, {"type": "fishing_nets", "x": 540, "y": 303},
@@ -290,7 +302,7 @@ const ZONE := {
 			"npc_stock": [[616, 186], [622, 186], [628, 186]],
 			# Écrit au sol : [texte, x, y, taille, orientation].
 			"floor_text": [["A", 660.4, 173.6, 3.0, 0], ["B", 660.4, 193, 3.0, 0], ["C", 703, 173.6, 3.0, 0], ["D", 703, 193, 3.0, 0],
-				["QUAI 1", 630, 222, 2.2, 0], ["QUAI 2", 740, 221, 2.2, 0], ["STOP", 648, 161.4, 1.6, 180], ["GRUE", 598, 213.4, 1.1, 0]],
+				["QUAI 1", 630, 222, 2.2, 0], ["QUAI 2", 740, 221, 2.2, 0], ["STOP", 648, 161.4, 1.6, 0], ["GRUE", 598, 213.4, 1.1, 0]],
 			"goods": ["boxes", "sacks", "barrels", "fruit"],
 			# Chariots libres (le joueur peut en prendre un).
 			"depot": [{"x": 592.6, "y": 184.5, "heading": 90}, {"x": 594.8, "y": 184.5, "heading": 90}, {"x": 606.6, "y": 184.5, "heading": 90}],

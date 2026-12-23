@@ -684,6 +684,9 @@ func _plan(t: Dictionary) -> Array:
 			if Refit.covers(pr.get_center(), pr.size.length() / 2.0):
 				jobs.append(["overhead", func() -> void: _strings(pr)])
 			jobs.append(["grass", func() -> void: _fallen_leaves(t.props)])
+			if String(d.get("id", "")) == "port":
+				jobs.append(["overhead", func() -> void: PortRefit.dress(_kit, pr, _light)])
+				jobs.append(["grass", func() -> void: PortRefit.wild(_kit, pr)])
 	jobs.append(["marks", func() -> void:
 		for r in t.roads:
 			_road_marks(r)
@@ -1870,6 +1873,7 @@ func _prop(p: Dictionary) -> void:
 		return
 	if PortKit.prop(_kit, p, ry):
 		if p.type == "light_mast":
+			_light(Vector3(p.x + 1.5, 9.0, p.y + 5.0), "mast")
 			_pools.append(Vector3(px, 17.0, pz))
 		return
 	var accent := Color(p.get("color", C.CORAL))
@@ -2259,8 +2263,8 @@ func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
 
 ## Dessus du sol des boutiques (le socle sur lequel elles sont posées).
 const FLOOR_TOP := 0.3
-## Un hangar du port (étape 22) : sol de béton, bardage nervuré, charpente ; la façade et le toit
-## s'effacent quand on est dedans. Les portes coulissantes sont dans PortView.
+## Un hangar du port (étape 22, redessiné à l'étape 36 : PortRefit.hangar) ; la façade, le haut des murs et
+## le toit s'effacent quand on est dedans. Les portes coulissantes sont dans PortView.
 func _hangar(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
 	var fade := Node3D.new()
@@ -2276,72 +2280,10 @@ func _hangar(it: Dictionary) -> Dictionary:
 	var cx: float = d.x + d.w / 2.0
 	var cz: float = d.y + d.h / 2.0
 	var top: float = d.height
-	var color := Color(d.color)
-	var trim := color.darkened(0.28)
-	var y0: float = _world.base_at(it.door_outside)
-	# Sol : dalle claire, joints, allées peintes.
-	_kit.box(cx, 0.0, cz, d.w, CURB + 0.006, d.h, Color("#b7b3aa"))
-	for k in range(1, int(d.w / 4.0)):
-		_kit.box(d.x + k * 4.0, CURB + 0.004, cz, 0.03, 0.006, d.h - 0.6, Color("#97938a"))
-	for k in range(1, int(d.h / 4.0)):
-		_kit.box(cx, CURB + 0.004, d.y + k * 4.0, d.w - 0.6, 0.006, 0.03, Color("#97938a"))
-	var door_x: float = d.x + d.w * float(d.door.at)
-	for s: float in [-1.0, 1.0]:
-		_kit.box(door_x + s * (float(d.door.width) / 2.0 + 0.1), CURB + 0.006, cz + 1.0, 0.12, 0.008, d.h - 3.4, Color("#e0b23a"))
-	# Murs nervurés, soubassement de béton, bandeau vitré en haut.
-	var side_walls := []
-	var front := MeshKit.new()
-	var dw: float = float(d.door.width) / 2.0
-	for wall in it.walls:
-		var r: Rect2 = wall.rect
-		var c := r.get_center()
-		var kit := front if wall.side == d.door.side else MeshKit.new()
-		var horizontal := r.size.x > r.size.y
-		var length: float = maxf(r.size.x, r.size.y)
-		kit.box(c.x, 0.0, c.y, r.size.x, 1.1, r.size.y, Color("#aaa498"), 0.0)
-		kit.box(c.x, 1.1, c.y, r.size.x, top - 2.6, r.size.y, color, 0.0)
-		kit.box(c.x, top - 1.5, c.y, r.size.x - (0.0 if horizontal else 0.1), 1.0, r.size.y - (0.1 if horizontal else 0.0), Color("#7f98a6"), 0.0)
-		kit.box(c.x, top - 0.5, c.y, r.size.x, 0.5, r.size.y, color, 0.0)
-		var n := maxi(1, roundi(length / 0.55))
-		for k in n + 1:
-			var o := -length / 2.0 + length * k / n
-			kit.box(c.x + (o if horizontal else 0.0), 1.1, c.y + (0.0 if horizontal else o), 0.16 if horizontal else r.size.x + 0.1, top - 2.6, r.size.y + 0.1 if horizontal else 0.16, color.darkened(0.1), 0.0)
-		n = maxi(1, roundi(length / 5.0))
-		for k in n + 1:
-			var o := -length / 2.0 + length * k / n
-			kit.box(c.x + (o if horizontal else 0.0), 0.0, c.y + (0.0 if horizontal else o), 0.34 if horizontal else r.size.x + 0.26, top, r.size.y + 0.26 if horizontal else 0.34, trim, 0.0)
-		if kit == front:
-			continue
-		var wm := MeshInstance3D.new()
-		wm.layers = Rooms.DECOR_LAYER
-		wm.mesh = kit.build()
-		var wmat: StandardMaterial3D = see.call()
-		wm.material_override = wmat
-		wm.position.y = y0
-		_into.add_child(wm)
-		var out_n: Vector2 = {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}[String(wall.side)]
-		side_walls.append({"mat": wmat, "out": out_n, "opacity": 1.0})
-	# Au-dessus de la porte : linteau, rail des portes coulissantes, auvent, lettre peinte, lampe.
 	var fz: float = d.y + d.h
-	var door_h := 5.0
-	front.box(door_x, CURB + door_h, fz - ZoneWorld.WALL / 2.0, dw * 2.0, top - door_h - CURB, ZoneWorld.WALL, color, 0.0)
-	front.box(door_x, CURB + door_h, fz + 0.14, dw * 4.0 + 0.6, 0.24, 0.34, trim, 0.0)
-	front.box(cx, top - 0.1, cz, d.w + 0.3, 0.26, d.h + 0.3, trim, 0.0)
-	var roof := Color(d.roof_color)
-	if String(d.hangar) == "shed":
-		var n := maxi(2, roundi(d.w / 5.0))
-		front.shape(MeshKit.saw_arrays(d.w, d.h, 1.9, n), Vector3(cx, top + 0.1, cz), roof)
-		for k in n:
-			front.box(d.x + d.w * (k + 1) / n + 0.02, top + 0.3, cz, 0.06, 1.5, d.h - 0.6, Color("#8fa9b8"), 0.0)
-			for m in 9:
-				front.box(d.x + d.w * (k + 1) / n + 0.05, top + 0.3, d.y + 0.3 + (d.h - 0.6) * m / 8.0, 0.08, 1.5, 0.08, C.RAILING, 0.0)
-	else:
-		front.shape(MeshKit.gable_arrays(d.w + 0.6, d.h + 0.8, d.h * 0.16), Vector3(cx, top + 0.1, cz), roof)
-		for k in 4:
-			var x: float = d.x + d.w * (k + 0.5) / 4.0
-			PlantKit.place(front, "vent_0", Vector3(x, top + d.h * 0.155, cz), 0.0)
-			for s: float in [-1.0, 1.0]:
-				front.shape(MeshKit.rounded_box(1.6, 0.06, 3.4, 0.0, 1), Vector3(x + 1.6, top + 0.16 + d.h * 0.08, cz + s * d.h * 0.26), Color("#a9c0ca"), Vector3(s * atan2(d.h * 0.16, d.h / 2.0 + 0.4), 0, 0))
+	var door_x: float = d.x + d.w * float(d.door.at)
+	var front := MeshKit.new()
+	PortRefit.hangar(_kit, front, d, _light)
 	var fm := MeshInstance3D.new()
 	fm.layers = Rooms.DECOR_LAYER
 	fm.mesh = front.build()
@@ -2354,9 +2296,9 @@ func _hangar(it: Dictionary) -> Dictionary:
 	label.font_size = 160
 	label.pixel_size = 0.0075
 	label.outline_size = 0
-	label.modulate = C.WHITE
+	label.modulate = PortRefit.D.CREAM
 	label.shaded = true
-	label.position = Vector3(door_x, top - 0.98, fz + 0.24)
+	label.position = Vector3(door_x, top - 0.98, fz + 0.27)
 	fade.add_child(label)
 	fade.set_meta("label", label)
 	# Ce qu'il y a dedans.
@@ -2376,14 +2318,14 @@ func _hangar(it: Dictionary) -> Dictionary:
 			"prop":
 				PlantKit.place(_kit, f.model, Vector3(c.x, CURB, c.y), deg_to_rad(float(f.get("rot", 0.0))))
 			"wall":
-				_kit.box(c.x, CURB, c.y, f.w, 1.0, f.h, Color("#d9d3c4"), 0.0)
-				_kit.box(c.x, CURB + 1.0, c.y, maxf(0.05, f.w - 0.06), 1.1, maxf(0.05, f.h - 0.06), Color("#a9c0ca"), 0.0)
-				_kit.box(c.x, CURB + 2.1, c.y, f.w + 0.04, 0.1, f.h + 0.04, Color("#e8e2d2"), 0.0)
+				_kit.box(c.x, CURB, c.y, f.w, 1.0, f.h, Color("#e0704f"), 0.0)
+				_kit.box(c.x, CURB + 1.0, c.y, maxf(0.05, f.w - 0.06), 1.1, maxf(0.05, f.h - 0.06), Color("#9fdbe0"), 0.0)
+				_kit.box(c.x, CURB + 2.1, c.y, f.w + 0.04, 0.1, f.h + 0.04, PortRefit.D.CREAM, 0.04)
 			"desk":
-				_furnish(f, "desk_0", Vector2(cx, cz))
+				_furnish(f, "rm_desk_0", Vector2(cx, cz))
 			"lockers":
-				_furnish(f, "lockers_0", Vector2(cx, cz))
-	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": side_walls}
+				_furnish(f, "rm_lockers_0", Vector2(cx, cz))
+	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
 
 
 func _interior(it: Dictionary) -> Dictionary:

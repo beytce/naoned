@@ -432,7 +432,7 @@ func _layer_look(sh: Dictionary) -> Array:
 		"gravel": return [Color("#e6d8b8"), P.gravel, 1.0]
 		"veg": return [Color("#8a6444"), P.soil, 1.0]
 		"concrete": return [Color("#bdb7ab"), P.yard, 1.0]
-		"tarmac": return [Color("#8f908e"), P.asphalt, 1.0]
+		"tarmac": return [PortRefit.D.DOCK, P.dock, 1.0]
 		"lawn": return [LAWN, P.grass, 1.0]
 		"shoulder": return [Color("#cdbb93"), P.gravel, 1.0]
 		"track": return [Color("#cfae7c"), P.gravel, 1.0]

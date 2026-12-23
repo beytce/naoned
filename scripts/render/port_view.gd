@@ -29,6 +29,7 @@ var on_splash: Callable
 var _t := 0.0
 ## Portes coulissantes des hangars : deux battants par hangar.
 var _doors: Array = []
+var _low := PackedFloat32Array()
 static var _cable_mat: StandardMaterial3D
 
 
@@ -48,20 +49,21 @@ func _init(p: PortLife, mat: Material) -> void:
 		l.font_size = 128
 		l.pixel_size = float(w[3]) / 128.0
 		l.outline_size = 0
-		l.modulate = Color("#e8e4d8")
+		l.modulate = PortRefit.D.CREAM
 		l.shaded = true
 		l.rotation = Vector3(-PI / 2.0, deg_to_rad(float(w[4])), 0)
-		l.position = Vector3(w[1], CURB + 0.025, w[2])
+		l.position = Vector3(w[1], CURB + 0.034, w[2])
 		add_child(l)
 	for c in port.gantries:
 		_gantries.append(_gantry(c))
 	for h in port.hangars:
 		_doors.append(_sliding_doors(h))
+		_low.append(1.0)
 	var d: Dictionary = port.jib.def
 	var root := Node3D.new()
 	root.position = Vector3(d.x, CURB, d.y)
 	add_child(root)
-	var paint := {"paint": Color(d.color), "paint2": Color(d.color2)}
+	var paint := {"paint": PortRefit.tone(d.color), "paint2": PortRefit.tone(d.color2)}
 	_piece(root, "jib_base_0", paint)
 	var top := _piece(root, "jib_top_0", paint)
 	var hook := _piece(self, "jib_hook_0", {})
@@ -75,13 +77,18 @@ func _sliding_doors(h: Dictionary) -> Array:
 	var out := []
 	for s: float in [-1.0, 1.0]:
 		var kit := MeshKit.new()
-		var color := Color(d.door_color)
+		var color := Color(String(PortRefit.D.HANGARS[d.id].door))
 		kit.box(0, 0.05, 0, half + 0.1, 4.95, 0.1, color)
-		for k in 7:
-			kit.box(-half / 2.0 + half * k / 6.0, 0.05, 0, 0.14, 4.95, 0.16, color.darkened(0.12))
-		for y: float in [0.05, 2.4, 4.8]:
-			kit.box(0, y, 0, half + 0.12, 0.2, 0.18, color.darkened(0.25))
-		kit.box(-s * (half / 2.0 - 0.3), 1.1, 0.08, 0.1, 0.7, 0.14, Color("#d8d4c8"))
+		# Planches bombées, cadre et croix crème, comme une porte de grange de jouet.
+		for k in 5:
+			kit.box(-half / 2.0 + half * (k + 0.5) / 5.0, 0.12, 0.02, half / 5.0 - 0.03, 4.8, 0.14, color if k % 2 else color.lightened(0.07), 0.04)
+		var cream := PortRefit.D.CREAM
+		for y: float in [0.05, 2.4, 4.75]:
+			kit.box(0, y, 0.03, half + 0.12, 0.24, 0.2, cream, 0.05)
+		for e: float in [-1.0, 1.0]:
+			kit.box(e * half / 2.0, 0.05, 0.03, 0.24, 4.95, 0.2, cream, 0.05)
+			kit.shape(MeshKit.rounded_box(0.2, Vector2(half, 2.2).length() - 0.1, 0.12, 0.04, 1), Vector3(0, 2.4 + e * 1.2, 0.07), cream, Vector3(0, 0, e * s * atan2(half, 2.2)))
+		kit.box(-s * (half / 2.0 - 0.42), 1.3, 0.14, 0.12, 0.7, 0.14, Color("#5b3a2c"), 0.04)
 		var mi := MeshInstance3D.new()
 		mi.mesh = kit.build()
 		mi.material_override = material
@@ -90,14 +97,17 @@ func _sliding_doors(h: Dictionary) -> Array:
 	return out
 
 
-func _sync_doors() -> void:
+func _sync_doors(delta: float, focus: Vector2) -> void:
 	for i in _doors.size():
 		var h := port.hangars[i]
 		var d: Dictionary = h.it.def
 		var half: float = float(d.door.width) / 2.0
 		var x: float = d.x + d.w * float(d.door.at)
+		# Dedans, les battants se tassent comme la façade : ils ne cachent plus la salle.
+		_low[i] = move_toward(_low[i], 0.12 if Rect2(d.x, d.y, d.w, d.h).has_point(focus) else 1.0, delta * 3.5)
 		for k in 2:
 			var s := -1.0 if k == 0 else 1.0
+			(_doors[i][k] as Node3D).scale.y = _low[i]
 			(_doors[i][k] as Node3D).position = Vector3(x + s * (half / 2.0 + (half + 0.1) * smoothstep(0.0, 1.0, float(h.slide))), CURB, d.y + d.h + 0.16)
 
 
@@ -143,14 +153,15 @@ func _ship(s: Dictionary, cargo: Array) -> Node3D:
 	root.rotation.y = -deg_to_rad(float(s.rot))
 	add_child(root)
 	var kit := MeshKit.new()
-	PlantKit.place_xf(kit, s.model, Transform3D(), 1.0, {"paint": Color(s.color), "paint2": Color(s.color2)})
+	PlantKit.place_xf(kit, s.model, Transform3D(), 1.0, {"paint": PortRefit.tone(s.color), "paint2": PortRefit.tone(s.color2)})
 	var colors: Array = ["#b8463a", "#3a6a94", "#4a7f64", "#d3a13c", "#8d949a", "#cf7238", "#33455f", "#e6e0d0"]
 	var n := 2
 	for c: Array in cargo:
 		for k in int(c[2]):
 			n += 3
 			PlantKit.place(kit, "container_20", Vector3(c[0], float(s.deck) - Terrain.WATER + k * PortLife.CONTAINER_H, c[1]), 0.0, Vector3.ONE, 1.0,
-				{"paint": Color(colors[n % 8])})
+				{"paint": PortRefit.tone(colors[n % 8])})
+			PortRefit.cargo_marks(kit, Vector3(c[0], float(s.deck) - Terrain.WATER + k * PortLife.CONTAINER_H, c[1]), 0.0, PortRefit.tone(colors[n % 8]), n, k == int(c[2]) - 1)
 	var mi := MeshInstance3D.new()
 	mi.mesh = kit.build()
 	mi.material_override = material
@@ -236,7 +247,7 @@ func _sync_truck() -> void:
 		_truck_id = t.id
 		_truck = Node3D.new()
 		add_child(_truck)
-		_piece(_truck, "truck_flat_0", {"paint": Color(t.color), "paint2": Color(t.color2)})
+		_piece(_truck, "truck_flat_0", {"paint": PortRefit.tone(t.color), "paint2": PortRefit.tone(t.color2)})
 		_truck_box = _box(_truck)
 		_truck_box.position = Vector3(-2.0, PortLife.TRUCK_BED, 0)
 	_truck.position = Vector3(t.pos.x, CURB, t.pos.y)
@@ -248,7 +259,7 @@ func _sync_truck() -> void:
 func drop(e: Dictionary) -> void:
 	var mi := MeshInstance3D.new()
 	mi.material_override = material
-	mi.mesh = _mesh("pallet_boxes", {}) if e.get("pallet", false) else _mesh("container_20", {"paint": Color(e.color)})
+	mi.mesh = _mesh("pallet_boxes", {}) if e.get("pallet", false) else _mesh("container_20", {"paint": PortRefit.tone(e.color)})
 	mi.position = Vector3(e.pos.x, float(e.from) + (CURB if e.get("pallet", false) else 0.0), e.pos.y)
 	add_child(mi)
 	_falling.append({"mi": mi, "v": 0.0, "e": e, "sink": 0.0})
@@ -286,7 +297,7 @@ func _gantry(c: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.position = Vector3(c.pos.x, 0.0, c.pos.y)
 	add_child(root)
-	var paint := {"paint": Color(c.def.color), "paint2": Color(c.def.color2)}
+	var paint := {"paint": PortRefit.tone(c.def.color), "paint2": PortRefit.tone(c.def.color2)}
 	_piece(root, "crane_gantry_0", paint).position.y = CURB
 	var g := {"root": root, "trolley": _piece(root, "crane_trolley_0", paint), "spreader": _piece(root, "crane_spreader_0", {}), "held": _box(root),
 		"cables": [], "stacks": {}, "shown": {}}
@@ -310,7 +321,7 @@ func _box(parent: Node3D) -> MeshInstance3D:
 func _container(mi: MeshInstance3D, color: String) -> void:
 	mi.visible = color != ""
 	if color != "":
-		mi.mesh = _mesh("container_20", {"paint": Color(color)})
+		mi.mesh = _mesh("container_20", {"paint": PortRefit.tone(color)})
 
 
 func update(delta: float, focus: Vector2) -> void:
@@ -332,7 +343,7 @@ func update(delta: float, focus: Vector2) -> void:
 		_sync_gantry(_gantries[i], port.gantries[i])
 	_sync_jib()
 	_sync_pallets()
-	_sync_doors()
+	_sync_doors(delta, focus)
 	_sync_truck()
 	_sync_aim()
 	_sync_falling(delta)

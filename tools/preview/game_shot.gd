@@ -42,6 +42,22 @@ func _run() -> void:
 				RenderingServer.render_loop_enabled = true
 				for i in 3:
 					await process_frame
+			"air":
+				# air x y distance [inclinaison] : regarde un endroit de plus loin, sans interface (toits, ensembles).
+				var cam := Camera3D.new()
+				root.add_child(cam)
+				var at := Vector3(float(w[1]), g.world.relief_at(Vector2(float(w[1]), float(w[2]))) + 2.0, float(w[2]))
+				var tilt := deg_to_rad(float(w[4]) if w.size() > 4 else 40.0)
+				cam.look_at_from_position(at + Vector3(0, sin(tilt), cos(tilt)) * float(w[3]), at)
+				cam.fov = 40
+				cam.far = 2000
+				cam.current = true
+				g.hud.visible = false
+			"level":
+				# level 0|1|2 : fixe la qualité (sinon la machine d'essai, trop lente, passe en basse).
+				g._on_quality(int(w[1]))
+			"lanterns":
+				print("joueur : qualité %d, %d lumières allumées" % [g._quality, g._lanterns._pool.filter(func(o): return o.visible).size()])
 			"shot":
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png(w[1])

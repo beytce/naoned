@@ -20,9 +20,9 @@ const PATTERN := {"plain": 0, "paving": 1, "cobble": 2, "asphalt": 3, "grass": 4
 	"gravel": 25, "soil": 26, "terracotta": 27, "slab": 28, "metal": 29, "brick": 30,
 	"setts": 31, "clay": 32, "inlay": 33, "macadam": 34,
 	"marble": 35, "chevron": 36, "cement": 37, "tomette": 38,
-	"blade": 39, "pebble": 40}
+	"blade": 39, "pebble": 40, "dock": 41}
 ## Maquette vue de loin : motif simple pour les sols qui suivent une rue (elle n'en a pas les repères).
-const FAR_PATTERN := {11: 1, 12: 0, 13: 2, 14: 10, 31: 2, 34: 3}
+const FAR_PATTERN := {11: 1, 12: 0, 13: 2, 14: 10, 31: 2, 34: 3, 41: 1}
 var _indices := PackedInt32Array()
 ## Repère appliqué à tout ce qui est ajouté ensuite (objet posé sur une pente, maison tournée le long d'une rue).
 var frame := Transform3D.IDENTITY

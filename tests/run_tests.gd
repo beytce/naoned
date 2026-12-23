@@ -85,6 +85,7 @@ const GROUPS := [
 	["Petits boulots", "jobs"],
 	["Mini-carte", "minimap"],
 	["Rues refaites (rendu)", "refit"],
+	["Le port en jouet (rendu)", "port_look"],
 	["Jour et nuit", "daynight"],
 	["Les Quais", "quais"],
 	["Véhicules et libre-service", "rides"],
@@ -1132,6 +1133,47 @@ func _test_refit() -> void:
 		var emblem := String(data.PLACES[id].emblem)
 		check(emblem == "" or PlantKit.has("emblem_%s_0" % emblem), "« %s » : son objet géant existe" % id)
 	for name: String in ["climb_arch_0", "jar_bush_0", "window_awning_0", "sign_cup_0", "fishnet_0", "traps_0", "rope_lamp_0"]:
+		check(PlantKit.has(name), "modèle « %s » présent" % name)
+
+
+func _test_port_look() -> void:
+	var look := preload("res://data/port_look.gd")
+	var w := ZoneWorld.new(ZONE)
+	var wet := []
+	# Ce qui est peint au sol est sur la terre ferme, d'un bord à l'autre.
+	for p: Array in look.PADS:
+		for q: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(0.5, 0.5)]:
+			var at := Vector2(p[0] + p[2] * q.x, p[1] + p[3] * q.y)
+			if w.is_sea(at):
+				wet.append(at)
+	for d: Array in look.DISCS:
+		for k in 8:
+			var at := Vector2(d[0], d[1]) + Vector2.from_angle(TAU * k / 8.0) * float(d[2])
+			if w.is_sea(at):
+				wet.append(at)
+	check(wet.is_empty(), "port : aucune zone peinte ne dépasse sur l'eau %s" % [wet])
+	# La verdure se traverse : elle reste donc hors des passages, au pied d'un mur ou d'un bord.
+	var doors: Array[Rect2] = []
+	for it: Dictionary in ZONE.interiors:
+		if it.has("hangar"):
+			var x: float = it.x + it.w * float(it.door.at)
+			doors.append(Rect2(x - it.door.width / 2.0, it.y + it.h - 0.5, it.door.width, 6.0))
+			var style: Dictionary = look.HANGARS.get(it.id, {})
+			check(not style.is_empty() and MeshKit.PATTERN.has(style.get("floor_pattern", "")), "« %s » a ses couleurs et son sol" % it.name)
+	check(doors.size() == 2, "deux hangars au port")
+	for t: Array in look.THINGS:
+		var at := Vector2(t[1], t[2])
+		check(PlantKit.has(t[0]), "modèle « %s » présent" % t[0])
+		check(not w.is_sea(at) and not doors.any(func(r): return r.has_point(at)), "« %s » en %s : ni dans l'eau ni devant une porte" % [t[0], at])
+		check(not w.interiors.any(func(i): return (i.inner as Rect2).has_point(at)), "« %s » en %s : pas dans un hangar" % [t[0], at])
+	# Ni bac ni banc ne mord sur la rue du port.
+	var port := Rect2(510, 0, 362, 336)
+	for p: Dictionary in ZONE.props:
+		if p.type in ["tub", "dock_crates", "fish_crates", "cable_drum", "pallet_pile"] and not p.get("generated", false) and port.has_point(Vector2(p.x, p.y)):
+			check(not ZONE.net.on_street(Vector2(p.x, p.y), 0.9), "« %s » en %.0f, %.0f : hors de la rue" % [p.type, p.x, p.y])
+	for k in 6:
+		check(PlantKit.has("cargo_mark_%d" % k), "marque de conteneur %d présente" % k)
+	for name: String in ["dock_lamp_0", "dock_crates_0", "emblem_hook_0", "container_20", "silo_0"]:
 		check(PlantKit.has(name), "modèle « %s » présent" % name)
 
 

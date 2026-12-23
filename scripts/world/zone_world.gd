@@ -417,7 +417,7 @@ static func _obox(c: Vector2, w: float, h: float, rot: float, tag: String) -> Di
 const PORT_BOXES := {
 	"guard_booth": [2.7, 2.1], "port_office": [6.2, 2.7], "logs": [6.2, 3.5], "steel_coils": [4.2, 1.5], "cable_drum": [1.8, 1.0],
 	"big_bags": [2.1, 1.0], "pallet_pile": [1.25, 1.05], "truck": [13.0, 2.6], "fishing_nets": [2.6, 1.4], "fish_crates": [2.2, 0.6], "jersey": [2.9, 0.62],
-	"container": [6.06, 2.44],
+	"container": [6.06, 2.44], "dock_crates": [2.0, 1.0],
 }
 const RURAL_BOXES := {"farm_shed": [9.0, 0.5, 0.0, -3.4], "sheepfold": [18.0, 7.0], "hen_house": [2.3, 1.7], "hay_cart": [3.4, 2.0],
 	"farm_trough": [2.4, 0.8], "firewood": [1.9, 0.6], "wine_barrels": [3.2, 1.2], "beehives": [3.2, 0.8], "greenhouse": [8.2, 26.2], "chapel": [6.2, 11.6, 0.0, -0.8]}
