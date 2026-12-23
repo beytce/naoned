@@ -376,10 +376,11 @@ func _lose(b: Dictionary) -> void:
 
 func _let_out(delta: float) -> void:
 	for f in _fleeing.duplicate():
-		var v: Vehicle = f.v
-		if not is_instance_valid(v):
+		# Vérifié avant de le typer : le bus a pu disparaître pendant que ses passagers se sauvaient.
+		if not is_instance_valid(f.v):
 			_fleeing.erase(f)
 			continue
+		var v: Vehicle = f.v
 		v.slide_doors(delta)
 		if v.riders.is_empty():
 			v.service_want = 0.0
