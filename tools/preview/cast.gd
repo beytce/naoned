@@ -1,5 +1,5 @@
 extends SceneTree
-## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|game|idle|face|roll> <sortie.png> [rôle,rôle…]
+## Les habitants refaits (étape 40) en studio. godot … -s tools/preview/cast.gd -- <turn|row|game|idle|face|roll> <sortie.png> [rôle,rôle…]
 ## ou -- hands <sortie.png> <geste,geste…> [rôle] [angle] : chaque geste utile (FigureTasks) en trois instants.
 
 var cam := Camera3D.new()
@@ -37,6 +37,16 @@ func _run() -> void:
 	root.add_child(cam)
 	cam.current = true
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	# Les couleurs du jeu (étalonnage), sans le flou.
+	var post := CanvasLayer.new()
+	var lens := ColorRect.new()
+	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lens.material = ShaderMaterial.new()
+	(lens.material as ShaderMaterial).shader = load("res://scripts/render/tilt_shift.gdshader")
+	(lens.material as ShaderMaterial).set_shader_parameter("blur", 0.0)
+	(lens.material as ShaderMaterial).set_shader_parameter("soft", 1.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.0)
+	post.add_child(lens)
+	root.add_child(post)
 	await process_frame
 	var all := looks()
 	var who: Array = Array(args[2].split(",")) if args.size() > 2 else all.keys()
@@ -48,6 +58,12 @@ func _run() -> void:
 					_person(all[who[i]], Vector3((i - (who.size() - 1) / 2.0) * 2.5, 0, (j - (angles.size() - 1) / 2.0) * 4.0), angles[j])
 			cam.size = 9.0 if args[0] == "turn" else 5.6
 			_aim(0.62)
+		"row":
+			for i in who.size():
+				_person(all[who[i]], Vector3((i - (who.size() - 1) / 2.0) * 1.9, 0, 0), 68.0)
+			cam.size = 3.3
+			_aim(0.5)
+			cam.v_offset = 0.33
 		"game":
 			for i in who.size():
 				_person(all[who[i]], Vector3((i - (who.size() - 1) / 2.0) * 2.5, 0, 0), 75.0 - (i % 3) * 40.0)
