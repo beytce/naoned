@@ -89,13 +89,16 @@ var _plough: Node3D
 var _axles: Array = []
 
 
-## Petits bateaux (étape 22) : modèle, place du pilote, caisses à bord.
+## Petits bateaux (étape 22) : modèle, place du pilote, caisses à bord. « helm » : on barre debout sur le pont arrière
+## (étape 40), jamais dans la cabine — sa tête en crevait le toit, et l'on ne voyait pas qui pilote.
 const BOATS := {
 	"vedette": {"model": "speedboat_0", "seat": Vector3(-0.6, 0.34, 0.45), "hold": [Vector3(-1.9, 0.36, -0.55), Vector3(-1.9, 0.36, 0.0), Vector3(-1.9, 0.36, 0.55), Vector3(-1.9, 0.78, -0.3), Vector3(-1.9, 0.78, 0.3), Vector3(-1.3, 0.36, 0.0)]},
-	"douane": {"model": "customs_boat_0", "seat": Vector3(0.1, 0.28, 0.0), "roof": 2.9, "hold": [Vector3(-2.2, 1.0, -0.6), Vector3(-2.2, 1.0, 0.0), Vector3(-2.2, 1.0, 0.6), Vector3(-4.4, 1.0, -0.4), Vector3(-4.4, 1.0, 0.4), Vector3(-2.2, 1.45, 0.0)]},
-	"chalutier": {"model": "trawler_0", "seat": Vector3(2.5, 1.9, 0), "roof": 5.1, "hold": []},
-	"remorqueur": {"model": "tug_0", "seat": Vector3(2.2, 3.2, 0), "roof": 5.9, "hold": []},
+	"douane": {"model": "customs_boat_0", "seat": Vector3(-2.46, 1.0, 0.0), "helm": true, "hold": [Vector3(-3.42, 1.5, -0.4), Vector3(-3.42, 1.5, 0.4), Vector3(-4.05, 1.5, -0.4), Vector3(-4.05, 1.5, 0.4), Vector3(-3.42, 1.94, 0.0), Vector3(-4.05, 1.94, 0.0)]},
+	"chalutier": {"model": "trawler_0", "seat": Vector3(-0.46, 0.96, -0.45), "helm": true, "hold": []},
+	"remorqueur": {"model": "tug_0", "seat": Vector3(-3.06, 1.26, 0), "helm": true, "hold": []},
 }
+## Les mains sur la roue : devant lui et au-dessus de ses pieds (m).
+const HELM := Vector2(0.46, 1.16)
 ## Matière du décor, donnée par le jeu avant de créer les bateaux.
 static var boat_material: Material
 var _boat := {}
@@ -790,12 +793,10 @@ func _tuck(figure: CharacterModel) -> void:
 ## Met une figurine à la place du conducteur (repère de la caisse) : taille, place, mains et pieds.
 func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	if not _boat.is_empty():
-		# À la barre : assis dans les vedettes, debout dans une timonerie ; jamais plus haut que son toit.
 		_driver.position = _boat.seat
-		_driver.driving = _style in ["vedette", "douane"]
-		if _boat.has("roof"):
-			var room := float(_boat.roof) - 0.08 - (_boat.seat as Vector3).y
-			_driver.scale = Vector3.ONE * minf(_driver.scale.x, room / (CharacterModel.HEAD_TOP + (0.12 if look.get("hair_style", "") in ["bun", "afro"] else 0.0)))
+		_driver.driving = _style == "vedette"
+		_driver.scooting = _boat.has("helm")
+		_driver.grip = HELM / _driver.scale.x
 		return
 	var two: bool = VEHICLES.spec(_style).get("two_wheels", false)
 	var seat := _vec(_rig.seat)

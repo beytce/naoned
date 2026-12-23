@@ -10,8 +10,9 @@ const MAX := 420
 const STEP := 0.68
 const APART := 0.13
 const NEAR := 26.0
-const SOFT := {"sand": Color(0.45, 0.35, 0.22, 0.42), "field": Color(0.2, 0.14, 0.09, 0.4), "dirt": Color(0.3, 0.22, 0.15, 0.3)}
-const WET := Color(0.07, 0.08, 0.1, 0.55)
+## Teintes : ce par quoi le sol est multiplié, puis la force de la trace.
+const SOFT := {"sand": Color(0.62, 0.52, 0.42, 0.85), "field": Color(0.5, 0.44, 0.4, 0.8), "dirt": Color(0.6, 0.53, 0.47, 0.7)}
+const WET := Color(0.5, 0.52, 0.56, 0.85)
 ## Creux dans l'herbe envoyés au décor (x, z, rayon, force).
 const TREADS := 6
 
@@ -97,10 +98,10 @@ func _walked(who: Node, at: Vector2, vel: Vector2, rain_wet: float, soaked: floa
 		tint = SOFT[on_what]
 	elif rain_wet > 0.3 and on_what in ["asphalt", "stone", "wood"]:
 		# Sol mouillé : la semelle chasse l'eau, la trace est plus claire et s'en va vite.
-		tint = Color(0.62, 0.64, 0.66, 0.16 * rain_wet)
+		tint = Color(1.22, 1.23, 1.25, 0.6 * rain_wet)
 		life *= 0.4
 	if tint.a > 0.02:
-		_put(foot, vel.angle(), Vector2(0.42, 0.25), tint, life, 0.0)
+		_put(foot, vel.angle(), Vector2(0.46, 0.27), tint, life, 0.0)
 	if _last.size() > 160:
 		_last.clear()
 		_sides.clear()

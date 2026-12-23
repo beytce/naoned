@@ -618,6 +618,21 @@ def coaster():
 	return b.finish()
 
 
+def helm(b, x, y, z):
+	"""Barre extérieure (étape 40) : pupitre contre la cabine et roue à rayons, vers l'arrière. (x, y, z) : moyeu, le pont
+	est 1,08 m plus bas. On barre debout sur le pont : rien au-dessus de la tête."""
+	b.add(soft(x + 0.08, x + 0.36, y - 0.3, y + 0.3, z - 1.08, z + 0.12, 0.05), "plain", ao(lin("#33455f"), z - 1.08, z + 0.12, 0.8))
+	b.add(soft(x + 0.05, x + 0.39, y - 0.34, y + 0.34, z + 0.1, z + 0.17, 0.03), "plain", solid(lin("#c9a24a")))
+	b.add(tube((x + 0.12, y, z), (x - 0.03, y, z), 0.05, 8), "metal", solid(ZINC))
+	n, r, wood = 14, 0.27, lin("#8a4f2a")
+	for i in range(n):
+		p, q = (math.tau * i / n, math.tau * (i + 1) / n)
+		b.add(tube((x, y + r * math.cos(p), z + r * math.sin(p)), (x, y + r * math.cos(q), z + r * math.sin(q)), 0.03, 6), "plain", solid(wood))
+	for i in range(6):
+		p = math.tau * i / 6
+		b.add(tube((x, y, z), (x, y + (r + 0.07) * math.cos(p), z + (r + 0.07) * math.sin(p)), 0.018, 5), "plain", solid(wood))
+
+
 def trawler():
 	"""Chalutier de 15 m : timonerie à l'avant, portique et treuil à l'arrière, filets."""
 	b = Builder("trawler_0", 232, smooth_angle=0.5)
@@ -631,6 +646,7 @@ def trawler():
 	b.add(bx(0.6, 4.0, -1.6, 1.6, z0 + 4.15, z0 + 4.32), "paint2", solid(W))
 	b.add(tube((1.4, 0, z0 + 4.3), (1.4, 0, z0 + 7.0), 0.08, 5), "plain", solid(WHITE))
 	b.add(tube((1.4, 0, z0 + 6.6), (6.9, 0, 3.1), 0.025, 3), "plain", solid(DARK))
+	helm(b, 0.02, 0.45, z0 + 1.08)
 	# Portique arrière.
 	for s in (-1, 1):
 		b.add(tube((-6.6, s * 1.9, z0), (-6.3, s * 1.5, z0 + 3.9), 0.12, 5), "paint2", solid(W))
@@ -666,6 +682,7 @@ def tug():
 	for s in (-1, 1):
 		b.add(bx(0.5, 3.7, s * 1.61 - 0.04, s * 1.61 + 0.04, z0 + 3.2, z0 + 4.2), "glass", solid(GLASS))
 	b.add(bx(-0.1, 4.2, -1.9, 1.9, z0 + 4.65, z0 + 4.82), "paint2", solid(W))
+	helm(b, -2.58, 0.0, z0 + 1.08)
 	b.add(cyl(0.6, 0.55, 2.9, z0 + 2.4, 12, -1.1, 0), "paint2", solid(W))
 	b.add(cyl(0.62, 0.62, 0.5, z0 + 4.4, 12, -1.1, 0), "plain", solid(DARK))
 	b.add(tube((1.6, 0, z0 + 4.8), (1.6, 0, z0 + 7.2), 0.08, 5), "plain", solid(WHITE))
@@ -1479,11 +1496,13 @@ def customs_boat():
 	b.add(soft(-0.25, 0.05, -0.6, 0.6, 3.08, 3.28, 0.05), "lamp", solid(lin("#5f8fff")))
 	b.add(tube((-1.2, 0, 3.05), (-1.2, 0, 4.6), 0.05, 5), "plain", solid(WHITE))
 	b.add(soft(1.0, 1.3, -0.16, 0.16, 3.08, 3.38, 0.05), "lamp", solid(lin("#fff3cf")))
-	b.add(soft(-4.0, -2.6, -0.8, 0.8, 1.0, 1.5, 0.08), "plain", solid(lin("#33455f")))
+	b.add(soft(-4.4, -3.1, -0.8, 0.8, 1.0, 1.5, 0.08), "plain", solid(lin("#33455f")))
+	helm(b, -1.98, 0.0, 2.08)
 	for s in (-1, 1):
 		b.add(tube((1.8, s * 1.42, 1.3), (4.2, s * 0.6, 2.1), 0.03, 4), "metal", solid(ZINC))
-		b.add(tube((-4.9, s * 1.4, 2.0), (-1.7, s * 1.45, 2.0), 0.03, 4), "metal", solid(ZINC))
-		for x in (-4.9, -3.3, -1.8):
+		# Le bastingage s'ouvre devant la barre : c'est par là qu'on monte.
+		b.add(tube((-4.9, s * 1.4, 2.0), (-3.3, s * 1.42, 2.0), 0.03, 4), "metal", solid(ZINC))
+		for x in (-4.9, -3.3):
 			b.add(tube((x, s * 1.42, 1.2), (x, s * 1.42, 2.0), 0.03, 4), "metal", solid(ZINC))
 	b.add(tube((4.2, -0.6, 2.1), (4.2, 0.6, 2.1), 0.03, 4), "metal", solid(ZINC))
 	return b.finish()

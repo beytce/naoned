@@ -734,8 +734,13 @@ func _place(ground: Transform3D, k: float) -> void:
 		var span: Vector3 = car.model.door_span(side)
 		var q := car.pos2 + car.forward * lerpf(span.x, span.y, 0.62) + (car.left_side() if side == 0 else -car.left_side()) * (span.z + 0.12)
 		via = Vector3(q.x, lerpf(ground.origin.y, seat.origin.y, 0.35), q.y)
+	elif car is Boat:
+		# Par le flanc, à hauteur de la barre : jamais à travers la cabine, d'où que l'on parte.
+		var out_to := car.left_side() if side == 0 else -car.left_side()
+		var rail := Vector2(seat.origin.x, seat.origin.z) + out_to * (float(car.spec.width) * 0.5 + 0.6)
+		via = Vector3(rail.x, maxf(ground.origin.y, seat.origin.y) + 1.1, rail.y)
 	else:
-		via.y = maxf(ground.origin.y, seat.origin.y) + (1.1 if car is Boat else 0.3)
+		via.y = maxf(ground.origin.y, seat.origin.y) + 0.3
 	var out := _blend(ground, seat, e, Vector3.ZERO)
 	out.origin = ground.origin * (1.0 - e) * (1.0 - e) + via * 2.0 * e * (1.0 - e) + seat.origin * e * e
 	p.model.global_transform = out

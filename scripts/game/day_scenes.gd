@@ -327,7 +327,7 @@ func _behind_chair() -> void:
 	if not is_instance_valid(_barber):
 		return
 	var u := maxf(t, 0.0)
-	var aside := Vector2(0.8, 0.12).lerp(Vector2(1.02, -0.18), smoothstep(1.3, 1.6, u))
+	var aside := Vector2(1.04, 0.14).lerp(Vector2(1.2, -0.18), smoothstep(1.3, 1.6, u))
 	aside = aside.rotated(-0.5 * smoothstep(0.55, 0.85, u) * (1.0 - smoothstep(1.3, 1.6, u)))
 	var at := _spot + aside
 	var m := _barber.model

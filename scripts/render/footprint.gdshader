@@ -1,7 +1,8 @@
 // Empreintes et flaques laissées au sol (étape 40, morceau 4). Chaque exemplaire porte sa naissance (INSTANCE_CUSTOM.x),
-// sa durée (.y) et sa forme (.z : 0 semelle, 1 flaque) ; COLOR : sa teinte. Rien n'est recalculé par le jeu ensuite.
+// sa durée (.y) et sa forme (.z : 0 semelle, 1 flaque) ; COLOR : ce par quoi le sol est multiplié, et sa force (.a).
+// Multiplier plutôt que peindre : la trace reste juste au soleil comme à l'ombre. Rien n'est recalculé ensuite.
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_mul, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 uniform float now = 0.0;
 
@@ -34,6 +35,6 @@ void fragment() {
 		float r = 0.74 + 0.1 * sin(a * 3.0 + who.x) + 0.06 * sin(a * 7.0 + who.x * 2.0);
 		shape = 1.0 - smoothstep(r - 0.12, r, length(p) + 0.35 * age);
 	}
-	ALBEDO = mix(tint.rgb, tint.rgb * 1.9 + 0.12, edge * 0.55 * (1.0 - who.z));
-	ALPHA = shape * fade * tint.a;
+	vec3 mark = mix(tint.rgb, vec3(1.14), edge * 0.8 * (1.0 - who.z));
+	ALBEDO = mix(vec3(1.0), mark, clamp(shape * fade * tint.a, 0.0, 1.0));
 }

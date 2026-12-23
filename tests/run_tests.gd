@@ -2253,18 +2253,30 @@ func _test_daily() -> void:
 		if gap < -0.01 or gap > 0.09:
 			sunk.append("%s %.2f" % [it.def.id, gap])
 	check(sunk.is_empty(), "les pieds sur le plancher des boutiques %s" % [sunk])
-	# À la barre d'un bateau à cabine : la tête reste sous le toit.
+	# À la barre, sur le pont : rien au-dessus de sa tête, et ses mains sur la roue.
 	for style: String in VehicleModel.BOATS:
-		var roof: float = VehicleModel.BOATS[style].get("roof", 0.0)
-		if roof > 0.0:
-			var b := VehicleModel.new(Color.WHITE, style)
-			root.add_child(b)
-			b.set_driver(Player.LOOK)
-			var d := b.driver_figure()
-			d.animate(0.0, 0.1)
-			var top := (d.transform * d.body.transform * d.head.transform * Vector3(0, CharacterModel.HEAD_TOP - CharacterModel.HEAD_Y, 0)).y
-			check(top < roof, "%s : la tête sous le toit (%.2f pour %.2f)" % [style, top, roof])
-			b.free()
+		var b := VehicleModel.new(Color.WHITE, style)
+		root.add_child(b)
+		b.set_boat({"color": "#ffffff"})
+		b.set_driver(Player.LOOK)
+		var d := b.driver_figure()
+		for i in 12:
+			d.animate(0.0, 0.05)
+		var shell := {}
+		var hull: MeshInstance3D = b._hull
+		for si in hull.mesh.get_surface_count():
+			for v: Vector3 in hull.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				var key := Vector2i(floori(v.x / 0.2), floori(v.z / 0.2))
+				shell[key] = maxf(shell.get(key, -9.0), v.y)
+		var over := -9.0
+		for x in range(-2, 2):
+			for z in range(-2, 3):
+				over = maxf(over, shell.get(Vector2i(floori(d.position.x / 0.2) + x, floori(d.position.z / 0.2) + z), -9.0))
+		check(over < d.position.y + 1.3, "%s : à la barre, rien au-dessus de sa tête (%.2f)" % [style, over - d.position.y])
+		if VehicleModel.BOATS[style].has("helm"):
+			var hand := (d.transform * d.body.transform * d.arm_r.transform * d.fore_r.transform * CharacterModel.HAND) - d.position
+			check(Vector2(hand.x, hand.y).distance_to(VehicleModel.HELM) < 0.14, "%s : les mains à la roue (%s)" % [style, hand])
+		b.free()
 	# Empreintes : jamais plus que la réserve, rien en qualité basse.
 	var g := GroundTouch.new(w)
 	root.add_child(g)
