@@ -113,7 +113,7 @@ func close_furniture() -> void:
 ## Où il se tient pour qu'on voie le battant tourner sans le prendre dans la figure (à l'écran seulement).
 func stand_for(kind: String) -> Vector2:
 	var f: Vector2 = g.home.spot(kind)
-	return f + (Vector2(0.52, 0.86) if kind == "safe" else Vector2(0.0, 1.16))
+	return f + (Vector2(0.52, 0.86) if kind == "safe" else Vector2(0.78, 1.02))
 
 
 # ————————————————————————— Le lit —————————————————————————
@@ -173,16 +173,22 @@ func _bed_step(delta: float) -> void:
 			_finish()
 
 
+## Le sol sous ses pieds, là où il se tient dans le jeu : le même que celui des meubles de la pièce.
+func _floor() -> float:
+	return g.world.feet_at(p.pos2) + 0.05
+
+
 ## Où est la figurine et comment elle est tournée, selon le moment.
 func _in_bed() -> void:
 	var m := p.model
 	var s := _stage
 	var size := m.scale.x
-	var floor_y: float = g.world.base_at(g.home.it.door_outside) + FLOOR + 0.05
+	var floor_y := _floor()
 	var edge := _edge()
 	var seat := Vector2(_bed.end.x - 0.12, edge.y)
 	# Couché : les pieds vers le bas du lit, la tête sur l'oreiller.
-	var feet := Vector2(_bed.get_center().x + 0.12, _bed.position.y + 0.42 + 0.83 * size)
+	# (Le sommet du crâne s'arrête devant la tête de lit.)
+	var feet := Vector2(_bed.get_center().x + 0.12, minf(_bed.position.y + 0.34 + CharacterModel.HEAD_TOP * size, _bed.end.y - 0.02))
 	var at := _from
 	var y := floor_y
 	var turn := p.facing
@@ -269,6 +275,7 @@ func _show_step(delta: float) -> void:
 	t += delta
 	if was < 0.0 and t >= 0.0:
 		g.hud.blackout(false, BLINK * 0.6)
+		g.camera.snap(eye())
 		if scene == "cabin":
 			g._decor.rooms.swing(_shop, _key, true)
 			g.sound.play("curtain", -10.0, 0.05)
@@ -279,9 +286,8 @@ func _show_step(delta: float) -> void:
 		if _next <= 0.0:
 			_next = randf_range(0.16, 0.26)
 			g.sound.play("scissors", -13.0, 0.1)
-			var head := p.model.head.global_position
-			g.effects.lock(head + Vector3(randf_range(-0.2, 0.2), 0.25, randf_range(-0.1, 0.25)), Color(String(p.look.get("hair", "#4a3326"))),
-				g.world.base_at(_spot) + FLOOR + 0.02)
+			g.effects.lock(_head + Vector3(randf_range(-0.2, 0.2), 0.25, randf_range(-0.1, 0.25)), Color(String(p.look.get("hair", "#4a3326"))),
+				_floor())
 	if scene == "hair" and was < 1.5 and t >= 1.5:
 		p.model.vital().feel("happy")
 	var over := _length()
@@ -295,6 +301,10 @@ func _show_step(delta: float) -> void:
 		g._decor.rooms.turn(_shop, _key, 0.0)
 		g.hud.blackout(false, BLINK * 0.6)
 		_finish()
+		g.camera.snap(p.pos2)
+
+
+var _head := Vector3.ZERO
 
 
 ## Dans le fauteuil : on lui coupe les cheveux de dos, puis le fauteuil tourne et l'on voit le résultat.
@@ -304,11 +314,12 @@ func _in_chair() -> void:
 	var u := maxf(t, 0.0)
 	var face := lerpf(deg_to_rad(-112.0), deg_to_rad(68.0), smoothstep(1.35, 1.8, u))
 	g._decor.rooms.turn(_shop, _key, -(face + PI / 2.0))
-	var y: float = g.world.base_at(_spot) + FLOOR + 0.05 + CHAIR_TOP - BENCH_TOP
+	var y: float = _floor() + CHAIR_TOP - BENCH_TOP
 	m.sit = 1.0
 	var fwd := Vector2.from_angle(face)
 	m.global_transform = Transform3D(Basis(Vector3.UP, -face).scaled_local(Vector3.ONE * size), Vector3(_spot.x + fwd.x * 0.04, y, _spot.y + fwd.y * 0.04))
 	m.hands().work = "seated"
+	_head = m.head.global_position
 
 
 ## Le coiffeur, debout derrière lui, ciseaux en main ; il recule d'un pas quand le fauteuil tourne.
@@ -320,7 +331,7 @@ func _behind_chair() -> void:
 	aside = aside.rotated(-0.5 * smoothstep(0.55, 0.85, u) * (1.0 - smoothstep(1.3, 1.6, u)))
 	var at := _spot + aside
 	var m := _barber.model
-	m.position = Vector3(at.x - _barber.position.x, g.world.base_at(_spot) + FLOOR + 0.05, at.y - _barber.position.z)
+	m.position = Vector3(at.x - _barber.position.x, _floor(), at.y - _barber.position.z)
 	m.rotation.y = -(_spot - at).angle()
 	var h := m.hands()
 	h.work = "haircut" if u < 1.4 else ""
@@ -332,11 +343,20 @@ func _in_cabin() -> void:
 	var size := m.scale.x
 	var u := maxf(t, 0.0)
 	var step := smoothstep(0.28, 0.66, u)
-	var at := _spot + _out * lerpf(-0.08, 1.12, step)
+	var at := _spot + _out * lerpf(-0.04, 1.42, step) + Vector2(0.0, 0.4 * smoothstep(0.6, 1.0, step))
+	m.hands().work = "button" if u < 0.4 else ""
 	# Il sort de face, puis se tourne vers la salle pour qu'on le voie.
 	var face := lerp_angle(_out.angle(), PI / 2.0 + 0.35 * signf(_out.x), smoothstep(0.55, 0.85, u))
 	m.global_transform = Transform3D(Basis(Vector3.UP, -face).scaled_local(Vector3.ONE * size),
-		Vector3(at.x, g.world.base_at(_spot) + FLOOR + 0.05, at.y))
+		Vector3(at.x, _floor(), at.y))
+
+
+## Ce que regarde la caméra pendant la scène : lui, là où on le voit ; INF le reste du temps.
+func eye() -> Vector2:
+	match scene:
+		"hair", "cabin": return _spot + _out * 0.4 if scene == "cabin" and t >= 0.0 else (_spot if t >= 0.0 else Vector2.INF)
+		"bed": return _from.lerp(_bed.get_center() + Vector2(0.4, 0.0), smoothstep(0.0, 2.6, _stage))
+	return Vector2.INF
 
 
 # ————————————————————————— L'échelle des grues —————————————————————————

@@ -123,6 +123,7 @@ const GROUPS := [
 	["Au volant : têtes et chapeaux sous le toit", "under_roof"],
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
+	["Gestes du quotidien : bateaux, meubles, grues, traces", "daily"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
 	["La ligne de bus", "bus"],
@@ -2153,6 +2154,130 @@ func _test_gestures() -> void:
 
 ## Étape 40 : la figurine du héros, ses coups, sa posture, tomber et se relever, son foulard.
 ## Étape 40, morceau 2 : payer, ramasser, porter, forcer… et les objets qui répondent (portes, coffres, caisse, barrière).
+## Le reste des gestes (étape 40, morceau 4) : ce qui bouge existe, revient à sa place, et ne change pas le jeu.
+func _test_daily() -> void:
+	const G := preload("res://data/gestures.gd")
+	for id: String in ["safe_0", "safe_door_0", "wardrobe_0", "wardrobe_leaf_0", "wardrobe_leaf_1", "fitting_0", "curtain_0", "umbrella_0", "umbrella_top_0",
+			"scissors_0", "scissors_1", "phone_1", "vault_handwheel_0"]:
+		check(PlantKit.has(id) and not PlantKit.parts(id).is_empty(), "%s est modelé" % id)
+	for id: String in ["boat_step", "climb_out", "phone_click", "safe_wheel", "cupboard", "blanket", "scissors", "curtain", "umbrella_open", "whistle", "chain", "shutter",
+			"pump", "can_bounce", "ladder"]:
+		check(ResourceLoader.exists("res://assets/sounds/%s.wav" % id), "son %s" % id)
+	# Culasse, pompe, barillet, verrou : la pièce bouge au coup et revient pile à sa place.
+	for id: String in ["pistol", "revolver", "smg", "shotgun", "sniper"]:
+		var m := CharacterModel.new(Player.LOOK)
+		m.supple = true
+		root.add_child(m)
+		m.set_weapon(id)
+		for i in 60:
+			m.animate(0.0, 1.0 / 60.0)
+		check(m.moving != null, "%s : une pièce mobile" % id)
+		var rest := m.moving.transform
+		m.attack("gun")
+		var far := 0.0
+		for i in 60:
+			m.animate(0.0, 1.0 / 60.0)
+			far = maxf(far, m.moving.transform.origin.distance_to(rest.origin) + m.moving.transform.basis.x.distance_to(rest.basis.x) + m.moving.transform.basis.y.distance_to(rest.basis.y))
+		check(far > 0.008, "%s : elle bouge (%.3f)" % [id, far])
+		# (Le barillet, lui, tourne d'un cran : un sixième de tour, il retombe sur la même forme.)
+		var turned := rest.basis.y.angle_to(m.moving.transform.basis.y)
+		check(m.moving.transform.origin.distance_to(rest.origin) < 0.002 if id != "revolver" else absf(turned - TAU / 6.0) < 0.01, "%s : elle revient" % id)
+		m.free()
+	# À vélo et en trottinette, à l'arrêt : un pied par terre, ni au-dessus, ni dedans.
+	for style: String in ["velo", "trottinette"]:
+		var v := Vehicle.new({"id": "essai_" + style, "kind": "extra", "style": style, "color": "#b8322e", "x": 0.0, "y": 0.0, "heading": 0.0})
+		root.add_child(v)
+		v.occupied = true
+		v.model.set_driver(Player.LOOK)
+		for i in 60:
+			v.model.sync(v, 1.0 / 60.0)
+		var d := v.model.driver_figure()
+		check(v.model._foot > 0.99 and v.model.body.rotation.x < -0.05, "%s : à l'arrêt il penche et pose un pied" % style)
+		var sole: float = (d.shin_l.global_transform * Vector3(0, -CharacterModel.SHIN, 0)).y - v.model.global_position.y
+		check(absf(sole) < 0.12, "%s : la semelle au sol (%.0f cm)" % [style, sole * 100.0])
+		v.speed = 4.0
+		for i in 40:
+			v.model.sync(v, 1.0 / 60.0)
+		check(v.model._foot < 0.01, "%s : en roulant, les deux pieds en place" % style)
+		v.free()
+	# Au ralenti, un moteur tremble d'un rien ; une électrique, non.
+	for style: String in ["berline", "foudre"]:
+		var v := Vehicle.new({"id": "essai_" + style, "kind": "extra", "style": style, "color": "#b8322e", "x": 0.0, "y": 0.0, "heading": 0.0})
+		root.add_child(v)
+		v.occupied = true
+		v.model._puff_t = 0.0
+		v.model._idle(v, 1.0 / 60.0)
+		check((v.model.puffs > 0) == (style == "berline"), "%s : %s" % [style, "le pot fume" if style == "berline" else "pas de pot"])
+		v.free()
+	# Fumigène : de la main au sol, deux rebonds, et il reste là où le nuage compte.
+	var fx := Effects.new()
+	root.add_child(fx)
+	var box := Node3D.new()
+	var hits := [0]
+	var goal := Vector3(6, 0, 0)
+	fx.can(box, Vector3(0, 1.4, 0), goal, 3.0, func(_k: int) -> void: hits[0] += 1)
+	var high := 0.0
+	for i in 90:
+		fx._process(1.0 / 60.0)
+		high = maxf(high, box.position.y)
+	check(hits[0] == 2 and high > 1.6 and high < 3.5, "il vole en cloche et rebondit deux fois")
+	check(box.position.y < 0.08 and Vector2(box.position.x, box.position.z).distance_to(Vector2(6, 0)) < 0.8, "il s'arrête là où il fume (%.2f m)" % Vector2(box.position.x, box.position.z).distance_to(Vector2(6, 0)))
+	fx.free()
+	# Un banc : sa place change d'un coup dans le jeu ; à l'écran, il y va à reculons depuis là où on le voyait.
+	var w := ZoneWorld.new(ZONE)
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	if not npcs.seats.is_empty():
+		var st: Dictionary = npcs.seats[0]
+		var n: Npc = null
+		for k: Npc in npcs.npcs:
+			if k.state == Npc.State.WALK and n == null:
+				n = k
+		if n:
+			n.pos2 = st.pos + Vector2.from_angle(st.facing) * 0.9
+			n.glide.snap(n.pos2, st.facing)
+			n.seen = true
+			var from: Vector2 = n.glide.pos
+			npcs._sit(n, 0, 9.0)
+			check((n.glide.pos + Vector2(n.slip.x, n.slip.y)).distance_to(from) < 0.01, "banc : aucun saut à l'image où il s'assoit")
+			n.slip_t = 1.0
+			npcs._leave_seat(n)
+			check((n.glide.pos + Vector2(n.slip.x, n.slip.y)).distance_to(st.pos) < 0.01, "banc : ni quand il se lève")
+	npcs.free()
+	# Dans une boutique, les semelles sont sur le plancher : ni dessous, ni au-dessus. Les hangars sont de plain-pied.
+	var sunk := []
+	for it: Dictionary in w.interiors:
+		var mid := (it.inner as Rect2).get_center()
+		var boards: float = w.base_at(it.door_outside) + (HeistView.FLOOR if not it.def.has("hangar") else 0.15)
+		var gap := w.feet_at(mid) + 0.05 - boards
+		if gap < -0.01 or gap > 0.09:
+			sunk.append("%s %.2f" % [it.def.id, gap])
+	check(sunk.is_empty(), "les pieds sur le plancher des boutiques %s" % [sunk])
+	# À la barre d'un bateau à cabine : la tête reste sous le toit.
+	for style: String in VehicleModel.BOATS:
+		var roof: float = VehicleModel.BOATS[style].get("roof", 0.0)
+		if roof > 0.0:
+			var b := VehicleModel.new(Color.WHITE, style)
+			root.add_child(b)
+			b.set_driver(Player.LOOK)
+			var d := b.driver_figure()
+			d.animate(0.0, 0.1)
+			var top := (d.transform * d.body.transform * d.head.transform * Vector3(0, CharacterModel.HEAD_TOP - CharacterModel.HEAD_Y, 0)).y
+			check(top < roof, "%s : la tête sous le toit (%.2f pour %.2f)" % [style, top, roof])
+			b.free()
+	# Empreintes : jamais plus que la réserve, rien en qualité basse.
+	var g := GroundTouch.new(w)
+	root.add_child(g)
+	for i in GroundTouch.MAX + 30:
+		g._put(Vector2(100 + i % 10, 90), 0.0, Vector2(0.3, 0.2), Color(0, 0, 0, 0.4), 4.0, 0.0)
+	check(g.multimesh.visible_instance_count == GroundTouch.MAX, "empreintes : %d au plus" % GroundTouch.MAX)
+	g.on = false
+	var before := g._next
+	g._put(Vector2(100, 90), 0.0, Vector2(0.3, 0.2), Color(0, 0, 0, 0.4), 4.0, 0.0)
+	check(g._next == before, "aucune en qualité basse")
+	g.free()
+
+
 func _test_hand_work() -> void:
 	const G := preload("res://data/gestures.gd")
 	for id: String in G.TASK:

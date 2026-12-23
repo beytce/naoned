@@ -92,9 +92,9 @@ var _axles: Array = []
 ## Petits bateaux (étape 22) : modèle, place du pilote, caisses à bord.
 const BOATS := {
 	"vedette": {"model": "speedboat_0", "seat": Vector3(-0.6, 0.34, 0.45), "hold": [Vector3(-1.9, 0.36, -0.55), Vector3(-1.9, 0.36, 0.0), Vector3(-1.9, 0.36, 0.55), Vector3(-1.9, 0.78, -0.3), Vector3(-1.9, 0.78, 0.3), Vector3(-1.3, 0.36, 0.0)]},
-	"douane": {"model": "customs_boat_0", "seat": Vector3(0.2, 1.0, 0.3), "hold": [Vector3(-2.2, 1.0, -0.6), Vector3(-2.2, 1.0, 0.0), Vector3(-2.2, 1.0, 0.6), Vector3(-4.4, 1.0, -0.4), Vector3(-4.4, 1.0, 0.4), Vector3(-2.2, 1.45, 0.0)]},
-	"chalutier": {"model": "trawler_0", "seat": Vector3(2.6, 1.9, 0), "hold": []},
-	"remorqueur": {"model": "tug_0", "seat": Vector3(2.2, 3.2, 0), "hold": []},
+	"douane": {"model": "customs_boat_0", "seat": Vector3(0.1, 0.28, 0.0), "roof": 2.9, "hold": [Vector3(-2.2, 1.0, -0.6), Vector3(-2.2, 1.0, 0.0), Vector3(-2.2, 1.0, 0.6), Vector3(-4.4, 1.0, -0.4), Vector3(-4.4, 1.0, 0.4), Vector3(-2.2, 1.45, 0.0)]},
+	"chalutier": {"model": "trawler_0", "seat": Vector3(2.5, 1.9, 0), "roof": 5.1, "hold": []},
+	"remorqueur": {"model": "tug_0", "seat": Vector3(2.2, 3.2, 0), "roof": 5.9, "hold": []},
 }
 ## Matière du décor, donnée par le jeu avant de créer les bateaux.
 static var boat_material: Material
@@ -790,9 +790,12 @@ func _tuck(figure: CharacterModel) -> void:
 ## Met une figurine à la place du conducteur (repère de la caisse) : taille, place, mains et pieds.
 func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	if not _boat.is_empty():
-		# À la barre : assis dans la vedette, debout dans une timonerie.
+		# À la barre : assis dans les vedettes, debout dans une timonerie ; jamais plus haut que son toit.
 		_driver.position = _boat.seat
-		_driver.driving = _style == "vedette"
+		_driver.driving = _style in ["vedette", "douane"]
+		if _boat.has("roof"):
+			var room := float(_boat.roof) - 0.08 - (_boat.seat as Vector3).y
+			_driver.scale = Vector3.ONE * minf(_driver.scale.x, room / (CharacterModel.HEAD_TOP + (0.12 if look.get("hair_style", "") in ["bun", "afro"] else 0.0)))
 		return
 	var two: bool = VEHICLES.spec(_style).get("two_wheels", false)
 	var seat := _vec(_rig.seat)
@@ -989,7 +992,7 @@ func sync(v: Vehicle, delta: float) -> void:
 			_foot = move_toward(_foot, 1.0 if absf(v.speed) < GESTURES.FOOT_DOWN and not v.fallen else 0.0, delta / GESTURES.FOOT_TIME)
 			_driver.foot_down = _foot
 			_driver.foot_floor = -_driver.position.y / _driver.scale.y
-			roll -= 0.1 * smoothstep(0.0, 1.0, _foot)
+			roll -= (0.17 if _style == "velo" else 0.1) * smoothstep(0.0, 1.0, _foot)
 		# Couché : bascule de plus en plus vite (comme un vrai poids qui tombe), petit rebond au sol.
 		_fall = minf(1.0, _fall + delta * (1.6 + _fall * 5.0)) if v.fallen and not lifted else maxf(0.0, _fall - delta * 3.0)
 		if _fall > 0.0:

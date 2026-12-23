@@ -320,7 +320,8 @@ func drip(at: Vector3, ground: float, force := 0.4) -> void:
 func lock(at: Vector3, color: Color, ground: float) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	_fly(_bar(), mat, at, Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(0.0, 0.5)), 1.6, 0.1, 5.0, 7.0)
+	_fly(_ball(), mat, at, Vector3(randf_range(-0.5, 0.5), 0.5, randf_range(0.0, 0.5)), 1.6, 0.085, 5.0, 7.0)
+	_live[-1]["tuft"] = Vector3(1.5, 0.32, 0.6)
 	_live[-1]["floor"] = ground
 
 
@@ -450,6 +451,8 @@ func _process(delta: float) -> void:
 					bump = 0.35 + 1.5 * sqrt(age)
 				m.scale = Vector3.ONE * e.size * k * bump
 				m.transparency = smoothstep(0.1 if e.has("swell") else 0.6, 1.0, age)
+			elif e.has("tuft"):
+				m.basis = m.basis.orthonormalized().scaled_local(e.tuft * e.size * minf(1.0, t * 3.0))
 			elif e.has("shard"):
 				var way := m.basis.orthonormalized()
 				m.basis = way.scaled_local(e.shard * maxf(0.15, minf(1.0, t * 2.0)))

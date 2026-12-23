@@ -124,7 +124,12 @@ func _beside(h: FigureTasks, delta: float) -> void:
 		var side := -1 if p.weapon != "fists" or cos(p.facing) < -0.3 else 1
 		h.near = side
 		turn = -angle_difference(p.facing, -PI / 2.0 + side * DATA.COUNTER_TURN)
-	h.slant = move_toward(h.slant, turn, 4.5 * delta)
+	# Le téléphone aussi : dos à la caméra, il pivote pour qu'on voie l'écran s'allumer dans sa main.
+	var swift := 4.5
+	if h.what == "phone" and p.speed() < 0.3 and sin(p.facing) < 0.2:
+		turn = -angle_difference(p.facing, DATA.PHONE_TURN if cos(p.facing) >= 0.0 else PI - DATA.PHONE_TURN)
+		swift = 10.0
+	h.slant = move_toward(h.slant, turn, swift * delta)
 	if h.slant == 0.0 or h.work != "":
 		h.near = 0
 	p.model.rotation.y += h.slant
@@ -365,7 +370,7 @@ func _floor(at: Vector2) -> float:
 	for it: Dictionary in g.world.interiors:
 		if (it.inner as Rect2).grow(0.6).has_point(at):
 			return g.world.base_at(it.door_outside)
-	return g._ground_at(at) - FLOOR
+	return g.world.ground_at(at) - FLOOR
 
 
 # ————————————————————————— Les autres —————————————————————————

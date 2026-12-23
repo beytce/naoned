@@ -664,6 +664,19 @@ func interior_at(p: Vector2) -> Variant:
 	return null
 
 
+## Où se posent les pieds à l'écran : le plancher d'une boutique est une petite marche au-dessus du trottoir (sans
+## elle, les semelles s'enfonçaient de dix centimètres). Les hangars sont de plain-pied.
+const SILL := 0.13
+
+func sill_at(p: Vector2) -> float:
+	var room = interior_at(p)
+	return SILL if room != null and not room.def.has("hangar") else 0.0
+
+
+func feet_at(p: Vector2) -> float:
+	return ground_at(p) + sill_at(p)
+
+
 ## Sol sous les pieds (sons de pas, étape 18) : "tile" (intérieur), "wood", "sand", "grass",
 ## "asphalt" (chaussée) ou "stone" (trottoirs, places, escaliers : la pierre par défaut).
 func surface_at(p: Vector2) -> String:

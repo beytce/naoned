@@ -189,7 +189,7 @@ func _look_down(world: ZoneWorld) -> void:
 	if _ground_pos.distance_squared_to(pos2) > 0.0009:
 		_ground_pos = pos2
 		_sidewalk = world.is_sidewalk(pos2)
-		_ground_y = world.relief_at(pos2) + (ZoneWorld.CURB if _sidewalk else 0.0)
+		_ground_y = world.relief_at(pos2) + (ZoneWorld.CURB if _sidewalk else 0.0) + world.sill_at(pos2)
 
 
 ## Hauteur du sol sous ses pieds.

@@ -1,0 +1,312 @@
+extends "res://tools/preview/parcours.gd"
+## Les gestes du quotidien (étape 40, morceau 4), filmés avec les vrais boutons, les mêmes avant et après.
+## Marche aussi sur une version plus ancienne du jeu.
+## xvfb-run … -s tools/preview/quotidien.gd -- dossier scène [une image sur N] [zoom × celui de la scène] [qualité]
+## Scènes : bateau, eau, studio, coiffeur, cabine, grue, passerelle, rue, pluie, plage, champ, police.
+
+const SPOTS := {"bateau": [Vector2(386.0, 153.2), 11.0, 0.5], "eau": [Vector2(386.0, 153.2), 11.0, 0.45], "studio": [Vector2.INF, 10.0, 0.42],
+	"coiffeur": [Vector2.INF, 11.0, 0.42], "cabine": [Vector2.INF, 11.0, 0.42], "grue": [Vector2(681.0, 226.0), 10.0, 0.62], "passerelle": [Vector2(668.0, 222.0), 11.9, 0.8],
+	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(104.0, 93.0), 11.0, 0.5], "plage": [Vector2(-110.0, 262.0), 17.2, 0.5],
+	"champ": [Vector2.INF, 17.0, 0.5], "police": [Vector2(98.0, 97.0), 11.0, 0.55]}
+
+
+func _run() -> void:
+	seed(40)
+	var args := OS.get_cmdline_user_args()
+	out = args[0]
+	every = int(args[2]) if args.size() > 2 else 1
+	DirAccess.make_dir_recursive_absolute(out)
+	RenderingServer.render_loop_enabled = false
+	load("res://scripts/game/game.gd").skip_creator = true
+	Settings.boot = "play"
+	g = load("res://scenes/main.tscn").instantiate()
+	root.add_child(g)
+	for i in 12:
+		await process_frame
+	p = g.player
+	g.saves = SaveManager.new("user://quotidien_%s.json" % args[1])
+	g._debug_command(["weather clear"])
+	g._on_quality(int(args[4]) if args.size() > 4 else 2)
+	var place: Array = SPOTS[args[1]]
+	g._debug_command(["time %f" % place[1]])
+	var at: Vector2 = place[0]
+	match args[1]:
+		"studio":
+			g._debug_command(["home buy"])
+			at = g.home.spot("safe") + Vector2(0.2, 1.7)
+		"coiffeur", "cabine":
+			at = _keeper("salon" if args[1] == "coiffeur" else "clothes").pos2 + Vector2(0.4, 2.0)
+		"champ":
+			at = _open_ground("field", Vector2(180.0, -420.0), 160.0)
+		"plage":
+			at = _open_ground("sand", at, 60.0)
+	put(at, PI / 2.0)
+	g.camera.snap(p.pos2)
+	g._decor.build_around(p.pos2)
+	for i in 110:
+		await process_frame
+	g.traffic.near_count = 0
+	for v: Vehicle in g.vehicles.duplicate():
+		if not v is Boat and v.kind != "parked" and v.kind != "port" and v.kind != "home" and v.pos2.distance_to(p.pos2) < 45.0:
+			g.traffic.release(v)
+			g._remove_vehicle(v)
+	Settings.cam_zoom = float(place[2]) * (float(args[3]) if args.size() > 3 else 1.0)
+	put(at, PI / 2.0)
+	call_deferred("_scene", args[1])
+
+
+func _scene(id: String) -> void:
+	await call("_f_" + id)
+	print("fini ", n)
+	quit()
+
+
+## Pas d'interface, mais le fondu entre deux plans reste.
+func _hold_traffic() -> void:
+	super()
+	for m: String in ["hud", "shop", "clothes", "phone", "strip", "touch"]:
+		if g.get(m) != null and "visible" in g.get(m):
+			g.get(m).visible = false
+	if _dark == null:
+		var over := CanvasLayer.new()
+		over.layer = 50
+		root.add_child(over)
+		_dark = ColorRect.new()
+		_dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+		over.add_child(_dark)
+	_dark.color = g.hud._blackout.color
+
+
+var _dark: ColorRect
+
+
+func _keeper(shop: String) -> Npc:
+	for k: Npc in g.npcs.npcs:
+		if k.get_meta("shop", "") == shop:
+			return k
+	return null
+
+
+func _open_ground(kind: String, near: Vector2, reach: float) -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for k in 6000:
+		var q := near + Vector2(rng.randf_range(-reach, reach), rng.randf_range(-reach, reach))
+		var free := true
+		for d in 9:
+			free = free and g.world.surface_at(q + Vector2(d - 4, 0)) == kind and not g.world.blocked(q + Vector2(d - 4, 0), 0.6)
+		if free:
+			return q
+	return near
+
+
+## Un bateau à quai, une vedette de préférence, et où se tenir pour y monter.
+func _boat() -> Array:
+	var best := []
+	for v: Vehicle in g.vehicles:
+		if v is Boat and v.kind != "police":
+			for d in 24:
+				var q: Vector2 = v.pos2 + Vector2.from_angle(d * TAU / 24.0) * (float(v.spec.width) * 0.5 + 1.0)
+				if not g.world.is_sea(q) and not g.world.blocked(q, 0.4) and (best.is_empty() or v.style == "vedette" and (best[0] as Vehicle).style != "vedette"):
+					best = [v, q]
+	return best
+
+
+func _f_bateau() -> void:
+	var b := _boat()
+	put(b[1], ((b[0] as Vehicle).pos2 - (b[1] as Vector2)).angle())
+	g.camera.snap(p.pos2)
+	g._decor.build_around(p.pos2)
+	await _settle(60)
+	await shoot(8)
+	await press("action")
+	await shoot(50)
+	await press("action")
+	await shoot(34)
+
+
+func _f_eau() -> void:
+	await _settle(50)
+	push(0.0, -0.5)
+	await shoot(10)
+	push(0, 0)
+	put(Vector2(386.0, 153.2), PI)
+	await shoot(8)
+	await press("action")
+	await shoot(48)
+	push(-1.0, -0.1) if not g.world.is_sea(p.pos2 + Vector2(-3, 0)) else push(1.0, 0.1)
+	await shoot(34)
+	push(0, 0)
+	await shoot(10)
+
+
+func _f_studio() -> void:
+	put(g.home.spot("safe") + Vector2(0.0, 0.85), -PI / 2.0)
+	await _settle()
+	await shoot(6)
+	await press("action")
+	await until(func() -> bool: return g.shop.is_open, 40)
+	await shoot(24)
+	g._close_shop()
+	await shoot(20)
+	await go(g.home.spot("wardrobe") + Vector2(0.0, 0.85), 60)
+	push(0, 0)
+	await shoot(3)
+	await press("action")
+	await until(func() -> bool: return g.clothes.is_open, 40)
+	await shoot(24)
+	g._close_clothes()
+	await shoot(20)
+	await go(g.home.spot("bed") + Vector2(1.25, 0.2), 70)
+	push(0, 0)
+	await shoot(3)
+	await press("action")
+	await shoot(180)
+
+
+func _buy(shop: String) -> void:
+	var k := _keeper(shop)
+	put(k.pos2 + Vector2(0.4, 2.0), -PI / 2.0)
+	p.money = 900
+	await _settle()
+	await shoot(6)
+	g._open_shop(k)
+	await shoot(3)
+	var look: Dictionary = p.look.duplicate(true)
+	if shop == "salon":
+		look.hair_style = "crest"
+		look.hair = "#c98a3c"
+	else:
+		look.top_kind = "suit"
+		look.top = "#3a4a66"
+	g._bought_clothes(look, 20)
+	g._close_clothes()
+
+
+func _f_coiffeur() -> void:
+	await _buy("salon")
+	await shoot(110)
+
+
+func _f_cabine() -> void:
+	await _buy("clothes")
+	await shoot(90)
+
+
+func _f_grue() -> void:
+	var c: Dictionary = g.port.gantries[1]
+	put(c.pos + Vector2(-6.3, 7.6), PI)
+	await _settle(60)
+	await shoot(8)
+	await press("action")
+	await shoot(40)
+	push(0, 1.0)
+	await shoot(40)
+	push(0, 0)
+	await shoot(20)
+	await press("horn")
+	await shoot(44)
+
+
+func _f_passerelle() -> void:
+	put(g.port.harbor.gangway_foot(0) + Vector2(5.0, -1.0), PI / 2.0)
+	await _settle(60)
+	g.clock.hour = 12.24
+	await until(func() -> bool: return g.port.harbor.ships[0].state == "leaving", 130)
+	await shoot(80)
+
+
+func _f_rue() -> void:
+	# Un banc, un téléphone, un vélo couché.
+	g._debug_command(["board velo 0"])
+	var v := p.vehicle
+	for i in 5:
+		await process_frame
+	g._exit_vehicle()
+	put(v.pos2 + Vector2(0.2, 1.9), -PI / 2.0)
+	v.fallen = true
+	await _settle(70)
+	await press("phone")
+	await until(func() -> bool: return g.phone.is_open, 12)
+	await shoot(20)
+	g.phone.close()
+	await shoot(14)
+	await press("action")
+	await shoot(48)
+	push(1.0, 0.0)
+	await shoot(34)
+	push(-0.2, 0.0)
+	await shoot(8)
+	push(0, 0)
+	await shoot(40)
+
+
+func _f_pluie() -> void:
+	var seats: Array = g.npcs.seats.duplicate()
+	seats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.pos as Vector2).distance_to(p.pos2) < (b.pos as Vector2).distance_to(p.pos2))
+	var seat: Dictionary = seats[0]
+	put(seat.pos + Vector2(3.5, 2.0), PI)
+	g.camera.snap(p.pos2)
+	g._decor.build_around(p.pos2)
+	var folk: Array = g.npcs.npcs.filter(func(q: Npc) -> bool: return q.state == Npc.State.WALK and g.npcs._idler(q) and q.id_number() % 10 < 6)
+	var sits: Npc = folk[0]
+	var front := Vector2.from_angle(seat.facing)
+	for i in 3:
+		var q: Npc = folk[i]
+		q.pos2 = seat.pos + front * 0.9 if i == 0 else p.pos2 + Vector2(-0.5 + 2.4 * i, -2.6)
+		q.facing = seat.facing if i == 0 else 1.2
+		q.state = Npc.State.IDLE
+		q.timer = 30.0
+		q.glide.snap(q.pos2, q.facing)
+	await _settle(40)
+	await shoot(8)
+	g.npcs._sit(sits, g.npcs.seats.find(seat), 1.6)
+	await shoot(56)
+	g._debug_command(["weather rain"])
+	g.weather.rain = 0.9
+	await shoot(50)
+	g._debug_command(["weather clear"])
+	g.weather.rain = 0.0
+	await shoot(40)
+
+
+func _f_plage() -> void:
+	await _settle(40)
+	push(1.0, 0.0)
+	await shoot(50)
+	push(-0.6, 0.7)
+	await press("sprint")
+	await shoot(40)
+	push(0, 0)
+	await shoot(24)
+
+
+func _f_champ() -> void:
+	await _settle(40)
+	push(1.0, 0.0)
+	await shoot(40)
+	push(-0.8, 0.5)
+	await shoot(44)
+	push(0, 0)
+	await shoot(24)
+
+
+func _f_police() -> void:
+	var o: Npc = g.npcs.add_officer(p.pos2 + Vector2(-7.5, 0.4), 991, true)
+	o.facing = 0.0
+	p.ammo["smoke"] = 3
+	if not p.weapons.has("smoke"):
+		p.weapons.append("smoke")
+	p.weapon = "smoke"
+	p.facing = 0.0
+	await _settle(24)
+	await shoot(8)
+	g.police.crime("robbery", p.pos2)
+	await shoot(22)
+	push(1.0, 0.1)
+	await shoot(14)
+	await press("attack")
+	push(1.0, 0.0)
+	await shoot(50)
+	push(0, 0)
+	await shoot(20)

@@ -11,7 +11,7 @@ const STEP := 0.68
 const APART := 0.13
 const NEAR := 26.0
 const SOFT := {"sand": Color(0.45, 0.35, 0.22, 0.42), "field": Color(0.2, 0.14, 0.09, 0.4), "dirt": Color(0.3, 0.22, 0.15, 0.3)}
-const WET := Color(0.09, 0.1, 0.12, 0.34)
+const WET := Color(0.07, 0.08, 0.1, 0.55)
 ## Creux dans l'herbe envoyés au décor (x, z, rayon, force).
 const TREADS := 6
 
@@ -56,7 +56,7 @@ func soak(seconds: float) -> void:
 
 
 func puddle(at: Vector2) -> void:
-	_put(at, randf() * TAU, Vector2(1.15, 0.95), WET, DATA.PRINT_LIFE[1], 1.0)
+	_put(at, randf() * TAU, Vector2(1.5, 1.2), WET, DATA.PRINT_LIFE[1], 1.0)
 
 
 func update(delta: float, player: Player, npcs: Array, vehicles: Array, rain_wet: float, quality: int) -> void:
@@ -100,7 +100,7 @@ func _walked(who: Node, at: Vector2, vel: Vector2, rain_wet: float, soaked: floa
 		tint = Color(0.62, 0.64, 0.66, 0.16 * rain_wet)
 		life *= 0.4
 	if tint.a > 0.02:
-		_put(foot, vel.angle(), Vector2(0.34, 0.2), tint, life, 0.0)
+		_put(foot, vel.angle(), Vector2(0.42, 0.25), tint, life, 0.0)
 	if _last.size() > 160:
 		_last.clear()
 		_sides.clear()
@@ -116,7 +116,7 @@ func _put(at: Vector2, yaw: float, size: Vector2, tint: Color, life: float, shap
 	var x := Vector3(cos(yaw), 0, sin(yaw))
 	x = (x - up * x.dot(up)).normalized()
 	var b := Basis(x, up, x.cross(up)).scaled_local(Vector3(size.x, 1.0, size.y))
-	multimesh.set_instance_transform(_next, Transform3D(b, Vector3(at.x, world.ground_at(at) + 0.03, at.y)))
+	multimesh.set_instance_transform(_next, Transform3D(b, Vector3(at.x, world.feet_at(at) + 0.03, at.y)))
 	multimesh.set_instance_color(_next, tint)
 	multimesh.set_instance_custom_data(_next, Color(_now, life, shape, 0.0))
 	_next = (_next + 1) % MAX

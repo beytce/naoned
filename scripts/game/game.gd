@@ -3661,7 +3661,7 @@ func _skip(seconds: float) -> void:
 
 
 func _ground_at(p: Vector2) -> float:
-	return world.ground_at(p)
+	return world.feet_at(p)
 
 
 # ————————————————————————— Affichage —————————————————————————
@@ -3901,6 +3901,8 @@ func _process(delta: float) -> void:
 	if _interior != null and _interior.def.has("hangar"):
 		mode = "hall"
 	var eye := car.glide.pos if car else player.glide.pos
+	if days.eye() != Vector2.INF:
+		eye = days.eye()
 	var eye_h := world.relief_at(player.pos2)
 	if car is Boat:
 		mode = "boat"
@@ -3941,7 +3943,7 @@ func _process(delta: float) -> void:
 
 	# Interface
 	# Ce qu'on peut faire ici : recalculé une image sur trois (cherche parmi toutes les voitures et les gens).
-	if menu.is_open or shop.is_open or deals.is_open or clothes.is_open or not player.alive:
+	if menu.is_open or shop.is_open or deals.is_open or clothes.is_open or not player.alive or days.busy():
 		_ctx = []
 	elif Engine.get_process_frames() % 3 == 0:
 		_ctx = _context()

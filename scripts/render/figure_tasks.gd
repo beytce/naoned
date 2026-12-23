@@ -506,6 +506,11 @@ func _works(delta: float) -> void:
 			# Assis bien droit, les mains sur les cuisses.
 			for side: float in [1.0, -1.0]:
 				a.reach(side > 0.0, Vector3(0.27, 0.42, side * 0.15), k, Vector3(-0.5, -0.1, side))
+		"button":
+			# Dans la cabine : il finit de se boutonner, les coudes au corps.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(a.ahead(0.6) + 0.04, 0.62 - 0.09 * fposmod(time * 1.1, 1.0), side * (0.04 + 0.015 * sin(time * 11.0 + side))), k, Vector3(-0.3, -1.0, side * 0.3))
+			m.head.rotation.z -= 0.2 * k
 		"asleep":
 			# Sur le dos, les mains croisées sur le ventre, qui montent et descendent.
 			var slow := sin(time * 1.6) * 0.012

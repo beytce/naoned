@@ -628,12 +628,18 @@ def clothes_rack():
 
 
 def fitting():
-	"""Cabine d'essayage : cadre en bois, rideau ondulé (« paint ») sur le devant, miroir au fond."""
+	"""Cabine d'essayage à mi-hauteur, ouverte sur le dessus : on voit la tête de celui qui se change. Deux panneaux à
+	cadre, un miroir au fond, la tringle du rideau sur le devant."""
 	b = Builder("fitting_0", 49, smooth_angle=0.8)
-	for x in (-0.5, 0.46):
-		b.add(rbox(x, x + 0.04, -0.5, 0.5, 0.0, 2.2, 0.01, 1), "wood", solid(WOOD))
-	b.add(rbox(-0.5, 0.5, -0.5, 0.5, 2.16, 2.22, 0.01, 1), "wood", solid(WOOD))
-	b.add(rbox(-0.36, 0.36, 0.44, 0.48, 0.3, 2.0, 0.01, 1), "glass", solid(lin("#cfe3ee")))
+	dark = scale_col(WOOD, 0.78)
+	for x in (-0.5, 0.45):
+		b.add(rbox(x, x + 0.05, -0.5, 0.5, 0.1, 1.42, 0.012, 1), "wood", solid(WOOD))
+		b.add(rbox(x - 0.012, x + 0.062, -0.5, 0.5, 1.4, 1.48, 0.015, 1), "wood", solid(dark))
+		for y in (-0.5, 0.44):
+			b.add(rbox(x - 0.008, x + 0.058, y, y + 0.06, 0.0, 1.46, 0.012, 1), "wood", solid(dark))
+	b.add(rbox(-0.5, 0.5, 0.45, 0.5, 0.1, 1.46, 0.012, 1), "wood", solid(WOOD))
+	b.add(rbox(-0.3, 0.3, 0.435, 0.455, 0.3, 1.34, 0.01, 1), "glass", solid(lin("#cfe3ee")))
+	b.add(tube((-0.47, -0.47, 1.43), (0.47, -0.47, 1.43), 0.016, 6), "metal", solid(IRON))
 	return b.finish()
 
 
@@ -645,13 +651,13 @@ def curtain():
 	for i in range(25):
 		x = i * 0.92 / 24
 		y = 0.035 * math.sin(i * math.pi / 2.0)
-		rows.append((bm.verts.new((x, y * 1.25, 0.12)), bm.verts.new((x, y, 1.2)), bm.verts.new((x, y * 0.8, 2.1))))
+		rows.append((bm.verts.new((x, y * 1.25, 0.1)), bm.verts.new((x, y, 0.8)), bm.verts.new((x, y * 0.8, 1.42))))
 	for i in range(24):
 		for k in range(2):
 			bm.faces.new((rows[i][k], rows[i + 1][k], rows[i + 1][k + 1], rows[i][k + 1]))
 	dup = bmesh.ops.duplicate(bm, geom=bm.faces[:])
 	bmesh.ops.reverse_faces(bm, faces=[f for f in dup["geom"] if isinstance(f, bmesh.types.BMFace)])
-	b.add(bm, "paint", lambda co, n: scale_col(W, (0.8 + 0.2 * (co.z / 2.1)) * (0.88 + 3.4 * max(-0.035, min(0.035, -co.y)))))
+	b.add(bm, "paint", lambda co, n: scale_col(W, (0.8 + 0.2 * (co.z / 1.42)) * (0.88 + 3.4 * max(-0.035, min(0.035, -co.y)))))
 	return b.finish()
 
 

@@ -171,6 +171,8 @@ const COUNTER_TURN := 0.75
 ## Devant une porte à forcer, une serrure, un coffre : un pas de côté et un quart de tour, pour voir l'outil (m, rad).
 const WORK_STEP := 0.34
 const WORK_TURN := 0.62
+## Téléphone sorti dos à la caméra : il se tourne vers le sud, de cet angle sous l'horizontale (rad).
+const PHONE_TURN := 0.45
 
 ## Objets : [avant de bouger, mouvement, fin amortie].
 const DOOR := [0.08, 0.35, 0.5]

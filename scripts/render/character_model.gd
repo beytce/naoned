@@ -904,7 +904,7 @@ func _ride() -> void:
 		body.position.y -= 0.012
 		feet = [Vector2(0.1, 0.0), Vector2(-0.09, 0.0)]
 	# À l'arrêt, un pied par terre du côté où l'on penche (étape 40).
-	feet[0] = (feet[0] as Vector2).lerp(Vector2(0.06, foot_floor + 0.02), _foot_shown)
+	feet[0] = (feet[0] as Vector2).lerp(Vector2(0.03, foot_floor - (0.035 if riding else 0.0)), _foot_shown)
 	for i in 2:
 		var leg: Node3D = [leg_l, leg_r][i]
 		var shin: Node3D = [shin_l, shin_r][i]
