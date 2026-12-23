@@ -253,7 +253,7 @@ Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chape
 
 **Ce qui est livré à l'étape 4.** Mer et eau : enjamber le bord d'un bateau, la coque qui s'enfonce et se balance, se hisser sur le quai, dégouliner, s'ébrouer. Chez soi : coffre-fort et armoire ouverts à la main, se coucher, dormir, s'étirer, sortir son téléphone. Boutiques : le fauteuil du coiffeur, la cabine d'essayage. Port : grues adoucies, échelle des cabines, passerelle, portes des hangars. Casses : rideau de fer, vitrine qui se fend puis éclate. Rue : bancs, parapluies, « Halte ! », épaule à l'abri, fumigène lancé, culasse et pompe des armes, pied à terre et vélo relevé, moteur au ralenti. Sol : herbe qui s'écarte, traces de pas, pas mouillés.
 
-**Écarts avec le plan.** Le rideau de fer, la vitrine et la passerelle, prévus au parcours témoin, sont ici. La cabine d'essayage est devenue une cabine à mi-hauteur : fermée jusqu'en haut, sa tête passait à travers. Deux anciens défauts corrigés au passage : dans toutes les boutiques les semelles s'enfonçaient de dix centimètres dans le plancher, et sur la vedette des douanes la tête du pilote sortait du toit.
+**Écarts avec le plan.** Le rideau de fer, la vitrine et la passerelle, prévus au parcours témoin, sont ici. La cabine d'essayage est devenue une cabine à mi-hauteur : fermée jusqu'en haut, sa tête passait à travers. Deux anciens défauts corrigés au passage : dans toutes les boutiques les semelles s'enfonçaient de dix centimètres dans le plancher, et la tête du pilote sortait du toit des bateaux à cabine. On barre maintenant ces bateaux debout sur le pont, à une vraie roue, où l'on se voit.
 
 ## 7. Garanties
 

@@ -329,12 +329,15 @@ func _banc() -> void:
 	var seat: Dictionary = free[0]
 	await at(g.world.nearest_node(seat.pos).pos)
 	n.pos2 = seat.pos + Vector2.from_angle(seat.facing) * 0.9
-	await ticks(4)
+	await ticks(20)
+	# On lit la figurine telle qu'elle est dessinée : une fois l'image faite, pas entre deux calculs.
+	await process_frame
 	var worst := 0.0
 	var last := Vector2(n.model.global_position.x, n.model.global_position.z)
 	g.npcs._sit(n, g.npcs.seats.find(seat), 20.0)
 	for i in 60:
 		await ticks(1)
+		await process_frame
 		var now := Vector2(n.model.global_position.x, n.model.global_position.z)
 		worst = maxf(worst, now.distance_to(last))
 		last = now
@@ -347,6 +350,7 @@ func _banc() -> void:
 	n.state = Npc.State.WALK
 	for i in 60:
 		await ticks(1)
+		await process_frame
 		var now := Vector2(n.model.global_position.x, n.model.global_position.z)
 		worst = maxf(worst, now.distance_to(last))
 		last = now
