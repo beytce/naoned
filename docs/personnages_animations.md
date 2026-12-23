@@ -240,14 +240,14 @@ Un seul film, le même trajet avant et après, joué avec les vrais boutons, 75 
 
 **Écarts avec le plan.** Chez Nougat ne vend rien au héros : c'est un client qui paie et repart avec son sachet, et le héros fait son achat à l'Armurerie Poivre. L'appel radio ouvre la fuite au lieu de fermer le casse. Toute la police et tous les Chapeaux-Melon portent la nouvelle tenue, pas seulement ceux du trajet : deux uniformes différents côte à côte auraient paru une erreur. La vitrine, le rideau de fer, la passerelle, les grues et les autres gestes des fiches restent pour l'étape 4.
 
-Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chapeau-Melon, Monsieur Nougat et trois passants. Les autres gardent leur allure actuelle jusqu'à ta validation.
+Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chapeau-Melon, Monsieur Nougat et trois passants. Les autres suivent à l’étape 3, une fois ce témoin validé (c’est fait).
 
 ## 6. Étapes, chacune avec ton feu vert
 
 | Étape | Contenu | Ce que tu reçois |
 |---|---|---|
 | 1. Le héros parfait (validé) | Sculpture, matière, visage, foulard, posture, attente, regard, coups, encaisser, se relever | Photos avant / après, un film et une version Mac |
-| 2. Le parcours témoin (livré, en attente de ta validation) | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
+| 2. Le parcours témoin (validé) | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
 | 3. Tous les personnages | Police, bandes, vigiles, douaniers, marchands, dockers, passants, garde-robe et coiffures | Planche complète et version Mac |
 | 4. Le reste des animations | Bateaux, lit, coiffeur, grues, passerelle, herbe, eau, traces | Films courts et version Mac |
 
