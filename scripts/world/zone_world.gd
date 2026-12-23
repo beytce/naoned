@@ -153,6 +153,8 @@ func _init(zone_def: Dictionary) -> void:
 			var dc := {"kind": "rect", "x": gr.position.x, "y": gr.position.y, "w": gr.size.x, "h": gr.size.y, "tag": "home_door", "door": key, "off": false}
 			doors[key] = dc
 			colliders.append(dc)
+		if def.has("garage"):
+			# Box fermé du studio et de la carrosserie : un volume plein.
 			var box: Dictionary = def.garage.box
 			_add_rect(Rect2(box.x, box.y, box.w, box.h), "wall")
 		if def.has("hangar"):

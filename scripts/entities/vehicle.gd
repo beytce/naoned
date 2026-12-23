@@ -134,6 +134,9 @@ var forks := 0.0
 var tool := ""
 ## Hors des routes à la campagne : les voitures peinent dans les champs et l'herbe (0 route … 1 labour).
 var rough := 0.0
+## Préparation d'une voiture à soi (étape 37, data/garage.gd) : {partie: niveau}. armor : part des dégâts reçus.
+var tune := {}
+var armor := 1.0
 
 
 func _init(def: Dictionary) -> void:
@@ -163,6 +166,29 @@ func _init(def: Dictionary) -> void:
 	police = style == "police"
 	model = VehicleModel.new(color, style)
 	add_child(model)
+	set_tune(def.get("tune", {}))
+
+
+## Pose la préparation : la fiche du modèle est recopiée, jamais modifiée.
+func set_tune(parts: Dictionary) -> void:
+	tune = parts
+	var t: Dictionary = preload("res://data/garage.gd").TUNING
+	spec = VEHICLES.spec(style)
+	armor = 1.0
+	if parts.is_empty():
+		return
+	spec = spec.duplicate()
+	var engine := int(parts.get("engine", 0))
+	spec.max_speed = float(spec.max_speed) * (1.0 + float(t.engine.speed) * engine)
+	spec.accel = float(spec.accel) * (1.0 + float(t.engine.accel) * engine)
+	spec.brake = float(spec.brake) * (1.0 + float(t.brakes.brake) * int(parts.get("brakes", 0)))
+	armor = 1.0 - float(t.armor.guard) * int(parts.get("armor", 0))
+
+
+## Crève un pneu (sauf les increvables).
+func puncture(wheel: int) -> void:
+	if int(tune.get("tyres", 0)) == 0:
+		flat[wheel] = true
 
 
 var pos2: Vector2:
@@ -203,7 +229,7 @@ func damage(strength: float, at := Vector2.INF) -> void:
 	if strength <= 2.0 or burnt:
 		return
 	if not wrecked:
-		health = maxf(0.0, health - (strength - 2.0) * 6.0)
+		health = maxf(0.0, health - (strength - 2.0) * 6.0 * armor)
 	last_hit = maxf(last_hit, strength)
 	if two_wheels:
 		if not occupied:
@@ -223,7 +249,7 @@ func shot(damage: float, at := Vector2.INF, by_player := false) -> void:
 	if by_player:
 		blame = 30.0
 	if not wrecked:
-		health = maxf(0.0, health - damage)
+		health = maxf(0.0, health - damage * armor)
 	last_hit = maxf(last_hit, 3.5)
 	if two_wheels:
 		if not occupied:
@@ -238,7 +264,7 @@ func shot(damage: float, at := Vector2.INF, by_player := false) -> void:
 	var wheels := [Vector2(wx, -hw), Vector2(wx, hw), Vector2(-wx, -hw), Vector2(-wx, hw)]
 	for i in 4:
 		if local.distance_to(wheels[i]) < 0.75 and randf() < 0.5:
-			flat[i] = true
+			puncture(i)
 	_check_fire()
 
 
@@ -255,7 +281,7 @@ func blast(from: Vector2, force: float) -> void:
 			for i in 2:
 				_lose_door(i)
 	if not wrecked:
-		health = maxf(0.0, health - force * 110.0)
+		health = maxf(0.0, health - force * 110.0 * armor)
 	if two_wheels:
 		fallen = true
 	else:

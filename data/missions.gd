@@ -121,6 +121,6 @@ const MISSIONS := {
 			{"kind": "goto", "at": "road:pralines:10", "radius": 6.0, "text": "Point de contrôle 3 sur 3", "time": 150.0},
 		],
 		"outro": [{"who": "montclar", "text": "Rien à signaler. C'est ce que j'aime. Votre enveloppe."}],
-		"reward": {"money": 220, "rep": {"vigiles": 20, "lapins": -5}},
+		"reward": {"money": 220, "clean": true, "rep": {"vigiles": 20, "lapins": -5}},
 	},
 }

@@ -5,7 +5,7 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 15
+const VERSION := 16
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
 const WEAPONS := preload("res://data/weapons.gd").WEAPONS
@@ -96,6 +96,8 @@ static func parse(text: String) -> Dictionary:
 		# Version 14 : missions faites, numéros du téléphone, messages, réputation auprès des bandes.
 		"missions": _missions(data.get("missions")),
 		"rep": _rep(data.get("rep")),
+		# Version 16 : commerces, voitures à soi.
+		"fortune": _fortune(data.get("fortune")),
 	}
 
 
@@ -142,7 +144,8 @@ static func _home(raw) -> Dictionary:
 			if st.loot.get(k) is float or st.loot.get(k) is int:
 				loot[k] = clampi(int(st.loot[k]), 0, 10000000)
 	return {"owned": raw.get("owned") == true,
-		"stash": {"weapons": weapons, "loot": loot, "gold_piles": clampi(int(st.gold_piles), 0, 500) if _nums(st, ["gold_piles"]) else 0}}
+		"stash": {"weapons": weapons, "loot": loot, "gold_piles": clampi(int(st.gold_piles), 0, 500) if _nums(st, ["gold_piles"]) else 0,
+			"dirty": maxi(0, int(st.dirty)) if _nums(st, ["dirty"]) else 0}}
 
 
 ## Météo : {kind, clouds, rain, wind, wet, left} ; {} si absente ou illisible.
@@ -274,6 +277,8 @@ static func _player(p: Dictionary, version: int) -> Dictionary:
 	return {
 		"x": float(p.x), "y": float(p.y), "facing": float(p.facing),
 		"money": maxi(0, int(p.money)) if _nums(p, ["money"]) else RULES.START_MONEY,
+		# Version 16 : argent sale. Tout l'argent d'une partie d'avant est propre.
+		"dirty": maxi(0, int(p.dirty)) if _nums(p, ["dirty"]) else 0,
 		"health": clampf(float(p.health), 1.0, RULES.PLAYER_HEALTH) if _nums(p, ["health"]) else RULES.PLAYER_HEALTH,
 		"weapons": weapons, "ammo": ammo, "weapon": weapon,
 		"look": _look(p.get("look"), version),
@@ -306,6 +311,12 @@ static func _wardrobe(raw) -> Array:
 		if not out.has(e):
 			out.append(e)
 	return out
+
+
+static func _fortune(raw) -> Dictionary:
+	var d: Dictionary = raw if raw is Dictionary else {}
+	return {"economy": Economy.clean(d.get("economy")), "cars": MyCars.clean(d.get("cars")),
+		"told": (d.told as Array).filter(func(t): return t is String) if d.get("told") is Array else []}
 
 
 static func _loot(raw) -> Dictionary:

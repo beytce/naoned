@@ -125,6 +125,7 @@ const GROUPS := [
 	["La ferme", "farm"],
 	["Truffes", "truffles"],
 	["Maisons qui s'abaissent", "house_sink"],
+	["Argent, commerces et voitures à soi", "economy"],
 	["Missions, GPS et réputation", "missions"],
 	["Combat élargi", "combat_d"],
 	["Barrages, hélicoptère, gangs armés", "police_d"],
@@ -4262,3 +4263,144 @@ func _test_police_d() -> void:
 	check(shots == 0, "pas à travers la fumée")
 	scene.queue_free()
 	await process_frame
+
+
+func _test_economy() -> void:
+	var E := preload("res://data/economy.gd")
+	var G := preload("res://data/garage.gd")
+	const VEHICLES := preload("res://data/vehicles.gd")
+	# Porte-monnaie : le sale part d'abord, le notaire n'en veut pas.
+	var p := Player.new()
+	p.money = 100
+	p.dirty = 80
+	check(p.pay(120) and p.dirty == 0 and p.money == 60, "l'argent sale part en premier")
+	p.dirty = 5000
+	check(not p.can_pay(500, true) and not p.pay(500, true) and p.money == 60, "l'argent sale ne paie pas ce qui demande du propre")
+	check(not p.pay(9999) and p.dirty == 5000, "rien n'est pris si l'on n'a pas assez")
+	# Commerces : achat, recette, blanchiment, plafonds.
+	var eco := Economy.new()
+	check(eco.buy("nougat", p) != "" and not eco.has("nougat"), "pas de commerce avec de l'argent sale")
+	check(eco.buy("laverie", p) == "" and p.dirty == 3500, "sauf la laverie, qui ne regarde pas les billets")
+	check(eco.buy("laverie", p) != "", "on n'achète pas deux fois")
+	var put := eco.deposit("laverie", p)
+	check(put == eco.stock_cap("laverie") and p.dirty == 3500 - put, "on dépose ce que la machine peut contenir (%d €)" % put)
+	eco.work(Economy.DAY)
+	var o: Dictionary = eco.owned.laverie
+	var want := 120.0 + 600.0 * (1.0 - E.WASH_TAX)
+	check(absf(float(o.till) - want) < 1.0, "une journée : la recette et l'argent lavé, moins les impôts (%.0f €)" % float(o.till))
+	var before := p.money
+	var got := eco.collect("laverie", p)
+	check(p.money == before + got and got > 600 and int(o.till) == 0, "vider la caisse donne de l'argent propre")
+	for i in 400:
+		eco.work(Economy.DAY / 40.0)
+	check(float(o.stock) <= 0.01 and eco.full("laverie"), "au bout de dix jours tout est lavé et la caisse est pleine")
+	check(float(o.till) <= 120.0 * E.TILL_DAYS + 600.0 * E.STOCK_DAYS, "la caisse a une limite (%.0f €)" % float(o.till))
+	p.money = 100000
+	check(eco.upgrade("laverie", p) == "" and eco.upgrade("laverie", p) == "" and eco.upgrade("laverie", p) != "", "deux travaux, pas trois")
+	check(eco.hire("laverie", p) == "" and eco.hire("laverie", p) != "", "un seul gérant")
+	eco.collect("laverie", p)
+	var paid := eco.work(Economy.DAY * 1.01)
+	check(paid > 100, "le gérant verse la recette chaque jour (%d €)" % paid)
+	check(is_equal_approx(eco.income("laverie", 0.5), 120.0), "une bande hostile fait fuir la moitié des clients")
+	# Dormir ne rapporte jamais plus que le temps joué.
+	var idle := Economy.new()
+	idle.owned.sardine = {"level": 0, "manager": false, "till": 0.0, "stock": 0.0, "hide": 0.0}
+	for i in 20:
+		idle.skip(Economy.DAY / 2.0)
+	check(float(idle.owned.sardine.till) == 0.0, "dormir sans arrêt ne rapporte rien")
+	idle.play(Economy.DAY * 0.25)
+	for i in 5:
+		idle.skip(Economy.DAY / 2.0)
+	check(absf(float(idle.owned.sardine.till) - 740.0 * 0.5) < 2.0, "la nuit rapporte, à hauteur du temps joué")
+	# Ennuis : amende selon les étoiles, plafonnée.
+	check(Economy.fine(3, 100000) == E.FINES[3] and Economy.fine(5, 100) == 25, "amende selon les étoiles, jamais plus d'un quart")
+	check(E.rank_of(0) == 0 and E.rank_of(10000) == 2 and E.rank_of(9999999) == E.RANKS.size() - 1, "titres selon la fortune")
+	check(eco.promote(12000) == 2 and eco.promote(50) == -1 and eco.rank == 2, "un titre gagné ne se perd pas")
+	# Tarifs : du moins cher au plus cher, tout se rembourse en un temps raisonnable.
+	var last := 0
+	for id: String in E.BUSINESSES:
+		var b: Dictionary = E.BUSINESSES[id]
+		check(b.price > last and float(b.price) / b.income > 11.0 and float(b.price) / b.income < 22.0, "%s : remboursé en %.0f journées" % [b.name, float(b.price) / b.income])
+		last = b.price
+	for e: Array in G.CATALOG:
+		check(VEHICLES.STYLES.has(e[0]) and G.resale(e[0], 100.0) < int(e[2]) and G.fee(e[0], G.INSURANCE) < int(e[2]) / 2, "concession : %s" % e[1])
+	_balance(E)
+	# Les treize commerces et les trois nouveaux lieux existent, avec une place pour leur pancarte.
+	var w := ZoneWorld.new(ZONE)
+	var found := {}
+	for it: Dictionary in w.interiors:
+		var id := String(it.def.id)
+		if Economy.known(id):
+			var at := MoneySigns.spot(it)
+			found[id] = true
+			check(not w.blocked(at + Vector2(0.2, 0.9), 0.3), "on peut se tenir devant la pancarte : %s" % id)
+		if id in ["laverie", "concession", "atelier"]:
+			check(w.district(it.door_outside) != {} and it.def.has("keeper"), "%s a sa place en ville et son patron" % it.def.name)
+		if id == "atelier":
+			var b: Dictionary = it.def.garage.bay
+			var c := Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
+			check(not w.blocked(c, 1.2) and w.blocked(Vector2(it.def.garage.box.x + 3.0, it.def.garage.box.y + 1.5), 0.3), "la dalle de l'atelier est libre, son box est fermé")
+			check(w.clear_path(c, c + Vector2(0, 8.0), 1.0), "une voiture y entre depuis la rue")
+	for id: String in E.BUSINESSES:
+		check(found.has(id), "le commerce %s est en ville" % id)
+	# Voitures à soi.
+	var cars := MyCars.new()
+	var c1 := cars.add("fleche", "#c5352c")
+	var c2 := cars.add("puce", "#e8c33c")
+	check(c1.id != c2.id and MyCars.fee(c1) == G.DELIVERY, "deux voitures, le voiturier à prix fixe")
+	c1.state = "out"
+	c1.tune = {"engine": 3, "tyres": 1, "armor": 2, "brakes": 1}
+	var v := Vehicle.new(MyCars.def_of(c1, Vector3(1, 2, 0.5)))
+	var stock := Vehicle.new({"id": "s", "kind": "extra", "style": "fleche", "color": "#ffffff", "x": 0.0, "y": 0.0, "heading": 0.0})
+	check(v.spec.max_speed > stock.spec.max_speed and v.spec.accel > stock.spec.accel and v.spec.brake > stock.spec.brake, "préparée, elle va plus vite et freine mieux")
+	check(VEHICLES.spec("fleche").max_speed == stock.spec.max_speed, "les autres voitures du même modèle ne changent pas")
+	v.damage(8.0)
+	stock.damage(8.0)
+	check(v.health > stock.health, "le blindage encaisse (%.0f contre %.0f)" % [v.health, stock.health])
+	v.puncture(0)
+	stock.puncture(0)
+	check(not v.flat[0] and stock.flat[0], "pneus increvables")
+	check(not cars.follow(v) and c1.health == v.health and cars.out() == c1, "la fiche suit la voiture")
+	v.health = 0.0
+	check(cars.follow(v) and c1.state == "lost" and MyCars.fee(c1) == G.fee("fleche", G.INSURANCE), "détruite : l'assurance la rend")
+	v.free()
+	stock.free()
+	# Sauvegarde : aller-retour, données abîmées, partie d'avant.
+	var raw = JSON.parse_string(JSON.stringify({"economy": eco.to_save(), "cars": cars.to_save()}))
+	var e2 := Economy.clean(raw.economy)
+	check(e2.owned.laverie.level == 2 and e2.owned.laverie.manager and e2.rank == 2, "commerces sauvegardés")
+	var l2 := MyCars.clean(raw.cars)
+	check(l2.size() == 2 and l2[0].tune.engine == 3 and l2[0].state == "lost", "voitures sauvegardées")
+	check(Economy.clean({"owned": {"rien": {}, "nougat": {"level": 99, "till": -5}}}).owned.nougat.level == 2 and MyCars.clean([{"id": 4}, 7]).is_empty(), "une sauvegarde abîmée ne casse rien")
+	var old := SaveManager.parse(JSON.stringify({"version": 15, "zone": "port-mirabelle", "player": {"x": 1, "y": 2, "facing": 0, "money": 4200}, "vehicles": []}))
+	check(old.player.money == 4200 and old.player.dirty == 0 and old.fortune.economy.owned.is_empty(), "l'argent d'une partie d'avant est propre")
+	p.free()
+
+
+## L'équilibre : on joue la partie en accéléré avec les vrais tarifs et la vraie logique. Chaque journée (18 min)
+## rapporte tant de propre et de sale ; tout va dans le commerce suivant, le sale à la lessive.
+func _balance(E: GDScript) -> void:
+	for kind: Array in [["honnête", 550, 0], ["petit voyou", 150, 700], ["braqueur", 0, 2600]]:
+		var p := Player.new()
+		var eco := Economy.new()
+		p.money = 50
+		var first := -1.0
+		var all := -1.0
+		for day in 200:
+			p.money += int(kind[1])
+			p.dirty += int(kind[2])
+			for id: String in eco.owned:
+				eco.collect(id, p)
+				eco.deposit(id, p)
+			for id: String in E.BUSINESSES:
+				if not eco.has(id) and eco.buy(id, p) == "":
+					eco.deposit(id, p)
+			eco.work(Economy.DAY)
+			if first < 0.0 and not eco.owned.is_empty():
+				first = (day + 1) * Economy.DAY / 3600.0
+			if eco.owned.size() == E.BUSINESSES.size():
+				all = (day + 1) * Economy.DAY / 3600.0
+				break
+		check(first > 0.0 and first <= 1.3, "%s : premier commerce en %.1f h" % [kind[0], first])
+		check(all > 10.0 and all < 30.0, "%s : toute la ville en %.0f h" % [kind[0], all])
+		p.free()

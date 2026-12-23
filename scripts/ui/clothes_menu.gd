@@ -142,7 +142,7 @@ func _show(title: String, player: Player, list: Array, free: bool) -> void:
 	_luck.visible = direct
 	_money_label.visible = not direct
 	owned = player.look.duplicate(true)
-	_money = player.money
+	_money = player.purse()
 	_pick.clear()
 	for s: Dictionary in sections:
 		_pick[s.id] = _current(owned, s.id)
@@ -167,8 +167,12 @@ static func _apply(look: Dictionary, id: String, pick: Array) -> Dictionary:
 	return CLOTHES.apply(look, id, pick[0], pick[1]) if _is_clothes(id) else SALON.apply(look, id, pick[0])
 
 
-static func _price(id: String, m: int) -> int:
-	return CLOTHES.price(id, m) if _is_clothes(id) else SALON.price(id, m)
+## Part du prix à payer : la moitié quand la boutique est à soi (étape 37).
+var discount := 1.0
+
+
+func _price(id: String, m: int) -> int:
+	return int(ceil((CLOTHES.price(id, m) if _is_clothes(id) else SALON.price(id, m)) * discount))
 
 
 ## L'apparence gardée en sortant.

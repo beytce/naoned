@@ -46,7 +46,9 @@ var model: CharacterModel
 var vel2 := Vector2.ZERO
 
 var health := RULES.PLAYER_HEALTH
+## Argent propre, et argent sale (vols, casses, trafics) à blanchir dans un commerce (étape 37).
 var money := RULES.START_MONEY
+var dirty := 0
 ## Armes possédées (identifiants) et munitions par arme à feu.
 var weapons: Array = ["fists"]
 var ammo := {}
@@ -113,6 +115,25 @@ var landed := 0.0
 ## Hauteur de ce sur quoi on peut se tenir en un point : (position, hauteur des pieds) → m (0 : le sol).
 var footing: Callable
 var _shape: CollisionShape3D
+
+
+## Tout ce qu'on a en poche.
+func purse() -> int:
+	return money + dirty
+
+
+func can_pay(price: int, clean := false) -> bool:
+	return (money if clean else purse()) >= price
+
+
+## Paie : l'argent sale part d'abord (clean : seul l'argent propre est accepté). Faux si on n'a pas assez.
+func pay(price: int, clean := false) -> bool:
+	if not can_pay(price, clean):
+		return false
+	var from_dirty := 0 if clean else mini(dirty, price)
+	dirty -= from_dirty
+	money -= price - from_dirty
+	return true
 
 
 ## Demande un saut ; il part tout de suite, ou dès que les pieds touchent terre si c'est imminent.

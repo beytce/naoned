@@ -58,7 +58,16 @@ static func places_of(z: Dictionary) -> Array:
 			"jewelry":
 				letter = "◆"
 				color = Color("#f2c95a")
-		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color,
+		# Étape 37 : la concession (V comme voitures) et la carrosserie (R comme réparer). Les commerces
+		# achetés deviennent une étoile verte (MoneyGame._mark, d'après l'id).
+		match String(it.get("shop", "")):
+			"cars":
+				letter = "V"
+				color = Color("#f0a08a")
+			"paint":
+				letter = "R"
+				color = Color("#c9a4e0")
+		out.append({"pos": Vector2(it.x + it.w / 2.0, it.y + it.h / 2.0), "letter": letter, "color": color, "id": String(it.get("id", "")),
 			"name": String(it.get("name", ""))})
 	# Arrêts de bus (étape 22) : un repère par arrêt, entre les deux côtés de la rue.
 	var halts := {}

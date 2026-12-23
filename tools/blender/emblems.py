@@ -267,6 +267,20 @@ def spool(b, r):
 	b.add(tube((0.13, -0.05, 0.3), (0.42, -0.1, 1.0), 0.014, 5), "paint", white())
 
 
+def paintpot(b, r):
+	"""Pot de peinture qui déborde, un pinceau dedans : la carrosserie."""
+	tin = clay("#d9dcd8", 0.68)
+	b.add(lathe([(0.0, 0.0), (0.3, 0.0), (0.32, 0.03), (0.32, 0.6), (0.35, 0.62), (0.35, 0.68), (0.3, 0.68), (0.3, 0.6), (0.0, 0.6)], 22, T((0, 0, 0))), "metal", tin)
+	b.add(lathe([(0.0, 0.61), (0.29, 0.61), (0.3, 0.66), (0.0, 0.67)], 22, T((0, 0, 0))), "paint", white())
+	b.add(lathe([(0.325, 0.16), (0.335, 0.18), (0.335, 0.44), (0.325, 0.46)], 22, T((0, 0, 0))), "paint", white(0.8))
+	for a, long in ((-1.9, 0.34), (-1.45, 0.2), (-1.05, 0.28)):
+		x, y = 0.345 * math.cos(a), 0.345 * math.sin(a)
+		b.add(tube((x, y, 0.68), (x, y, 0.66 - long), 0.05, 8), "paint", white())
+		b.add(blob(0.06, 1, T((x, y, 0.66 - long)) @ D(1, 0.8, 1.2), r, 0.0), "paint", white())
+	b.add(tube((0.05, 0.02, 0.6), (0.36, 0.05, 1.22), 0.035, 8, 0.05), "wood", clay("#c98a4a"))
+	b.add(tube((0.05, 0.02, 0.62), (0.13, 0.03, 0.78), 0.075, 8, 0.06), "metal", clay("#c9a24a"))
+
+
 def coin(b, r):
 	"""La grosse pièce d'or de la banque, frappée d'une petite prune (la mirabelle)."""
 	feet(b, (-0.12, 0.12), 0.05)
@@ -312,7 +326,7 @@ def wrench(b, r):
 
 EMBLEMS = {"bread": bread, "cup": cup, "glass": glass, "slice": pizza, "carotte": carotte, "cross": cross, "flower": flower,
 	"scissors": scissors, "ham": ham, "basket": basket, "bubbles": bubbles, "book": book, "key": key, "cone": cone_ice, "fish": fish,
-	"spool": spool, "coin": coin, "shield": shield, "target": target, "wrench": wrench}
+	"spool": spool, "coin": coin, "shield": shield, "target": target, "wrench": wrench, "paintpot": paintpot}
 
 
 # ——————————————————————— Matériel de pêche ———————————————————————

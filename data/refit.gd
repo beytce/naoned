@@ -129,6 +129,9 @@ const PLACES := {
 	"cigale": {"wall": "#e6c48c", "color": "#5e2b38", "emblem": "glass"},
 	"berlingot": {"wall": "#ecd6a8", "color": "#4f7a3c", "emblem": "basket"},
 	"mairie": {"wall": "#ecdcbc", "color": "#28395e", "emblem": "shield"},
+	"laverie": {"wall": "#a9c4bf", "color": "#2f6480", "emblem": "bubbles"},
+	"concession": {"wall": "#f3e0ba", "color": "#c5443a", "emblem": "key"},
+	"atelier": {"wall": "#e6c088", "color": "#7a4f9a", "emblem": "paintpot"},
 	"studio": {"wall": "#d99a5c", "color": "#7a4634", "emblem": ""},
 }
 

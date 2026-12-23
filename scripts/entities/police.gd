@@ -754,8 +754,10 @@ func _spikes(delta: float, vehicles: Array[Vehicle], events: Array) -> void:
 				continue
 			if Geometry2D.get_closest_point_to_segment(v.pos2, sp.a, sp.b).distance_to(v.pos2) < 1.1 and not v.flat.all(func(f): return f):
 				for i in 4:
-					v.flat[i] = true
-				events.append({"kind": "spiked", "v": v})
+					v.puncture(i)
+				# (Pneus increvables d'une voiture préparée : elle passe sans rien sentir.)
+				if v.flat[0]:
+					events.append({"kind": "spiked", "v": v})
 
 
 ## L'hélicoptère voit ce point : assez près (au sol), pas dans un intérieur, pas dans la fumée.

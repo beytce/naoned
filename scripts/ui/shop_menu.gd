@@ -98,7 +98,7 @@ func close() -> void:
 func refresh(player: Player) -> void:
 	var focused := get_viewport().gui_get_focus_owner()
 	var focus_key: String = focused.get_meta("key", "") if focused else ""
-	_money.text = "%d €" % player.money
+	_money.text = ("%d €" % player.money) + (" + %d € sales" % player.dirty if player.dirty > 0 else "")
 	for c in _rows.get_children():
 		c.queue_free()
 	var view := get_viewport().get_visible_rect().size / get_tree().root.content_scale_factor
@@ -145,12 +145,12 @@ func refresh(player: Player) -> void:
 		var b: Button
 		if not player.owns(id):
 			b = _button("Acheter · %d €" % w.price, C.ACCENT, Color.WHITE)
-			b.disabled = player.money < w.price
+			b.disabled = not player.can_pay(w.price)
 			b.pressed.connect(func(): buy.emit(id, false))
 			b.set_meta("key", id)
 		elif Combat.uses_ammo(w):
-			b = _button("+%d %s · %d €  (%d)" % [w.ammo_pack, Combat.ammo_unit(w), w.ammo_price, player.ammo.get(id, 0)], C.TEAL, Color.WHITE)
-			b.disabled = player.money < w.ammo_price
+			b = _button("+%d %s · %d €  (%d)" % [w.ammo_pack, Combat.ammo_unit(w), ammo_cost(w), player.ammo.get(id, 0)], C.TEAL, Color.WHITE)
+			b.disabled = not player.can_pay(ammo_cost(w))
 			b.pressed.connect(func(): buy.emit(id, true))
 			b.set_meta("key", id + ":ammo")
 		else:
@@ -214,6 +214,10 @@ func _safe_rows(player: Player) -> void:
 		"Ranger le sac", loot > 0, "loot", func(): stash.emit("loot", true), C.TEAL)
 	line.call("", "", "Reprendre le butin", kept > 0 and player.bag_room() > 0, "loot:take",
 		func(): stash.emit("loot", false), C.ACCENT)
+	var hoard := int(impound.get("dirty", 0))
+	line.call("Argent sale", "Sur toi : %d € · dans le coffre : %d €" % [player.dirty, hoard],
+		"Tout ranger", player.dirty > 0, "dirty", func(): stash.emit("dirty", true), C.TEAL)
+	line.call("", "", "Tout reprendre", hoard > 0, "dirty:take", func(): stash.emit("dirty", false), C.ACCENT)
 
 
 ## Plan de la ligne : les arrêts à venir. impound = {stops: [{index, name, time}]}.
@@ -252,10 +256,18 @@ func _impound_rows(player: Player) -> void:
 		row.add_child(name)
 		var price := reclaim_price(id)
 		var b := _button("Reprendre · %d €" % price, C.ACCENT, Color.WHITE)
-		b.disabled = player.money < price
+		b.disabled = not player.can_pay(price)
 		b.pressed.connect(func(): reclaim.emit(id))
 		b.custom_minimum_size.x = 190
 		row.add_child(b)
+
+
+## Munitions : moitié prix quand l'armurerie est à soi (étape 37).
+var ammo_share := 1.0
+
+
+func ammo_cost(w: Dictionary) -> int:
+	return int(ceil(float(w.ammo_price) * ammo_share))
 
 
 ## Ce que le receleur paie pour le butin (60 %).
@@ -307,7 +319,7 @@ func _fence_rows(player: Player) -> void:
 			b.disabled = true
 		else:
 			b = _button("Acheter · %d €" % int(t[1]), C.TEAL, Color.WHITE)
-			b.disabled = player.money < int(t[1])
+			b.disabled = not player.can_pay(int(t[1]))
 			b.pressed.connect(func(): buy_tool.emit(id))
 			b.set_meta("key", id)
 		b.custom_minimum_size.x = 190

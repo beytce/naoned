@@ -111,7 +111,7 @@ func sell(per: float) -> void:
 	var pay := price(p.truffles, per)
 	if pay <= 0:
 		return
-	p.money += pay
+	p.dirty += pay
 	g.hud.toast("%d g de truffes vendus : +%d €" % [p.truffles, pay], 3.0)
 	p.truffles = 0
 	g.sound.play("buy")

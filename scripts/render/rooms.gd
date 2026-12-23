@@ -304,7 +304,8 @@ func _run(kit: MeshKit, f: Dictionary, toward: Vector2, pick: Callable, paint: D
 	var at := func(k: float) -> Vector2: return c + along * (-long / 2.0 + (k + 0.5) * step)
 	for k in n:
 		var p: Vector2 = at.call(k)
-		PlantKit.place(kit, pick.call(k, n), Vector3(p.x, FLOOR, p.y), ry, Vector3(step, 1, depth), 1.0, paint)
+		if pick.call(k, n) != "":
+			PlantKit.place(kit, pick.call(k, n), Vector3(p.x, FLOOR, p.y), ry, Vector3(step, 1, depth), 1.0, paint)
 	return {"n": n, "at": at, "ry": ry, "front": front, "along": along, "step": step, "depth": depth}
 
 
@@ -407,6 +408,26 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary) -> vo
 					PlantKit.place(kit, "rm_model_0", Vector3(c.x, FLOOR, c.y), 0.0, Vector3(r.size.x / 3.1, 1, r.size.y / 2.1), 1.0, {"paint": Color("#3f5a48")})
 				else:
 					_put(kit, "cafe_table_0", c, FLOOR, PI / 2.0 - _face(f).angle())
+			"washer":
+				# La laverie (étape 37) : une machine tous les 90 cm, hublot vers la salle.
+				var run := _run(kit, f, middle, func(_k, _n): return "", paint)
+				for k: int in run.n:
+					_put(kit, "emblem_bubbles_0", (run.at as Callable).call(k), FLOOR + 0.02, run.ry, {"paint": Color(["#2f6480", "#c98a4a", "#7fae9c"][k % 3])}, 0.98)
+			"show_car":
+				# La concession : un plateau clair ; la voiture exposée est un vrai modèle (MoneySigns).
+				kit.box(c.x, FLOOR, c.y, r.size.x + 0.3, 0.1, r.size.y + 0.3, Color("#f3e6cf"), 0.04)
+				kit.box(c.x, FLOOR, c.y, r.size.x + 0.5, 0.05, r.size.y + 0.5, Color("#c9973f"), 0.02)
+			"paint_pots":
+				# La carrosserie : pots de peinture de toutes les couleurs, empilés.
+				var tints := ["#c5352c", "#e8c33c", "#2f9aa6", "#2f5a44", "#dd8fa4", "#6b4f94", "#df7a34", "#f0ede2"]
+				for k in 8:
+					var p := Vector2(r.position.x + 0.28 + 0.52 * (k % 2), r.position.y + 0.35 + 0.66 * (k / 2))
+					for floor_no in 1 + (k * 5 + 1) % 3:
+						var y: float = FLOOR + floor_no * 0.4
+						var tint := Color(tints[(k * 3 + floor_no) % tints.size()])
+						kit.cylinder(p.x, y, p.y, 0.2, 0.2, 0.37, Color("#d9dde0"))
+						kit.cylinder(p.x, y + 0.1, p.y, 0.205, 0.205, 0.18, tint)
+						kit.cylinder(p.x, y + 0.37, p.y, 0.17, 0.17, 0.015, tint)
 			_:
 				# Meubles à leur taille (studio, coiffeur), tournés comme le plan l'indique.
 				var colors: Dictionary = {"bed": {"paint": Color("#4f7480")}, "sofa": {"paint": Color("#a8603c")},

@@ -50,6 +50,10 @@ var _time := 0.0
 var _next_id := 7000
 
 
+## id → ce commerce est-il au joueur ? (posé par le jeu)
+var mine := func(_id: String) -> bool: return false
+
+
 func _init(w: ZoneWorld, people: NpcManager) -> void:
 	world = w
 	npcs = people
@@ -718,7 +722,8 @@ func progress() -> Array:
 func strike(player: Player, inside, traces: Array) -> Array:
 	var events := []
 	var site := site_of(inside)
-	if site.is_empty():
+	# (On ne casse pas les vitrines d'une bijouterie à soi, étape 37.)
+	if site.is_empty() or mine.call(String(inside.def.id)):
 		return events
 	var reach_pt := player.pos2 + Vector2.from_angle(player.facing) * 0.8
 	for sc: Dictionary in site.showcases:

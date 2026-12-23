@@ -39,6 +39,7 @@ const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interio
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")
+const TRADES := preload("res://data/trades.gd")
 ## La ligne de bus (étape 22) : sa boucle traverse tous les quartiers.
 const BUS := preload("res://data/bus.gd")
 ## Parties du relief mises bout à bout.
@@ -96,7 +97,7 @@ static func build(generate := true) -> Dictionary:
 	var width := 0.0
 	var height := 0.0
 	for src: Dictionary in zones:
-		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id))
+		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id)) + TRADES.interiors_for(String(src.id))
 		# La campagne est écrite en mètres réels (« metres ») ; la ville, au tiers.
 		var z: Dictionary = src if src.get("metres", false) else to_real(src, old_streets)
 		for key in LISTS:
@@ -289,6 +290,9 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 	var move := func(x: float, y: float) -> Vector2:
 		var p := Vector2(x, y)
 		for g: Dictionary in groups:
+			# (Un lieu ajouté à une ville déjà dessinée n'emmène rien avec lui.)
+			if g.get("interior", {}).get("alone", false):
+				continue
 			# Devant une boutique (jusqu'à 2,5 m) : on la suit, comme le marchand.
 			if (g.rect as Rect2).grow(2.5 if g.has("shift") else 1.0).has_point(p):
 				if g.has("shift"):

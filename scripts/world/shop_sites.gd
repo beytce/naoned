@@ -51,6 +51,17 @@ static func settle(city: Dictionary) -> void:
 			var q := pts[roundi(float(k) * (pts.size() - 1) / steps)]
 			via.append([snappedf(q.x, 0.01), snappedf(q.y, 0.01)])
 		city.streets[index].via = via
+	# Rien de posé dans une boutique ou un box (un banc de l'ancien jardin, un palmier…).
+	var rooms: Array[Rect2] = []
+	for it: Dictionary in city.interiors:
+		if it.has("hangar"):
+			continue
+		rooms.append(Rect2(it.x, it.y, it.w, it.h).grow(0.3))
+		if it.has("garage"):
+			for part: Dictionary in [it.garage.box, it.garage.bay]:
+				rooms.append(Rect2(part.x, part.y, part.w, part.h))
+	city.props = city.props.filter(func(d: Dictionary) -> bool:
+		return d.has("on") or not d.has("x") or not rooms.any(func(r: Rect2): return r.has_point(Vector2(d.x, d.y))))
 
 
 ## Façade d'une boutique : {m : milieu, out : vers la rue, along : le long du mur, half : demi-longueur}.

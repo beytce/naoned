@@ -2416,7 +2416,7 @@ func _interior(it: Dictionary) -> Dictionary:
 	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
 
 
-## Le box du studio (étape 19) : murs à la couleur de la maison, toit de tuiles, porte basculante
+## Le box du studio (étape 19) et de la carrosserie (étape 37) : murs à la couleur de la maison, toit de tuiles, porte basculante
 ## côté rue ; devant, la place privée marquée au sol.
 func _home_garage(d: Dictionary, wall_color: Color) -> void:
 	var b: Dictionary = d.garage.box
@@ -2443,7 +2443,7 @@ func _home_garage(d: Dictionary, wall_color: Color) -> void:
 		else:
 			_kit.box(px + k * o, CURB + 0.02, pz, 0.12, 0.01, bay.h, Color("#f2efe8"))
 	var label := Label3D.new()
-	label.text = "PRIVÉ"
+	label.text = String(d.garage.get("text", "PRIVÉ"))
 	label.font_size = 120
 	label.pixel_size = 0.009
 	label.modulate = Color("#f2efe8")

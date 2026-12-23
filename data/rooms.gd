@@ -79,6 +79,12 @@ const THEMES := {
 
 ## Lieu → ambiance, et ce qui change pour lui.
 const PLACES := {
+	"laverie": {"theme": "ice", "tiles": ["#eef0e6", "#6fa3b8"], "wall": "#b9d3d0", "stripe": "#c6dcd8", "wains": "#f0e8d2", "rail": "#2f6480", "paint": "#2f6480",
+		"counter": ["rm_counter_0"], "tops": ["t_basket_0"], "walls": ["w_slate_0", "w_clock_0", "w_picture_0", "w_hooks_0"]},
+	"concession": {"theme": "hall", "tiles": ["#efe6d2", "#d9c4a0"], "wall": "#e8d3a4", "stripe": "#e2c994", "wains": "#b04a40", "rail": "#f3e8d0", "paint": "#b04a40",
+		"rug": "#b04a40", "tops": ["t_papers_0", "t_vase_0"], "walls": ["w_picture_0", "w_clock_0", "w_picture_2", "w_slate_0", "w_picture_3", "w_board_0"]},
+	"atelier": {"theme": "guns", "floor": "cement", "tiles": ["#cfc2a6", "#7a4f9a"], "wall": "#d9b77c", "wains": "#7a4f9a", "rail": "#efe2c6", "paint": "#7a4f9a",
+		"rug": "#7a4f9a", "tops": ["t_papers_0", "t_jars_0"], "walls": ["w_board_0", "w_slate_0", "w_shelf_3", "w_clock_0"]},
 	"nougat": {"theme": "grocery"},
 	"sablee": {"theme": "grocery", "wains": "#a8603a", "paint": "#a8603a", "tiles": ["#dccba6", "#4a6a6e"]},
 	"berlingot": {"theme": "grocery", "wains": "#7a3b45", "paint": "#7a3b45", "floor": "tomette", "tiles": ["#b8684a"]},
@@ -106,7 +112,7 @@ const HANG := {
 	"w_pilaster_0": [0.26, "foot"], "w_radiator_0": [0.65, "foot"], "w_bookcase_0": [0.68, "foot"], "w_badge_0": [0.5, "high"],
 }
 ## Meubles plus hauts que le bas d'un tableau : rien ne pend au-dessus.
-const TALL := ["fridge", "rack", "lockers", "wardrobe", "kitchen", "fitting", "bars", "barber_station"]
+const TALL := ["washer", "fridge", "rack", "lockers", "wardrobe", "kitchen", "fitting", "bars", "barber_station"]
 
 
 ## L'ambiance complète d'un lieu (def : données de l'intérieur).

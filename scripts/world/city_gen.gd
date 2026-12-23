@@ -12,7 +12,8 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 13
+const VERSION := 14
+const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
 const SIDE_WALK := 1.9
 const LAMP_EVERY := 22.0
@@ -766,6 +767,10 @@ func _clear_the_way() -> void:
 		else:
 			c.x = it.x if out.x < 0.0 else it.x + it.w
 		ways.append(PackedVector2Array([c - out, c + out * 2.5]))
+		if ECONOMY.BUSINESSES.has(String(it.id)):
+			# Devant la pancarte des commerces à vendre (étape 37).
+			var board: Vector2 = c + ECONOMY.sign_offset(door)
+			ways.append(PackedVector2Array([board, board + Vector2(0.2, 1.0)]))
 	for st: Dictionary in zone.get("rentals", []):
 		for sl: Dictionary in Rentals.slots(st):
 			var h := Vector2.from_angle(deg_to_rad(float(sl.heading))) * 0.6

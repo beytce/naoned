@@ -46,6 +46,8 @@ func price(v: Vehicle) -> int:
 func refusal(v: Vehicle, stars: int, ordered := false) -> String:
 	if v.two_wheels:
 		return "Un deux-roues de location ? Ça ne vaut rien, rapporte-le à sa borne."
+	if v.kind == "own":
+		return "C'est la tienne, ta voiture ! Va la revendre à la concession."
 	if v.kind == "zone":
 		return "Celle-là, tout le quartier la connaît. Je n'y touche pas."
 	if stars > 0:

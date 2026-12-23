@@ -14,7 +14,7 @@ var it: Dictionary = {}
 var def: Dictionary = {}
 var owned := false
 ## Coffre-fort : armes (id → balles), butin des casses.
-var stash := {"weapons": {}, "loot": {"jewels": 0, "cash": 0, "gold": 0}, "gold_piles": 0}
+var stash := {"weapons": {}, "loot": {"jewels": 0, "cash": 0, "gold": 0}, "gold_piles": 0, "dirty": 0}
 
 
 func _init(world: ZoneWorld) -> void:
@@ -37,9 +37,8 @@ func key() -> String:
 func buy(player: Player) -> String:
 	if owned:
 		return "Il est déjà à toi."
-	if player.money < int(def.price):
-		return "Il te manque %d €." % (int(def.price) - player.money)
-	player.money -= int(def.price)
+	if not player.pay(int(def.price), true):
+		return ("Il manque %d € d'argent propre : le notaire ne prend rien d'autre." if player.purse() >= int(def.price) else "Il te manque %d €.") % (int(def.price) - player.money)
 	owned = true
 	return ""
 
@@ -118,6 +117,16 @@ func store_loot(player: Player) -> int:
 	return had
 
 
+## Argent sale (étape 37) : tout ranger, ou tout reprendre.
+func move_dirty(player: Player, store: bool) -> void:
+	if store:
+		stash.dirty = int(stash.get("dirty", 0)) + player.dirty
+		player.dirty = 0
+	else:
+		player.dirty += int(stash.get("dirty", 0))
+		stash.dirty = 0
+
+
 ## Reprendre le butin (autant que le sac en contient ; le reste attend dans le coffre).
 func take_loot(player: Player) -> int:
 	var taken := 0
@@ -149,6 +158,6 @@ func apply_save(d: Dictionary) -> void:
 		return
 	owned = bool(d.get("owned", false))
 	var s: Dictionary = d.get("stash", {})
-	stash = {"weapons": s.get("weapons", {}).duplicate(), "loot": {"jewels": 0, "cash": 0, "gold": 0}, "gold_piles": int(s.get("gold_piles", 0))}
+	stash = {"weapons": s.get("weapons", {}).duplicate(), "loot": {"jewels": 0, "cash": 0, "gold": 0}, "gold_piles": int(s.get("gold_piles", 0)), "dirty": int(s.get("dirty", 0))}
 	for k in ["jewels", "cash", "gold"]:
 		stash.loot[k] = int(s.get("loot", {}).get(k, 0))

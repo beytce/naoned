@@ -6,6 +6,9 @@ extends CanvasLayer
 
 signal call_contact(contact: String)
 signal abandon
+## Étape 37 : faire venir une voiture à soi, poser le repère devant un commerce.
+signal call_car(id: String)
+signal guide(id: String)
 signal closed
 
 const C := preload("res://scripts/render/palette.gd")
@@ -13,7 +16,7 @@ const C := preload("res://scripts/render/palette.gd")
 var is_open := false
 var _body: VBoxContainer
 var _title: Label
-var _tabs: Array = ["Messages", "Contacts", "Réputation", "Mission"]
+var _tabs: Array = ["Messages", "Contacts", "Affaires", "Garage", "Réputation", "Mission"]
 var _tab := 0
 var _data := {}
 
@@ -110,6 +113,10 @@ func _build() -> void:
 				_body.add_child(b)
 				focus.append(b)
 		2:
+			_deals(_data.get("money", {}), focus)
+		3:
+			_garage(_data.get("money", {}), focus)
+		4:
 			for r: Dictionary in _data.get("rep", []):
 				var l := Label.new()
 				l.text = "%s : %s" % [r.name, r.level]
@@ -132,7 +139,7 @@ func _build() -> void:
 				bar.add_theme_stylebox_override("background", bg)
 				_body.add_child(bar)
 			_body.add_child(MenuKit.note("Rends service à une bande pour qu'elle t'apprécie. Frappe ses membres et elle t'attaquera à vue."))
-		3:
+		5:
 			var m: Dictionary = _data.get("mission", {})
 			if m.is_empty():
 				_body.add_child(MenuKit.note("Pas de mission en cours. Les contacts marqués ★ en proposent."))
@@ -147,7 +154,47 @@ func _build() -> void:
 				focus.append(b)
 	MenuKit.chain(focus)
 	if not focus.is_empty():
-		(focus[0] as Control).grab_focus.call_deferred()
+		# (Une image plus tard : la liste a pris sa taille, elle reste en haut.)
+		await get_tree().process_frame
+		if is_instance_valid(focus[0]) and (focus[0] as Control).is_inside_tree():
+			(focus[0] as Control).grab_focus()
+
+
+## Titre et fortune, commerces à soi, commerces à vendre (choisir : poser le repère devant).
+func _deals(m: Dictionary, focus: Array) -> void:
+	_body.add_child(MenuKit.title(String(m.rank), 18))
+	_body.add_child(MenuKit.note("Ta fortune : %s%s" % [m.fortune, "\n%s à %s" % [m.next, m.next_at] if m.next != "" else ""], 14))
+	_body.add_child(DealMenu.bar(float(m.progress), Color("#d99a2c")))
+	if not (m.mine as Array).is_empty():
+		_body.add_child(MenuKit.title("À toi : %s par jour" % m.day, 15))
+	for pair in [["mine", ""], ["sale", "À vendre"]]:
+		if pair[1] != "" and not (m[pair[0]] as Array).is_empty():
+			_body.add_child(MenuKit.title(pair[1], 15))
+		for b: Dictionary in m[pair[0]]:
+			_line("%s\n%s" % [b.name, b.text], guide.emit.bind(b.id), focus)
+	_body.add_child(MenuKit.note("Choisis un commerce : le chemin s'affiche sur la carte."))
+
+
+## Les voitures à soi : en choisir une la fait venir.
+func _garage(m: Dictionary, focus: Array) -> void:
+	_body.add_child(MenuKit.note("%d voiture%s sur %d places" % [m.cars.size(), "s" if m.cars.size() > 1 else "", m.slots], 14))
+	if (m.cars as Array).is_empty():
+		_body.add_child(MenuKit.note("Pas encore de voiture à toi. La concession Autos Mirador est à la plage (V sur la carte)."))
+	for c: Dictionary in m.cars:
+		_line("%s · %s\n%s" % [c.name, c.fee, c.text], call_car.emit.bind(c.id), focus)
+	if not (m.cars as Array).is_empty():
+		_body.add_child(MenuKit.note("Choisis une voiture : un voiturier l'apporte dans la rue la plus proche."))
+
+
+func _line(text: String, run: Callable, focus: Array) -> void:
+	var b := MenuKit.button(text)
+	b.add_theme_font_size_override("font_size", 14)
+	b.custom_minimum_size.y = 50
+	b.pressed.connect(func():
+		close()
+		run.call())
+	_body.add_child(b)
+	focus.append(b)
 
 
 # _input (et pas _unhandled_input) : gauche / droite changent d'onglet même quand un bouton a le focus.

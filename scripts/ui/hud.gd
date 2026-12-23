@@ -47,6 +47,8 @@ var _feed_box: VBoxContainer
 ## Argent affiché (il défile jusqu'à la vraie somme) et gains qui montent en s'effaçant.
 var _money_shown := -1.0
 var _money_real := 0
+var _dirty: Label
+var _dirty_real := -1
 var _gains: Array = []
 ## Récapitulatif plein écran (K.-O., arrêté).
 var _recap: PanelContainer
@@ -148,6 +150,11 @@ void fragment() {
 	_money.position = Vector2(24, -4)
 	_money.add_theme_color_override("font_outline_color", Color(PLATE, 0.8))
 	_money.add_theme_constant_override("outline_size", 6)
+	_dirty = _label(_purse, 16, Color("#e6b27c"))
+	_dirty.position = Vector2(24, 21)
+	_dirty.add_theme_color_override("font_outline_color", Color(PLATE, 0.8))
+	_dirty.add_theme_constant_override("outline_size", 6)
+	_dirty.visible = false
 	root.add_child(_purse)
 
 	# Ce qui se passe (boulot, braquage, sac…), sous la croix des raccourcis.
@@ -364,13 +371,20 @@ func set_status(text: String, alert := false) -> void:
 
 
 ## Santé (0 → 100) et argent.
-func set_stats(health: float, money: int) -> void:
+func set_stats(health: float, money: int, dirty := 0) -> void:
 	gauges.health = health
 	if _money_shown < 0.0:
 		_money_shown = money
 	elif money != _money_real:
 		_gain(money - _money_real)
 	_money_real = money
+	# Argent sale (étape 37), en brun sous l'argent propre.
+	if _dirty_real >= 0 and dirty != _dirty_real:
+		_gain(dirty - _dirty_real, true)
+	_dirty_real = dirty
+	_dirty.visible = dirty > 0
+	if dirty > 0:
+		_dirty.text = _euros(dirty) + " sales"
 	var m := _euros(roundi(_money_shown))
 	if _money.text != m:
 		_money.text = m
@@ -411,7 +425,7 @@ func set_clock(text: String, night: bool) -> void:
 	var right := _root.size.x - (70.0 if menu_button.visible else 14.0)
 	held.position = Vector2(right - held.size.x, 8.0)
 	_purse.position = Vector2(right - 152.0, 104.0)
-	_clock.position = Vector2(right - _clock.size.x - 2.0, 134.0)
+	_clock.position = Vector2(right - _clock.size.x - 2.0, 154.0 if _dirty.visible else 134.0)
 	_wanted.position = Vector2(held.position.x - _wanted.size.x - 8.0, 12.0)
 
 
@@ -455,11 +469,11 @@ func _draw_pointer() -> void:
 
 
 ## « +320 € » en vert (ou « −40 € » en rouge) qui monte sous l'argent et s'efface.
-func _gain(amount: int) -> void:
+func _gain(amount: int, dirty := false) -> void:
 	var l := Label.new()
 	l.text = ("+%d €" if amount > 0 else "−%d €") % absi(amount)
 	l.add_theme_font_size_override("font_size", 20 if absi(amount) >= 100 else 16)
-	l.add_theme_color_override("font_color", Color("#9fd38a") if amount > 0 else Color("#ff9a7a"))
+	l.add_theme_color_override("font_color", Color("#ff9a7a") if amount < 0 else (Color("#e6b27c") if dirty else Color("#9fd38a")))
 	l.add_theme_color_override("font_outline_color", Color(PLATE, 0.85))
 	l.add_theme_constant_override("outline_size", 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE

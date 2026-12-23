@@ -34,6 +34,9 @@ var _port_view: PortView
 var harbor_side: PortGame
 ## La campagne : ferme, truffes, bêtes (étape 23).
 var farm_side: FarmGame
+## L'argent (étape 37) : commerces, voitures à soi, amendes ; son menu.
+var money_side: MoneyGame
+var deals: DealMenu
 var swim_side: SwimSide
 var _country_view: CountryView
 var _smuggling_view: SmugglingView
@@ -214,6 +217,8 @@ func _ready() -> void:
 	add_child(_smuggling_view)
 	farm_side = FarmGame.new(self)
 	swim_side = SwimSide.new(self)
+	money_side = MoneyGame.new(self)
+	heists.mine = money_side.eco.has
 	_country_view = CountryView.new(farm_side, world, _decor.decor_material(), props)
 	add_child(_country_view)
 	_port_view.on_break = _container_crash
@@ -318,6 +323,9 @@ func _ready() -> void:
 		shop.truffles = {}
 		shop.refresh(player))
 	shop.ride.connect(_ride_to)
+	deals = DealMenu.new()
+	add_child(deals)
+	deals.closed.connect(func(): money_side.close())
 	clothes = ClothesMenu.new()
 	add_child(clothes)
 	clothes.preview.connect(func(l: Dictionary):
@@ -353,6 +361,8 @@ func _ready() -> void:
 		if not dialogue.is_open:
 			_resume_from_overlay())
 	phone.call_contact.connect(_phone_call)
+	phone.call_car.connect(func(id: String): money_side.call_car(id))
+	phone.guide.connect(func(id: String): money_side.guide(id))
 	phone.abandon.connect(func():
 		_mission_events(missions.fail("Mission abandonnée.")))
 	missions.resolve = _resolve_place
@@ -368,6 +378,7 @@ func _ready() -> void:
 	if not restored.is_empty() and restored.zone in [ZONE.id, "carillon"]:
 		_apply_save(restored)
 	_sync_home()
+	money_side.loaded()
 	port.harbor.jump(clock.hour)
 	harbor_side.loaded()
 	# Le décor détaillé autour du joueur, tout de suite ; le reste se construit en jouant.
@@ -434,6 +445,9 @@ func _add_vehicle(def: Dictionary) -> Vehicle:
 func _remove_vehicle(v: Vehicle) -> void:
 	vehicles.erase(v)
 	v.queue_free()
+
+
+const CARS := preload("res://data/garage.gd")
 
 
 ## Commandes d'essai (navigateur, ?debug). L'état est écrit dans window.pmState (JSON).
@@ -730,8 +744,43 @@ func _debug_command(args: Array) -> void:
 				player.facing = (site.center - p2).angle()
 				camera.snap(player.pos2)
 				_decor.build_around(player.pos2)
+		"money":
+			# Commandes d'essai : « money 5000 [sale] » donne de l'argent ; « own laverie [caisse] [à blanchir] » un
+			# commerce ; « car berline [n° couleur] » une voiture à soi, dehors ; « sign id » devant sa pancarte ;
+			# « deal shop id | cars | car style | paint » ouvre un menu ; « bust » arrêté tout de suite.
+			if parts.size() > 2:
+				player.dirty += int(parts[1])
+			else:
+				player.money += int(parts[1])
+		"own":
+			money_side.eco.owned[parts[1]] = {"level": 0, "manager": false, "till": float(parts[2]) if parts.size() > 2 else 0.0,
+				"stock": float(parts[3]) if parts.size() > 3 else 0.0, "hide": 0.0}
+			money_side._mark()
+		"car":
+			money_side.bring(money_side.cars.add(parts[1], CARS.COLORS[int(parts[2]) if parts.size() > 2 else 4][1]))
+		"sign":
+			if player.vehicle:
+				_exit_vehicle()
+			player.pos2 = (money_side.spots[parts[1]] as Vector2) + Vector2(0.3, 1.2)
+			player.facing = -PI / 2.0
+			camera.snap(player.pos2)
+			_decor.build_around(player.pos2)
+		"deal":
+			match parts[1]:
+				"shop": money_side._open(money_side._shop_page.bind(parts[2]))
+				"cars": money_side._open(money_side._cars_page)
+				"car": money_side._open(money_side._car_page.bind(parts[2]))
+				"paint": money_side._open(money_side._paint_page.bind(player.vehicle.id if player.vehicle else ""))
+		"bay":
+			if player.vehicle:
+				player.vehicle.place(money_side.bay.get_center(), -PI / 2.0)
+				_decor.build_around(player.vehicle.pos2)
+		"bust":
+			_busted = 0.0
 		"closemenu":
-			if clothes.visible:
+			if deals.visible:
+				deals.closed.emit()
+			elif clothes.visible:
 				clothes.closed.emit()
 			elif shop.visible:
 				shop.closed.emit()
@@ -744,7 +793,7 @@ func _debug_command(args: Array) -> void:
 			"health": v.health, "driver": not v.driver.is_empty()})
 	var state := {"x": player.pos2.x, "y": player.pos2.y, "driving": player.vehicle.id if player.vehicle and not player.vehicle.kind in ["port", "boat", "mission", "farm"] else "",
 		"context": _context(), "npcs": npcs.npcs.size(), "cars": cars,
-		"health": player.health, "money": player.money, "weapons": player.weapons, "weapon": player.weapon,
+		"health": player.health, "money": player.money, "dirty": player.dirty, "weapons": player.weapons, "weapon": player.weapon,
 		"ammo": player.ammo, "shop": shop.visible, "clothes": clothes.visible, "menu": menu.is_open, "pad": Controls.pad_family, "joy": Input.get_joy_name(0) if Input.get_connected_joypads().size() > 0 else "", "device": Controls.last_device, "impound": impound, "dead": npcs.npcs.filter(func(n): return not n.alive).size(),
 		"bodies": npcs.npcs.filter(func(n): return not n.alive).map(func(n): return [snappedf(n.pos2.x, 0.1), snappedf(n.pos2.y, 0.1)]),
 		"stars": police.stars, "seen": police.seen, "points": police.points, "arrest": police.arrest,
@@ -814,7 +863,7 @@ func _input(event: InputEvent) -> void:
 # ————————————————————————— Logique —————————————————————————
 
 func _physics_process(delta: float) -> void:
-	_still = menu.is_open or shop.is_open or strip.is_open
+	_still = menu.is_open or shop.is_open or deals.is_open or strip.is_open
 	if _still:
 		return
 	_physics(delta)
@@ -856,7 +905,7 @@ func _physics(delta: float) -> void:
 		_knocked_out(delta)
 	elif Controls.just("action") and player.stun_time <= 0:
 		_do_action()
-	if not (menu.is_open or shop.is_open or clothes.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
+	if not (menu.is_open or shop.is_open or clothes.is_open or deals.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
 		if Controls.just("map"):
 			_open_map()
 		elif Controls.just("phone"):
@@ -967,6 +1016,7 @@ func _physics(delta: float) -> void:
 	for e in heists.update(delta, player, _interior):
 		_heist_event(e)
 	_garage(delta)
+	money_side.physics(delta)
 	for e in jobs.update(delta, player.pos2):
 		_job_event(e)
 	_mission_events(missions.update(delta, {"pos": player.pos2, "vehicle": player.vehicle, "stars": police.stars}))
@@ -1026,12 +1076,13 @@ func _physics(delta: float) -> void:
 		elif inside and inside.def.id == "commissariat" and police.stars > 0 and _busted < 0 and player.alive:
 			# Recherché, on entre au commissariat : c'est se rendre.
 			hud.toast("Tu es recherché : la brigadière t'arrête au guichet.", 3.0)
+			money_side.note_arrest()
 			_busted = 0.0
 		elif inside:
 			hud.toast(inside.def.name, 2.0)
 			var keeper := npcs.keeper_of(inside)
 			if keeper:
-				keeper.say(inside.def.keeper.greeting, 2.5, true)
+				keeper.say(keeper.pick_line(MoneyGame.DATA.LINES.boss) if money_side.owns(inside) else inside.def.keeper.greeting, 2.5, true)
 	_horn_bubble = maxf(0.0, _horn_bubble - delta)
 
 	if not impound.is_empty():
@@ -1594,8 +1645,8 @@ func _knocked_out(delta: float) -> void:
 		hud.blackout(true)
 	if player.down_time > 3.4:
 		var h: Dictionary = ZONE.hospital
-		var fee := int(floor(player.money * RULES.HOSPITAL_FEE))
-		player.money -= fee
+		var fee := mini(int(floor(player.purse() * RULES.HOSPITAL_FEE)), Economy.DATA.HOSPITAL_CAP)
+		player.pay(fee)
 		player.health = RULES.PLAYER_HEALTH
 		player.down_time = -1.0
 		player.since_hurt = 99.0
@@ -1634,7 +1685,7 @@ func _wake_at(spot: Dictionary) -> void:
 
 ## Arme en main dans un commerce qui a une caisse : on peut le braquer.
 func _robbable_keeper() -> Npc:
-	if _interior == null or player.vehicle or player.weapon == "fists" or not robbery.robbable(_interior):
+	if _interior == null or player.vehicle or player.weapon == "fists" or money_side.owns(_interior) or not robbery.robbable(_interior):
 		return null
 	var k := npcs.keeper_of(_interior)
 	return k if k and k.visible else null
@@ -1643,7 +1694,7 @@ func _robbable_keeper() -> Npc:
 func _robbery_event(e: Dictionary) -> void:
 	match e.kind:
 		"cash":
-			player.money += int(e.amount)
+			player.dirty += int(e.amount)
 		"alarm":
 			police.alarm(String(e.get("crime", "robbery")), e.pos)
 			for he in heists.robbery_alarm(_interior, player):
@@ -1761,7 +1812,7 @@ func _sell_loot() -> void:
 	var pay := ShopMenu.fence_price(player)
 	if pay <= 0:
 		return
-	player.money += pay
+	player.dirty += pay
 	player.drop_loot()
 	sound.play("buy")
 	hud.toast("Butin écoulé : +%d €." % pay, 2.5)
@@ -1774,7 +1825,7 @@ func _sell_crates() -> void:
 	var pay := harbor_side.sell()
 	if pay <= 0:
 		return
-	player.money += pay
+	player.dirty += pay
 	sound.play("buy")
 	hud.toast("Marchandise écoulée : +%d €." % pay, 2.5)
 	shop.crates = harbor_side.offer()
@@ -1784,9 +1835,9 @@ func _sell_crates() -> void:
 
 func _buy_tool(id: String) -> void:
 	var price := int(RULES.TOOLS[id][1])
-	if player.money < price or player.tools.has(id):
+	if not player.can_pay(price) or player.tools.has(id):
 		return
-	player.money -= price
+	player.pay(price)
 	player.tools.append(id)
 	sound.play("buy")
 	shop.refresh(player)
@@ -1830,7 +1881,7 @@ func _sell_car() -> void:
 	police.vehicle_taken(v)
 	_remove_vehicle(v)
 	_in_garage = false
-	player.money += paid
+	player.dirty += paid
 	sound.play("buy")
 	hud.toast("Voiture vendue : %d €%s" % [paid, " (commande livrée)" if bonus > 0 else ""], 2.5)
 	var gege := npcs.garage_keeper()
@@ -1979,13 +2030,16 @@ func _job_event(e: Dictionary) -> void:
 				hud.toast("Botte %d sur %d : +%d €" % [e.done, e.total, e.pay], 2.0)
 			_save()
 		"container_broken":
-			player.money = maxi(0, player.money - int(e.cost))
+			player.pay(mini(int(e.cost), player.purse()))
 			hud.toast("Conteneur perdu : −%d €. Encore un et Marius te renvoie." % e.cost, 3.0)
 		"broken":
-			player.money = maxi(0, player.money - int(e.cost))
+			player.pay(mini(int(e.cost), player.purse()))
 			hud.toast("Palette cassée : −%d €. Encore %d et Marius te renvoie." % [e.cost, e.left], 3.0)
 		"paid":
-			player.money += int(e.pay)
+			if String(e.get("contact", "")) in MoneyGame.HONEST:
+				player.money += int(e.pay)
+			else:
+				player.dirty += int(e.pay)
 			sound.play("buy")
 			if e.has("npc") and is_instance_valid(e.npc):
 				(e.npc as Npc).say(e.line, 2.5, true)
@@ -2235,10 +2289,14 @@ func _mission_events(events: Array) -> void:
 					_remove_vehicle(car)
 			"done":
 				var reward: Dictionary = e.reward
-				player.money += int(reward.get("money", 0))
+				var sum := int(reward.get("money", 0))
+				if reward.get("clean", false):
+					player.money += sum
+				else:
+					player.dirty += sum
 				for g: String in reward.get("rep", {}):
 					_rep_change(g, int(reward.rep[g]))
-				var lines := ["+%d €" % int(reward.get("money", 0))]
+				var lines := ["+%d €%s" % [sum, "" if reward.get("clean", false) else " (argent sale)"]]
 				for g: String in reward.get("rep", {}):
 					var v := int(reward.rep[g])
 					lines.append("%s : %s%d" % [Reputation.NAMES.get(g, g), "+" if v >= 0 else "", v])
@@ -2304,7 +2362,7 @@ func _open_phone(tab := 0) -> void:
 	var m := {}
 	if not missions.active.is_empty():
 		m = {"title": missions.title_of(missions.active.id), "text": missions.objective_text()}
-	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m}, tab)
+	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m, "money": money_side.phone_data()}, tab)
 
 
 func _phone_call(id: String) -> void:
@@ -2399,6 +2457,8 @@ func _police_event(e: Dictionary) -> void:
 
 ## Arrêté : fondu, puis on ressort du commissariat sans ses armes.
 func _arrested(delta: float) -> void:
+	if _busted < 0.05 and police.stars > 0:
+		money_side.note_arrest()
 	if _busted < 0.05 and not missions.active.is_empty():
 		_mission_events(missions.fail("Arrêté·e par la police."))
 	_busted += delta
@@ -2423,12 +2483,14 @@ func _arrested(delta: float) -> void:
 		# Le butin est saisi, le masque aussi.
 		var lost := player.drop_loot()
 		player.set_mask(false)
+		var costs := money_side.arrested()
 		_wake_at(st)
 		var lines := ["Sortie du %s." % st.name]
 		if had:
 			lines.append("Armes à la consigne : rachetables au guichet pendant une journée.")
 		if lost > 0:
 			lines.append("Butin saisi : %d €" % lost)
+		lines.append_array(costs)
 		hud.recap("Arrêté", lines, Color("#3f5f9f"))
 		_save()
 
@@ -2437,6 +2499,9 @@ func _arrested(delta: float) -> void:
 
 func _open_shop(keeper: Npc) -> void:
 	keeper.facing = (player.pos2 - keeper.pos2).angle()
+	if money_side.keeper(keeper):
+		return
+	var mine := money_side.eco
 	match String(keeper.get_meta("shop")):
 		"impound":
 			if impound.is_empty():
@@ -2445,14 +2510,17 @@ func _open_shop(keeper: Npc) -> void:
 			shop.open("Consigne du commissariat", player, "impound", impound)
 		"clothes":
 			player.keep_worn()
+			clothes.discount = 0.5 if mine.has("bobine") else 1.0
 			clothes.open(keeper.get_meta("shop_name"), player)
 			_fitting()
 			return
 		"salon":
+			clothes.discount = 0.5 if mine.has("salon") else 1.0
 			clothes.open_salon(keeper.get_meta("shop_name"), player)
 			_fitting()
 			return
 		_:
+			shop.ammo_share = 0.5 if mine.has("poivre") else 1.0
 			shop.open(keeper.get_meta("shop_name"), player)
 	get_tree().paused = true
 
@@ -2468,7 +2536,7 @@ func _fitting() -> void:
 ## Se changer n'importe où, avec les vêtements qu'on possède (étape 23). La police n'est pas trompée :
 ## seuls un achat ou un passage chez le coiffeur font perdre une étoile.
 func _open_wardrobe(title: String) -> void:
-	if not player.alive or player.stun_time > 0 or menu.is_open or shop.is_open or clothes.is_open:
+	if not player.alive or player.stun_time > 0 or menu.is_open or shop.is_open or deals.is_open or clothes.is_open:
 		return
 	if player.driven and absf(player.driven.speed) > 0.5:
 		hud.toast("Arrête-toi d'abord pour te changer.", 2.0)
@@ -2490,9 +2558,9 @@ func _open_face(create: bool) -> void:
 ## Racheter une arme confisquée (30 % du prix, munitions rendues).
 func _reclaim(id: String) -> void:
 	var price := ShopMenu.reclaim_price(id)
-	if player.money < price or not impound.get("weapons", []).has(id):
+	if not player.can_pay(price) or not impound.get("weapons", []).has(id):
 		return
-	player.money -= price
+	player.pay(price)
 	player.give_weapon(id, int(impound.ammo.get(id, 0)))
 	impound.weapons.erase(id)
 	impound.ammo.erase(id)
@@ -2508,7 +2576,7 @@ func _bought_clothes(look: Dictionary, price: int) -> void:
 	for item: Array in clothes.bought_items:
 		if not player.wardrobe.has(item):
 			player.wardrobe.append(item.duplicate())
-	player.money -= price
+	player.pay(price)
 	player.set_look(look)
 	_new_outfit = true
 	sound.play("buy")
@@ -2605,7 +2673,9 @@ func _home_action() -> void:
 
 ## Ranger ou reprendre une arme ou le butin (coffre-fort).
 func _stash(id: String, store: bool) -> void:
-	if id == "loot":
+	if id == "dirty":
+		home.move_dirty(player, store)
+	elif id == "loot":
 		if store:
 			home.store_loot(player)
 		else:
@@ -2637,12 +2707,27 @@ func _sleep() -> void:
 	if police.stars > 0:
 		police.clear()
 	for v in vehicles.duplicate():
-		if v.kind == "home" and home.bay().has_point(v.pos2):
+		if v.kind in ["home", "own"] and home.bay().has_point(v.pos2):
 			_repair(v)
 	_daytime()
 	get_tree().paused = false
 	hud.blackout(false)
 	hud.toast("Tu as dormi jusqu'à %d h. En pleine forme." % int(round(clock.hour)), 3.0)
+	_save()
+
+
+## Caché dans l'arrière-boutique d'un commerce à soi (étape 37) : une heure passe, la police perd la trace.
+func _lie_low() -> void:
+	hud.blackout(true)
+	get_tree().paused = true
+	await get_tree().create_timer(1.0, true).timeout
+	clock.hour = fposmod(clock.hour + 1.0, 24.0)
+	_pass_time(RULES.DAY_LENGTH / 24.0)
+	police.clear()
+	_daytime()
+	get_tree().paused = false
+	hud.blackout(false)
+	hud.toast("Une heure plus tard, la rue est calme.", 3.0)
 	_save()
 
 
@@ -2654,6 +2739,7 @@ func _pass_time(seconds: float) -> void:
 			if waits[id] <= 0.0:
 				waits.erase(id)
 	chop.update(seconds)
+	money_side.skip(seconds)
 	if not impound.is_empty():
 		impound.time = float(impound.time) - seconds
 		if impound.time <= 0.0:
@@ -2664,13 +2750,15 @@ func _pass_time(seconds: float) -> void:
 ## Remet une voiture à neuf (au garage) : une voiture neuve, à la même place, de la même couleur.
 func _repair(v: Vehicle) -> void:
 	var def := {"id": v.id, "name": v.label, "kind": v.kind, "color": "#" + v.color.to_html(false),
-		"x": v.pos2.x, "y": v.pos2.y, "heading": rad_to_deg(v.heading), "style": v.style}
+		"x": v.pos2.x, "y": v.pos2.y, "heading": rad_to_deg(v.heading), "style": v.style, "tune": v.tune}
 	_remove_vehicle(v)
 	_add_vehicle(def)
 
 
 ## Descendu de voiture : sur la place du studio, elle est gardée (une seule à la fois).
 func _park_at_home(v: Vehicle) -> void:
+	if v.kind == "own":
+		return
 	if home.in_bay(v):
 		if v.kind != "home":
 			for o in vehicles:
@@ -2693,10 +2781,10 @@ func _close_shop() -> void:
 
 func _buy(id: String, ammo: bool) -> void:
 	var w: Dictionary = WEAPONS[id]
-	var price: int = w.ammo_price if ammo else w.price
-	if player.money < price:
+	var price: int = shop.ammo_cost(w) if ammo else int(w.price)
+	if not player.can_pay(price):
 		return
-	player.money -= price
+	player.pay(price)
 	if ammo:
 		player.ammo[id] = int(player.ammo.get(id, 0)) + int(w.ammo_pack)
 	else:
@@ -2755,9 +2843,15 @@ func _context() -> Array:
 		var fork := _fork_context()
 		if not fork.is_empty():
 			return fork
-		if home.in_bay(player.vehicle) and player.vehicle.kind != "home":
+		if home.in_bay(player.vehicle) and not player.vehicle.kind in ["home", "own"]:
 			return ["Garer", "Garer %s au garage" % player.vehicle.label]
+		ours = money_side.context()
+		if not ours.is_empty():
+			return ours
 		return ["Descendre", "Descendre " + player.vehicle.of_label()]
+	ours = money_side.context()
+	if not ours.is_empty():
+		return ours
 	var free := _nearest_free_vehicle()
 	if free and free.kind == "rental":
 		return ["Louer", "Louer %s (%d €)" % [free.label, rentals.price(free)]]
@@ -2785,6 +2879,9 @@ func _context() -> Array:
 		return ["Receleur", "Parler à %s (butin, outils)" % n.person_name]
 	if n:
 		if n.has_meta("shop"):
+			var deal := MoneyGame.keeper_prompt(n)
+			if not deal.is_empty():
+				return deal
 			match String(n.get_meta("shop")):
 				"impound": return ["Consigne", "Consigne : reprendre tes armes"]
 				"clothes": return ["Essayer", "Essayer des vêtements"]
@@ -2813,15 +2910,19 @@ func _do_action() -> void:
 		if not _fork_context().is_empty():
 			_fork_action()
 			return
+		if money_side.action():
+			return
 		_exit_vehicle()
+		return
+	if money_side.action():
 		return
 	var v := _nearest_free_vehicle()
 	if v and v.kind == "rental":
 		var cost := rentals.price(v)
-		if player.money < cost:
+		if not player.can_pay(cost):
 			hud.toast("Il te faut %d € pour louer %s." % [cost, v.label])
 			return
-		player.money -= cost
+		player.pay(cost)
 		rentals.rent(v)
 		sound.play("buy")
 		_enter(v)
@@ -3008,13 +3109,13 @@ func _bus_action() -> void:
 
 
 func _board_bus(b: Dictionary) -> void:
-	if player.money < RULES.BUS_FARE:
+	if not player.can_pay(RULES.BUS_FARE):
 		hud.toast("Il te faut %d € pour le ticket." % RULES.BUS_FARE)
 		return
 	if not line.board(b, player.look):
 		hud.toast("Le bus est plein.")
 		return
-	player.money -= RULES.BUS_FARE
+	player.pay(RULES.BUS_FARE)
 	sound.play("buy")
 	_sit_in(b.v)
 	_save()
@@ -3199,7 +3300,7 @@ func _process(delta: float) -> void:
 	player.show_facing()
 	swim_side.draw(delta)
 	player.model.set_weapon("fists" if swim_side.wet() else player.weapon)
-	if not menu.is_open and not shop.is_open:
+	if not menu.is_open and not shop.is_open and not deals.is_open:
 		var fall := 0.0 if player.alive else minf(1.0, player.down_time * 4.0)
 		if player.stun_time > 0 and _busted < 0:
 			fall = maxf(fall, 0.85)
@@ -3362,7 +3463,7 @@ func _process(delta: float) -> void:
 
 	# Interface
 	# Ce qu'on peut faire ici : recalculé une image sur trois (cherche parmi toutes les voitures et les gens).
-	if menu.is_open or shop.is_open or clothes.is_open or not player.alive:
+	if menu.is_open or shop.is_open or deals.is_open or clothes.is_open or not player.alive:
 		_ctx = []
 	elif Engine.get_process_frames() % 3 == 0:
 		_ctx = _context()
@@ -3375,7 +3476,7 @@ func _process(delta: float) -> void:
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
 	_update_help(delta)
-	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open) else null)
+	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open or deals.is_open) else null)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
 		if n.seen:
@@ -3390,7 +3491,7 @@ func _process(delta: float) -> void:
 		if v.bubble_text != "":
 			hud.bubble(camera, Vector3(v.glide.pos.x, v.model.position.y + 2.6, v.glide.pos.y), v.bubble_text, true)
 	hud.end_bubbles()
-	hud.set_stats(player.health, player.money)
+	hud.set_stats(player.health, player.money, player.dirty)
 	hud.held.set_weapon(player.weapon, player.weapons[posmod(player.weapons.find(player.weapon) + 1, player.weapons.size())], player.ammo)
 	strip.note_used(player.weapon)
 	if car and not player.riding:
@@ -3608,7 +3709,7 @@ func _auto_quality(delta: float) -> void:
 # ————————————————————————— Menu et sauvegarde —————————————————————————
 
 func _open_menu() -> void:
-	if shop.is_open or clothes.is_open:
+	if shop.is_open or deals.is_open or clothes.is_open:
 		return
 	menu.open()
 	get_tree().paused = true
@@ -3711,7 +3812,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission", "farm"]:
+		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission", "farm", "own"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}
@@ -3723,7 +3824,7 @@ func snapshot() -> Dictionary:
 	return {
 		"zone": ZONE.id,
 		"player": {"x": at.x, "y": at.y, "facing": player.facing,
-			"money": player.money, "health": maxf(1.0, player.health), "weapons": player.weapons,
+			"money": player.money, "dirty": player.dirty, "health": maxf(1.0, player.health), "weapons": player.weapons,
 			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
 			"wardrobe": player.wardrobe, "truffles": player.truffles},
@@ -3740,6 +3841,7 @@ func snapshot() -> Dictionary:
 		"home": home.snapshot(),
 		"missions": missions.to_save(),
 		"rep": rep.to_save(),
+		"fortune": money_side.to_save(),
 	}
 
 
@@ -3772,6 +3874,7 @@ func _apply_save(s: Dictionary) -> void:
 		player.pos2 = world.free_spot(Vector2(s.player.x, s.player.y))
 		player.facing = s.player.facing
 	player.money = s.player.money
+	player.dirty = s.player.dirty
 	player.health = s.player.health
 	player.weapons = s.player.weapons
 	player.ammo = s.player.ammo
@@ -3789,6 +3892,7 @@ func _apply_save(s: Dictionary) -> void:
 	missions.from_save(s.get("missions", {}))
 	rep.from_save(s.get("rep", {}))
 	player.wardrobe = s.player.get("wardrobe", []).duplicate(true)
+	money_side.apply_save(s.get("fortune", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:
