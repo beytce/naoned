@@ -5,7 +5,7 @@ extends "res://tools/preview/parcours.gd"
 ## Scènes : bateau, eau, studio, coiffeur, cabine, grue, passerelle, rue, pluie, plage, champ, police.
 
 const SPOTS := {"bateau": [Vector2(792.0, 95.0), 11.0, 0.62], "eau": [Vector2(361.0, 140.4), 11.0, 0.45], "studio": [Vector2.INF, 10.0, 0.42],
-	"coiffeur": [Vector2.INF, 11.0, 0.42], "cabine": [Vector2.INF, 11.0, 0.42], "grue": [Vector2(691.0, 226.0), 14.0, 0.62], "passerelle": [Vector2(668.0, 222.0), 11.9, 0.8],
+	"coiffeur": [Vector2.INF, 11.0, 0.42], "cabine": [Vector2.INF, 11.0, 0.42], "grue": [Vector2(691.0, 226.0), 14.0, 0.62], "passerelle": [Vector2(659.6, 225.5), 11.9, 0.8],
 	"rue": [Vector2(104.0, 93.0), 11.0, 0.5], "pluie": [Vector2(112.0, 110.9), 11.0, 0.5], "plage": [Vector2(-196.0, 214.0), 17.2, 0.5],
 	"champ": [Vector2.INF, 17.0, 0.5], "police": [Vector2(116.0, 87.5), 11.0, 0.85]}
 
@@ -235,7 +235,9 @@ func _f_grue() -> void:
 
 
 func _f_passerelle() -> void:
-	put(g.port.harbor.gangway_foot(0) + Vector2(5.0, -1.0), PI / 2.0)
+	# Loin des portiques, qui déchargent plus à l'est.
+	put(g.port.harbor.gangway_foot(0) + Vector2(-4.0, -1.4), 0.6)
+	g.camera.snap(p.pos2)
 	await _settle(60)
 	g.clock.hour = 12.24
 	await until(func() -> bool: return g.port.harbor.ships[0].state == "leaving", 130)
