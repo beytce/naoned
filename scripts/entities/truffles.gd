@@ -293,7 +293,7 @@ func _dog(delta: float, player: Player, events: Array) -> void:
 				dog.t = 0.0
 			if (dog.pos as Vector2).distance_to(home) > 9.0:
 				speed = d.run * 0.8
-			var loud: bool = _moving > 3.2 or not digging.is_empty()
+			var loud: bool = _moving > Player.WALK * 1.1 or not digging.is_empty()
 			if _prowling(player) and rel.length() < (d.hear if loud else d.smell):
 				dog.notice += delta
 				to = dog.pos + rel.normalized() * 0.1

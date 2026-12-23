@@ -1120,7 +1120,7 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 	if n.state == Npc.State.FIGHT:
 		var to := player.pos2 - n.pos2
 		want = to.normalized()
-		speed = 3.4 if to.length() > 0.85 else 0.0
+		speed = 4.2 if to.length() > 0.85 else 0.0
 		# Armé (pistolet, taser) : il garde ses distances pour tirer.
 		match String(n.get_meta("arm", "fists")):
 			"pistol":
@@ -1135,7 +1135,7 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 			speed = n.walk_speed * (1.0 + 0.25 * rain)
 	elif n.state == Npc.State.FLEE:
 		want = (n.pos2 - n.threat).normalized()
-		speed = 4.3
+		speed = 5.0
 	elif n.state == Npc.State.SEEK:
 		want = (seats[n.seat].approach - n.pos2).normalized()
 		speed = n.walk_speed
@@ -1222,7 +1222,7 @@ func _contacts(n: Npc, player: Player) -> void:
 		return
 	var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
 	n.pos2 = n.pos2 + nrm * (m - d.length())
-	if player.speed() > 4.5 and n.bump_cooldown < 1.4:
+	if player.speed() > Player.WALK * 1.1 and n.bump_cooldown < 1.4:
 		# Percuté en pleine course : il tombe.
 		n.bump_count += 1
 		n.bump_cooldown = 6.0
@@ -1243,5 +1243,5 @@ func _contacts(n: Npc, player: Player) -> void:
 		elif n.state != Npc.State.FLEE:
 			n.state = Npc.State.STARTLED
 			n.timer = 1.3
-			n.vel2 = nrm * (3.0 if player.speed() > 4 else 1.5)
+			n.vel2 = nrm * (3.0 if player.speed() > 5.0 else 1.5)
 			n.say(n.pick_line(LINES.bump), 1.8, true)

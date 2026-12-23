@@ -11,12 +11,9 @@ const RADIUS := 0.35
 ## Ce qui l'arrête : décor, véhicules, mobilier fixe, rebord des quais (pas l'eau : il nage).
 const MASK := 1 | Vehicle.LAYER | StreetProps.STATIC_LAYER | ZoneWorld.QUAY_LAYER
 ## Stick à fond : pas vif (mesuré sur la vidéo du porteur) ; à moitié : on flâne. Clic du stick gauche : course.
-const WALK := 4.8
-const RUN := 7.8
-## Franchise des mouvements : élan au sol et en l'air (m/s²), vitesse à laquelle il se retourne (rad/s).
-const PUSH := 95.0
-const PUSH_AIR := 40.0
-const TURN := 34.0
+## (La façon de partir, de tourner et de s'arrêter est dans Gait.)
+const WALK := 6.4
+const RUN := 9.4
 
 ## Blouson turquoise sur marinière, jean retroussé, baskets rouges ; un visage d'adulte (barbe de trois jours).
 const LOOK := {
@@ -458,7 +455,7 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 	_step_swim(delta)
 	if not swimming:
 		_step_hop(delta, jump_held)
-	var target := move * (RUN * burden() if run else WALK)
+	var target := move * (RUN * burden() if run else WALK) * Gait.pace
 	if swimming:
 		target = move * (DIVE if diving else (SWIM_FAST if run else SWIM)) * burden()
 	elif sea > 0.05 and not jumping:
@@ -479,17 +476,13 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		# À terre : on glisse et on s'arrête.
 		vel2 *= exp(-5.0 * delta)
 	else:
-		# Départ, arrêt et demi-tour francs, comme dans les vidéos du porteur : la vitesse voulue est atteinte
-		# en trois ou quatre tours de jeu et s'arrête net, sans traîne. En plein saut, un peu plus mollement.
+		# Départ, arrêt et virages arrondis mais vite faits (un dixième de seconde) : rien ne claque, rien ne traîne.
 		if swimming:
 			vel2 = vel2.lerp(target, 1.0 - exp(-7.0 * delta))
 		else:
-			vel2 = vel2.move_toward(target, (PUSH_AIR if jumping else PUSH) * delta)
-		# Il se tourne d'un bloc, tout de suite, sans dépasser : un demi-tour prend un dixième de seconde.
+			vel2 = Gait.velocity(vel2, target, jumping, delta)
 		if move.length() > 0.1:
-			var off := angle_difference(facing, move.angle())
-			var most := (TURN * 0.4 if swimming else TURN) * delta
-			facing = wrapf(facing + clampf(off * 0.55, -most, most) if absf(off) > 0.02 else move.angle(), -PI, PI)
+			facing = Gait.heading(facing, move.angle(), 0.4 if swimming else 1.0, delta)
 	_slide()
 
 

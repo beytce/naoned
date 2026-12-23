@@ -50,10 +50,10 @@ const TRUFFLES := {
 	"price": 0.9, "fence": 0.55,
 	"buyer_hours": [5, 11],
 	"home": [-188, -855],
-	"guard": {"name": "Ferréol", "walk": 2.1, "run": 5.0, "sight": 14.0, "half": 0.5, "close": 3.0, "notice": 0.55, "reach": 1.35, "calm": 14.0,
+	"guard": {"name": "Ferréol", "walk": 2.1, "run": 6.2, "sight": 14.0, "half": 0.5, "close": 3.0, "notice": 0.55, "reach": 1.35, "calm": 14.0,
 		"look": {"skin": "#c98f66", "shirt": "#5a6a3a", "pants": "#4a4230", "hair": "#6a5a4a", "hair_style": "cap", "outfit": "coat", "coat": "#4f5f38", "shoes": "#2b241c", "build": 1.1}},
 	## Le chien : il sent quelqu'un de près, de plus loin s'il court ou s'il creuse.
-	"dog": {"walk": 2.4, "run": 6.3, "smell": 6.5, "hear": 17.0, "notice": 0.7, "bite": 7.0, "every": 1.5, "tired": 14.0, "away": 45.0, "flee": 35.0},
+	"dog": {"walk": 2.4, "run": 7.6, "smell": 6.5, "hear": 17.0, "notice": 0.7, "bite": 7.0, "every": 1.5, "tired": 14.0, "away": 45.0, "flee": 35.0},
 	"lines": {
 		"hear": ["Qu'est-ce que c'est ?", "Cherche, Mistral, cherche !", "Il y a quelqu'un ?"],
 		"halt": ["Voleur de truffes ! Attrape-le, Mistral !", "Je te vois, chenapan !", "Lâche ça tout de suite !"],

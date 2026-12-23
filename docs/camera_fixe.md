@@ -7,8 +7,9 @@ Décisions du porteur : même ville réaménagée ; en voiture le stick montre o
 Mesures sur la vidéo (écran de hauteur 1) :
 - vue à 45°, orientation fixe (nord en haut), champ vertical ≈ 28° ;
 - personnage : 0,12 de haut, tête = la moitié ; un peu au-dessus du centre (0,45) ; la caméra suit sans avance ;
-- marche normale ≈ 4,8 m/s pour un personnage de 1,75 m, départ et arrêt presque immédiats ;
-- demi-tour en un dixième de seconde, tête et corps d'un bloc, toujours droits : aucune inclinaison dans les virages, au départ ni à l'arrêt ; la tête garde la même hauteur, seuls les pieds bougent, à petits pas rapides (4 à 5 foulées par seconde) ; le personnage reste presque immobile à l'écran ;
+- marche normale ≈ 3 hauteurs de personnage par seconde. Première lecture : 4,8 m/s « pour 1,75 m » ; mais la figurine mesure 2,50 m à l'échelle du jeu, donc 6,4 à 7 m/s (corrigé le 23 décembre) ;
+- démarche (troisième vidéo, 201 images à 60 par seconde, tremblements de la caméra retirés) : 5 pas par seconde ; la tête va d'un côté à l'autre de 5 à 6 % de la taille, une fois par foulée, et monte-descend d'environ 3 à 4 % à chaque pas ; mains écartées du corps, coudes pliés, l'une devant pendant que l'autre recule ; le cap suit le stick en courbe continue, jamais par à-coups ; allure constante ;
+- demi-tour en un dixième de seconde ; la tête ne part jamais en balancier ; le personnage reste presque immobile à l'écran ;
 - ombre ronde nette sous les personnages ;
 - arbre : 2,2 fois le personnage en hauteur, aussi large que haut, trois étages d'écailles, dôme brillant, racines rouges épaisses ;
 - herbes hautes en carrés d'environ un pas et demi ; muret de pierres claires et rondes ; sol vert presque uni, taché de clair ;

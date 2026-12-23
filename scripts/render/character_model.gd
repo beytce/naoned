@@ -557,6 +557,10 @@ static func _bend(to: Vector2, l1: float, l2: float) -> Vector3:
 ## Les passants s'en passent : on ne le voit pas de loin, et ils sont nombreux.
 var supple := false
 var _pace := 0.0
+var _slow_pace := 0.0
+var _yaw_was := 0.0
+var _spin := 0.0
+var _step_squash := 0.0
 ## Saut (étape 34) : en l'air ou non, vitesse verticale (m/s), hauteur au-dessus de ce qui est dessous (m).
 var airborne := false
 var rise := 0.0
@@ -600,7 +604,7 @@ func _airborne_pose(delta: float) -> void:
 	_squash_v += ((goal - _squash) * 260.0 - _squash_v * 19.0) * dt
 	_squash = clampf(_squash + _squash_v * dt, -0.24, 0.16)
 	var girth := _build * (1.0 - _squash * 0.45)
-	body.scale = Vector3(girth, 1.0 + _squash, girth)
+	body.scale = Vector3(girth, 1.0 + _squash + _step_squash * (1.0 - _air_k), girth)
 	if shadow:
 		# L'ombre reste par terre et se resserre quand il monte.
 		shadow.position.y = 0.03 - lift / maxf(0.1, scale.y)
@@ -620,6 +624,49 @@ func _settle(delta: float, rate: float) -> void:
 		_joints[i].rotation = _pose[i]
 
 
+## La démarche du héros (étape 35, mesurée sur la vidéo du porteur) : il se dandine d'une jambe sur l'autre,
+## rebondit et se tasse à chaque pas, les bras écartés du corps, coudes pliés, qui battent en alternance.
+## Le buste mène, la tête reste d'aplomb au-dessus (elle regarde le virage avant lui) : c'est ce qui évite
+## l'effet de balancier d'une grosse tête.
+func _lively(speed: float, moving: float, run: float, delta: float) -> void:
+	var life := Gait.life
+	var dt := maxf(delta, 0.0001)
+	# Élan : le corps se couche un peu vers l'avant au départ, se redresse, puis se retient à l'arrêt.
+	_slow_pace = lerpf(_slow_pace, speed, 1.0 - exp(-7.0 * delta))
+	var surge := clampf((speed - _slow_pace) / 6.0, -1.0, 1.0)
+	# Virage (vers la droite : positif), adouci.
+	var spin := clampf(-angle_difference(_yaw_was, rotation.y) / dt, -14.0, 14.0) if delta > 0.0 else 0.0
+	_yaw_was = rotation.y
+	_spin = lerpf(_spin, spin, 1.0 - exp(-12.0 * delta))
+	var turn := clampf(_spin / 9.0, -1.0, 1.0) * moving
+	var s := sin(phase)
+	var c := cos(phase)
+	# Deux rebonds par foulée : haut quand les jambes se croisent, bas quand le pied se pose.
+	var beat := cos(phase * 2.0)
+	var amount := moving * life
+	body.position.y = (0.5 + 0.5 * beat) * lerpf(0.032, 0.06, run) * amount - 0.012 * moving
+	body.position.z = c * 0.012 * amount
+	_step_squash = beat * lerpf(0.014, 0.024, run) * amount
+	var pitch := (-0.05 * moving - 0.09 * run - 0.13 * surge) * life
+	var waddle := c * lerpf(0.034, 0.03, run) * amount
+	var bank := turn * 0.075 * life
+	var glance := head.rotation.y + body.rotation.y * 0.9
+	body.rotation = Vector3(waddle + bank, s * lerpf(0.17, 0.22, run) * amount, pitch)
+	# La tête compense presque tout, garde un soupçon de dandinement et se tourne la première.
+	head.rotation.x = -waddle * 0.62 - bank
+	head.rotation.y = glance - body.rotation.y * 0.88 - turn * 0.3 * life
+	head.rotation.z = -pitch * 0.85 + 0.025 * sin(phase * 2.0 - 0.9) * amount
+	# Bras : écartés, coudes pliés ; l'avant-bras suit avec un temps de retard.
+	var open := _spread + 0.24 * amount
+	var swing_arm := lerpf(0.62, 0.95, run) * moving * lerpf(0.55, 1.0, minf(1.0, life))
+	var late := sin(phase - 0.55)
+	arm_l.rotation = Vector3(open + arm_l.rotation.x - _spread, 0, -s * swing_arm + 0.12 * amount - surge * 0.35 * life)
+	arm_r.rotation = Vector3(-open + arm_r.rotation.x + _spread, 0, s * swing_arm + 0.12 * amount - surge * 0.35 * life)
+	var elbow := 0.18 + lerpf(0.62, 1.05, run) * moving
+	fore_l.rotation = Vector3(0, 0, elbow - late * 0.38 * amount)
+	fore_r.rotation = Vector3(0, 0, elbow + late * 0.38 * amount)
+
+
 ## Anime la marche (selon la vitesse) et la chute (0 debout … 1 à terre). wave : salut de la main.
 ## tumble : rotation en plus (corps projeté qui tourne, ou qui titube).
 func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := false, tumble := 0.0) -> void:
@@ -627,18 +674,14 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if unseen:
 		return
 	if supple and delta > 0.0:
-		# Les jambes suivent la vitesse presque aussitôt. Le buste, lui, reste droit : avec une grosse tête,
-		# la moindre inclinaison la fait partir comme un balancier (retour du porteur).
-		_pace = lerpf(_pace, speed, 1.0 - exp(-40.0 * delta))
+		_pace = lerpf(_pace, speed, 1.0 - exp(-30.0 * delta))
 		speed = _pace
 	var moving := minf(1.0, speed / 1.6)
-	var run := smoothstep(2.6, 5.5, speed)
-	# Le joueur trottine : des pas courts et rapides (4 foulées par seconde en marchant, 5 à 6 en courant).
-	phase += delta * ((11.0 + speed * 3.2) if supple else (3.6 + speed * lerpf(2.7, 1.9, run)))
+	var run := smoothstep(7.0, 9.2, speed) if supple else smoothstep(2.6, 5.5, speed)
+	# Le joueur trottine : cinq pas par seconde en marchant, six en courant (mesuré sur la vidéo).
+	phase += delta * ((8.0 + speed * 1.2) if supple else (3.6 + speed * lerpf(2.7, 1.9, run)))
 	var s := sin(phase)
-	var stride := (lerpf(0.5, 0.78, run) if supple else lerpf(0.52, 0.95, run)) * moving
-	# Part du balancement des bras, des épaules et du rebond : presque rien pour le joueur, seuls les pieds bougent.
-	var sway := 0.3 if supple else 1.0
+	var stride := (lerpf(0.7, 0.98, run) if supple else lerpf(0.52, 0.95, run)) * moving
 	# Jambes : la cuisse balance, le genou plie quand la jambe revient vers l'avant.
 	leg_l.rotation.z = s * stride + run * 0.12
 	leg_r.rotation.z = -s * stride + run * 0.12
@@ -649,18 +692,20 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	# Bras : à l'opposé des jambes, coudes pliés en courant.
 	var breath := sin(_time * (1.5 + _rhythm * 0.5))
 	var still := 1.0 - moving
-	arm_l.rotation = Vector3(_spread + breath * 0.02 * still, 0, -s * stride * 0.85 * lerpf(1.0, 0.55, float(supple)))
-	arm_r.rotation = Vector3(-_spread - breath * 0.02 * still, 0, s * stride * 0.85 * lerpf(1.0, 0.55, float(supple)))
+	arm_l.rotation = Vector3(_spread + breath * 0.02 * still, 0, -s * stride * 0.85)
+	arm_r.rotation = Vector3(-_spread - breath * 0.02 * still, 0, s * stride * 0.85)
 	var elbow := lerpf(0.16, 0.3, moving) + run * 1.15
 	fore_l.rotation = Vector3(0, 0, elbow + maxf(0.0, -s) * 0.3 * moving)
 	fore_r.rotation = Vector3(0, 0, elbow + maxf(0.0, s) * 0.3 * moving)
 	# Corps : rebond, épaules qui tournent, buste penché en courant, respiration à l'arrêt.
-	body.position.y = absf(cos(phase)) * lerpf(0.022, 0.06, run) * moving * sway - 0.012 * moving
-	body.rotation = Vector3(sin(phase) * 0.035 * moving * sway * sway, s * lerpf(0.1, 0.16, run) * moving * sway, (-0.03 * moving - run * 0.13) * sway)
+	body.position.y = absf(cos(phase)) * lerpf(0.022, 0.06, run) * moving - 0.012 * moving
+	body.rotation = Vector3(sin(phase) * 0.035 * moving, s * lerpf(0.1, 0.16, run) * moving, -0.03 * moving - run * 0.13)
 	head.position.y = HEAD_Y + breath * 0.004 * still
 	# La tête reste droite quand le corps tourne ; à l'arrêt, on regarde autour de soi.
 	var glance := sin(_time * 0.37 + _rhythm * 9.0) * smoothstep(0.35, 0.8, absf(sin(_time * 0.21 + _rhythm * 4.0)))
-	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, (run * 0.1 + 0.03 * sin(phase * 2.0) * moving) * sway)
+	head.rotation = Vector3(0, -body.rotation.y * 0.9 + glance * 0.32 * still, run * 0.1 + 0.03 * sin(phase * 2.0) * moving)
+	if supple:
+		_lively(speed, moving, run, delta)
 	if expression != _shown and Engine.get_process_frames() != _face_frame:
 		_face_frame = Engine.get_process_frames()
 		if expression == "fear":
@@ -797,7 +842,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		fore_l.rotation = Vector3(0, 0, 0.45)
 		fore_r.rotation = Vector3(0, 0, 0.45)
 	if supple:
-		_settle(delta, 70.0)
+		_settle(delta, 55.0)
 		if gun and _held:
 			_held.rotation.z = -(arm_r.rotation.z + fore_r.rotation.z) - (0.0 if aim > 0 else 0.55)
 

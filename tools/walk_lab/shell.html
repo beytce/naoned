@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Essai de la marche</title>
+<meta name="claude:search" content="Petit terrain d'essai jouable au pouce, sur téléphone : une figurine en blouson turquoise se promène dans un jardin vu de haut, autour d'une fontaine. On la fait marcher, courir et sauter, on compare deux démarches (avant, nouveau) et on règle sa vitesse, sa vivacité et sa souplesse. Prototype de jeu, banc d'essai de déplacement, joystick tactile.">
+<meta name="theme-color" content="#5d8f3a">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+<style>
+html, body { margin: 0; height: 100%; }
+body { background: #5d8f3a; color: #fff; overflow: hidden; touch-action: none; font: 500 16px/1.3 Fredoka, system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none; }
+#pad { position: fixed; inset: 0; touch-action: none; }
+#stick { position: fixed; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: #1b1d2455; border: 3px solid #ffffffcc; display: none; pointer-events: none; box-sizing: border-box; }
+#knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fff; }
+button { font: 600 17px/1 Fredoka, system-ui, sans-serif; color: #fff; background: #1b1d24d9; border: 0; border-radius: 99px; min-height: 44px; padding: 0 18px; touch-action: none; }
+button:focus-visible, input:focus-visible { outline: 3px solid #ffd84a; outline-offset: 2px; }
+#jump, #run { position: fixed; border-radius: 50%; padding: 0; }
+#jump { right: 22px; bottom: 30px; width: 96px; height: 96px; font-size: 20px; }
+#run { right: 126px; bottom: 22px; width: 78px; height: 78px; }
+#jump.on { background: #fff; color: #1b1d24; }
+#run[aria-pressed=true], #who button[aria-pressed=true] { background: #ffd84a; color: #1b1d24; }
+#top { position: fixed; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#who { display: flex; background: #1b1d24d9; border-radius: 99px; }
+#who button { background: none; }
+#right { display: flex; gap: 8px; }
+#top button { padding: 0 13px; font-size: 16px; white-space: nowrap; }
+#panel { position: fixed; top: 66px; right: 12px; width: min(330px, calc(100vw - 24px)); box-sizing: border-box; background: #1b1d24f2; border-radius: 22px; padding: 16px 18px 18px; max-height: calc(100dvh - 80px); overflow: auto; touch-action: pan-y; }
+#panel[hidden] { display: none; }
+#panel label { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin-bottom: 12px; }
+#panel small { grid-column: 1 / -1; opacity: .8; font-size: 14px; }
+#panel output { color: #ffd84a; font-weight: 600; }
+#panel input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: #ffd84a; touch-action: pan-x; }
+#panel button { background: #fff; color: #1b1d24; width: 100%; }
+#panel p { margin: 12px 0 0; font-size: 14px; opacity: .85; }
+#hint { position: fixed; left: 24px; bottom: 128px; max-width: 190px; font-size: 18px; text-shadow: 0 2px 6px #0009; pointer-events: none; transition: opacity .4s; }
+#fps { position: fixed; left: 16px; bottom: 10px; font-size: 13px; opacity: .8; text-shadow: 0 1px 3px #000a; pointer-events: none; }
+#wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #5d8f3a; text-align: center; padding: 24px; }
+#wait h1 { margin: 0; font-size: clamp(34px, 9vw, 52px); line-height: 1.05; font-weight: 600; }
+#wait p { margin: 0; font-size: 17px; }
+#bar { width: min(300px, 70vw); height: 14px; border-radius: 99px; background: #0003; overflow: hidden; }
+#fill { height: 100%; width: 3%; background: #ffd84a; border-radius: 99px; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas">Ton navigateur ne sait pas afficher cet essai.</canvas>
+<div id="pad"></div>
+<div id="stick"><div id="knob"></div></div>
+<div id="hint">Pose le pouce ici et glisse pour marcher</div>
+<div id="fps"></div>
+<button id="run" aria-pressed="false">Courir</button>
+<button id="jump">Sauter</button>
+<div id="top">
+  <div id="who"><button id="before" aria-pressed="false">Avant</button><button id="after" aria-pressed="true">Nouveau</button></div>
+  <div id="right"><button id="close">De près</button><button id="gear" aria-expanded="false">Régler</button></div>
+</div>
+<div id="panel" hidden>
+  <label for="pace">Vitesse <output id="pace-o"></output><input id="pace" type="range" min="60" max="150" step="5"></label>
+  <label for="snap">Vivacité <output id="snap-o"></output><input id="snap" type="range" min="30" max="300" step="10"><small>Départs, arrêts et virages : doux à gauche, secs à droite</small></label>
+  <label for="life">Souplesse <output id="life-o"></output><input id="life" type="range" min="0" max="220" step="10"><small>Rebond, dandinement et bras</small></label>
+  <button id="reset">Remettre à 100</button>
+  <p>Si tu préfères d'autres valeurs, donne-moi juste les trois chiffres.</p>
+</div>
+<div id="wait"><h1>Essai de la marche</h1><p id="wait-text">Chargement…</p><div id="bar"><div id="fill"></div></div></div>
+
+<script>
+// État partagé avec le jeu (tools/walk_lab/walk_lab.gd le lit à chaque tour).
+window.lab = { x: 0, y: 0, run: false, held: false, jumps: 0, pace: 1, snap: 1, life: 1, close: false, fps: 0, ready: false };
+{
+  const $ = id => document.getElementById(id), lab = window.lab;
+  const REACH = 50, pad = $('pad'), stick = $('stick'), knob = $('knob');
+  let finger = null, ox = 0, oy = 0;
+  const drop = () => { finger = null; lab.x = lab.y = 0; stick.style.display = 'none'; };
+  pad.addEventListener('pointerdown', e => {
+    if (finger !== null) return;
+    finger = e.pointerId; ox = e.clientX; oy = e.clientY;
+    try { pad.setPointerCapture(finger); } catch (_) {}
+    stick.style.cssText = `display:block;left:${ox}px;top:${oy}px`; knob.style.transform = '';
+    $('panel').hidden = true; $('gear').setAttribute('aria-expanded', 'false');
+  });
+  pad.addEventListener('pointermove', e => {
+    if (e.pointerId !== finger) return;
+    let dx = e.clientX - ox, dy = e.clientY - oy, d = Math.hypot(dx, dy);
+    if (d > REACH * 1.5) {
+      // Le centre suit le pouce : on peut repartir dans l'autre sens sans revenir de loin.
+      const k = (d - REACH * 1.5) / d; ox += dx * k; oy += dy * k; dx -= dx * k; dy -= dy * k; d = REACH * 1.5;
+      stick.style.left = ox + 'px'; stick.style.top = oy + 'px';
+    }
+    const m = Math.min(1, d / REACH), f = m < .14 ? 0 : (m - .14) / .86, n = d || 1;
+    lab.x = dx / n * f; lab.y = dy / n * f;
+    knob.style.transform = `translate(${dx / n * Math.min(d, REACH)}px,${dy / n * Math.min(d, REACH)}px)`;
+    if (f > .3) $('hint').style.opacity = 0;
+  });
+  for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, e => { if (e.pointerId === finger) drop(); });
+  addEventListener('blur', drop);
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('touchmove', e => { if (!e.target.closest('#panel')) e.preventDefault(); }, { passive: false });
+
+  $('jump').addEventListener('pointerdown', () => { lab.jumps++; lab.held = true; $('jump').classList.add('on'); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) $('jump').addEventListener(t, () => { lab.held = false; $('jump').classList.remove('on'); });
+  $('run').addEventListener('pointerdown', () => { lab.run = !lab.run; $('run').setAttribute('aria-pressed', lab.run); });
+  $('close').addEventListener('click', () => { lab.close = !lab.close; $('close').textContent = lab.close ? 'De loin' : 'De près'; });
+  $('gear').addEventListener('click', () => { const p = $('panel'); p.hidden = !p.hidden; $('gear').setAttribute('aria-expanded', !p.hidden); });
+
+  // Réglages : « Nouveau » garde les tiens, « Avant » remet la démarche d'hier.
+  const KEYS = ['pace', 'snap', 'life'], BEFORE = { pace: .75, snap: 3, life: .2 };
+  let mine = { pace: 100, snap: 100, life: 100 }, old = false;
+  try { mine = Object.assign(mine, JSON.parse(localStorage.getItem('walk-lab') || '{}')); } catch (_) {}
+  const apply = () => {
+    for (const k of KEYS) { lab[k] = old ? BEFORE[k] : mine[k] / 100; $(k).value = mine[k]; $(k + '-o').textContent = mine[k]; }
+    $('before').setAttribute('aria-pressed', old); $('after').setAttribute('aria-pressed', !old);
+    try { localStorage.setItem('walk-lab', JSON.stringify(mine)); } catch (_) {}
+  };
+  for (const k of KEYS) $(k).addEventListener('input', () => { mine[k] = +$(k).value; old = false; apply(); });
+  $('before').addEventListener('click', () => { old = true; apply(); });
+  $('after').addEventListener('click', () => { old = false; apply(); });
+  $('reset').addEventListener('click', () => { mine = { pace: 100, snap: 100, life: 100 }; old = false; apply(); });
+  apply();
+  setInterval(() => { if (lab.fps) $('fps').textContent = lab.fps + ' images par seconde'; }, 500);
+
+  // Au-delà de deux points par pixel, un téléphone chauffe sans que l'image y gagne.
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  try { Object.defineProperty(window, 'devicePixelRatio', { get: () => dpr }); } catch (_) {}
+
+  // Moteur et données sont livrés compressés sous des noms en .wasm ; le navigateur les décompresse.
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url, m = url.match(/\.(wasm|pck)(\?|$)/);
+    if (!m) return real(input, init);
+    const r = await real(url.replace(/\.(wasm|pck)(\?|$)/, m[1] === 'pck' ? '.data-gz.wasm$2' : '.engine-gz.wasm$2'), init);
+    if (!r.ok) return r;
+    return new Response(r.body.pipeThrough(new DecompressionStream('gzip')), { status: 200, headers: { 'Content-Type': m[1] === 'wasm' ? 'application/wasm' : 'application/octet-stream' } });
+  };
+}
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+{
+  const wait = document.getElementById('wait'), text = document.getElementById('wait-text'), fill = document.getElementById('fill');
+  const fail = e => { console.error(e); text.textContent = 'L’essai n’a pas pu démarrer : ' + (e && e.message || e); };
+  const engine = new Engine($GODOT_CONFIG), missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+  if (!('DecompressionStream' in window)) fail('ce navigateur est trop ancien (il faut iOS 16.4 ou plus récent).');
+  else if (missing.length) fail('ce navigateur ne gère pas : ' + missing.join(', '));
+  else engine.startGame({ onProgress: (now, all) => { if (all > 0) fill.style.width = Math.min(100, 100 * now / all) + '%'; } })
+    .then(() => { const t = setInterval(() => { if (window.lab.ready) { clearInterval(t); wait.remove(); } }, 60); }, fail);
+}
+</script>
+</body>
+</html>

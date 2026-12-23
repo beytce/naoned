@@ -29,6 +29,9 @@ static func _load() -> void:
 	if not _models.is_empty():
 		return
 	for path: String in MODELS:
+		# (La page d'essai de la marche n'emporte que les modèles dont elle a besoin.)
+		if not ResourceLoader.exists(path):
+			continue
 		var scene: PackedScene = load(path)
 		var root := scene.instantiate()
 		for child in root.get_children():

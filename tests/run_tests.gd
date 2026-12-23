@@ -2074,15 +2074,41 @@ func _test_fixed_view() -> void:
 	var never := func() -> bool: return false
 	h.facing = 0.0
 	var ticks: int = await go.call(30, Vector2.RIGHT, func() -> bool: return h.vel2.x > Player.WALK * 0.98)
-	check(ticks <= 5, "départ : à pleine vitesse en %d ms" % roundi(ticks * 16.7))
+	check(ticks <= 9, "départ : à pleine vitesse en %d ms" % roundi(ticks * 16.7))
 	await go.call(30, Vector2.RIGHT, never)
 	ticks = await go.call(30, Vector2.LEFT, func() -> bool: return absf(angle_difference(h.facing, PI)) < 0.15)
-	check(ticks <= 8, "demi-tour : retourné en %d ms" % roundi(ticks * 16.7))
+	check(ticks <= 11, "demi-tour : retourné en %d ms" % roundi(ticks * 16.7))
 	for dir: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]:
 		await go.call(14, dir, never)
 	ticks = await go.call(30, Vector2.ZERO, func() -> bool: return h.vel2.length() < 0.05)
-	check(ticks <= 5, "arrêt net en %d ms" % roundi(ticks * 16.7))
-	check(worst[0] < 5.0, "la tête reste droite dans les virages (%.1f° au plus)" % worst[0])
+	check(ticks <= 9, "arrêt net en %d ms" % roundi(ticks * 16.7))
+	check(worst[0] < 6.0, "la tête reste droite dans les virages (%.1f° au plus)" % worst[0])
+	# … mais souple (retour suivant : « hyper raide ») : en ligne droite, il se dandine et rebondit.
+	await go.call(30, Vector2.DOWN, never)
+	var lo := Vector2.INF
+	var hi := -Vector2.INF
+	var turns := 0.0
+	for i in 40:
+		var was: float = h.model.phase
+		await go.call(1, Vector2.DOWN, never)
+		turns += h.model.phase - was
+		var at: Vector3 = h.model.head.global_position
+		var spot := Vector2(at.x - h.pos2.x, at.y) / (CharacterModel.HEAD_TOP * CharacterModel.SCALE)
+		lo = lo.min(spot)
+		hi = hi.max(spot)
+	var span := (hi - lo) * 100.0
+	check(span.x > 3.0 and span.x < 11.0, "en marchant, il se dandine (%.1f %% de sa taille)" % span.x)
+	check(span.y > 2.0 and span.y < 7.0, "et rebondit à chaque pas (%.1f %%)" % span.y)
+	var steps := turns / PI / (40.0 / 60.0)
+	check(steps > 4.3 and steps < 5.7, "cinq pas par seconde (%.1f)" % steps)
+	# Un virage s'arrondit : à 60°, le cap passe par au moins trois directions intermédiaires.
+	var seen := 0
+	for i in 12:
+		await go.call(1, Vector2.DOWN.rotated(PI / 3), never)
+		var left := absf(angle_difference(h.facing, Vector2.DOWN.rotated(PI / 3).angle()))
+		if left > 0.05 and left < PI / 3 - 0.05:
+			seen += 1
+	check(seen >= 3, "un virage passe par %d directions intermédiaires" % seen)
 	stage.queue_free()
 	# Nager, plonger, sortir.
 	var w := ZoneWorld.new(ZONE)

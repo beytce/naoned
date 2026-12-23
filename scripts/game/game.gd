@@ -3175,7 +3175,7 @@ func _process(delta: float) -> void:
 	_dust_t -= delta
 	if _dust_t <= 0.0:
 		_dust_t = 0.16
-		if car == null and player.speed() > 5.0 and player.air <= 0.0:
+		if car == null and player.speed() > Player.WALK * 1.1 and player.air <= 0.0:
 			effects.dust(player.pos2 - player.vel2.normalized() * 0.3, _ground_at(player.pos2))
 		for v in vehicles:
 			if v.sim == null and not v.two_wheels and v.pos2.distance_to(player.pos2) < 45.0 and SkidMarks.marking(v) != "":

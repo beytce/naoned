@@ -72,7 +72,7 @@ const LOSE_PER_STAR := 5.0
 const POLICE_CARS := [0, 1, 1, 2, 3, 3]
 ## Un policier voit à cette distance (s'il n'y a pas de mur entre vous).
 const POLICE_SIGHT := 34.0
-const OFFICER_SPEED := 5.8
+const OFFICER_SPEED := 7.2
 ## Arrestation : rester à portée d'un policier pendant ce temps.
 const ARREST_TIME := 1.1
 const ARREST_RANGE := 1.8
