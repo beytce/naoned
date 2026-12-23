@@ -248,7 +248,7 @@ Personnages refaits pour ce témoin : le héros d'abord, puis un agent, un Chape
 |---|---|---|
 | 1. Le héros parfait (validé) | Sculpture, matière, visage, foulard, posture, attente, regard, coups, encaisser, se relever | Photos avant / après, un film et une version Mac |
 | 2. Le parcours témoin (validé) | Les six scènes, les cinq rôles du trajet, les gestes et objets qu'on y voit | Le film avant / après et une version Mac |
-| 3. Tous les personnages (✅ livré, en attente de validation) | Police, bandes, vigiles, douaniers, marchands, dockers, passants, garde-robe et coiffures | Planche complète et version Mac |
+| 3. Tous les personnages (validé) | Police, bandes, vigiles, douaniers, marchands, dockers, passants, garde-robe et coiffures | Planche complète et version Mac |
 | 4. Le reste des animations | Bateaux, lit, coiffeur, grues, passerelle, herbe, eau, traces | Films courts et version Mac |
 
 ## 7. Garanties
