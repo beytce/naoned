@@ -1,7 +1,7 @@
 extends SceneTree
 ## Joueur simulé pour l'argent (étape 37), dans le vrai jeu : achète, dépose, fait livrer une voiture, la repeint,
 ## se fait arrêter, sauvegarde et relit. Affiche ✓ ou ✗ à chaque étape.
-## godot --headless --path . -s tools/preview/money_run.gd   (emplacement de sauvegarde à part)
+## godot --headless --path . -s tools/preview/money_run.gd
 
 var g: Node
 var bad := 0
@@ -32,6 +32,13 @@ func _run() -> void:
 	g.saves = SaveManager.new("user://money_run.json")
 	var m: MoneyGame = g.money_side
 	var p: Player = g.player
+	# On repart de rien, même si une partie a été reprise.
+	if p.vehicle:
+		g._exit_vehicle()
+	for old: Dictionary in m.cars.list.duplicate():
+		m._put_away(old)
+	m.cars.list.clear()
+	m.eco.from_save({})
 	p.money = 100
 	p.dirty = 3000
 	g._debug_command(["sign laverie"])
