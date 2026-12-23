@@ -249,7 +249,7 @@ func _f_rue() -> void:
 	for i in 5:
 		await process_frame
 	g._exit_vehicle()
-	put(v.pos2 + Vector2(0.2, 1.9), -PI / 2.0)
+	put(v.pos2 + Vector2(-0.5, -1.7), PI / 2.0)
 	v.fallen = true
 	await _settle(70)
 	await press("phone")
