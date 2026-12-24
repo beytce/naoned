@@ -21,6 +21,8 @@ const SHORE := {"quay": 0.35, "rock": 6.0, "beach": 20.0}
 const BANK := 7.0
 ## Pente la plus forte d'une rue (22 %, comme les rues raides d'une ville de collines).
 const MAX_GRADE := 0.22
+## La crémaillère grimpe sagement.
+const RAIL_GRADE := 0.1
 
 var origin := Vector2.ZERO
 var cols := 0
@@ -213,14 +215,24 @@ func _eased_profiles(net: StreetNet) -> Dictionary:
 		var pts: PackedVector2Array = st.points
 		var n := pts.size()
 		var prof := PackedFloat32Array()
+		var steepest := RAIL_GRADE if st.kind == "rail" else MAX_GRADE
 		for p in pts:
 			prof.append(_sample(h, p))
 		for k in range(1, n - 1):
-			var g := MAX_GRADE * pts[k].distance_to(pts[k - 1])
+			var g := steepest * pts[k].distance_to(pts[k - 1])
 			prof[k] = clampf(prof[k], prof[k - 1] - g, prof[k - 1] + g)
 		for k in range(n - 2, 0, -1):
-			var g := MAX_GRADE * pts[k].distance_to(pts[k + 1])
+			var g := steepest * pts[k].distance_to(pts[k + 1])
 			prof[k] = clampf(prof[k], prof[k + 1] - g, prof[k + 1] + g)
+		if st.kind == "rail" and n > 30:
+			# Un train n'aime pas les bosses : la voie est lissée sur une vingtaine de mètres (bouts fixes).
+			for turn in 3:
+				var sum := PackedFloat32Array([0.0])
+				for v in prof:
+					sum.append(sum[-1] + v)
+				for k in range(1, n - 1):
+					var r := mini(12, mini(k, n - 1 - k))
+					prof[k] = (sum[k + r + 1] - sum[k - r]) / float(2 * r + 1)
 		out[index] = prof
 	return out
 

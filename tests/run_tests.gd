@@ -202,7 +202,7 @@ func _test_zone() -> void:
 				seen[l] = true
 				todo.append(l)
 	# (Le village a ses propres rues, on y va par la route ; les chemins de terre des champs aussi.)
-	var town := w.nodes.keys().filter(func(id): return not String(id).begins_with("ch_") and not String(id).begins_with("pl_") and not String(id).begins_with("v_"))
+	var town := w.nodes.keys().filter(func(id): return not String(id).begins_with("ch_") and not String(id).begins_with("pl_") and not String(id).begins_with("v_") and not String(id).begins_with("gr_"))
 	check(town.all(func(id): return seen.has(id)), "tous les chemins de la ville sont reliés (%d/%d)" % [seen.size(), town.size()])
 	var inset := w.nodes.keys().filter(func(id): return String(id).begins_with("v_"))
 	seen = {inset[0]: true}
@@ -5947,6 +5947,7 @@ func _test_rescue() -> void:
 
 ## Étape 41, lot E : les grands lieux.
 func _test_places() -> void:
+	_test_railway()
 	const C := preload("res://data/casino.gd")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
@@ -6017,4 +6018,37 @@ func _test_places() -> void:
 		check(absf(relief.relief_at(at) - level) < 0.25, "station : la piste est plate en %s" % str(at))
 	check(relief.surface_at(Vector2(F.POST[0], F.POST[1])) == "asphalt", "station : on roule sur du bitume")
 	check(F.PRICES.fuel >= 15 and F.PRICES.fuel <= 40 and F.SUPER.accel < 1.3 and F.MEND_TO < 100.0, "station : un petit plus, pas une triche")
-	relief.free()
+
+
+## Le petit train : une voie qu'une crémaillère grimpe, des quais au bon endroit, des barrières qui arrêtent les voitures.
+func _test_railway() -> void:
+	const R := preload("res://data/rail.gd")
+	var city := CityGen.prepare(ZONE)
+	var line := RailLine.of(city.net, city.terrain)
+	check(line != null and line.length > 700.0, "la voie fait %d m" % line.length)
+	var steep := 0.0
+	var bend := INF
+	for k in range(6, int(line.length) - 6, 3):
+		steep = maxf(steep, absf(line.height(k + 3.0) - line.height(k - 3.0)) / 6.0)
+		bend = minf(bend, 6.0 / maxf(0.0001, absf(line.dir(k - 3.0).angle_to(line.dir(k + 3.0)))))
+	check(steep < 0.16, "pente la plus forte : %.0f %%" % (steep * 100.0))
+	check(bend > 14.0, "virage le plus serré : %.0f m de rayon" % bend)
+	check(line.gates.size() == 3, "trois passages à niveau")
+	for gate: Dictionary in line.gates:
+		check(gate.arms.size() >= 2, "passage à niveau %d : une barrière de chaque côté" % int(gate.id))
+	for i in R.STOPS.size():
+		var st: Dictionary = R.STOPS[i]
+		var at := float(st.s) if float(st.s) >= 0.0 else line.length + float(st.s)
+		check(at - float(R.CARS[0].half) > 0.0 and at + float(R.CARS[-1].at) + float(R.CARS[-1].half) < line.length + 0.01, "%s : le train tient sur la voie" % st.name)
+		for q: Array in st.spots:
+			var side := line.project(Vector2(q[0], q[1]))
+			check(float(side[1]) > R.WIDTH + 0.5 and float(side[1]) < 9.0, "%s : on attend sur le quai, pas sur la voie (%.1f m)" % [st.name, side[1]])
+		for gate: Dictionary in line.gates:
+			check(float(gate.s) < at - 6.0 or float(gate.s) > at + 24.0, "%s : le train à quai ne barre pas de route" % st.name)
+	# Le feu rouge du train : les voitures s'arrêtent, puis repartent.
+	var signals := TrafficSignals.new(ZONE.get("signals", []))
+	signals.gates = line.gates
+	line.gates[0].closed = true
+	check(signals.light(TrafficSignals.GATES, 0) == TrafficSignals.Light.RED, "barrière baissée : feu rouge")
+	line.gates[0].closed = false
+	check(signals.light(TrafficSignals.GATES, 0) != TrafficSignals.Light.RED, "barrière levée : on passe")

@@ -227,6 +227,27 @@ def train_brake():
 	return x
 
 
+def train_whistle():
+	"""Le sifflet à vapeur de La Cigale : trois notes soufflées, qui montent un peu puis retombent."""
+	n = int(RATE * 1.35)
+	t = np.arange(n) / RATE
+	bend = 1.0 + 0.035 * np.minimum(1, t / 0.12) - 0.05 * np.clip((t - 1.05) / 0.3, 0, 1)
+	x = np.zeros(n)
+	for f, a in ((587.0, 1.0), (740.0, 0.8), (880.0, 0.7)):
+		w = 2 * np.pi * np.cumsum(f * bend + 5 * np.sin(2 * np.pi * 6 * t)) / RATE
+		x += a * (np.sin(w) + 0.22 * np.sin(2 * w) + 0.1 * np.sin(3 * w))
+	x = x * 0.4 + ms.bandpass(rng.normal(0, 1, n), 900, 5200) * 0.35
+	return x * np.minimum(1, t / 0.05) * np.minimum(1, (1.35 - t) / 0.22)
+
+
+def train_chuff():
+	"""Un coup de piston : la vapeur qui sort par la cheminée."""
+	n = int(RATE * 0.3)
+	t = np.arange(n) / RATE
+	x = ms.bandpass(rng.normal(0, 1, n), 260, 2600) * np.exp(-t * 15) * np.minimum(1, t / 0.012)
+	return x + ms.lowpass_fast(rng.normal(0, 1, n), 160) * 1.6 * np.exp(-t * 20)
+
+
 def station_chime():
 	"""Trois notes, le carillon des annonces."""
 	out = np.zeros(int(RATE * 1.9))
@@ -318,7 +339,7 @@ TABLE = {
 	"clink": (clink, 0.4), "cloche_ting": (cloche_ting, 0.45), "tray_fall": (tray_fall, 0.6), "party_murmur": (party_murmur, 0.4),
 	"slot_spin": (slot_spin, 0.45), "slot_win": (slot_win, 0.55), "roulette": (roulette, 0.5), "chips": (chips, 0.4), "card": (card, 0.4),
 	"music_club": (music_club, 0.6),
-	"train_roll": (train_roll, 0.55), "train_horn": (train_horn, 0.55), "train_brake": (train_brake, 0.45), "station_chime": (station_chime, 0.5), "level_bell": (level_bell, 0.45),
+	"train_roll": (train_roll, 0.55), "train_horn": (train_horn, 0.55), "train_whistle": (train_whistle, 0.55), "train_chuff": (train_chuff, 0.5), "train_brake": (train_brake, 0.45), "station_chime": (station_chime, 0.5), "level_bell": (level_bell, 0.45),
 	"fuel_pump": (fuel_pump, 0.4), "fuel_ding": (fuel_ding, 0.5),
 	"engine_scooter": (engine_scooter, 0.55), "engine_moto": (engine_moto, 0.65), "engine_jet": (engine_jet, 0.55), "moto_kick": (moto_kick, 0.6),
 }

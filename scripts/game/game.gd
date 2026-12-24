@@ -2710,6 +2710,14 @@ func _look_ahead() -> void:
 		# Assis à une table, sur la piste : on se penche dessus.
 		camera.aim = (places.focus() - player.pos2) * 0.5
 		camera.aim_far = 0.62 if places.palace.play else 0.72
+		if not places.rail.scope.is_empty():
+			# La longue-vue du belvédère : la vue s'en va au-dessus de la ville.
+			camera.aim = places.focus() - player.pos2
+			camera.aim_far = places.rail.R.SCOPE.far
+	elif not places.rail.me.is_empty():
+		# À bord : tout le train dans l'image, et la campagne devant.
+		camera.aim = places.rail.outlook()
+		camera.aim_far = 1.12
 	camera.tense = player.vehicle == null and player.alive and (police.stars > 0 or not _threats.is_empty())
 	if player.vehicle or not player.alive or not (Input.is_action_pressed("aim") or _debug_aim):
 		return
@@ -3916,7 +3924,8 @@ func _process(delta: float) -> void:
 	_last_health = player.health
 	# On construit d'abord là où l'on va (un peu devant le joueur).
 	var ahead := (car.motion if car else player.vel2) * 2.0
-	_decor.update(player.street + ahead, DECOR_BUDGET)
+	var viewed: Vector2 = player.street + ahead if places.rail.scope.is_empty() else places.rail.scope.look
+	_decor.update(viewed, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
 	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
@@ -4574,6 +4583,8 @@ func snapshot() -> Dictionary:
 		list.append(entry)
 	# Dans le bus, on reprendra la partie sur le trottoir le plus proche.
 	var at: Vector2 = world.nearest_node(player.pos2, true).pos if player.riding else (player.street if halls.inside() else harbor_side.save_spot())
+	if places.rail.save_spot() != Vector2.INF:
+		at = places.rail.save_spot()
 	return {
 		"zone": ZONE.id,
 		"player": {"x": at.x, "y": at.y, "facing": player.facing,

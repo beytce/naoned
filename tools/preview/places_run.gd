@@ -5,7 +5,8 @@ extends "res://tools/preview/encounters_run.gd"
 
 const SCENES := ["hotel", "slot", "roulette", "cards", "room", "weapon", "robbery",
 	"poulpe", "dance", "clubpanic",
-	"fuel", "ripped", "wash", "mend", "clients", "boom", "firemen", "raid"]
+	"fuel", "ripped", "wash", "mend", "clients", "boom", "firemen", "raid",
+	"train", "leap", "gate", "rails", "doze", "scope"]
 
 var c: PlacesSide
 
@@ -604,3 +605,162 @@ func _raid() -> void:
 	p.weapon = "bat"
 	await ticks(20)
 	ok(_word() != "", "près d'elle on propose : « %s »" % _word())
+
+
+# ————————————————————————— La gare et le train —————————————————————————
+
+func _gare(at: Vector2) -> Railway:
+	var r := c.rail
+	r.pos = r.stop_s(0)
+	r.stop = 0
+	r.state = "stop"
+	r.v = 0.0
+	r.up = 1
+	r.left = 12.0
+	p.pos2 = at
+	g.camera.snap(p.pos2)
+	g.npcs.gather(p.pos2)
+	await ticks(20)
+	return r
+
+
+func _train() -> void:
+	var r: Railway = await _gare(Vector2(121.0, -272.4))
+	ok(r.live and r.chief != null and r.driver != null, "la gare vit : %d voyageurs, dont %d à bord" % [r.riders.size(), r.riders.filter(func(x: Dictionary) -> bool: return x.phase == "ride").size()])
+	ok(absf(r.driver.deck_y - r.rails.height(r.pos) - Railway.R.CAB) < 0.01, "la mécanicienne est dans sa cabine")
+	await stroll(r.door(2, 2.2), 0.6, 6.0)
+	ok(_word().begins_with("Monter"), "à la porte : « %s »" % _word())
+	var money: int = p.money + p.dirty
+	await press("action")
+	ok(await until(func() -> bool: return r.me.get("phase", "") == "ride", 4.0) >= 0.0, "il monte et s'assoit")
+	ok(money - p.money - p.dirty == Railway.R.FARE, "trois euros")
+	await ticks(30)
+	ok(p.model.sit > 0.9 and p.deck_y > r.rails.height(r.pos) + 0.5, "assis, sur le plancher")
+	var left := await until(func() -> bool: return r.state == "run", 40.0)
+	ok(left >= 0.0, "le train part (%.0f s)" % left)
+	var on_board: int = r.riders.filter(func(x: Dictionary) -> bool: return x.phase == "ride").size()
+	ok(r.riders.all(func(x: Dictionary) -> bool: return not x.phase in ["on", "off", "come"]), "personne dans la porte ; %d voyageurs assis" % on_board)
+	var worst := 0.0
+	var fast := 0.0
+	for k in 900:
+		var was := p.pos2
+		await ticks(1)
+		worst = maxf(worst, p.pos2.distance_to(was))
+		fast = maxf(fast, r.v)
+	ok(worst < 0.2, "aucun saut à bord (%.2f m au plus par tour)" % worst)
+	ok(fast > 8.0, "il file : %.1f m/s" % fast)
+	ok(p.pos2.distance_to(r.rails.at(r.pos + 15.65)) < 3.2, "le joueur suit sa voiture")
+	ok(await until(func() -> bool: return r.state == "stop" and r.stop == 1, 90.0) >= 0.0, "arrêt à la halte de Calisson")
+	ok(_word().begins_with("Descendre"), "« %s »" % _word())
+	await press("action")
+	ok(await until(func() -> bool: return r.me.is_empty(), 5.0) >= 0.0, "il descend")
+	await ticks(5)
+	ok(is_nan(p.deck_y) and not p.acting and p.collision_layer == Player.LAYER, "les pieds sur le quai")
+	var from := p.pos2
+	push(1, 0)
+	await ticks(40)
+	push(0, 0)
+	ok(p.pos2.distance_to(from) > 1.5, "il marche aussitôt")
+	ok(await until(func() -> bool: return r.state == "run", 40.0) >= 0.0, "le train repart sans lui")
+
+
+func _leap() -> void:
+	var r: Railway = await _gare(Vector2(121.0, -272.4))
+	p.pos2 = r.door(1, 2.2)
+	await ticks(5)
+	await press("action")
+	await until(func() -> bool: return r.me.get("phase", "") == "ride", 4.0)
+	r.left = 0.0
+	ok(await until(func() -> bool: return r.v > 7.0, 40.0) >= 0.0, "le train roule")
+	await press("jump")
+	ok(r.me.is_empty() and p.air > 0.0, "il saute en marche")
+	ok(await until(func() -> bool: return p.stun_time <= 0.0 and p.air <= 0.0, 5.0) >= 0.0, "il roule dans l'herbe et se relève (santé %d)" % p.health)
+	ok(p.alive and absf(r.rails.project(p.pos2)[1]) > 1.5, "à côté de la voie")
+
+
+func _gate() -> void:
+	var r: Railway = await _gare(Vector2(209.0, -266.0))
+	var gate: Dictionary = r.rails.gates[0]
+	ok(r.rails.gates.size() == 3, "trois passages à niveau")
+	var stops := 0
+	for list: Array in g.traffic._stops:
+		stops += list.filter(func(x: Dictionary) -> bool: return x.signal >= TrafficSignals.GATES).size()
+	ok(stops >= 4, "%d voies de circulation s'y arrêtent" % stops)
+	r.left = 0.0
+	ok(await until(func() -> bool: return gate.closed, 60.0) >= 0.0, "la sonnerie, puis les barrières")
+	ok(await until(func() -> bool: return float(r._gates[0].drop) >= 1.0, 6.0) >= 0.0, "elles sont baissées")
+	var nose: float = gate.s - r.pos - 19.75
+	ok(nose > 8.0, "avant que le train n'arrive (%.0f m)" % nose)
+	# Une voiture force la barrière.
+	var arm: Dictionary = gate.arms[0]
+	var car: Vehicle = g.streets.car("berline", "#8c8f94", (arm.post as Vector2) - RailLine.right_of(arm.come) * 2.6 - (arm.come as Vector2) * 9.0, (arm.come as Vector2).angle())
+	car.driver = r.look()
+	car.speed = 9.0
+	car.ai_controls = {"throttle": 1.0, "steer": 0.0, "handbrake": false}
+	ok(await until(func() -> bool: return absf(float(r._gates[0].bent[0])) > 0.3, 4.0) >= 0.0, "une voiture force : le bras plie")
+	ok(await until(func() -> bool: return not gate.closed, 30.0) >= 0.0, "le train passé, la route se rouvre")
+	ok(is_instance_valid(car), "la voiture est toujours là")
+	g._remove_vehicle(car)
+
+
+func _rails() -> void:
+	var r: Railway = await _gare(Vector2(170.0, -270.0))
+	# Une voiture en travers de la voie.
+	var car: Vehicle = g.streets.car("citadine", "#c8463a", r.rails.at(74.0), -PI / 2.0)
+	r.left = 0.0
+	ok(await until(func() -> bool: return r.v > 3.0, 40.0) >= 0.0, "le train part vers une voiture en travers")
+	var slow := await until(func() -> bool: return r.v < 0.3, 12.0)
+	ok(slow >= 0.0 and car.health > 99.0, "il freine et s'arrête avant (à %.1f m)" % (74.0 - r.front()))
+	ok(await until(func() -> bool: return absf(r.rails.project(car.pos2)[1]) > 2.4 or r.pos > 74.0, 40.0) >= 0.0, "puis la pousse hors de la voie")
+	g._remove_vehicle(car)
+	# Et quelqu'un de pressé, trop tard.
+	await until(func() -> bool: return r.v > 7.0, 30.0)
+	car = g.streets.car("citadine", "#c8463a", r.rails.at(r.front() + 3.5), r.rails.dir(r.front() + 3.5).orthogonal().angle())
+	await until(func() -> bool: return r._hit.has(car), 4.0)
+	await ticks(60)
+	ok(car.health < 90.0 and (car.pos2 - r.rails.at(r.front())).length() < 40.0, "trop tard : la voiture est projetée (état %d)" % car.health)
+	g._remove_vehicle(car)
+
+
+func _doze() -> void:
+	var r: Railway = await _gare(Vector2(121.0, -272.4))
+	r.left = 60.0
+	p.pos2 = Vector2(404.0, -664.0)
+	g.camera.snap(p.pos2)
+	r.state = "run"
+	r.stop = 1
+	r.pos = 60.0
+	await ticks(20)
+	ok(_word() == "Attendre le train", "à la halte : « %s », train dans %d s" % [_word(), r.eta(1)])
+	await press("action")
+	await until(func() -> bool: return r.state == "stop" and r.stop == 1, 30.0)
+	ok(r.live and r.stop == 1, "le train entre en gare")
+	p.pos2 = r.door(2, 2.2)
+	await ticks(5)
+	await press("action")
+	ok(await until(func() -> bool: return r.me.get("phase", "") == "ride" and r.state == "run", 40.0) >= 0.0, "à bord, en route vers %s" % r._next_name())
+	await ticks(90)
+	ok(_word().begins_with("Fermer les yeux"), "« %s »" % _word())
+	await press("action")
+	ok(await until(func() -> bool: return r.state == "stop" and r.stop == 2, 30.0) >= 0.0, "il se réveille aux Lavandes")
+	ok(await until(func() -> bool: return r.riders.all(func(x: Dictionary) -> bool: return x.phase != "ride"), 30.0) >= 0.0, "tout le monde descend")
+	await press("action")
+	await until(func() -> bool: return r.me.is_empty(), 5.0)
+	ok(p.pos2.distance_to(Vector2(375, -935)) < 14.0, "sur le quai du plateau")
+
+
+func _scope() -> void:
+	await _gare(Vector2(121.0, -272.4))
+	p.pos2 = Vector2(382.0, -929.0)
+	g.camera.snap(p.pos2)
+	await ticks(20)
+	ok(_word().begins_with("Regarder la ville"), "« %s »" % _word())
+	await press("action")
+	ok(not c.rail.scope.is_empty() and c.rail.pose == "peer", "l'œil à la longue-vue")
+	push(0, 1)
+	await ticks(240)
+	push(0, 0)
+	ok(c.rail.scope.look.y > -760.0 and p.pos2.distance_to(Vector2(382.0, -928.2)) < 0.5, "la vue s'en va sur la ville (%.0f m)" % (c.rail.scope.look.y + 928.0))
+	await press("roll")
+	await ticks(3)
+	ok(c.rail.scope.is_empty() and not p.acting, "il la lâche")

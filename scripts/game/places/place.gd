@@ -69,11 +69,12 @@ func leave() -> void:
 		return
 	live = false
 	pose = ""
-	for n: Npc in people.duplicate():
-		if is_instance_valid(n):
+	# (Certains sont déjà partis d'eux-mêmes : pas de type ici.)
+	for n in people.duplicate():
+		if is_instance_valid(n) and not n.is_queued_for_deletion():
 			g.npcs.remove(n)
 	people.clear()
-	for n: Object in _cups:
+	for n in _cups:
 		if is_instance_valid(_cups[n]):
 			_cups[n].queue_free()
 	_cups.clear()
@@ -183,7 +184,7 @@ func cup(n: Npc, on: bool, model := "gm_flute_0") -> void:
 
 
 func draw(_delta: float) -> void:
-	for n: Npc in _cups:
+	for n in _cups:
 		if is_instance_valid(n) and is_instance_valid(_cups[n]):
 			var c: MeshInstance3D = _cups[n]
 			c.visible = n.model.is_visible_in_tree() and n.seen

@@ -38,7 +38,7 @@ static func between(net: StreetNet, a: String, b: String, tracks: bool) -> Array
 			break
 		for i: int in net.at_node.get(id, []):
 			var st: Dictionary = net.streets[i]
-			if st.kind == "stairs" or st.kind == "alley" or st.kind == "track" and not tracks:
+			if st.kind in ["stairs", "alley", "rail"] or st.kind == "track" and not tracks:
 				continue
 			var to: String = st.b if st.a == id else st.a
 			var d: float = dist[id] + float(st.length)

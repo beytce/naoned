@@ -21,6 +21,8 @@ var net: StreetNet
 var terrain: Terrain
 ## Feux tricolores des grands carrefours.
 var signals: TrafficSignals
+## La voie du petit train (null : pas de train dans cette ville).
+var rail: RailLine
 ## Obstacles : {kind: "rect", x, y, w, h, tag} ou {kind: "circle", x, y, r, tag}.
 var colliders: Array[Dictionary] = []
 ## Points de chemin : id → {id, pos: Vector2, links: Array[String]}.
@@ -49,6 +51,9 @@ func _init(zone_def: Dictionary) -> void:
 	net = zone.get("net", StreetNet.new({}))
 	terrain = zone.get("terrain", Terrain.new({}, null))
 	signals = TrafficSignals.new(zone.get("signals", []))
+	rail = RailLine.of(net, terrain)
+	if rail:
+		signals.gates = rail.gates
 	for d in districts_of(zone):
 		if int(d.get("format", 2 if zone.has("streets") else 1)) == 2 and not d.get("inset", false):
 			_curved.append(Rect2(d.x, d.y, d.w, d.h))
@@ -503,6 +508,13 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_obox(c, 1.4, 0.5, rot, "garden"))
 		"pot":
 			out.append({"kind": "circle", "x": c.x, "y": c.y, "r": 0.22, "tag": "garden"})
+		"belvedere":
+			# Un garde-corps de fer, le long de x.
+			out.append(_obox(c, float(p.size), 0.16, rot, "garden"))
+		"gare":
+			out.append(_obox(c + Vector2(0, 0), 35.4, 9.6, rot, "house"))
+			for k in 9:
+				out.append({"kind": "circle", "x": c.x - 16.4 + k * 4.1, "y": c.y + 7.7, "r": 0.2, "tag": "lamp_post"})
 		"piece":
 			if float(p.get("r", 0.0)) > 0.0:
 				out.append({"kind": "circle", "x": c.x, "y": c.y, "r": float(p.r), "tag": "garden"})

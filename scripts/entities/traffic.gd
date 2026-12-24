@@ -305,6 +305,9 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[
 			sirens.append(w)
 	var i := 0
 	for d in drivers.duplicate():
+		if not is_instance_valid(d.v):
+			drivers.erase(d)
+			continue
 		var v: Vehicle = d.v
 		i += 1
 		if v.wrecked:

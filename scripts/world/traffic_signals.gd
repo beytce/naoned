@@ -17,6 +17,9 @@ var signals: Array = []
 ## Secondes écoulées (le jeu avance le temps).
 var time := 0.0
 var _offsets: Array[float] = []
+## Passages à niveau (RailLine.gates) : ils arrêtent la circulation comme un feu, mais n'en sont pas un (numéros à partir de GATES).
+var gates: Array = []
+const GATES := 10000
 
 
 func _init(defs: Array) -> void:
@@ -31,6 +34,8 @@ func advance(delta: float) -> void:
 
 ## Couleur du feu d'un groupe (0 ou 1) d'un carrefour.
 func light(index: int, group: int) -> Light:
+	if index >= GATES:
+		return Light.RED if gates[index - GATES].closed else Light.GREEN
 	var t := fposmod(time + _offsets[index], CYCLE)
 	# Le groupe 1 a le même programme, décalé d'un demi-cycle.
 	if group == 1:
@@ -48,8 +53,10 @@ func stops_on(lanes: TrafficLanes) -> Array:
 	var out := []
 	for li in lanes.lanes.size():
 		var list := []
-		for si in signals.size():
-			for arm: Dictionary in signals[si].arms:
+		for k in signals.size() + gates.size():
+			var gate := k >= signals.size()
+			var si := GATES + k - signals.size() if gate else k
+			for arm: Dictionary in (gates[k - signals.size()] if gate else signals[k]).arms:
 				var p := Vector2(arm.stop[0], arm.stop[1])
 				var q := lanes.project(li, p)
 				# (L'écart en travers ne suffit pas : au-delà d'un coin, un feu d'un autre carrefour peut être dans l'axe.)

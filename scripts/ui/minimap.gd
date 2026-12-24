@@ -197,6 +197,14 @@ func _draw_curved(view: Rect2) -> void:
 		for st in net.streets:
 			if StreetNet.is_road(st) != road or not _box(st.id, st.points).intersects(view):
 				continue
+			if st.kind == "rail":
+				# La voie ferrée : un trait sombre, des traverses claires.
+				var line := _poly(st.points)
+				draw_polyline(line, Color("#5d5148"), maxf(2.6 * k, 2.2), true)
+				for i in range(3, line.size() - 1, 6):
+					var across := (line[i + 1] - line[i]).normalized().orthogonal() * maxf(2.4 * k, 2.0)
+					draw_line(line[i] - across, line[i] + across, Color("#f1e6cd"), maxf(0.9 * k, 0.9), true)
+				continue
 			var col := STREET if road else (Color("#bfa27a") if st.kind == "stairs" else LANE)
 			draw_polyline(_poly(st.points), col, maxf(float(st.width) * k, 1.6 if road else 0.8), true)
 

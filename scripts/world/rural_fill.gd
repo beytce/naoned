@@ -144,7 +144,7 @@ func _buffer_roads() -> void:
 		for k in range(0, pts.size(), 5):
 			line.append(pts[k])
 		line.append(pts[pts.size() - 1])
-		var margin := 4.4 if st.trees else (1.6 if st.kind == "track" else 2.4)
+		var margin := 4.4 if st.trees else (1.6 if st.kind == "track" else (3.2 if st.kind == "rail" else 2.4))
 		# Par tronçons : de petits contours, découpe rapide.
 		for k in range(0, line.size() - 1, 6):
 			for poly in Geometry2D.offset_polyline(line.slice(k, mini(k + 7, line.size())), float(st.half) + margin, Geometry2D.JOIN_MITER, Geometry2D.END_SQUARE):

@@ -206,7 +206,7 @@ const TALL := {"container": [6.1, 2.5, 2.6], "silo": [7.4, 7.4, 13.5], "big_tank
 	"shed": [2.4, 1.9, 2.8], "hut": [2.3, 2.3, 2.9], "stall": [2.9, 2.0, 3.0], "bus_shelter": [3.2, 1.6, 2.6], "newsstand": [3.2, 3.2, 3.2],
 	"morris": [1.6, 1.6, 3.4], "port_office": [6.4, 2.9, 3.4], "guard_booth": [2.9, 2.3, 3.0], "truck": [7.5, 2.6, 3.4], "logs": [6.2, 3.5, 2.4],
 	"icecream": [1.8, 1.4, 2.6], "lighthouse": [4.4, 4.4, 11.7], "billboard": [6.2, 0.6, 5.0], "hen_house": [2.5, 1.9, 2.2],
-	"sheepfold": [18.4, 7.4, 4.2], "chapel": [7.0, 11.0, 7.0]}
+	"sheepfold": [18.4, 7.4, 4.2], "chapel": [7.0, 11.0, 7.0], "gare": [35.6, 10.4, 12.4]}
 
 
 static func _thing(p: Dictionary) -> String:

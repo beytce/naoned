@@ -360,6 +360,17 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			if f._pace < 0.1:
 				FigureTasks._turn(m.leg_l, 0.2, k)
 				FigureTasks._turn(m.shin_l, -0.32, k)
+		"peer":
+			# L'œil à la longue-vue : penché, un pied en arrière, les deux mains autour ; il la tourne avec tout le buste.
+			var sweep := sin(time * 0.55) * 0.12
+			m.body.rotation.z -= 0.2 * k
+			m.body.rotation.y += sweep * k
+			m.head.rotation.z -= 0.1 * k
+			a.reach(true, Vector3(0.42, 0.72, 0.2), k, Vector3(-0.4, -0.6, 1.0))
+			a.reach(false, Vector3(0.42, 0.72, -0.2), k, Vector3(-0.4, -0.6, -1.0))
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, -0.3, k)
+				FigureTasks._turn(m.leg_r, 0.18, k)
 		"tyre":
 			# Un genou à terre devant la roue : l'embout sur la valve, l'autre main sur le pneu.
 			f._squat(1.12 * k)

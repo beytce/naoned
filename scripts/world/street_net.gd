@@ -6,7 +6,8 @@ extends RefCounted
 ## Ne dépend pas de l'affichage : sert au terrain, aux maisons, à la circulation, à la police, aux passants.
 ##
 ## Genres de rues : "road" (chaussée, voitures), "alley" (ruelle pavée, piétons et voitures du joueur),
-## "stairs" (escalier : piétons), "track" (chemin de terre, étape 23). Une rue a une largeur (chaussée) ;
+## "stairs" (escalier : piétons), "track" (chemin de terre, étape 23),
+## "rail" (la voie du petit train, étape 41 : ni voitures ni passants). Une rue a une largeur (chaussée) ;
 ## les trottoirs sont en plus. « rural » : route de campagne, sans trottoir (un bas-côté à la place).
 
 const SAMPLE := 1.0

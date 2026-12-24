@@ -193,7 +193,7 @@ func _dress() -> void:
 	for n in path.nodes:
 		for i: int in net.at_node.get(n.id, []):
 			var st: Dictionary = net.streets[i]
-			if path.used.has(i) or st.kind == "stairs":
+			if path.used.has(i) or st.kind in ["stairs", "rail"]:
 				continue
 			var out: bool = st.a == n.id
 			var width := StreetNet.half_at(st, 0.0 if out else float(st.length))

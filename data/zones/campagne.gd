@@ -47,12 +47,18 @@ const ZONE := {
 				[974, -760], [952, -850], [972, -960], [955, -1060], [978, -1160], [966, -1304], [1016, -1304]]},
 		],
 		"flats": [
+			# Le remblai du passage à niveau et de la halte de Calisson : la route descend du village sans marche.
+			{"rect": [379, -651, 18, 18], "h": 8.7, "blend": 18},
+			{"rect": [391, -686, 22, 38], "h": 8.2, "blend": 20},
 			{"rect": [436, -612, 92, 74], "h": 6.0, "blend": 14},
 			{"rect": [-206, -884, 62, 46], "blend": 12},
 			{"rect": [-122, -500, 62, 36], "blend": 12},
 			{"rect": [752, -802, 40, 26], "blend": 8},
 			# Le Relais du Soleil, au bord de la nationale (étape 41).
 			{"rect": [370, -324, 62, 37], "h": 1.9, "blend": 7},
+			# La gare de Port-Mirabelle et sa place ; le belvédère des Lavandes, au bout de la crémaillère.
+			{"rect": [92, -303, 84, 60], "h": 3.4, "blend": 12},
+			{"rect": [362, -962, 36, 40], "blend": 10},
 		],
 	},
 
@@ -64,6 +70,8 @@ const ZONE := {
 		"vr_n2": [300, -1096], "vr_ne": [705, -1002], "vr_e": [890, -650], "vr_se": [838, -322], "vr_mid": [510, -292],
 		"vr_fig": [-80, -522], "vr_foot": [222, -552], "vr_mas": [432, -628], "vr_lav": [262, -905],
 		"t_bast": [-176, -834], "t_wood": [-60, -760], "t_moulin": [735, -842], "t_berg": [772, -770],
+		# La Crémaillère de Calisson (étape 41) : ses deux bouts, et le rond-point devant la gare.
+		"cr_bas": [104, -278], "cr_haut": [372, -950], "gare": [152, -256],
 		"t_vigne": [40, -420], "t_figue": [-92, -480], "t_ble": [640, -470], "t_ruche": [90, -940], "t_oliv": [40, -660],
 	},
 
@@ -91,6 +99,12 @@ const ZONE := {
 		{"id": "rte_b", "a": "vr_mas", "b": "vr_mid", "via": [[418, -560], [420, -480], [470, -410], [480, -340]], "width": 6.0, "rural": true, "build": false, "name": "Route des Blés"},
 		{"id": "rte_l1", "a": "v_e", "b": "vr_lav", "via": [[372, -712], [366, -790], [300, -840]], "width": 6.0, "rural": true, "build": false, "name": "Route des Lavandes"},
 		{"id": "rte_l2", "a": "vr_lav", "b": "vr_n2", "via": [[240, -970], [300, -1030]], "width": 6.0, "rural": true, "build": false, "name": "Route des Lavandes"},
+		# La voie ferrée : de la gare de Port-Mirabelle au plateau des lavandes, trois passages à niveau.
+		{"id": "rail1", "a": "cr_bas", "b": "porte_n@0.7018", "via": [[128, -278], [152, -278], [176, -278]], "width": 3.0, "kind": "rail", "rural": true, "build": false, "name": "Crémaillère"},
+		{"id": "rail2", "a": "porte_n@0.7018", "b": "nat10@0.8161", "via": [[222, -279], [244, -286]], "width": 3.0, "kind": "rail", "rural": true, "build": false, "name": "Crémaillère"},
+		{"id": "rail3", "a": "nat10@0.8161", "b": "rte_e1@0.605", "via": [[270, -330], [284, -380], [298, -440], [310, -500], [318, -545], [322, -575], [338, -602], [364, -618]], "width": 3.0, "kind": "rail", "rural": true, "build": false, "name": "Crémaillère"},
+		{"id": "rail4", "a": "rte_e1@0.605", "b": "cr_haut", "via": [[400, -672], [406, -720], [406, -780], [398, -840], [384, -895], [374, -925]], "width": 3.0, "kind": "rail", "rural": true, "build": false, "name": "Crémaillère"},
+		{"id": "av_gare", "a": "porte_n@0.4912", "b": "gare", "via": [[176, -256]], "width": 7.0, "rural": true, "build": false, "name": "Avenue de la Gare"},
 		# Les chemins de terre.
 		{"id": "ch_bast1", "a": "nat4@0.3", "b": "t_bast", "via": [[-250, -850], [-212, -826]], "width": 3.6, "kind": "track", "name": "Allée des Truffières"},
 		{"id": "ch_bast2", "a": "t_bast", "b": "t_wood", "via": [[-130, -812], [-96, -770]], "width": 3.4, "kind": "track", "name": "Chemin du Bois"},
@@ -160,12 +174,18 @@ const ZONE := {
 		{"kind": "farmyard", "poly": [[-124, -500], [-62, -500], [-62, -466], [-124, -466]]},
 		{"kind": "farmyard", "poly": [[752, -802], [790, -802], [790, -776], [752, -776]]},
 		{"kind": "farmyard", "poly": [[726, -858], [744, -858], [746, -838], [726, -838]]},
+		# La gare : la place, le quai du sud, le parvis du bâtiment ; le belvédère et son quai.
+		{"kind": "plaza", "poly": [[98, -271.2], [168, -271.2], [168, -247], [98, -247]]},
+		{"kind": "quay", "poly": [[101, -276.5], [150, -276.5], [150, -271.2], [101, -271.2]]},
+		{"kind": "quay", "poly": [[101, -297.4], [146, -297.4], [146, -279.5], [101, -279.5]]},
+		{"kind": "quay", "poly": [[374.0, -954], [396, -954], [396, -926], [375.6, -926], [374.4, -938]]},
+		{"kind": "quay", "poly": [[392.4, -648.4], [396.2, -646.6], [400.8, -655.4], [405.6, -669.4], [409.6, -677.0], [402.6, -677.0], [401.2, -671.4], [397.4, -659.6]]},
 		# Le Relais du Soleil : la piste, ses deux entrées sur la nationale, une bande d'herbe entre elles.
 		{"kind": "forecourt", "poly": [[371, -322], [431, -322], [431, -282.4], [420.5, -281.6], [420.5, -286.6], [383.5, -286.6], [383.5, -283.4], [371, -285.2]]},
 	],
 
 	# Rien ne pousse ici : on doit voir la piste derrière la route.
-	"open": [[368, -325, 65, 45]],
+	"open": [[368, -325, 65, 45], [88, -302, 90, 62], [394, -692, 26, 48], [356, -966, 46, 48]],
 
 	"interiors": [
 		{
@@ -252,6 +272,41 @@ const ZONE := {
 		{"type": "borie", "x": 150, "y": -905, "rot": 90},
 		{"type": "borie", "x": 10, "y": -640, "rot": 200},
 		{"type": "borie", "x": 468, "y": -860, "rot": 20},
+		# ——— La gare de Port-Mirabelle (étape 41) : le bâtiment et son horloge, derrière la voie ; la place, devant.
+		{"type": "gare", "x": 122, "y": -291.5},
+		{"type": "piece", "model": "rw_buffer_0", "x": 103.4, "y": -278, "r": 0.9},
+		{"type": "piece", "model": "rw_name_0", "x": 143.4, "y": -281.6, "r": 0.4},
+		{"type": "piece", "model": "rw_luggage_0", "x": 109.6, "y": -282.4, "rot": -12, "r": 0.8},
+		{"type": "piece", "model": "rw_luggage_0", "x": 135.4, "y": -282.2, "rot": 8, "r": 0.8},
+		{"type": "lamp", "x": 104.4, "y": -271.9}, {"type": "lamp", "x": 117.0, "y": -271.9}, {"type": "lamp", "x": 131.6, "y": -271.9}, {"type": "lamp", "x": 146.6, "y": -271.9},
+		{"type": "bench", "x": 110.8, "y": -271.9, "rot": 180}, {"type": "bench", "x": 124.4, "y": -271.9, "rot": 180}, {"type": "bench", "x": 139.4, "y": -271.9, "rot": 180},
+		{"type": "palm", "x": 106, "y": -263.4, "size": 1.2}, {"type": "palm", "x": 118, "y": -263.4, "size": 1.3}, {"type": "palm", "x": 130, "y": -263.4, "size": 1.25}, {"type": "palm", "x": 142, "y": -263.4, "size": 1.2},
+		{"type": "flowerbed", "x": 106, "y": -263.4, "size": 1.3, "color": "#e0a040"}, {"type": "flowerbed", "x": 118, "y": -263.4, "size": 1.3, "color": "#c4566a"},
+		{"type": "flowerbed", "x": 130, "y": -263.4, "size": 1.3, "color": "#e0a040"}, {"type": "flowerbed", "x": 142, "y": -263.4, "size": 1.3, "color": "#c4566a"},
+		{"type": "bench", "x": 112, "y": -262.6, "rot": 0}, {"type": "bench", "x": 124, "y": -262.6, "rot": 0}, {"type": "bench", "x": 136, "y": -262.6, "rot": 0},
+		{"type": "newsstand", "x": 103.6, "y": -252.6, "rot": 0}, {"type": "morris", "x": 112.6, "y": -251.4, "rot": 0},
+		{"type": "lamp", "x": 100.6, "y": -258.6}, {"type": "lamp", "x": 124, "y": -255.0}, {"type": "lamp", "x": 146.6, "y": -262.6}, {"type": "lamp", "x": 166.6, "y": -262.4}, {"type": "lamp", "x": 166.6, "y": -249.2},
+		{"type": "hedge", "x": 106, "y": -247.8, "size": 7.0}, {"type": "hedge", "x": 118, "y": -247.8, "size": 7.0}, {"type": "hedge", "x": 142, "y": -247.8, "size": 7.0}, {"type": "hedge", "x": 158, "y": -247.8, "size": 7.0},
+		{"type": "tree", "x": 95, "y": -268, "species": "tree_plane", "size": 1.3}, {"type": "tree", "x": 94.6, "y": -254, "species": "tree_plane", "size": 1.4},
+		{"type": "tree", "x": 98, "y": -300.5, "species": "tree_plane", "size": 1.5}, {"type": "tree", "x": 150, "y": -298, "species": "tree_plane", "size": 1.5},
+		{"type": "zone_marks", "x": 156.4, "y": -267.4, "w": 2.6, "h": 5.4, "color": "#fff1d6"}, {"type": "zone_marks", "x": 160.2, "y": -267.4, "w": 2.6, "h": 5.4, "color": "#fff1d6"}, {"type": "zone_marks", "x": 164.0, "y": -267.4, "w": 2.6, "h": 5.4, "color": "#fff1d6"},
+		# ——— La halte de Calisson, juste après le passage à niveau.
+		{"type": "piece", "model": "rw_halt_0", "x": 406.2, "y": -675.0, "r": 0.0, "color": "#f3e2bd"},
+		{"type": "piece", "model": "rw_name_1", "x": 407.4, "y": -664.8, "rot": 0, "r": 0.35},
+		{"type": "lamp", "x": 397.6, "y": -648.2}, {"type": "lamp", "x": 404.6, "y": -662.4},
+		{"type": "flowerbed", "x": 410.6, "y": -671.0, "size": 1.0, "color": "#c4566a"},
+		{"type": "tree", "x": 412.6, "y": -680.6, "species": "tree_plane", "size": 1.3}, {"type": "tree", "x": 412.0, "y": -656.0, "species": "tree_olive", "size": 1.2},
+		# ——— Le terminus des Lavandes : le quai, l'abri, et le belvédère au-dessus de la ville.
+		{"type": "piece", "model": "rw_buffer_0", "x": 372.0, "y": -950.4, "rot": 88, "r": 0.9},
+		{"type": "piece", "model": "rw_halt_0", "x": 379.4, "y": -951.6, "r": 0.0, "color": "#f3e2bd"},
+		{"type": "piece", "model": "rw_name_2", "x": 387.6, "y": -952.8, "rot": 0, "r": 0.35},
+		{"type": "piece", "model": "rw_luggage_0", "x": 377.2, "y": -944.4, "rot": 80, "r": 0.8},
+		{"type": "belvedere", "x": 387.0, "y": -926.4, "size": 18.0},
+		{"type": "piece", "model": "rw_viewer_0", "x": 382.0, "y": -927.6, "r": 0.3}, {"type": "piece", "model": "rw_viewer_0", "x": 390.0, "y": -927.6, "r": 0.3},
+		{"type": "bench", "x": 386.0, "y": -931.2, "rot": 0}, {"type": "bench", "x": 392.6, "y": -931.2, "rot": 0},
+		{"type": "flowerbed", "x": 394.4, "y": -936.6, "size": 1.2, "color": "#8f6fc0"}, {"type": "flowerbed", "x": 394.4, "y": -944.6, "size": 1.2, "color": "#8f6fc0"}, {"type": "flowerbed", "x": 392.0, "y": -951.6, "size": 1.2, "color": "#8f6fc0"},
+		{"type": "lamp", "x": 377.4, "y": -928.4}, {"type": "lamp", "x": 386.0, "y": -939.8}, {"type": "lamp", "x": 395.2, "y": -929.0},
+		{"type": "tree", "x": 389.6, "y": -943.0, "species": "tree_pine", "size": 1.4}, {"type": "tree", "x": 399.4, "y": -950.0, "species": "tree_pine", "size": 1.5}, {"type": "tree", "x": 366.0, "y": -957.0, "species": "tree_olive", "size": 1.3},
 		# ——— Bornes, calvaires et panneaux de la nationale.
 		{"type": "signpost", "x": 214.6, "y": -322, "rot": 0, "text": "Calisson-le-Haut"},
 		{"type": "signpost", "x": -278, "y": -536, "rot": 0, "text": "Domaine de la Figue"},
@@ -291,7 +346,9 @@ const ZONE := {
 		{"type": "signpost", "x": -259, "y": -402, "rot": 0, "text": "Port-Mirabelle"},
 	],
 
-	"walk_nodes": {}, "walk_links": [],
+	# La place de la gare : on y tourne, on s'y assoit, on attend le train.
+	"walk_nodes": {"gr_1": [108, -273.6], "gr_2": [120, -273.6], "gr_3": [134, -273.6], "gr_4": [148, -273.2], "gr_5": [149.6, -266.6], "gr_6": [130, -258.4], "gr_7": [112, -257.4], "gr_8": [101.6, -267.2], "gr_9": [124, -267.4], "gr_10": [149.6, -258.6], "gr_11": [103, -257.2]},
+	"walk_links": ["gr_1 gr_2", "gr_2 gr_3", "gr_3 gr_4", "gr_4 gr_5", "gr_5 gr_10", "gr_10 gr_6", "gr_6 gr_7", "gr_7 gr_11", "gr_11 gr_8", "gr_8 gr_1", "gr_9 gr_2", "gr_9 gr_5", "gr_9 gr_8"],
 	"npc_count": 0,
 
 	# Le fermier du Mas des Tournesols : du travail honnête (data/farm.gd).

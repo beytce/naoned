@@ -8,6 +8,8 @@ extends RefCounted
 
 ## Un passage piéton plus près que ça d'une nouvelle jonction disparaît (le carrefour a les siens).
 const CROSSING_AWAY := 4.0
+## Les quartiers sont dessinés au tiers, la campagne en mètres (data/city.gd).
+const SCALE := 3.0
 
 
 ## Les quartiers (dictionnaires de data/zones/, déjà dupliqués), modifiés sur place. others : ce qui suit
@@ -16,9 +18,12 @@ static func apply(zones: Array, others := []) -> void:
 	var nodes := {}
 	var streets := {}
 	var owner := {}
+	# Vrai : ce carrefour est dessiné en mètres ; faux : au tiers (une route de campagne peut partir d'un quartier).
+	var real := {}
 	for z: Dictionary in zones:
 		for id: String in z.get("street_nodes", {}):
 			nodes[id] = Vector2(z.street_nodes[id][0], z.street_nodes[id][1])
+			real[id] = z.get("metres", false)
 		for st: Dictionary in z.get("streets", []):
 			streets[st.id] = st
 			owner[st.id] = z
@@ -45,13 +50,16 @@ static func apply(zones: Array, others := []) -> void:
 			var st: Dictionary = streets[id]
 			if lines.has(id) or not nodes.has(st.a) or not nodes.has(st.b):
 				continue
-			var ctrl: Array[Vector2] = [nodes[st.a]]
+			var metres: bool = owner[id].get("metres", false)
+			var place := func(node: String) -> Vector2: return nodes[node] * (1.0 if real[node] == metres else (SCALE if metres else 1.0 / SCALE))
+			var ctrl: Array[Vector2] = [place.call(st.a)]
 			for v in st.get("via", []):
 				ctrl.append(Vector2(v[0], v[1]))
-			ctrl.append(nodes[st.b])
+			ctrl.append(place.call(st.b))
 			lines[id] = StreetNet._resample(StreetNet._spline(ctrl, next.get(id, {}).get("before"), next.get(id, {}).get("after")), 0.25)
 			for key: String in cuts.get(id, {}):
 				nodes[key] = _at(lines[id], cuts[id][key])
+				real[key] = metres
 				owner[id].street_nodes[key] = [snappedf(nodes[key].x, 0.01), snappedf(nodes[key].y, 0.01)]
 			progress = true
 	assert(lines.size() == streets.size(), "Jonctions en boucle : une rue n'a pas pu être placée")

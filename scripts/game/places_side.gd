@@ -8,6 +8,7 @@ var p: Player
 var palace: Palace
 var club: Nightclub
 var fuel: FuelStop
+var rail: Railway
 var list: Array = []
 var _hooked := false
 
@@ -18,7 +19,8 @@ func _init(game: Node) -> void:
 	palace = Palace.new(self)
 	club = Nightclub.new(self)
 	fuel = FuelStop.new(self)
-	list = [palace, club, fuel]
+	rail = Railway.new(self)
+	list = [palace, club, fuel, rail]
 
 
 func mesh(model: String, paint := {}) -> Mesh:
@@ -72,6 +74,8 @@ func playing() -> Object:
 func focus() -> Vector2:
 	if palace.play:
 		return palace.play.rig.c
+	if not rail.scope.is_empty():
+		return rail.scope.look
 	return p.pos2 if club.dance else Vector2.INF
 
 
@@ -105,10 +109,12 @@ func sights() -> Array:
 ## Une balle passe, une explosion souffle : les pompes de la station n'aiment ni l'une ni l'autre.
 func strike(traces: Array) -> void:
 	fuel.bullets(traces)
+	rail.bullets(traces)
 
 
 func blast(at: Vector2, radius: float, by_player: bool) -> void:
 	fuel.blast(at, radius, by_player)
+	rail.blast(at, radius, by_player)
 
 
 func reset() -> void:

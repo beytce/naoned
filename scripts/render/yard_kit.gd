@@ -114,6 +114,11 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 			for k in 3:
 				var o := Vector2((k - 1) * 1.45, 0).rotated(-ry)
 				PlantKit.place(kit, "recycling_0", at + Vector3(o.x, 0, o.y), ry, Vector3.ONE, 1.0, {"paint": Color(["#3f8f57", "#e2b93a", "#3f6fa0"][k])})
+		"belvedere":
+			for k in int(float(p.size) / 2.0):
+				PlantKit.place(kit, "rw_fence_0", at + Vector3((k + 0.5) * 2.0 - float(p.size) / 2.0, 0, 0).rotated(Vector3.UP, ry), ry)
+		"gare":
+			PlantKit.place(kit, "rw_station_0", at, ry, Vector3.ONE, 1.0, {}, true)
 		"piece":
 			# Objet d'une scène composée (data/compositions.gd) ; sans modèle : on s'y cogne, c'est tout (ce qui bouge est
 			# dessiné ailleurs).
