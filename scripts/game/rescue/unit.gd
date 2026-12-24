@@ -161,7 +161,18 @@ func _drive(delta: float) -> void:
 		# Bouchon ou route coupée : personne ne viendra.
 		abort("")
 		return
+	if kind in ["convoy", "medic"] and left < 24.0:
+		# Il se range le long du trottoir : on peut encore passer à côté.
+		pilot.aside = lerpf(1.3, _curb(), clampf(1.0 - (left - short) / 18.0, 0.0, 1.0))
 	v.ai_controls = pilot.think(delta, v, _others())
+
+
+## Écart à l'axe de la rue quand on est rangé contre le trottoir de droite.
+func _curb() -> float:
+	var n: Dictionary = g.world.net.nearest(v.pos2)
+	if n.is_empty():
+		return 1.3
+	return clampf(g.world.net.half_at(g.world.net.streets[n.street], n.s) - float(v.spec.width) / 2.0 - 0.3, 1.3, 4.5)
 
 
 ## Ce que le conducteur doit éviter.

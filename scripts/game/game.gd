@@ -39,6 +39,7 @@ var streets: StreetSide
 var strangers: StrangersSide
 var races: RaceSide
 var rescue: RescueSide
+var coups: CoupSide
 var halls: HallSide
 var _radio_plate: RadioPlate
 var viewfinder: Viewfinder
@@ -239,6 +240,7 @@ func _ready() -> void:
 	strangers = StrangersSide.new(self)
 	races = RaceSide.new(self)
 	rescue = RescueSide.new(self)
+	coups = CoupSide.new(self)
 	halls = HallSide.new(self)
 	_radio_plate = RadioPlate.new(rescue.radio)
 	viewfinder = Viewfinder.new(self)
@@ -595,6 +597,8 @@ func _debug_command(args: Array) -> void:
 			# Commande d'essai : « rescue fire » (la voiture la plus proche prend feu), « medic » (le passant le plus proche
 			# tombe), « tow » (épave froide), « film » (quelqu'un filme le joueur), « radio 2 » (station), « off ».
 			rescue.trial(parts[1], parts[2] if parts.size() > 2 else "")
+		"coup":
+			coups.trial(parts[1], parts[2] if parts.size() > 2 else "")
 		"race":
 			# Commande d'essai : « race port » (la course), « race port desk » (y aller), « race rally », « race duel », « race off ».
 			if parts[1] == "off":
@@ -1132,6 +1136,7 @@ func _physics(delta: float) -> void:
 	strangers.physics(delta)
 	races.physics(delta)
 	rescue.physics(delta)
+	coups.physics(delta)
 	halls.physics(delta)
 	viewfinder.step(delta)
 	_vehicle_damage()
@@ -1418,6 +1423,7 @@ func _attack() -> void:
 	streets.strike(player.pos2, player.facing)
 	strangers.strike(player.pos2, player.facing)
 	rescue.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [], id)
+	coups.strike(player.pos2, res.traces if w.kind == "gun" else [])
 	if w.kind != "melee":
 		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 			_heist_event(e)
@@ -1697,6 +1703,7 @@ func _driveby_input() -> void:
 		effects.puff(t[1])
 		street.shot(t[0], t[1])
 	rescue.strike(from, aim, res.traces, id)
+	coups.strike(from, res.traces)
 	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
 	police.crime("gunfire", car.pos2)
 	for h in res.hits:
@@ -2044,6 +2051,7 @@ func _wake_at(spot: Dictionary) -> void:
 	strangers.reset()
 	races.reset()
 	rescue.reset()
+	coups.reset()
 	halls.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
@@ -2750,6 +2758,8 @@ func _update_minimap() -> void:
 		"races": races.marks(),
 		"cams": rescue.cams.marks(),
 		"rescue": rescue.marks(),
+		"convoy": coups.convoy.marks(),
+		"atms": coups.tow.marks(),
 		"rivals": races.rivals(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
@@ -3423,6 +3433,9 @@ func _context() -> Array:
 	ours = streets.context()
 	if not ours.is_empty():
 		return ours
+	ours = coups.context()
+	if not ours.is_empty():
+		return ours
 	ours = rescue.context()
 	if not ours.is_empty():
 		return ours
@@ -3498,6 +3511,8 @@ func _do_action() -> void:
 	if farm_side.action():
 		return
 	if streets.action():
+		return
+	if coups.action():
 		return
 	if rescue.action():
 		return
@@ -3960,6 +3975,7 @@ func _process(delta: float) -> void:
 	strangers.draw(delta)
 	races.draw(delta)
 	rescue.draw(delta)
+	coups.draw(delta)
 	halls.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
@@ -4188,6 +4204,8 @@ func _process(delta: float) -> void:
 		hud.set_status(hs[0], hs[1])
 	elif not farm_side.status().is_empty():
 		hud.set_status(farm_side.status()[0], farm_side.status()[1])
+	elif coups.status() != "":
+		hud.set_status(coups.status())
 	elif strangers.status() != "":
 		hud.set_status(strangers.status())
 	elif streets.status() != "":
@@ -4535,6 +4553,7 @@ func snapshot() -> Dictionary:
 		"strangers": strangers.to_save(),
 		"races": races.to_save(),
 		"radio": rescue.radio.to_save(),
+		"coups": coups.to_save(),
 	}
 
 
@@ -4592,6 +4611,7 @@ func _apply_save(s: Dictionary) -> void:
 	strangers.from_save(s.get("strangers", {}))
 	races.from_save(s.get("races", {}))
 	rescue.radio.from_save(s.get("radio", {}))
+	coups.from_save(s.get("coups", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

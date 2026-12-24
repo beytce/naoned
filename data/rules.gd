@@ -53,6 +53,9 @@ const CRIMES := {
 	"poaching": {"points": 25, "range": 14.0, "name": "Vol de truffes"},
 	# Étape 17 : les casses.
 	"burglary": {"points": 30, "range": 12.0, "name": "Effraction"},
+	# Étape 41 : le distributeur arraché (2 étoiles), le fourgon blindé (3).
+	"atm": {"points": 55, "range": 20.0, "name": "Vol d'un distributeur"},
+	"convoy": {"points": 115, "range": 24.0, "name": "Attaque du fourgon blindé"},
 	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},
 	"bank_heist": {"points": 110, "range": 18.0, "name": "Braquage d'une banque"},
 	# Étape 38 : du plus petit coup (2 étoiles) au plus gros (5).

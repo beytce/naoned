@@ -294,6 +294,9 @@ func _draw() -> void:
 	for r: Vector2 in state.get("rescue", []):
 		draw_circle(_pt(r), 5.4, Color(C.INK, 0.8))
 		draw_circle(_pt(r), 4.0, Color("#5aa7e8") if int(_t * 4.0) % 2 == 0 else Color("#e8574a"))
+	# Le fourgon blindé, quand on connaît sa tournée ; les distributeurs du coin.
+	for r: Vector2 in state.get("convoy", []):
+		_badge(_pt(r), "€", Color("#c9d5a0"), 7.5 + sin(_t * 4.0) * 0.8)
 	# Une rencontre qui attend (étape 41).
 	if state.get("ask", Vector2.INF) != Vector2.INF:
 		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)

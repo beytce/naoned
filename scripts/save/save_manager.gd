@@ -108,7 +108,24 @@ static func parse(text: String) -> Dictionary:
 		"street": _street(data.get("street")),
 		"strangers": _strangers(data.get("strangers")),
 		"races": _races(data.get("races")),
+		"coups": _coups(data.get("coups")),
 	}
+
+
+## Nouveaux coups (étape 41) : distributeurs arrachés (secondes avant le suivant), fourgon, gains.
+static func _coups(raw) -> Dictionary:
+	var out := {"atm": {}, "convoy": {"wait": 0.0, "known": false}, "gains": {}}
+	if not raw is Dictionary:
+		return out
+	for key in ["atm", "gains"]:
+		if raw.get(key) is Dictionary:
+			for id in raw[key]:
+				if id is String and (raw[key][id] is float or raw[key][id] is int):
+					out[key][id] = clampi(int(raw[key][id]), 0, 99999999 if key == "gains" else 6000)
+	if raw.get("convoy") is Dictionary:
+		var w = raw.convoy.get("wait", 0.0)
+		out.convoy = {"wait": clampf(float(w), 0.0, 6000.0) if w is float or w is int else 0.0, "known": raw.convoy.get("known") == true}
+	return out
 
 
 static func _street(raw) -> Dictionary:

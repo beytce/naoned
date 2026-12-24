@@ -42,9 +42,8 @@ func pull(delta: float, slack := 0.0) -> void:
 	var rear := load.pos2 - axis * half * 0.62
 	var way := h - rear
 	way = way.normalized() if way.length() > 0.2 else axis
-	load.pos2 = h - way * (half - 0.1)
-	load.heading = way.angle() if end > 0.0 else (-way).angle()
-	load.speed = 0.0
+	# (La position d'un véhicule se pose avec place : pos2 ne fait que la lire.)
+	load.place(h - way * (half - 0.1), way.angle() if end > 0.0 else (-way).angle())
 	load.velocity = Vector3.ZERO
 	up = move_toward(up, 1.0 if slack <= 0.05 else 0.0, delta * 0.9)
 	load.hoist = up * end

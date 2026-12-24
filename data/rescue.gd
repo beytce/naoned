@@ -7,6 +7,8 @@ const UNITS := {
 	"fire": {"style": "pompiers", "label": "le fourgon des pompiers", "names": ["Pompier", "Pompière"], "short": 9.5, "call": 2.5, "cruise": 15.0, "siren": "fire"},
 	"medic": {"style": "ambulance", "label": "l'ambulance", "names": ["Ambulancier", "Ambulancière"], "short": 5.5, "call": 3.0, "cruise": 15.5, "siren": "medic"},
 	"tow": {"style": "depanneuse", "label": "la dépanneuse", "names": ["Dépanneur"], "short": 0.6, "call": 9.0, "cruise": 10.0, "siren": ""},
+	# Le fourgon blindé et ses convoyeurs (lot D) : même conduite, autre métier (scripts/game/coups/convoy.gd).
+	"convoy": {"style": "blinde", "label": "le fourgon blindé", "names": ["Convoyeur", "Convoyeuse"], "short": 1.0, "call": 0.0, "cruise": 9.0, "siren": ""},
 }
 const LOOKS := {
 	"fire": [
@@ -22,11 +24,17 @@ const LOOKS := {
 	"tow": [
 		{"skin": "#cf9a73", "shirt": "#c9bca2", "coat": "#3f6e62", "pants": "#3f6e62", "hair": "#5a4030", "hair_style": "cap", "cap": "#c98a2e", "outfit": "overalls", "footwear": "boot", "shoes": "#2b2420",
 			"head": "d", "eyes": "sethalf", "brows": "setbushy", "mouth": "set", "beard": "moustache", "body": "b", "scale": 1.03, "role": ""}],
+	"convoy": [
+		{"skin": "#c98f68", "shirt": "#8d8a76", "coat": "#34423a", "pants": "#262f2b", "hair": "#2a211d", "hair_style": "police", "cap": "#34423a", "outfit": "vest", "footwear": "boot", "shoes": "#17181a",
+			"head": "d", "eyes": "set", "brows": "setbushy", "mouth": "setgrim", "beard": "short", "body": "b", "scale": 1.05, "role": "vigile"},
+		{"skin": "#e2b08a", "shirt": "#8d8a76", "coat": "#34423a", "pants": "#262f2b", "hair": "#6a3f28", "hair_style": "police", "cap": "#34423a", "outfit": "vest", "footwear": "boot", "shoes": "#17181a",
+			"head": "a", "eyes": "set", "brows": "set", "mouth": "set", "body": "f", "lips": "#a4584c", "scale": 1.0, "role": "vigile"}],
 }
 const SAY := {
 	"fire_out": ["Tuyau !", "On déroule !", "Reculez, reculez !"], "fire_done": ["Feu éteint.", "C'est bon, on remballe.", "Un de moins."],
 	"medic_out": ["Laissez-nous passer !", "Poussez-vous, s'il vous plaît !"], "medic_care": ["Il respire. On l'emmène.", "Restez avec moi.", "Pouls faible. Civière !"], "medic_done": ["On y va !", "Direction le Dispensaire !"],
 	"tow_out": ["Ah, quand même.", "Encore une carcasse…", "Celle-là, elle a vécu."], "tow_done": ["Allez, à la casse.", "C'est accroché."],
+	"convoy_out": ["La recette. Deux minutes.", "Je garde les portes.", "On fait vite."],
 	"stolen": ["Hé ! Mon camion !", "Au voleur ! C'est un véhicule de secours !"], "gawk": ["Vous avez vu ça ?", "Oh là là…", "Ça va faire des vues.", "Reculez, ça brûle !", "Quelqu'un a appelé les secours ?"],
 }
 ## Les secours ne viennent que si c'est près du joueur (m), et si une rue passe à moins de tant de mètres.
