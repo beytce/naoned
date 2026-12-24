@@ -38,7 +38,7 @@ func refill(vehicles: Array, player_pos: Vector2, initial := false) -> void:
 		taken[v.id] = true
 	for st in stations:
 		var center := Vector2(st.x, st.y)
-		if not initial and center.distance_to(player_pos) < VEHICLES.REFILL_AWAY:
+		if not initial and (center.distance_to(player_pos) < VEHICLES.REFILL_AWAY or ViewFrame.shows(center)):
 			continue
 		var style: String = st.kind
 		for s in slots(st):

@@ -1901,6 +1901,22 @@ func _test_street_life() -> void:
 	var taken: Vehicle = vehicles[0]
 	parked.release(taken)
 	check(taken.kind == "extra" and parked.emptied.size() == 1, "une voiture garée prise devient une voiture ordinaire")
+	# Une place qui se libère sous ses yeux reste vide ; hors de l'écran, elle se regarnit.
+	var gap: int = parked.cars.keys()[0]
+	var gone: Vehicle = parked.cars[gap]
+	parked.cars.erase(gap)
+	remove.call(gone)
+	var was := ViewFrame.seen
+	var home := Vector2(parked.slots[gap][0], parked.slots[gap][1])
+	ViewFrame.seen = func(q: Vector2) -> bool: return q.distance_to(home) < 3.0
+	for k in 40:
+		parked.update(0.6, here, vehicles)
+	var held := not parked.cars.has(gap)
+	ViewFrame.seen = func(_q: Vector2) -> bool: return false
+	for k in 40:
+		parked.update(0.6, here, vehicles)
+	ViewFrame.seen = was
+	check(held and parked.cars.has(gap), "rien ne se gare d'un coup sous les yeux du joueur")
 	parked.update(0.0, here + Vector2(5000, 0), vehicles, true)
 	await process_frame
 	check(parked.cars.is_empty() and vehicles.size() == 1, "loin, les voitures garées disparaissent (sauf celle qu'on a prise)")

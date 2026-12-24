@@ -33,7 +33,10 @@ var _spawn: Callable
 var _remove: Callable
 var _grid := {}
 var _t := 0.0
+## Où était le joueur au dernier passage : un bond (bus, train, réveil) garnit tout de suite son nouveau quartier.
+var _was := Vector2.INF
 const CELL := 32.0
+const LEAP := 45.0
 
 
 ## spawn(def) -> Vehicle, remove(Vehicle).
@@ -73,13 +76,23 @@ func release(v: Vehicle) -> void:
 			return
 
 
+## La place est-elle à l'écran, voiture comprise ? Rien ne vient s'y garer d'un coup sous les yeux du joueur.
+static func in_view(p: Vector2) -> bool:
+	for d: Vector2 in [Vector2.ZERO, Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+		if ViewFrame.shows(p + d):
+			return true
+	return false
+
+
 ## À appeler régulièrement : garnit les places proches, retire les voitures lointaines.
 ## vehicles : toutes les voitures (une place où quelque chose est déjà garé reste libre).
 func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) -> void:
+	force = force or _was.distance_to(player_pos) > LEAP
 	_t -= delta
 	if _t > 0.0 and not force:
 		return
 	_t = 0.5
+	_was = player_pos
 	# Loin : on retire (une voiture poussée loin de sa place devient ordinaire).
 	for i in cars.keys():
 		var v = cars[i]
@@ -117,7 +130,7 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 			if (o as Vehicle).pos2.distance_squared_to(p) < (9.0 if slots[i].size() < 4 else 2.0):
 				free = false
 				break
-		if not free:
+		if not free or not force and in_view(p):
 			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i * 31 + 5
