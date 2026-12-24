@@ -55,7 +55,7 @@ var occupied := false:
 			return
 		occupied = on
 		if on and CarPhysics.fits(self):
-			sim = CarPhysics.new(self)
+			sim = BikePhysics.new(self) if two_wheels else CarPhysics.new(self)
 		elif sim:
 			# Il descend en pleine glissade : elle finit sa course toute seule.
 			push = sim.vel - forward * speed
@@ -224,9 +224,13 @@ var wrecked: bool:
 var burning: bool:
 	get: return fire >= 0.0 and not burnt
 
-## Vélo ou trottinette.
+## Vélo, trottinette, scooter ou moto.
 var two_wheels: bool:
 	get: return spec.get("two_wheels", false)
+
+## Scooter ou moto : il a un moteur, une vraie conduite (BikePhysics), et son pilote porte un casque.
+var motorbike: bool:
+	get: return two_wheels and spec.get("motor", false)
 
 ## Couchée sur le flanc ou sur le toit : elle ne roule plus.
 var overturned: bool:
@@ -626,7 +630,8 @@ func drive(delta: float, controls: Dictionary) -> void:
 		var drag := 2.5 + absf(speed) * 0.08
 		speed -= signf(speed) * minf(absf(speed), drag * delta)
 	if handbrake:
-		speed -= signf(speed) * minf(absf(speed), (9.0 if driven else 30.0) * delta)
+		# (Un deux-roues couché glisse sur le flanc avant de s'arrêter.)
+		speed -= signf(speed) * minf(absf(speed), (9.0 if driven or fallen else 30.0) * delta)
 	if absf(roll) > 0.3:
 		# Sur deux roues ou couchée : elle frotte et s'arrête.
 		speed -= signf(speed) * minf(absf(speed), 14.0 * delta)
@@ -685,6 +690,8 @@ func _fade(delta: float) -> void:
 
 ## Une autre voiture la pousse de dv (m/s), touchée au point at (carte).
 func shove(dv: Vector2, at: Vector2) -> void:
+	if two_wheels and (occupied or not driver.is_empty()) and dv.length() > THROWN_BY:
+		thrown = maxf(thrown, dv.length() + 1.0)
 	if sim:
 		sim.shove(dv, at)
 	elif not on_rails:
@@ -745,6 +752,10 @@ func _bounce() -> void:
 				other.shove(-n * strength * 0.8 * m / (m + HANDLING.mass_of(other.style)), at)
 
 
+## Deux-roues à moteur : choc (m/s) qui jette le pilote à terre, de face, de côté, ou poussé par une voiture.
+const THROWN_FACE := 9.0
+const THROWN_SIDE := 14.0
+const THROWN_BY := 4.5
 ## Usure de la voiture du joueur dans un choc (part de l'usure ordinaire).
 const WEAR := 0.6
 
@@ -755,7 +766,13 @@ func _bounce_sim(n: Vector2, at: Vector2, other: Vehicle) -> void:
 	var om := HANDLING.mass_of(other.style) if other else 0.0
 	if other and other.on_rails:
 		om = 0.0
+	var before := sim.vel
 	var strength := sim.bump(n, at, other.motion if other else Vector2.ZERO, om)
+	if two_wheels:
+		# De face, on passe par-dessus le guidon ; un mur frotté de côté ne fait que pousser.
+		var head_on := absf(n.dot(forward))
+		if strength > lerpf(THROWN_SIDE, THROWN_FACE, smoothstep(0.25, 0.8, head_on)):
+			thrown = maxf(strength, before.length() * 0.7)
 	if strength > 2.0:
 		impact = minf(1.0, strength / 12.0)
 	# On dérape pour le plaisir : un mur touché en glissant ne doit pas ruiner la partie.

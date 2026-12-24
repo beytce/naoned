@@ -16,6 +16,7 @@ const DISTRICT_LAYERS := {
 	"port": {"port": 0.8, "docks": 1.0},
 	"biscuit": {"industry": 0.9, "city": 0.45},
 	"plage": {"beach": 1.0, "city": 0.3},
+	"calanques": {"beach": 0.9, "birds": 0.5},
 	"pralines": {"birds": 1.0, "city": 0.35},
 	"campagne": {"cicadas": 1.0, "birds": 0.45},
 	"plaine": {"cicadas": 0.7, "birds": 0.6},
@@ -243,6 +244,12 @@ static func engine_of(style: String) -> String:
 			return "engine_tractor"
 		"cabriolet", "police", "fleche":
 			return "engine_sport"
+		"libellule":
+			return "engine_scooter"
+		"rascasse", "chevrette":
+			return "engine_moto"
+		"dorade":
+			return "engine_jet"
 		"velo":
 			return "bike_freewheel"
 		"trottinette", "chariot":
@@ -285,8 +292,8 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 	var s := absf(v.speed)
 	var max_s: float = float(v.spec.max_speed)
 	var throttle := clampf(v.accel / maxf(float(v.spec.accel), 1.0), 0.0, 1.0)
-	if v.two_wheels:
-		# Deux-roues : le son vient de la vitesse ; à l'arrêt, plus rien.
+	if v.two_wheels and not v.motorbike:
+		# Deux-roues sans moteur : le son vient de la vitesse ; à l'arrêt, plus rien.
 		var k := clampf(s / max_s, 0.0, 1.0)
 		_engine.pitch_scale = 0.7 + 0.8 * k
 		_engine.volume_db = -80.0 if k < 0.04 else lerpf(-26.0, -12.0, k)
@@ -301,7 +308,7 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 			if _cough < 0.0:
 				vol -= 14.0
 		_engine.volume_db = vol
-	var skid := SkidMarks.marking(v) != "" and not v.two_wheels
+	var skid := SkidMarks.marking(v) != "" and (not v.two_wheels or v.motorbike)
 	var skid_db := -10.0
 	if v.sim:
 		skid = _car_sound(v, delta) > 0.12
@@ -311,9 +318,14 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 		_skid.play()
 	elif _skid.volume_db <= -55.0 and _skid.playing:
 		_skid.stop()
-	var hiss := wet * clampf(s / 15.0, 0.0, 1.0)
+	var jet: bool = v.spec.get("jet", false)
+	if jet != _jet:
+		# Le jet-ski : l'eau crachée derrière lui, à la place du chuintement des pneus.
+		_jet = jet
+		_hiss.stream = _stream("water_jet" if jet else "tire_wet", true)
+	var hiss := smoothstep(1.0, 16.0, s) * (1.0 if (v as Boat).hop <= 0.05 else 0.1) if jet else wet * clampf(s / 15.0, 0.0, 1.0)
 	if hiss > 0.03:
-		_hiss.volume_db = -22.0 + linear_to_db(hiss)
+		_hiss.volume_db = (-13.0 if jet else -22.0) + linear_to_db(hiss)
 		if not _hiss.playing:
 			_hiss.play()
 	elif _hiss.playing:
@@ -321,6 +333,7 @@ func _own_vehicle(delta: float, v: Vehicle) -> void:
 
 
 var _skid_db := -12.0
+var _jet := false
 var _gravel: AudioStreamPlayer
 var _scrape: AudioStreamPlayer
 var _gear := 1
@@ -378,7 +391,7 @@ func _car_sound(v: Vehicle, delta: float) -> float:
 func _near_vehicles(player: Player, vehicles: Array[Vehicle]) -> void:
 	var list: Array = []
 	for v: Vehicle in vehicles:
-		if v == player.vehicle or v.wrecked or v.burnt or v.two_wheels:
+		if v == player.vehicle or v.wrecked or v.burnt or (v.two_wheels and not v.motorbike):
 			continue
 		if v.driver.is_empty() and not v.occupied:
 			continue

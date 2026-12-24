@@ -30,6 +30,8 @@ var rider: Vehicle
 ## La contrebande (Smuggling) et de quoi faire venir la camionnette d'une mission, réglés par le jeu.
 var smuggling: Smuggling
 var add_van: Callable
+## Monte un dépannage (CoupSide.start_tow) : reçoit la place de Toinette, renvoie le boulot.
+var tow: Callable
 ## Essais : sorte de boulot voulue, si le contact la propose.
 var wish := ""
 
@@ -96,10 +98,12 @@ func talk(id: String, from: Vector2, spawn_debtor: Callable) -> Dictionary:
 			job = smuggling.start_job(kind.trim_prefix("smuggle_"), add_van)
 		"plough", "bales", "market":
 			job = farm.start(kind)
+		"tow":
+			job = tow.call(from)
 	if job.is_empty():
 		return {"line": c.rest, "job": {}}
 	job.contact = id
-	if not kind in ["pallets", "containers", "smuggle_van", "smuggle_boat"] + FARM_KINDS:
+	if not kind in ["pallets", "containers", "smuggle_van", "smuggle_boat"] + ["tow"] + FARM_KINDS:
 		job.pay = int(snappedf(float(job.pay) * float(c.get("pay_bonus", 1.0)), 10.0))
 	active = job
 	return {"line": job.offer, "job": job}
@@ -117,6 +121,8 @@ func possible(kind: String) -> bool:
 		"plough", "bales", "market":
 			# Les marchands du Carillon remballent à 19 h.
 			return farm != null and farm.exists() and (kind != "market" or hour < 18.0)
+		"tow":
+			return tow.is_valid()
 	return true
 
 
@@ -179,6 +185,13 @@ func crates_delivered(count: int) -> Dictionary:
 		return {}
 	active.pay = int(active.pay) * count + (int(Farm.DATA.MARKET.bonus) if count >= int(Farm.DATA.MARKET.crates) else 0)
 	return _pay()
+
+
+## Dépannage : la voiture est à l'atelier, payé d'un coup. boss : ce que dit Toinette.
+func tow_done(boss: Array) -> Dictionary:
+	var e := _pay()
+	e.boss = boss
+	return e
 
 
 func farm_failed(reason: String) -> Dictionary:
@@ -281,7 +294,7 @@ func target() -> Vector2:
 			return n.pos2 if is_instance_valid(n) else Vector2.INF
 		"pallets":
 			return _pallet_target()
-		"smuggle":
+		"smuggle", "tow":
 			return active.get("goal", Vector2.INF)
 		"plough", "bales", "market":
 			return farm.target(active.kind, rider, rider.pos2 if rider else active.from)

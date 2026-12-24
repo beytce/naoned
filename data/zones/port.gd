@@ -236,6 +236,12 @@ const ZONE := {
 			{"id": "bt_douane", "style": "douane", "x": 794.6, "y": 165, "heading": 90, "color": "#33455f", "color2": "#e8e4d8", "customs": true},
 			{"id": "bt_quais", "style": "vedette", "x": 336, "y": 140.9, "heading": 0, "color": "#a8523c", "color2": "#e9dfc8"},
 			{"id": "bt_plage", "style": "vedette", "x": -111.1, "y": 256, "heading": 90, "color": "#e8e4d8", "color2": "#c4566a"},
+			# Jet-skis de location (étape 41) : à la jetée de la plage et au ponton du Cabanon.
+			{"id": "bt_jet1", "style": "dorade", "x": -128.4, "y": 243.4, "heading": 90, "color": "#e5673f", "rent": 15},
+			{"id": "bt_jet2", "style": "dorade", "x": -128.4, "y": 247.6, "heading": 90, "color": "#f0b93c", "rent": 15},
+			{"id": "bt_jet3", "style": "dorade", "x": -128.4, "y": 251.8, "heading": 90, "color": "#2f9aa6", "rent": 15},
+			{"id": "bt_jet4", "style": "dorade", "x": -371.0, "y": 171.5, "heading": 90, "color": "#2f9aa6", "rent": 15},
+			{"id": "bt_jet5", "style": "dorade", "x": -371.0, "y": 175.6, "heading": 90, "color": "#e5673f", "rent": 15},
 		],
 
 		"rentals": [

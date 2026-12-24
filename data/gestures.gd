@@ -244,6 +244,12 @@ const CRANE_EASE := 0.16
 ## Deux-roues : pied à terre sous cette vitesse (m/s), le temps de le poser (s) ; en relever un qui est couché (s).
 const FOOT_DOWN := 0.5
 const FOOT_TIME := 0.22
+## Casque de deux-roues (étape 41) : l'enfiler, le reposer (s) ; part des dégâts d'une chute qui passe quand même.
+const LID_ON := 0.46
+const LID_OFF := 0.42
+const LID_SAVES := 0.55
+## Roue arrière annoncée à partir de tant de mètres.
+const WHEELIE_TOLD := 12.0
 const RAISE := 0.4
 ## Moteur au ralenti : tremblement de la caisse (m).
 const IDLE_SHAKE := 0.004

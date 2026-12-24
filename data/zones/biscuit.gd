@@ -111,6 +111,11 @@ const ZONE := {
 	],
 
 	"jobs": {
+		# Toinette, au téléphone du dépannage, devant la Carrosserie (étape 41).
+		"contacts": [
+			{"id": "toinette", "on": "gaufrettes2", "at": 0.478, "offset": 5.2, "facing": 90, "name": "Toinette",
+				"look": {"skin": "#c68c62", "shirt": "#d9a441", "pants": "#4a5a78", "hair": "#2d2430", "hair_style": "bun", "outfit": "overalls", "scale": 1.0}},
+		],
 		"drops": [
 			{"name": "devant la biscuiterie", "on": "gaufrettes1", "at": 0.75, "offset": 4.4},
 			{"name": "au terrain de basket", "x": 55, "y": -46},
@@ -146,15 +151,15 @@ const ZONE := {
 	"vehicles": [
 		{"id": "biscuit_van", "name": "la camionnette de la biscuiterie", "x": 33.5, "y": -45.8, "heading": 0, "color": "#f3dca2", "style": "camionnette"},
 		# Étape 41 : la dépanneuse de la carrosserie.
-		{"id": "depanneuse_biscuit", "name": "la dépanneuse", "on": "fours", "at": 0.3, "offset": 3.0, "color": "#b9543f", "style": "depanneuse"},
+		{"id": "depanneuse_biscuit", "name": "la dépanneuse", "on": "gaufrettes2", "at": 0.5225, "offset": 5.7, "turn": -90, "color": "#b9543f", "style": "depanneuse"},
 	],
 
 	# Des utilitaires et des pick-up : c'est un quartier qui travaille.
 	"traffic": {"loops": [
 		{"nodes": ["s1", "s2", "e1", "m", "w1"], "cars": 3,
-			"mix": {"mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+			"mix": {"libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
 		{"nodes": ["w1", "m", "e1", "n_e", "n_c", "n_w"], "cars": 3,
-			"mix": {"mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+			"mix": {"libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
 	]},
 
 	"rentals": [

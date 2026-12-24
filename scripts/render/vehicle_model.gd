@@ -7,6 +7,8 @@ extends Node3D
 const RIG_DATA := preload("res://assets/models/vehicles_rig.gd")
 ## Véhicules de service (étape 41) : pompiers, ambulance, dépanneuse, fourgon blindé.
 const RIG_SERVICE := preload("res://assets/models/service_rig.gd")
+## Deux-roues à moteur et jet-ski (tools/blender/riders.py).
+const RIG_RIDERS := preload("res://assets/models/riders_rig.gd")
 const VEHICLES := preload("res://data/vehicles.gd")
 const CAR_SHADER := preload("res://scripts/render/car.gdshader")
 const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
@@ -103,6 +105,8 @@ const BOATS := {
 	"douane": {"model": "customs_boat_0", "seat": Vector3(-2.46, 1.0, 0.0), "helm": true, "hold": [Vector3(-3.42, 1.5, -0.4), Vector3(-3.42, 1.5, 0.4), Vector3(-4.05, 1.5, -0.4), Vector3(-4.05, 1.5, 0.4), Vector3(-3.42, 1.94, 0.0), Vector3(-4.05, 1.94, 0.0)]},
 	"chalutier": {"model": "trawler_0", "seat": Vector3(-0.46, 0.96, -0.45), "helm": true, "hold": []},
 	"remorqueur": {"model": "tug_0", "seat": Vector3(-3.06, 1.26, 0), "helm": true, "hold": []},
+	# Jet-ski (étape 41) : une carrosserie de riders.py ; on l'enfourche.
+	"dorade": {"rig": "car_dorade", "seat": Vector3.ZERO, "hold": []},
 }
 ## Les mains sur la roue : devant lui et au-dessus de ses pieds (m).
 const HELM := Vector2(0.46, 1.16)
@@ -126,16 +130,24 @@ static func _kit_mesh(model: String, paint: Dictionary) -> Mesh:
 
 ## Couleurs du bateau (données du port).
 func set_boat(def: Dictionary) -> void:
+	if _boat.has("rig"):
+		return
 	_hull.mesh = _kit_mesh(_boat.model, {"paint": Color(def.color), "paint2": Color(def.get("color2", "#e6e0d0"))})
 
 
 func _build_boat(style: String) -> void:
 	_boat = BOATS[style]
-	_hull = MeshInstance3D.new()
-	_hull.lod_bias = 0.6
-	_hull.material_override = boat_material
-	body.add_child(_hull)
 	var spec := preload("res://data/vehicles.gd").spec(style)
+	if _boat.has("rig"):
+		_rig = rig_of(_boat.rig)
+		var s: float = float(spec.length) / float(_rig.length)
+		scale = Vector3(s, s, float(spec.width) / float(_rig.width))
+		_model(_boat.rig, body, _color)
+	else:
+		_hull = MeshInstance3D.new()
+		_hull.lod_bias = 0.6
+		_hull.material_override = boat_material
+		body.add_child(_hull)
 	_wake = _foam(130, 3.4, 0.75 if spec.length > 12.0 else 0.5)
 	_wake.position = Vector3(-spec.length / 2.0, 0.03, 0)
 	_wake.emission_box_extents = Vector3(0.3, 0.0, spec.width * 0.4)
@@ -221,6 +233,54 @@ func _sync_boat(v: Vehicle, delta: float) -> void:
 	sync_cargo(v.cargo)
 
 
+## Le jet-ski : le nez se lève quand il accélère, il se couche dans les virages, tape sur les vagues, décolle et retombe
+## dans une gerbe ; le pilote se penche avec lui, debout sur ses jambes dès que ça secoue.
+func _sync_jet(b: Boat, delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var t := Time.get_ticks_msec() / 1000.0 + float(b.get_instance_id() % 97)
+	var fast := clampf(absf(b.speed) / float(b.spec.max_speed), 0.0, 1.0)
+	var flying := b.hop > 0.05
+	var pitch: float = 0.13 * smoothstep(0.05, 0.35, fast) - 0.06 * smoothstep(0.5, 1.0, fast) + clampf(b.accel * 0.014, -0.1, 0.12) + sin(t * 2.3) * 0.015
+	if flying:
+		pitch = clampf(b.hop_v * 0.075, -0.35, 0.45)
+	else:
+		# Les vaguelettes : il tape, de plus en plus vite.
+		pitch += sin(t * (5.0 + 9.0 * fast)) * 0.045 * smoothstep(0.2, 0.7, fast)
+	var roll: float = 0.62 * tanh(b.lateral / 16.0) + sin(t * 1.1) * 0.03 * (1.0 - fast)
+	var y := sin(t * 1.3) * 0.05 + 0.13 * fast + b.hop
+	if b.sinking >= 0.0:
+		var k := clampf(b.sinking / Boat.SINK_TIME, 0.0, 1.0)
+		y -= k * k * 3.2
+		pitch += k * 0.7
+		roll += k * 0.4
+	visible = not b.sunk
+	if b.land_count != _lands:
+		_lands = b.land_count
+		_heave_v -= minf(b.land_force, 8.0) * 0.4
+		_nod_v -= 0.9
+	_susp_v += (-_susp * 24.0 - _susp_v * 3.0) * dt
+	_susp += _susp_v * dt
+	_heave_v += (-_heave * 60.0 - _heave_v * 6.0) * dt
+	_heave = clampf(_heave + _heave_v * dt, -0.45, 0.3)
+	_nod_v += ((pitch - _nod) * 55.0 - _nod_v * 9.0) * dt
+	_nod += _nod_v * dt
+	_bank_v += ((roll - _bank) * 70.0 - _bank_v * 12.0) * dt
+	_bank += _bank_v * dt
+	body.position.y = (y if flying else lerpf(body.position.y - _heave, y, minf(1.0, delta * 9.0))) + _heave
+	body.rotation = Vector3(_bank + _susp.y * 0.5, 0.0, _nod + _susp.x * 0.5)
+	_wake.emitting = absf(b.speed) > 1.5 and b.sinking < 1.0 and not flying
+	_spray.emitting = absf(b.speed) > 5.0 and b.sinking < 0.0 and not flying
+	_smoke.emitting = b.health < Vehicle.SMOKE_AT and b.sinking < 0.0
+	if _driver:
+		_bar = lerpf(_bar, -b.steer * 0.42, 1.0 - exp(-12.0 * delta))
+		_driver.bar = _bar
+		_driver.side_lean = clampf(_bank * 0.4, -0.26, 0.26)
+		_driver.tucked_low = 0.25 * fast
+		_tall = lerpf(_tall, 1.0 if flying or fast > 0.75 else 0.0, 1.0 - exp(-8.0 * delta))
+		_driver.stand_tall = _tall
+		_driver.animate(0.0, delta)
+
+
 ## Caisses visibles à bord (bateaux) ou dans la benne (pick-up).
 func sync_cargo(cargo: Array) -> void:
 	if cargo.size() == _cargo_shown:
@@ -274,6 +334,17 @@ func _init(color: Color, style := "citadine") -> void:
 	var s: float = spec.length / float(_rig.length)
 	scale = Vector3(s, s, spec.width / float(_rig.width))
 	_rigged(model, color)
+	if RIG_RIDERS.RIG.has(model):
+		_fork = Node3D.new()
+		_fork.position = Vector3(_rig.fork[0], _rig.fork[1], 0)
+		body.add_child(_fork)
+		_model("fork_" + style, _fork, color)
+		_prop = Node3D.new()
+		_prop.position = _vec(_rig.prop)
+		body.add_child(_prop)
+		_model("prop_" + style, _prop, color)
+		_rack = Node3D.new()
+		body.add_child(_rack)
 	_make_wheels(color)
 	if _rig.has("crank"):
 		_crank = Node3D.new()
@@ -365,7 +436,7 @@ static func is_car(style: String) -> bool:
 
 ## Nom du modèle Blender d'un style (data/vehicles.gd).
 static func rig_of(model: String) -> Dictionary:
-	return RIG_DATA.RIG.get(model, RIG_SERVICE.RIG.get(model, {}))
+	return RIG_DATA.RIG.get(model, RIG_SERVICE.RIG.get(model, RIG_RIDERS.RIG.get(model, {})))
 
 
 static func model_of(style: String) -> String:
@@ -644,16 +715,21 @@ func _make_wheels(color: Color) -> void:
 		for side in ([0.0] if two else [-1.0, 1.0]):
 			var holder := Node3D.new()
 			holder.position = Vector3(w[0] if front else w[1], w[3], side * float(w[2] if front or w.size() < 5 else w[4]))
-			(body if two else self as Node3D).add_child(holder)
+			var on: Node3D = body if two else self as Node3D
+			if front and _fork:
+				# La roue avant tourne avec la fourche.
+				on = _fork
+				holder.position -= _fork.position
+			on.add_child(holder)
 			var turn := Node3D.new()
 			turn.rotation.y = PI if side > 0 else 0.0
 			holder.add_child(turn)
-			var mi: MeshInstance3D = _model("wheel_" + String(_rig.wheel), turn, color)[0]
+			var mi: MeshInstance3D = _model("wheel_" + String(_rig.wheel if front else _rig.get("wheel2", _rig.wheel)), turn, color)[0]
 			mi.set_meta("way", 1.0 if side > 0 else -1.0)
 			wheels.append(mi)
 			holder.set_meta("base", holder.position)
 			_wheel_holders.append(holder)
-			if front:
+			if front and _fork == null:
 				front_wheels.append(holder)
 
 
@@ -839,6 +915,12 @@ func _tuck(figure: CharacterModel) -> void:
 
 ## Met une figurine à la place du conducteur (repère de la caisse) : taille, place, mains et pieds.
 func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
+	if _boat.has("rig"):
+		var fit := CharacterModel.SCALE * float(look.get("scale", 1.0)) / scale.x
+		_driver.scale = Vector3(fit, fit, fit * scale.x / scale.z)
+		_driver.position = _vec(_rig.seat) - Vector3(0, CharacterModel.HIP.y * fit, 0)
+		_driver.astride = _straddling(_driver.position, fit)
+		return
 	if not _boat.is_empty():
 		_driver.position = _boat.seat
 		_driver.driving = _style == "vedette"
@@ -859,6 +941,9 @@ func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 	_driver.riding = _style == "velo"
 	_driver.scooting = _style == "trottinette"
 	_driver.position = seat - Vector3(0, CharacterModel.HIP.y * size, 0) if _style != "trottinette" else seat
+	if _rig.has("pegs"):
+		_driver.astride = _straddling(_driver.position, size)
+		return
 	if not two:
 		_driver.position += _clear(_driver.transform * Vector3(0, CharacterModel.HEAD_Y + 0.02, 0), SKULL * size)
 	if two:
@@ -867,6 +952,15 @@ func place_in_seat(_driver: CharacterModel, look: Dictionary) -> void:
 		if _rig.has("crank"):
 			_driver.pedals = (Vector2(_rig.crank[0], _rig.crank[1]) - feet) / size
 			_driver.crank_r = float(_rig.crank[2]) / size
+
+
+## Où vont les mains et les pieds sur un deux-roues à moteur ou un jet-ski, depuis les pieds de la figurine, à son échelle.
+func _straddling(feet: Vector3, size: float) -> Dictionary:
+	var f: Array = _rig.get("fork", [_rig.grip[0], _rig.grip[1], 0.0])
+	return {"grip": (Vector3(_rig.grip[0], _rig.grip[1], _rig.grip[2]) - Vector3(feet.x, feet.y, 0)) / size,
+		"peg": (Vector3(_rig.pegs[0], _rig.pegs[1], _rig.pegs[2]) - Vector3(feet.x, feet.y, 0)) / size,
+		"pivot": (Vector3(f[0], f[1], 0) - Vector3(feet.x, feet.y, 0)) / size, "axis": Vector3(-sin(float(f[2])), cos(float(f[2])), 0),
+		"lean": float(_rig.get("lean", 0.2)), "knees": 0.12 if _style == "libellule" else 0.6}
 
 
 ## Le crâne ne touche ni le pare-brise ni la vitre : de combien reculer ou se pousser.
@@ -882,6 +976,11 @@ func _clear(at: Vector3, r: float) -> Vector3:
 
 
 ## Où s'assoit un conducteur, dans le monde (échelle comprise) : le geste de monter y mène (Gestures).
+## Où se pose le casque (monde), à l'échelle d'une tête.
+func rack_transform() -> Transform3D:
+	return _rack.global_transform
+
+
 func seat_transform(look: Dictionary) -> Transform3D:
 	var probe := CharacterModel.new(look)
 	place_in_seat(probe, look)
@@ -995,6 +1094,10 @@ func _sync_service(v: Vehicle) -> void:
 
 func sync(v: Vehicle, delta: float) -> void:
 	if not _boat.is_empty():
+		if _boat.has("rig"):
+			_sync_jet(v as Boat, delta)
+			set_ghost(v.occupied)
+			return
 		if _driver:
 			_driver.animate(0.0, delta)
 		_sync_boat(v, delta)
@@ -1032,9 +1135,12 @@ func sync(v: Vehicle, delta: float) -> void:
 			_turns[i % 4] = _spin
 	# Roulis et tangage façon jouet ; un deux-roues penche dans les virages (sur sa béquille à l'arrêt).
 	var roll := -v.steer * minf(1.0, absf(v.speed) / 10.0) * 0.12
-	if v.two_wheels:
+	if _prop:
+		_sync_bike(v, delta)
+	elif v.two_wheels:
 		var ridden := v.occupied or not v.driver.is_empty()
-		roll = -v.steer * minf(1.0, absf(v.speed) / 4.0) * 0.35 if ridden else 0.12
+		# (Vers l'intérieur du virage.)
+		roll = v.steer * minf(1.0, absf(v.speed) / 4.0) * 0.35 if ridden else 0.12
 		# À l'arrêt, il penche de son côté et pose un pied (étape 40).
 		if _driver:
 			_foot = move_toward(_foot, 1.0 if absf(v.speed) < GESTURES.FOOT_DOWN and not v.fallen else 0.0, delta / GESTURES.FOOT_TIME)
@@ -1057,13 +1163,16 @@ func sync(v: Vehicle, delta: float) -> void:
 	elif _driver and _driver.driving and v.sim:
 		_driver.steer = lerpf(_driver.steer, v.steer, 1.0 - exp(-14.0 * delta))
 		_driver.animate(0.0, delta)
-	if v.two_wheels:
+	if _prop:
+		pass
+	elif v.two_wheels:
 		body.rotation.x = roll if _fall > 0.0 else lerpf(body.rotation.x, roll, minf(1.0, delta * 8.0))
 	else:
 		_suspension(v, delta)
-	# La circulation triche (la caisse tourne sur ses roues) ; la voiture du joueur glisse pour de bon.
-	body.rotation.y = 0.0 if v.sim else v.slip
-	body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed)) + _fall * _fall * 0.16
+	if _prop == null:
+		# La circulation triche (la caisse tourne sur ses roues) ; la voiture du joueur glisse pour de bon.
+		body.rotation.y = 0.0 if v.sim else v.slip
+		body.position.y = sin(Time.get_ticks_msec() / 90.0) * 0.012 * minf(1.0, absf(v.speed)) + _fall * _fall * 0.16
 	# Abîmée : elle fume ; en panne : fumée sombre, peinture ternie, carrosserie affaissée.
 	_smoke.emitting = v.health < Vehicle.SMOKE_AT
 	if v.wrecked and not _wreck_shown:
@@ -1212,10 +1321,114 @@ var _puff_t := 0.0
 var _starts := 0.0
 
 
+# ———————————————————————— Scooters et motos (étape 41) ————————————————————————
+
+var _fork: Node3D
+## Béquille : 0 dépliée … 1 repliée le long du cadre.
+var _prop: Node3D
+var _kicked := 0.0
+## Le casque posé sur le porte-bagages : sa couleur, et s'il y est (RideSide l'enlève et l'y remet).
+const LID_COLORS := ["#c94f3a", "#2f6f86", "#e6dcc4", "#33363d", "#d9a13b", "#5d8a5a", "#8d3f55"]
+var _rack: Node3D
+var lid_color := Color("#c94f3a")
+var has_rack_lid := true
+## Penché (rad, + à droite) et sa vitesse ; tangage (rad, + nez en l'air) et sa vitesse ; guidon ; crispation du pilote.
+var _bank := 0.0
+var _bank_v := 0.0
+var _nod := 0.0
+var _nod_v := 0.0
+var _bar := 0.0
+var _tall := 0.0
+## Inclinaison la plus forte (rad), et angle où elle repose une fois couchée.
+const BANK_MAX := 0.86
+const LAID := 1.2
+
+
+## Un deux-roues à moteur : il penche selon la force du virage (plus il va vite, plus il se couche), plonge au freinage,
+## se cabre, garde le nez sur sa trajectoire en l'air ; le guidon et la roue tournent ensemble, le pilote suit.
+func _sync_bike(v: Vehicle, delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	if _rack.get_child_count() == 0:
+		lid_color = Color(LID_COLORS[absi(hash(v.id)) % LID_COLORS.size()])
+		_rack.add_child(CharacterModel.loose_lid(lid_color))
+		_rack.scale = Vector3(1.0 / scale.x, 1.0 / scale.y, 1.0 / scale.z) * CharacterModel.SCALE
+		_rack.position = Vector3(_rig.lid[0], float(_rig.lid[1]) + 0.13 * CharacterModel.SCALE / scale.y, 0)
+	_rack.visible = has_rack_lid
+	var ridden := v.occupied or not v.driver.is_empty()
+	var bike := v.sim as BikePhysics
+	var fast := absf(v.speed)
+	var side := 1.0 if hash(v.id) % 2 == 0 else -1.0
+	# À l'arrêt et sur sa béquille, il penche à gauche ; un pied au sol quand on attend.
+	_foot = move_toward(_foot, 1.0 if _driver and fast < GESTURES.FOOT_DOWN and not v.fallen and not (bike and (bike.air > 0.05 or bike.rear_up > 0.08)) else 0.0, delta / GESTURES.FOOT_TIME)
+	var foot := smoothstep(0.0, 1.0, _foot)
+	var want := -float(_rig.get("stand", 0.15))
+	if ridden:
+		want = BANK_MAX * tanh(v.lateral / 15.0) * smoothstep(0.5, 4.0, fast) - 0.09 * foot
+		if bike and bike.air > 0.05:
+			want = _bank * 0.9
+	# Ressort vif : elle bascule d'un appui à l'autre, avec un rien d'élan.
+	_bank_v += ((want - _bank) * 130.0 - _bank_v * 17.0) * dt
+	_bank += _bank_v * dt
+	var pitch := clampf(v.accel * 0.0052, -0.11, 0.07) if ridden else 0.0
+	if bike:
+		pitch += bike.nose - bike.stoppie
+		if bike.land_count != _lands:
+			_lands = bike.land_count
+			_heave_v -= minf(bike.land_force, 8.0) * 0.36
+			_nod_v += randf_range(-0.4, 0.4)
+		if DriveFx.DIRT.has(bike.surface) and bike.air < 0.05:
+			var rough := minf(1.0, fast / 12.0)
+			_nod_v += randf_range(-1.0, 1.0) * rough * 0.16
+			_heave_v += randf_range(-1.0, 1.0) * rough * 0.14
+	if v.impact > _last_impact + 0.2:
+		_nod_v -= v.impact * 2.2
+	_last_impact = v.impact
+	_nod_v += ((pitch - _nod) * 150.0 - _nod_v * 15.0) * dt
+	_nod += _nod_v * dt
+	_heave_v += (-_heave * 150.0 - _heave_v * 11.0) * dt
+	_heave = clampf(_heave + _heave_v * dt, -0.12, 0.16)
+	_fall = minf(1.0, _fall + delta * (1.6 + _fall * 5.0)) if v.fallen and not lifted else maxf(0.0, _fall - delta * 3.0)
+	var roll := _bank
+	if _fall > 0.0:
+		var bounce := sin(clampf((_fall - 0.85) / 0.15, 0.0, 1.0) * PI) * 0.06 if v.fallen and not lifted else 0.0
+		roll = lerpf(roll, side * (LAID - bounce), _fall * _fall)
+	var up := _nod + (bike.rear_up if bike else 0.0)
+	# Cabré, tout tourne autour du point où la roue arrière touche le sol ; sur la roue avant, autour de l'autre.
+	var px := float(_rig.wheels[1] if up >= 0.0 else _rig.wheels[0])
+	body.rotation = Vector3(roll, 0.0, up)
+	body.position = Vector3(px * (1.0 - cos(up)), -px * sin(up) * cos(roll) + _heave + _fall * _fall * 0.1 + 0.05 * absf(sin(roll)) * (1.0 - _fall), -px * sin(up) * sin(roll))
+	if v.wrecked:
+		body.position.y -= 0.03
+	# Au pas, le guidon tourne beaucoup ; lancé, à peine : c'est le corps qui fait tourner.
+	var steer_to := -v.steer * lerpf(0.62, 0.1, smoothstep(2.0, 12.0, fast)) if ridden else (0.38 if not v.fallen else 0.5 * side)
+	_bar = lerpf(_bar, steer_to, 1.0 - exp(-12.0 * delta))
+	var axis := Vector3(-sin(float(_rig.fork[2])), cos(float(_rig.fork[2])), 0)
+	_fork.basis = Basis(axis, _bar)
+	_kicked = move_toward(_kicked, 1.0 if ridden or v.fallen else 0.0, delta * 4.0)
+	_prop.rotation.z = -1.25 * smoothstep(0.0, 1.0, _kicked)
+	if _driver == null:
+		return
+	_driver.foot_down = _foot
+	# Le sol, vu de ses pieds (la machine penche de son côté : il touche plus tôt).
+	_driver.foot_floor = (-_driver.position.y + 0.02) / _driver.scale.y
+	_driver.bar = _bar
+	_driver.side_lean = clampf(_bank * 0.28, -0.24, 0.24) * (1.0 - foot)
+	_driver.tucked_low = smoothstep(14.0, 27.0, fast) * (0.35 if _style == "libellule" else 1.0) * (1.0 - smoothstep(0.1, 0.4, bike.rear_up if bike else 0.0))
+	var shaky := bike != null and (bike.air > 0.12 or DriveFx.DIRT.has(bike.surface) and fast > 4.0)
+	_tall = lerpf(_tall, 1.0 if shaky and _style != "libellule" else 0.0, 1.0 - exp(-9.0 * delta))
+	_driver.stand_tall = _tall
+	_driver.animate(0.0, delta)
+
+
+## Où le pot souffle, et de quel côté le flanc frotte par terre (monde).
+func exhaust_point() -> Vector3:
+	return body.global_transform * _vec(_rig.exhaust) if _rig.has("exhaust") else tail()[0]
+
+
 ## Moteur au ralenti (étape 40) : la caisse tremble un peu, le pot fume doucement ; il tousse plus fort au démarrage.
 ## Les électriques ne tremblent pas.
 func _idle(v: Vehicle, delta: float) -> void:
-	if not (v.occupied or not v.driver.is_empty()) or v.two_wheels or v.wrecked or v.spec.get("electric", false):
+	if not (v.occupied or not v.driver.is_empty()) or (v.two_wheels and not v.motorbike) or v.wrecked or v.spec.get("electric", false):
 		_starts = 0.0
 		return
 	var slow := 1.0 - smoothstep(0.3, 3.0, absf(v.speed))
@@ -1237,6 +1450,8 @@ func _idle(v: Vehicle, delta: float) -> void:
 ## [bout du pot d'échappement, vers l'arrière], dans le monde.
 func tail() -> Array:
 	var back := -body.global_basis.x.normalized()
+	if _rig.has("exhaust"):
+		return [exhaust_point(), back]
 	return [body.global_transform * Vector3(-float(_rig.length) * 0.5, 0.26, float(_rig.width) * 0.27), back]
 
 

@@ -10,15 +10,18 @@ const VEHICLES := preload("res://data/vehicles.gd")
 const NEAR := 85.0
 const FAR := 120.0
 ## Au plus (les plus proches d'abord).
-const MAX_CARS := 40
+const MAX_CARS := 44
 ## Part des places occupées.
 const FILL := 0.68
 ## Teintes courantes (blanc, gris, noir, bleus, rouge, beige, vert).
 const COLORS := ["#f2f2ee", "#f2f2ee", "#b8bcc0", "#8a8f94", "#2a2c30", "#2a2c30", "#2f3f5f", "#9a2a2a",
 	"#d8cdb4", "#4f6f8f", "#3f5f4a", "#6a6f78"]
 const MIX := {"mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "fleche": 1, "citadine": 4, "puce": 3, "garrigue": 3, "cigale": 2, "berline": 3, "comtesse": 1, "camionnette": 1, "pickup": 1}
+## Le long des bordures : scooters surtout, quelques motos (étape 41).
+const BIKES := {"libellule": 6, "rascasse": 2, "chevrette": 2}
+const BIKE_COLORS := ["#c4473a", "#6f9a8a", "#e2c777", "#4f6f96", "#efe6d4", "#33404f", "#d9853b", "#7d9a55"]
 
-## [[x, y, cap en degrés], …]
+## [[x, y, cap en degrés], …] ; un quatrième terme : une place de deux-roues, sur le trottoir.
 var slots: Array = []
 ## indice de place → Vehicle
 var cars := {}
@@ -111,14 +114,15 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 		var p := Vector2(slots[i][0], slots[i][1])
 		var free := true
 		for o in vehicles:
-			if (o as Vehicle).pos2.distance_squared_to(p) < 9.0:
+			if (o as Vehicle).pos2.distance_squared_to(p) < (9.0 if slots[i].size() < 4 else 2.0):
 				free = false
 				break
 		if not free:
 			continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = i * 31 + 5
-		var style := VEHICLES.pick(MIX, rng)
-		cars[i] = _spawn.call({"id": "g%d" % i, "kind": "parked", "style": style,
-			"color": COLORS[rng.randi() % COLORS.size()], "x": p.x, "y": p.y, "heading": float(slots[i][2])})
+		var bike: bool = slots[i].size() > 3
+		var paint: Array = BIKE_COLORS if bike else COLORS
+		cars[i] = _spawn.call({"id": "g%d" % i, "kind": "parked", "style": VEHICLES.pick(BIKES if bike else MIX, rng),
+			"color": paint[rng.randi() % paint.size()], "x": p.x, "y": p.y, "heading": float(slots[i][2])})
 		made = true

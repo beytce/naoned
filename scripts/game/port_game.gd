@@ -101,7 +101,9 @@ func context() -> Array:
 		return [c.label, c.text]
 	var b := near_boat()
 	if b:
-		return ["Monter", "Monter à bord " + _of(b)]
+		if b.rent > 0 and not b.paid:
+			return ["Louer", "Louer %s (%d €)" % [b.label, b.rent]]
+		return ["Monter", ("Monter sur " + b.label) if b.spec.get("jet", false) else "Monter à bord " + _of(b)]
 	var i := _near_gangway()
 	if i >= 0:
 		return ["À bord", "Monter à bord du %s" % port.harbor.ships[i].def.name]
@@ -149,6 +151,13 @@ func action() -> bool:
 		return true
 	var b := near_boat()
 	if b:
+		if b.rent > 0 and not b.paid:
+			if not p.can_pay(b.rent):
+				g.hud.toast("Il te faut %d € pour %s." % [b.rent, b.label])
+				return true
+			p.pay(b.rent)
+			b.paid = true
+			g.sound.play("buy")
 		if b == smuggling.cutter and not b.has_meta("stolen"):
 			b.set_meta("stolen", true)
 			g.police.crime("steal_police", b.pos2)

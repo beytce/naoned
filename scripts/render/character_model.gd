@@ -26,7 +26,7 @@ const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth
 	"steel": "#aeb3ba", "tape": "#d9b03c", "line2": "#2b2620", "pearl": "#f0e6d6", "green": "#3f7a4c", "lamp": "#ffe9b0", "dark": "#2c2631"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
 const HAIR_ALIAS := {"short": "crop"}
-const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet", "commando", "customs"]
+const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet", "commando", "customs", "lid"]
 const TORSOS := ["tee", "shirt", "hoodie", "jacket", "coat", "suit", "dress", "overalls", "apron", "uniform", "vest", "tank", "hivis", "hoodup", "bomber"]
 ## Manches de chaque tenue : [haut du bras, avant-bras, matière des manches].
 const SLEEVES := {"tee": ["short", "bare", "cloth"], "shirt": ["thick", "roll", "cloth"], "hoodie": ["thick", "rib", "cloth"], "jacket": ["thick", "rib", "cloth2"],
@@ -123,6 +123,15 @@ const GESTURES := preload("res://data/gestures.gd")
 var riding := false
 ## Trottinette : debout sur le plateau, mains au guidon.
 var scooting := false
+## À moto, en scooter, en jet-ski (étape 41) : à califourchon. {grip, peg : points du côté droit (repère des pieds, à son
+## échelle), lean : buste penché, pivot et axis : colonne de direction}. Vide : non.
+var astride := {}
+## Guidon tourné (rad) ; penché en plus de la machine (rad) et déhanché ; couché sur le réservoir (0 … 1) ;
+## debout sur les repose-pieds (0 … 1).
+var bar := 0.0
+var side_lean := 0.0
+var tucked_low := 0.0
+var stand_tall := 0.0
 ## Guidon et pédalier vus depuis les pieds du personnage (x, y, à son échelle) ; angle du pédalier.
 var grip := Vector2(0.2, 0.52)
 var pedals := Vector2(0.12, 0.0)
@@ -135,6 +144,9 @@ var _mask: Node3D
 var _umbrella: Node3D
 var _hair: Node3D
 var _hides_hair := false
+## Casque de deux-roues (étape 41) posé par-dessus la coiffure du moment (set_lid).
+var _lid: Node3D
+var _lid_hair := []
 ## Pièces demandées (les essais vérifient qu'elles existent toutes).
 var pieces: Array = []
 
@@ -287,6 +299,13 @@ func _init(look: Dictionary, xray := false) -> void:
 			# Casque de chantier (docker), modelé avec le port.
 			hc["hat"] = Color(look.get("helmet", "#d9a33c"))
 			hc["band"] = Color(hc["hat"]).darkened(0.45)
+		"lid":
+			# Casque de deux-roues (étape 41).
+			hc["hat"] = Color(look.get("helmet", "#c94f3a"))
+			hc["band"] = Color("#24232a")
+			hc["cloth2"] = Color(look.get("stripe", "#efe6d2"))
+			hc["shiny"] = Color("#2b3038")
+			hc["metal"] = Color("#d9d9d4")
 		"customs":
 			hc["band"] = Color(look.get("band", "#8d2f2f"))
 			hc["shiny"] = Color("#181b20")
@@ -301,6 +320,7 @@ func _init(look: Dictionary, xray := false) -> void:
 	_hair = Node3D.new()
 	head.add_child(_hair)
 	_locks = _mesh(_hair, ["hair_" + style], hc, hk)
+	_lid_hair = [hc, hk, style]
 	# Masque (étape 17) : posé sur la tête, visible seulement quand on le met (set_mask).
 	var mask: String = look.get("mask", "")
 	var made := "mask_%s_%s" % [mask, look.get("head", "a")]
@@ -313,6 +333,8 @@ func _init(look: Dictionary, xray := false) -> void:
 		head.add_child(_mask)
 		var mc := Color(look.get("mask_color", "#2e2f35"))
 		_mesh(_mask, [made], {"cloth": mc, "trim": mc.lightened(0.3), "gold": Color("#d8b45a")}, {"cloth": 8 if mask == "balaclava" else 0})
+	if look.has("lid"):
+		set_lid(Color(look.lid))
 	if look.get("phone", false):
 		_phone = Node3D.new()
 		_phone.position = Vector3(0.0, 0.12, 0)
@@ -510,7 +532,55 @@ func set_mask(on: bool) -> void:
 	if _mask:
 		_mask.visible = on
 		# La cagoule couvre toute la tête : les cheveux (et le chapeau) disparaissent dessous.
-		_hair.visible = not (on and _hides_hair)
+		_hair.visible = not (on and _hides_hair) and _lid == null
+
+
+const LONG_HAIR := ["long", "wavy", "braids", "ponytail", "bob", "locks"]
+
+
+## Couleurs d'un casque de deux-roues.
+static func lid_colors(color: Color) -> Dictionary:
+	return {"hat": color, "band": Color("#24232a"), "cloth2": Color("#efe6d2") if color.get_luminance() < 0.62 else Color("#b8473a"),
+		"shiny": Color("#2b3038"), "metal": Color("#d9d9d4")}
+
+
+## Il porte un casque de cette couleur (null : il l'enlève, ses cheveux ou son chapeau reviennent).
+func set_lid(color: Variant) -> void:
+	if _lid:
+		_lid.queue_free()
+		_lid = null
+	if color != null:
+		_lid = Node3D.new()
+		head.add_child(_lid)
+		var hc: Dictionary = (_lid_hair[0] as Dictionary).duplicate()
+		hc.merge(lid_colors(color), true)
+		var style: String = _lid_hair[2]
+		_mesh(_lid, ["hair_lid_long" if style in LONG_HAIR or style.ends_with("_long") else "hair_lid"], hc, _lid_hair[1])
+	_hair.visible = _lid == null and not (_mask and _mask.visible and _hides_hair)
+
+
+func has_lid() -> bool:
+	return _lid != null
+
+
+static var _lids := {}
+
+
+## Un casque vide, à poser où l'on veut (porte-bagages, mains, trottoir), à l'échelle d'une tête : son nœud se met
+## à SCALE pour être à la taille d'un personnage.
+static func loose_lid(color: Color) -> MeshInstance3D:
+	var key := color.to_html(false)
+	if not _lids.has(key):
+		var maker := CharacterModel.new({"skin": "#dead85", "shirt": "#808080", "pants": "#444444", "hair": "#2a2020", "hair_style": "crop"})
+		var box := Node3D.new()
+		_lids[key] = maker._mesh(box, ["hair_lid_bare"], lid_colors(color), {}).mesh
+		box.free()
+		maker.free()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _lids[key]
+	mi.material_override = _plain_still if _plain_still else _mat_plain
+	mi.lod_bias = 0.36
+	return mi
 
 
 static func has_piece(id: String) -> bool:
@@ -922,6 +992,50 @@ func _ride() -> void:
 		fore.rotation = Vector3(0, 0, a.y + a.z)
 
 
+## À califourchon : bassin sur la selle, buste penché, mains au guidon (elles le suivent quand il tourne), genoux de part
+## et d'autre, un pied par terre à l'arrêt, debout sur les repose-pieds quand ça secoue.
+func _straddle() -> void:
+	var lean: float = astride.lean
+	lean = lerpf(lean + tucked_low * 0.3 + stand_tall * 0.16, lean * 0.45, _foot_shown)
+	var hip := Vector3(0, HIP.y, 0)
+	body.rotation = Vector3(side_lean, 0, -lean)
+	body.position = hip + Vector3(-0.03 * tucked_low + 0.05 * stand_tall, 0.1 * stand_tall, side_lean * 0.16 - 0.03 * _foot_shown) - body.basis * hip
+	head.rotation = Vector3(-side_lean * 0.7, clampf(head.rotation.y * 0.4 * (1.0 - tucked_low) + bar * 0.9 + side_lean * 0.5, -0.6, 0.6), lean * 0.9)
+	var back := body.transform.affine_inverse()
+	var turn := Basis((astride.axis as Vector3).normalized(), bar)
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var g: Vector3 = astride.grip
+		var hand: Vector3 = (astride.pivot as Vector3) + turn * (Vector3(g.x, g.y, g.z * side) - (astride.pivot as Vector3))
+		_limb([arm_l, arm_r][i], [fore_l, fore_r][i], UPPER, FORE, back * hand, Vector3(-0.35, -0.55, side * 0.9), 1.0)
+		var peg: Vector3 = astride.peg
+		var foot := Vector3(peg.x, peg.y, peg.z * side)
+		if i == 0:
+			foot = foot.lerp(Vector3(peg.x * 0.4 + 0.06, foot_floor + 0.02, -(HIP.z + 0.17)), _foot_shown)
+		_limb([leg_l, leg_r][i], [shin_l, shin_r][i], THIGH, SHIN, back * foot, Vector3(1.0, 0.25, side * float(astride.get("knees", 0.55))), -1.0)
+
+
+## Membre à deux segments qui atteint un point (repère du corps), articulation du milieu poussée vers pole. bend : 1 un
+## bras (l'avant-bras se replie devant), -1 une jambe (le mollet part derrière). Il s'allonge un peu s'il est trop court.
+func _limb(limb: Node3D, low: Node3D, l1: float, l2: float, to: Vector3, pole: Vector3, bend: float) -> void:
+	var t := to - limb.position
+	var k := clampf(t.length() / (l1 + l2 - 0.004), 1.0, 1.4)
+	l1 *= k
+	l2 *= k
+	var d := clampf(t.length(), absf(l1 - l2) + 0.03, l1 + l2 - 0.003)
+	var dir := t.normalized()
+	var out := (pole - dir * pole.dot(dir)).normalized()
+	var a := acos(clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0))
+	var u := (dir * cos(a) + out * sin(a)).normalized()
+	var f := (dir * d - u * l1).normalized()
+	var hinge := u.cross(f) * bend
+	if hinge.length() < 0.001:
+		hinge = Vector3(0, 0, 1)
+	hinge = hinge.normalized()
+	limb.basis = Basis((-u).cross(hinge), -u, hinge).orthonormalized().scaled_local(Vector3.ONE * k)
+	low.rotation = Vector3(0, 0, u.angle_to(f) * bend)
+
+
 ## Pied à terre (0 : sur la pédale, 1 : au sol) et hauteur du sol sous ses pieds (échelle du personnage).
 var foot_down := 0.0:
 	set(v):
@@ -1255,8 +1369,11 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 			body.rotation.x = steer * 0.05 if _tucked == null or steer > 0.0 else 0.0
 			head.rotation.y = -steer * deg_to_rad(GESTURES.HEAD_TURN)
 			head.rotation.x = -body.rotation.x
-	if riding or scooting:
-		_ride()
+	if riding or scooting or not astride.is_empty():
+		if astride.is_empty():
+			_ride()
+		else:
+			_straddle()
 		_stretched = true
 	elif _stretched:
 		_stretched = false

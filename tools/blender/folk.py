@@ -254,6 +254,18 @@ def hats():
 		return slab_of(side, lambda _: np.abs(q[..., 2] + 1.3 * q[..., 1] ** 2 - up * np.maximum(q[..., 0], 0)) - 0.02, 0.018)(p)
 	button = ellipsoid((-0.02, 0, 0.366), (0.03, 0.03, 0.014))
 	hat("cap", [("cloth", S(tilt(union(crown, button, k=0.006), -4), 760)), ("cloth2", S(tilt(both(visor, front(0.17), 0.012), -4), 420, 0.0095))])
+	# Casque de deux-roues, ouvert sur le visage : une coque ronde, un bourrelet au bord, une bande, une visière relevée.
+	open_ = lambda p: both(both(lambda q: 0.075 - q[..., 0], lambda q: q[..., 2] - 0.135 - 0.0 * q[..., 0], 0.05), lambda q: np.abs(q[..., 1]) - 0.262, 0.05)(p)
+	ball = ellipsoid((-0.025, 0, 0.085), (0.345, 0.348, 0.302))
+	shell_ = cut(both(ball, lambda p: -0.155 - p[..., 2], 0.03), open_, 0.025)
+	rim_ = lambda p: np.hypot(np.maximum(np.abs(both(ball, lambda q: -0.155 - q[..., 2], 0.03)(p)) - 0.004, 0), open_(p)) - 0.017
+	stripe = both(shell(ball, -0.012, 0.0105), both(lambda p: np.abs(np.abs(p[..., 1]) - 0.052) - 0.018, lambda p: 0.15 - p[..., 2] - 0.0 * p[..., 0], 0.004), 0.004)
+	peak = both(shell(ellipsoid((-0.02, 0, 0.085), (0.375, 0.372, 0.33)), -0.012, 0.008), both(both(above(0.2), below(0.315), 0.02), front(0.12), 0.02), 0.012)
+	lid = [("hat", S(shell_, 1500)), ("band", S(rim_, 420)), ("cloth2", S(stripe, 420, 0.0095)), ("shiny", S(peak, 300, 0.0095)),
+		("metal", S(mirror(ellipsoid((0.02, 0.352, 0.16), (0.03, 0.012, 0.03))), 120, 0.0095))]
+	hat("lid", lid)
+	# Le même, vide : posé sur le porte-bagages, ou qui roule par terre.
+	style("lid_bare", [(m, Mesh(x.v, x.f, x.n, x.mask)) for m, x in lid])
 	# Bonnet : un gros revers, une pointe qui retombe derrière. Pas de pompon.
 	dome = union(both(ellipsoid((-0.02, 0, 0.1), (0.3, 0.306, 0.28)), above(0.1), 0.02), ellipsoid((-0.12, 0, 0.28), (0.2, 0.2, 0.13)), k=0.08)
 	hat("beanie", [("cloth2", S(union(dome, band_of(0.075, 0.185, 0.032), k=0.008), 1150))])

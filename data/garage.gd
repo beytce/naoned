@@ -5,14 +5,17 @@ extends RefCounted
 
 ## [modèle, nom, prix, une phrase]. Du moins cher au plus cher.
 const CATALOG := [
+	["libellule", "La Libellule", 1200, "Un scooter pour se faufiler, le casque est offert."],
 	["puce", "La Puce", 2200, "Un kart de ville. Elle tourne au quart de tour."],
 	["cigale", "La Cigale", 2800, "Molle, increvable, elle passe partout."],
 	["citadine", "La Bulle", 3200, "Légère et joueuse."],
 	["garrigue", "La Garrigue", 4800, "Haute sur pattes, à l'aise sur les chemins."],
 	["camionnette", "La camionnette", 5200, "Huit caisses dans le dos. Pour le travail."],
+	["chevrette", "La Chevrette", 5400, "Moto des chemins : elle saute, elle grimpe, elle rit."],
 	["mesange", "La Mésange", 5500, "Petite électrique, vive et silencieuse."],
 	["berline", "La berline", 6000, "Propulsion à l'ancienne, l'arrière danse."],
 	["pickup", "Le pick-up", 7500, "Une benne, du couple, et de la place."],
+	["rascasse", "La Rascasse", 9800, "Une moto nerveuse. La roue avant ne touche pas toujours terre."],
 	["maquis", "Le Maquis", 14000, "4×4 : la boue, le sable, les trottoirs."],
 	["comtesse", "La Comtesse", 16000, "Un salon qui roule."],
 	["tramontane", "La Tramontane", 18000, "Grand SUV, haut et stable."],

@@ -9,6 +9,10 @@ const SPRAY := Color(0.86, 0.92, 0.96, 0.5)
 ## Ce que les roues projettent sur chaque sol meuble.
 const DIRT := {"dirt": Color(0.72, 0.6, 0.45, 0.75), "sand": Color(0.93, 0.84, 0.64, 0.8), "field": Color(0.55, 0.43, 0.31, 0.8), "grass": Color(0.55, 0.62, 0.36, 0.75)}
 
+## Roues à regarder : les quatre, ou une par essieu pour un deux-roues.
+const FOUR := [0, 1, 2, 3]
+const TWO := [0, 2]
+
 var _t := 0.0
 var _rumble_t := 0.0
 var _spark_t := 0.0
@@ -17,7 +21,7 @@ var _spark_t := 0.0
 ## Position d'une roue (0 avant gauche, 1 avant droite, 2 arrière gauche, 3 arrière droite).
 static func wheel_at(v: Vehicle, i: int) -> Vector2:
 	var x: float = v.spec.length * 0.31
-	var y: float = v.spec.width / 2.0 - 0.18
+	var y: float = v.spec.width / 2.0 - 0.18 if not v.two_wheels else 0.0
 	return v.pos2 + v.forward * (x if i < 2 else -x) + v.left_side() * (y if i % 2 == 0 else -y)
 
 
@@ -35,8 +39,8 @@ func update(delta: float, v: Vehicle, effects: Effects, ground: Callable) -> flo
 	if _t <= 0.0 and sim.air < 0.05:
 		_t = 0.045
 		var loose: bool = DIRT.has(sim.surface)
-		for i in 4:
-			var m := sim.marks[i]
+		for i: int in (TWO if v.two_wheels else FOUR):
+			var m := maxf(sim.marks[i], sim.marks[i + 1]) if v.two_wheels else sim.marks[i]
 			var p := wheel_at(v, i)
 			var back := -sim.vel * 0.12
 			if loose:
@@ -62,8 +66,8 @@ func update(delta: float, v: Vehicle, effects: Effects, ground: Callable) -> flo
 			Controls.rumble(weak, rough * 0.4, 0.14)
 	var land := sim.landed
 	sim.landed = 0.0
-	if land > 1.2:
-		for i in 4:
+	if land > (1.2 if not v.two_wheels else 2.4):
+		for i: int in (TWO if v.two_wheels else FOUR):
 			var p := wheel_at(v, i)
 			effects.tyre_cloud(p, ground.call(p), DIRT.get(sim.surface, Color(0.88, 0.85, 0.8, 0.7)), 0.6, Vector2.ZERO)
 		Controls.rumble(clampf(land * 0.12, 0.2, 0.7), clampf(land * 0.16, 0.2, 1.0), 0.18)

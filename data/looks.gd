@@ -92,6 +92,8 @@ const NAMED := {
 		"mouth": "setsmile", "beard": "brush", "body": "m", "outfit": "apron", "apron": "#a8483a", "towel": "#dccfb4", "shoes": "#3a2a22", "scale": 1.03, "role": "keeper"},
 	"Madame Vernis": {"skin": "#b87a52", "shirt": "#cfc4ae", "pants": "#563a70", "hair": "#a8402f", "hair_style": "bun", "head": "a", "eyes": "set", "brows": "set",
 		"mouth": "smirk", "body": "f", "outfit": "overalls", "footwear": "boot", "shoes": "#3a2e3c", "gear": ["goggles"], "gear_color": "#2f2a38", "scale": 1.0, "role": "mechanic"},
+	"Toinette": {"skin": "#c68c62", "shirt": "#d0a24a", "pants": "#7a4a34", "hair": "#e6ded2", "hair_style": "bun", "head": "d", "eyes": "set", "brows": "setbushy",
+		"mouth": "smirk", "body": "f", "outfit": "overalls", "footwear": "boot", "shoes": "#33291f", "gear": ["wrench"], "scale": 1.0, "role": "mechanic"},
 	"Pivoine": {"skin": "#dcaa80", "shirt": "#aaa397", "pants": "#343843", "hair": "#8e4560", "hair_style": "bun", "head": "a", "eyes": "setlash",
 		"brows": "set", "mouth": "smirk", "body": "f", "outfit": "hoodie", "legs": "wide", "footwear": "sneaker", "shoes": "#7c3a34", "scale": 0.97, "role": "rabbit"},
 	"Lulu": {"skin": "#dead85", "shirt": "#c06a7c", "cap": "#c06a7c", "pants": "#cfc3ae", "hair": "#b0542c", "hair_style": "calot", "hat_hair": "long", "head": "d", "eyes": "setlash",

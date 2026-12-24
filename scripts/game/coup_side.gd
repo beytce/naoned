@@ -10,6 +10,8 @@ var p: Player
 var tow: TowHook
 var convoy: ConvoySide
 var villas: VillaSide
+## Le dépannage en cours (petit boulot de Toinette).
+var rescue: TowJob
 ## Ce que chaque sorte de coup a rapporté en tout.
 var gains := {}
 
@@ -20,6 +22,7 @@ func _init(game: Node) -> void:
 	tow = TowHook.new(game)
 	convoy = ConvoySide.new(game)
 	villas = VillaSide.new(game)
+	g.jobs.tow = start_tow
 
 
 func _parts() -> Array:
@@ -29,6 +32,69 @@ func _parts() -> Array:
 func physics(delta: float) -> void:
 	for x: Object in _parts():
 		x.physics(delta)
+	if rescue:
+		rescue.run(delta)
+		if rescue.finished():
+			_drop_rescue()
+	_yard_t -= delta
+	if _yard_t <= 0.0:
+		_yard_t = 1.0
+		_tend_yard()
+
+
+var _yard_t := 0.5
+
+
+## La dépanneuse de Toinette attend toujours dans sa cour quand on arrive (jamais posée sous les yeux) : emmenée, perdue ou
+## cassée, elle est revenue entre-temps.
+func _tend_yard() -> void:
+	var def := {}
+	for d: Dictionary in g.ZONE.vehicles:
+		if d.id == "depanneuse_biscuit":
+			def = d
+	if def.is_empty():
+		return
+	var spot := Vector2(def.x, def.y)
+	if spot.distance_to(p.pos2) > 130.0 or ViewFrame.shows(spot) or ViewFrame.shows(spot + Vector2(0, 4.0)) or ViewFrame.shows(spot - Vector2(0, 4.0)):
+		return
+	var own: Vehicle = null
+	for v: Vehicle in g.vehicles:
+		if v.pos2.distance_to(spot) < 7.0:
+			return
+		if v.id == def.id:
+			own = v
+	if own:
+		if own == p.vehicle or own == tow.truck or ViewFrame.shows(own.pos2) or own.pos2.distance_to(p.pos2) < 45.0 or own.occupied:
+			return
+		g._remove_vehicle(own)
+	g._add_vehicle(def.merged({"kind": "zone"}, true))
+
+
+## Toinette a une adresse : la voiture est posée là-bas, le client avec.
+func start_tow(from: Vector2, wish := "") -> Dictionary:
+	_drop_rescue()
+	var s := TowJob.new()
+	s.side = g.streets
+	s.g = g
+	s.p = p
+	s.rng.randomize()
+	var job := s.begin(money_base(from), wish)
+	if job.is_empty():
+		return {}
+	rescue = s
+	return job
+
+
+## Où ramener la voiture : la dalle « ATELIER » de la Carrosserie.
+func money_base(from: Vector2) -> Vector2:
+	var bay: Rect2 = g.money_side.bay if g.money_side else Rect2()
+	return bay.get_center() if bay.has_area() else from
+
+
+func _drop_rescue() -> void:
+	if rescue:
+		rescue.gone()
+	rescue = null
 
 
 ## Un travail en cours (forcer, treuiller, percer…) occupe le bouton d'action : un nouvel appui l'arrête.
@@ -59,6 +125,8 @@ func touch() -> HeistTouch:
 func context() -> Array:
 	if working():
 		return ["Arrêter", "Arrêter"]
+	if rescue and not rescue.context().is_empty():
+		return rescue.context()
 	for x: Object in _parts():
 		var c: Array = x.context()
 		if not c.is_empty():
@@ -69,6 +137,9 @@ func context() -> Array:
 func action() -> bool:
 	if working():
 		quit()
+		return true
+	if rescue and not rescue.context().is_empty():
+		rescue.action()
 		return true
 	for x: Object in _parts():
 		if x.action():
@@ -119,6 +190,8 @@ func strike(from: Vector2, traces: Array) -> void:
 func draw(delta: float) -> void:
 	for x: Object in _parts():
 		x.draw(delta)
+	if rescue:
+		rescue.draw(delta)
 
 
 func won(kind: String, amount: int) -> void:
@@ -159,6 +232,7 @@ const VILLA_TEXT := {
 
 
 func reset() -> void:
+	_drop_rescue()
 	for x: Object in _parts():
 		x.reset()
 

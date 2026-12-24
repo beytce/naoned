@@ -73,7 +73,7 @@ func bay() -> Rect2:
 
 
 func in_bay(v: Vehicle) -> bool:
-	return owned and v != null and not v.two_wheels and not v.wrecked and bay().has_point(v.pos2)
+	return owned and v != null and (not v.two_wheels or v.motorbike) and not v.wrecked and bay().has_point(v.pos2)
 
 
 ## Heures de sommeil jusqu'au prochain réveil (7 h ou 20 h).

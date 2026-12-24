@@ -61,10 +61,17 @@ const CARS := {
 		"roll": 1.2, "pitch": 1.2, "stiff": 0.6, "tag": "Un coffre-fort qui roule : il pousse tout, et tourne quand il peut."},
 	"bus": {"mass": 9.0, "drive": "rwd", "grip": 14.5, "tail": 0.2, "response": 0.42, "inertia": 1.5, "assist": 0.95, "gears": 5, "shift": 0.5,
 		"roll": 1.5, "pitch": 1.3, "stiff": 0.45, "tag": "Neuf tonnes : rien ne l'arrête, surtout pas ses freins."},
+	# Deux-roues à moteur (bike_physics.gd). hop : élan du petit saut (m/s) ; rear : angle de la roue arrière (rad).
+	"libellule": {"mass": 0.24, "drive": "rwd", "grip": 21.0, "tail": 0.3, "response": 1.7, "inertia": 2.2, "assist": 0.95, "gears": 4, "shift": 0.2, "wet": 0.6, "loose": 0.15,
+		"stiff": 0.9, "hop": 3.0, "rear": 0.34, "tag": "Un moulin à café sur deux roues : elle se glisse partout, sans se presser."},
+	"rascasse": {"mass": 0.32, "drive": "rwd", "grip": 26.5, "tail": 0.5, "response": 1.6, "inertia": 2.4, "assist": 0.85, "gears": 6, "shift": 0.08, "wet": 0.52, "loose": 0.05,
+		"stiff": 1.3, "hop": 3.3, "rear": 0.62, "tag": "Que du moteur : elle se cabre, elle hurle, et elle pique au freinage."},
+	"chevrette": {"mass": 0.26, "drive": "rwd", "grip": 21.5, "tail": 0.7, "response": 1.7, "inertia": 2.2, "assist": 0.85, "gears": 5, "shift": 0.12, "wet": 0.66, "loose": 0.92,
+		"stiff": 0.6, "hop": 4.6, "rear": 0.56, "tag": "Haute et légère : chemins, talus et trottoirs, elle saute par-dessus tout."},
 }
 
 ## Poids (t) de ce qui n'a pas cette conduite, pour les chocs.
-const MASSES := {"velo": 0.1, "trottinette": 0.1, "chariot": 3.0, "tracteur": 3.5, "vedette": 8.0, "douane": 12.0, "chalutier": 60.0, "remorqueur": 90.0}
+const MASSES := {"velo": 0.1, "trottinette": 0.1, "dorade": 0.7, "chariot": 3.0, "tracteur": 3.5, "vedette": 8.0, "douane": 12.0, "chalutier": 60.0, "remorqueur": 90.0}
 
 ## Adhérence de chaque sol (1 = bitume sec) et ce qu'il freine (m/s²). Une voiture tout-terrain
 ## (loose) perd bien moins.

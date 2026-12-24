@@ -181,14 +181,16 @@ func _show_keys() -> void:
 		c.queue_free()
 	var p := func(k: String) -> String: return Controls.pad(k)
 	var foot := [["Marcher", "ZQSD"], ["Courir", "Maj"], ["Action", "E"], ["Sauter", "Espace"], ["Frapper, tirer", "F"], ["Viser", "C"], ["Roulade", "Ctrl"],
-		["Changer d'arme (maintenu : roue)", "Tab"], ["Masque", "M"], ["Tourner la vue", "J / L"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
-	var car := [["Accélérer, freiner", "Z / S"], ["Frein à main", "Espace"], ["Klaxon", "H"], ["Tirer par la fenêtre", "F"], ["Sortir", "E"]]
+		["Changer d'arme (maintenu : roue)", "Tab"], ["Masque", "M"], ["Éloigner, rapprocher la vue", "Molette, + / -"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
+	var car := [["Accélérer, freiner", "Z / S"], ["Frein à main", "Espace"], ["Klaxon, sirène", "H"], ["Tirer par la fenêtre", "F"], ["Radio", "R"], ["Sortir", "E"],
+		["Moto, jet-ski : cabrer, sauter", "Espace"], ["Moto : bloquer l'arrière", "F"]]
 	if Controls.last_device == "gamepad":
 		foot = [["Marcher", "Stick gauche"], ["Courir", "%s (stick gauche enfoncé)" % p.call("run") if p.call("run") == "L3" else p.call("run")], ["Sauter", p.call("jump")], ["Monter en voiture, parler, entrer", p.call("action")], ["Frapper, tirer", p.call("attack")], ["Viser", p.call("lt")],
 			["Roulade", p.call("roll")], ["Changer d'arme (maintenu : roue)", p.call("lb")],
-			["Tourner la vue", "Stick droit"], ["Carte", p.call("map")], ["Téléphone", p.call("phone")], ["Masque", p.call("mask")]]
-		car = [["Accélérer, freiner", "%s / %s" % [p.call("rt"), p.call("lt")]], ["Frein à main", p.call("handbrake")], ["Klaxon", p.call("horn")],
-			["Tirer par la fenêtre", p.call("driveby")], ["Sortir", p.call("action")]]
+			["Éloigner, rapprocher la vue", "Stick droit"], ["Carte", p.call("map")], ["Téléphone", p.call("phone")], ["Masque", p.call("mask")]]
+		car = [["Accélérer, freiner", "%s / %s" % [p.call("rt"), p.call("lt")]], ["Frein à main", p.call("handbrake")], ["Klaxon, sirène", p.call("horn")],
+			["Tirer par la fenêtre", p.call("driveby")], ["Radio", p.call("radio")], ["Sortir", p.call("action")],
+			["Moto, jet-ski : cabrer, sauter", p.call("jump")], ["Moto : bloquer l'arrière", p.call("handbrake")]]
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	_keys.add_child(box)

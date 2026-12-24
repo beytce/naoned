@@ -70,10 +70,22 @@ const STYLES := {
 		"reverse_accel": 2.0, "turn_rate": 3.2, "length": 1.8, "width": 0.6, "two_wheels": true},
 	"trottinette": {"label": "la trottinette", "max_speed": 8.5, "max_reverse": 1.5, "accel": 6.0, "brake": 14.0,
 		"reverse_accel": 2.0, "turn_rate": 3.4, "length": 1.25, "width": 0.5, "two_wheels": true},
+	# Deux-roues à moteur (étape 41) : un scooter rétro, un roadster, un trail. « motor » : casque et vraie conduite.
+	"libellule": {"label": "la Libellule", "max_speed": 18.5, "max_reverse": 1.6, "accel": 9.0, "brake": 17.0,
+		"reverse_accel": 2.4, "turn_rate": 2.9, "length": 2.35, "width": 0.85, "two_wheels": true, "motor": true},
+	"rascasse": {"label": "la Rascasse", "max_speed": 33.0, "max_reverse": 1.6, "accel": 17.0, "brake": 22.0,
+		"reverse_accel": 2.4, "turn_rate": 2.6, "length": 2.51, "width": 1.0, "two_wheels": true, "motor": true},
+	"chevrette": {"label": "la Chevrette", "max_speed": 26.0, "max_reverse": 1.6, "accel": 14.0, "brake": 19.0,
+		"reverse_accel": 2.4, "turn_rate": 2.8, "length": 2.59, "width": 1.075, "two_wheels": true, "motor": true, "offroad": true},
+	# Le jet-ski : un petit bateau vif, qui saute les vagues.
+	"dorade": {"label": "le jet-ski", "max_speed": 26.0, "max_reverse": 3.0, "accel": 14.0, "brake": 9.0,
+		"reverse_accel": 3.5, "turn_rate": 2.3, "length": 3.44, "width": 1.35, "boat": true, "keel": 2.6, "jet": true, "slick": 0.5},
 }
+## Les deux-roues à moteur.
+const BIKES := ["libellule", "rascasse", "chevrette"]
 
 ## Mélange de la circulation (poids), si le quartier n'en donne pas.
-const TRAFFIC_MIX := {"mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
+const TRAFFIC_MIX := {"libellule": 3, "rascasse": 1, "chevrette": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {

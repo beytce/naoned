@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 23
+const VERSION := 24
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
@@ -124,7 +124,7 @@ static func _resolve_spots(z: Dictionary, net: StreetNet) -> void:
 			elif li == z.get("rentals", []):
 				item.rot = snappedf(rad_to_deg(dir.angle()), 0.1)
 			elif li == z.get("vehicles", []):
-				item.heading = snappedf(rad_to_deg(dir.angle()) + (180.0 if item.get("reverse", false) else 0.0), 0.1)
+				item.heading = snappedf(rad_to_deg(dir.angle()) + (180.0 if item.get("reverse", false) else 0.0) - float(item.get("turn", 0.0)), 0.1)
 			elif item.has("facing") and item.facing is String:
 				item.facing = snappedf(rad_to_deg((toward if item.facing == "street" else -toward).angle()), 0.1)
 
@@ -1001,9 +1001,10 @@ func _street_furniture() -> void:
 			s += BIN_EVERY
 
 
-## Le long des trottoirs : bacs d'olivier, arceaux à vélos, bornes de tri, scooters garés
+## Le long des trottoirs : bacs d'olivier, arceaux à vélos, bornes de tri, places de scooters et de motos (zone.bikes)
 ## (les abribus sont ceux de la ligne 7 : _bus_stops).
 func _sidewalk_extras() -> void:
+	var bikes := []
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
 		if not StreetNet.has_sidewalk(st):
@@ -1040,13 +1041,17 @@ func _sidewalk_extras() -> void:
 				for t: float in [-0.5, 0.5]:
 					room = room and _prop_ok(p + dir * reach.x * t, reach.y / 2.0)
 				if kind != "" and room:
-					var extra := {}
 					if kind == "vespa":
-						extra.color = ["#b8574f", "#6f9a8a", "#e2d39a", "#4f6f96", "#efe6d4", "#2f3a4a"][rng.randi() % 6]
-					var d := _add_prop(kind, p, out if kind == "vespa" else -out, extra)
-					_take(obox_poly(p.x, p.y, reach.x + 0.6, reach.y, d.rot))
+						# Un vrai deux-roues (étape 41) : une place le long de la bordure, que ParkedCars garnit.
+						var cap := rad_to_deg(dir.angle()) + (180.0 if rng.randi() % 2 == 0 else 0.0)
+						bikes.append([snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(wrapf(cap, -180.0, 180.0), 0.1), "bike"])
+						_take(obox_poly(p.x, p.y, reach.x + 0.6, reach.y, rad_to_deg(atan2(-out.x, out.y))))
+					else:
+						var d := _add_prop(kind, p, -out, {})
+						_take(obox_poly(p.x, p.y, reach.x + 0.6, reach.y, d.rot))
 			side = -side
 			s += rng.randf_range(7.0, 13.0)
+	zone.bikes = bikes
 
 
 func _add_prop(type: String, p: Vector2, toward: Vector2, extra: Dictionary) -> Dictionary:

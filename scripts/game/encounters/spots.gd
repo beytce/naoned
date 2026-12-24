@@ -51,7 +51,22 @@ static func _fine(g: Node, def: Dictionary, c: Dictionary) -> bool:
 			for v: Vehicle in g.vehicles:
 				if v.pos2.distance_to(c.at) < 9.0:
 					return false
+			# Rien ne doit la cacher : la caméra regarde depuis le sud.
+			if _behind_tree(w, (c.at as Vector2) + c.right * (float(c.half) - 1.0)):
+				return false
 	return true
+
+
+const TREES := ["tree", "palm", "newsstand", "morris", "bus_shelter"]
+
+
+static func _behind_tree(w: ZoneWorld, q: Vector2) -> bool:
+	for t: Dictionary in w.zone.props:
+		if t.type in TREES:
+			var d := Vector2(t.x, t.y) - q
+			if absf(d.x) < 4.2 and d.y > -1.0 and d.y < 7.0:
+				return true
+	return false
 
 
 static func _all(g: Node, def: Dictionary, me: Vector2, far: float, rng: RandomNumberGenerator) -> Array:

@@ -49,6 +49,7 @@ var viewfinder: Viewfinder
 var money_side: MoneyGame
 var deals: DealMenu
 var swim_side: SwimSide
+var rides: RideSide
 var _country_view: CountryView
 var _smuggling_view: SmugglingView
 var birds: Birds
@@ -196,7 +197,7 @@ func _ready() -> void:
 	npcs = NpcManager.new(world)
 	add_child(npcs)
 	rentals = Rentals.new(ZONE.get("rentals", []), _add_vehicle)
-	parked = ParkedCars.new(ZONE.get("parking", []), _add_vehicle, _remove_vehicle)
+	parked = ParkedCars.new(ZONE.get("parking", []) + ZONE.get("bikes", []), _add_vehicle, _remove_vehicle)
 	traffic = Traffic.new(world, _add_vehicle)
 	add_child(traffic)
 	traffic.remove_vehicle = _remove_vehicle
@@ -249,6 +250,7 @@ func _ready() -> void:
 	viewfinder = Viewfinder.new(self)
 	add_child(viewfinder)
 	swim_side = SwimSide.new(self)
+	rides = RideSide.new(self)
 	money_side = MoneyGame.new(self)
 	heists.mine = money_side.eco.has
 	_country_view = CountryView.new(farm_side, world, _decor.decor_material(), props)
@@ -1155,6 +1157,7 @@ func _physics(delta: float) -> void:
 	viewfinder.step(delta)
 	_vehicle_damage()
 	_thrown_off()
+	rides.physics(delta)
 	if not harbor_side.busy():
 		_run_over_player()
 	street.update(player.pos2)
@@ -1308,9 +1311,10 @@ var _debug_push := Vector2.ZERO
 
 ## Les commandes du véhicule conduit : le stick montre où aller sur l'écran (étape 35), ou fait volant (options).
 func _pilot(v: Vehicle, stick: Vector2, delta: float) -> Dictionary:
-	var hb := Controls.handbrake() or _debug_hb
+	var hb := rides.brakes_rear(v) or _debug_hb
+	var lift := rides.lift(v)
 	if Settings.steering == "wheel" or _debug_gas != 0.0 or _debug_steer != 0.0:
-		return {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(stick.x + _debug_steer, -1.0, 1.0), "handbrake": hb}
+		return {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(stick.x + _debug_steer, -1.0, 1.0), "handbrake": hb, "lift": lift}
 	var road := Vector2.ZERO
 	if not (v is Boat) and world.net:
 		var near := world.net.nearest(v.pos2, StreetNet.is_road)
@@ -1318,6 +1322,7 @@ func _pilot(v: Vehicle, stick: Vector2, delta: float) -> Dictionary:
 			road = near.dir
 	var out := _point.steer(delta, camera.to_map(stick) + _debug_push, Controls.pedals(), v.heading, v.speed, road, v.two_wheels or v is Boat)
 	out.handbrake = hb
+	out.lift = lift
 	return out
 
 
@@ -1758,7 +1763,7 @@ func _driveby_target(reach: float) -> Variant:
 	return best
 
 
-## Choc violent à vélo ou à trottinette : le joueur passe par-dessus le guidon.
+## Choc violent à deux-roues (ou en jet-ski) : le joueur passe par-dessus le guidon.
 func _thrown_off() -> void:
 	var car := player.vehicle
 	if car == null or car.thrown <= 0.0:
@@ -1766,13 +1771,26 @@ func _thrown_off() -> void:
 	var strength := car.thrown
 	var dir := car.forward
 	car.thrown = 0.0
+	var way := car.motion
 	_exit_vehicle()
+	if car is Boat:
+		# Du jet-ski, on finit à l'eau : une gerbe, et on nage.
+		Flight.launch(player, dir * strength * 0.55, 2.2 + strength * 0.16, strength)
+		player.hurt(strength * 0.8)
+		Controls.rumble(0.5, 0.8, 0.3)
+		sound.play("punch", -10.0)
+		return
 	car.fallen = true
+	if car.motorbike:
+		# Elle continue sans lui, couchée, en raclant, et tourne sur elle-même.
+		car.push = way * 0.1
+		car.push_spin = 2.4 if randf() < 0.5 else -2.4
+		city_audio.play("metal_tear", -8.0)
 	Flight.launch(player, dir * strength * 0.7, 2.5 + strength * 0.2, strength * 1.2)
 	player.facing = (-dir).angle()
 	player.stun_time = maxf(player.stun_time, 1.4)
 	player.stunned_by = "fall"
-	player.hurt(strength * 3.0)
+	player.hurt(strength * 3.0 * rides.soften())
 	hud.flash_hurt()
 	Controls.rumble(0.6, 1.0, 0.4)
 	_impact(0.08, 0.6)
@@ -1784,7 +1802,7 @@ func _run_over_player() -> void:
 	if player.vehicle or not player.alive or player.air > 0.0 or player.stun_time > 0.3:
 		return
 	for v in vehicles:
-		if absf(v.speed) < 5.0 or v.two_wheels:
+		if absf(v.speed) < 5.0 or (v.two_wheels and not v.motorbike):
 			continue
 		for c in v.contact_circles():
 			var d := player.pos2 - c
@@ -2340,10 +2358,18 @@ func _buy_tool(id: String) -> void:
 # ————————————————————————— Garage clandestin —————————————————————————
 
 ## On arrive sur l'aire du garage : le garagiste fait son offre (ou refuse).
+## Ce qu'on lui amène : la voiture qu'on conduit, ou celle qui pend au crochet de la dépanneuse (étape 41).
+func _offered_car() -> Vehicle:
+	var v := player.vehicle
+	if v and v.style == "depanneuse" and coups and coups.tow.held == "car" and coups.tow.link.fine() and coups.tow.truck == v:
+		return coups.tow.link.load
+	return v
+
+
 func _garage(delta: float) -> void:
 	chop.update(delta)
-	var car := player.vehicle
-	var inside := car != null and chop.in_area(car)
+	var car := _offered_car()
+	var inside := car != null and chop.in_area(player.vehicle)
 	if inside == _in_garage:
 		return
 	_in_garage = inside
@@ -2361,16 +2387,20 @@ func _garage(delta: float) -> void:
 
 
 func _can_sell() -> bool:
-	var car := player.vehicle
-	return car != null and not car.has_meta("loan") and chop.in_area(car) and absf(car.speed) < 2.0 \
+	var car := _offered_car()
+	return car != null and not car.has_meta("loan") and chop.in_area(player.vehicle) and absf(player.vehicle.speed) < 2.0 \
 		and chop.refusal(car, police.stars, jobs.order_matches(car.color)) == ""
 
 
 func _sell_car() -> void:
-	var v := player.vehicle
+	var v := _offered_car()
+	var hung := v != player.vehicle
 	var bonus := jobs.complete_order() if jobs.order_matches(v.color) else 0
 	var paid := chop.sell(v) + bonus
-	_exit_vehicle()
+	if hung:
+		coups.tow._stow()
+	else:
+		_exit_vehicle()
 	police.vehicle_taken(v)
 	_remove_vehicle(v)
 	_in_garage = false
@@ -2484,6 +2514,8 @@ func _job_title() -> String:
 			return "secouer %s" % jobs.active.place
 		"order":
 			return "voiture %s pour Gégé" % jobs.active.place
+		"tow":
+			return String(jobs.active.text) if jobs.active.text != "" else "dépannage, %s" % jobs.active.place
 	return ""
 
 
@@ -3464,7 +3496,7 @@ func _context() -> Array:
 	if gestures.busy() or places.playing():
 		return []
 	if _can_sell():
-		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
+		return ["Vendre", "Vendre %s (%d €)" % [_offered_car().label, chop.price(_offered_car())]]
 	if player.riding:
 		var aboard := _bus_context()
 		return [aboard[0], aboard[1]] if not aboard.is_empty() else []
@@ -3519,7 +3551,7 @@ func _context() -> Array:
 		return [bus[0], bus[1]]
 	var jack := _nearest_jackable()
 	if jack:
-		return ["Voler", "Voler le " + ("bus" if jack.style == "bus" else "chariot") if jack.style in ["bus", "chariot"] else "Voler la voiture"]
+		return ["Voler", "Voler le " + ("bus" if jack.style == "bus" else "chariot") if jack.style in ["bus", "chariot"] else ("Voler " + jack.label if jack.motorbike else "Voler la voiture")]
 	if not robbery.active.is_empty():
 		return []
 	var hm := _home_context()
@@ -3719,7 +3751,11 @@ func _exit_vehicle() -> void:
 		v.open_door(0)
 	if v.two_wheels:
 		# Pas de béquille en libre-service : rangé à une station il reste debout, sinon il tombe.
-		if rentals.dock(v, vehicles).is_empty():
+		if v.motorbike:
+			# Une moto a sa béquille ; quittée en marche, elle se couche.
+			if absf(v.speed) > 3.0:
+				v.fallen = true
+		elif rentals.dock(v, vehicles).is_empty():
 			v.fallen = true
 		else:
 			hud.toast("Tu as rendu %s à la station." % v.label)
@@ -4102,6 +4138,7 @@ func _process(delta: float) -> void:
 		v.model.position.z += side
 	# Les voitures sont à leur place : le corps qui s'assoit ou se relève peut les rejoindre.
 	gestures.draw()
+	rides.draw(delta)
 
 	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
 	# Ils s'effacent aussi quand la boutique cache la rue du joueur (les maisons, elles, s'abaissent).
@@ -4162,7 +4199,7 @@ func _process(delta: float) -> void:
 		eye = days.eye()
 	var eye_h := world.relief_at(player.pos2)
 	if car is Boat:
-		mode = "boat"
+		mode = "car" if car.spec.get("jet", false) else "boat"
 		vel = (car as Boat).drift
 		eye_h = Terrain.WATER
 	elif not port.cab.is_empty():

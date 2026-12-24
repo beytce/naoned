@@ -61,7 +61,7 @@ func _free_hands() -> bool:
 ## Pieds ancrés, bras décollés du corps, menton un peu baissé ; le poids passe d'une jambe à l'autre.
 func stance(delta: float, moving: float) -> void:
 	_wound = move_toward(_wound, wounded, delta * 2.0)
-	if m.swim > 0.01 or m.driving or m.riding or m.scooting:
+	if m.swim > 0.01 or m.driving or m.riding or m.scooting or not m.astride.is_empty():
 		return
 	var k := (1.0 - moving) * (1.0 - m.crouch) * (1.0 - m.sit) * (1.0 - m._air_k)
 	_side_t -= delta
@@ -131,7 +131,7 @@ func over(delta: float, speed: float) -> void:
 		m.gestures().reach(false, Vector3(0.155, 0.5, -0.03), _wound, Vector3(-0.6, -0.3, -1.0))
 	_look(delta, speed, busy)
 	_feel(delta)
-	if not busy and not m.driving and not m.riding and not m.scooting and m.sit < 0.01 and m.crouch < 0.01:
+	if not busy and not m.driving and not m.riding and not m.scooting and m.astride.is_empty() and m.sit < 0.01 and m.crouch < 0.01:
 		_soles(lerpf(1.0, _wound, clampf(speed, 0.0, 1.0)))
 	if lying > 0.0:
 		_lie()
@@ -292,7 +292,7 @@ func waiting() -> String:
 
 
 func _wait(delta: float, speed: float, busy: bool) -> void:
-	if speed > 0.35 or busy or not calm or m.sit > 0.0 or m.driving or m.riding or m.scooting or (m.acts != null and not m.acts.quiet()):
+	if speed > 0.35 or busy or not calm or m.sit > 0.0 or m.driving or m.riding or m.scooting or not m.astride.is_empty() or (m.acts != null and not m.acts.quiet()):
 		_cut()
 	else:
 		_still += delta

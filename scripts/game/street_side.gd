@@ -125,10 +125,8 @@ func _run(delta: float) -> void:
 	var s := scene
 	s.t += delta
 	s.pt += delta
-	for n in s.people.duplicate():
-		if not is_instance_valid(n):
-			s.people.erase(n)
-			continue
+	s.people.assign(s.people.filter(func(n) -> bool: return is_instance_valid(n)))
+	for n in s.people:
 		s.hold(n)
 	if s.phase == "over":
 		s.after(delta)

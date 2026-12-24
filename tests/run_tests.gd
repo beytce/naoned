@@ -115,6 +115,7 @@ const GROUPS := [
 	["Casses : banques, bijouteries, receleur, masque", "heists"],
 	["Grandes salles : passage, infiltration des banques", "halls"],
 	["Grands lieux : casino, boîte, station, train, circuit, calanques", "places"],
+	["Motos, jet-ski et dépannage", "two_wheels"],
 	["Casses : cinq niveaux, gestes, repérage", "heist_ladder"],
 	["Tout se voit du sud, zoom, menaces", "south_view"],
 	["Sons de la ville", "sounds"],
@@ -413,7 +414,7 @@ func _test_driving() -> void:
 			v.position += Vector3(v.sim.vel.x, 0, v.sim.vel.y) / 60.0
 			most = maxf(most, rad_to_deg(absf(v.sim.drift)))
 		return most
-	var missing := specs.keys().filter(func(s: String) -> bool: return not HANDLING.CARS.has(s) and not s in ["velo", "trottinette", "chariot", "tracteur", "vedette", "douane", "chalutier", "remorqueur"])
+	var missing := specs.keys().filter(func(s: String) -> bool: return not HANDLING.CARS.has(s) and not s in ["velo", "trottinette", "chariot", "tracteur", "vedette", "douane", "chalutier", "remorqueur", "dorade"])
 	check(missing.is_empty(), "chaque voiture a son caractère (%s)" % [missing])
 	var own: Vehicle = car.call("berline", 0.0)
 	check(own.sim != null, "le joueur au volant a la vraie conduite")
@@ -1446,7 +1447,7 @@ func _test_city() -> void:
 		west_ok = west_ok and ok and through
 	check(west_ok, "deux rues relient le Vieux-Carillon à la Plage")
 	check(w.clear_path(_old(24, 2), _old(24, -10), 1.0) and w.clear_path(_old(56, 2), _old(56, -10), 1.0), "deux rues relient le Vieux-Carillon à la Zone Biscuit")
-	check(w.blocked(Vector2(-433.5, -700), 0.5) and w.blocked(Vector2(300, -1297.5), 0.5) and w.blocked(Vector2(1009.5, -700), 0.5) and w.blocked(Vector2(-241.5, 120), 0.5), "la carte a des bords là où il n'y a pas de quartier")
+	check(w.blocked(Vector2(-433.5, -700), 0.5) and w.blocked(Vector2(300, -1297.5), 0.5) and w.blocked(Vector2(1009.5, -700), 0.5) and w.blocked(Vector2(-601.5, 0), 0.5), "la carte a des bords là où il n'y a pas de quartier")
 	check(w.is_sidewalk(_old(-40, 68)) and w.blocked(_old(-60, 84), 0.3) and not w.blocked(_old(-40, 84), 0.3), "la plage se parcourt à pied, la mer non, la jetée oui")
 	var roads := _roads(w)
 	for goal in [_street_pt(w, "prom2", 0.5), _street_pt(w, "gaufrettes1", 0.6)]:
@@ -6166,3 +6167,81 @@ func _test_railway() -> void:
 	check(signals.light(TrafficSignals.GATES, 0) == TrafficSignals.Light.RED, "barrière baissée : feu rouge")
 	line.gates[0].closed = false
 	check(signals.light(TrafficSignals.GATES, 0) != TrafficSignals.Light.RED, "barrière levée : on passe")
+
+
+## Étape 41, lot F : scooter, motos, jet-ski, places du trottoir, dépannage.
+func _test_two_wheels() -> void:
+	const V := preload("res://data/vehicles.gd")
+	const H := preload("res://data/handling.gd")
+	const G := preload("res://data/garage.gd")
+	for style: String in V.BIKES:
+		var spec: Dictionary = V.spec(style)
+		check(spec.get("two_wheels", false) and H.CARS.has(style) and not G.entry(style).is_empty(), "%s : conduite et prix" % spec.label)
+		var v := Vehicle.new({"id": "t_" + style, "kind": "extra", "style": style, "color": "#7c8a96", "x": 0.0, "y": 0.0, "heading": 0.0})
+		root.add_child(v)
+		check(v.motorbike and v.model.has_rack_lid, "%s : le casque attend sur le porte-bagages" % style)
+		v.occupied = true
+		var sim: BikePhysics = v.sim
+		check(sim != null, "%s : le joueur a la vraie conduite" % style)
+		# Trois secondes à fond, puis le bouton tenu : la roue se lève, sans jamais se retourner ; relâché, elle redescend.
+		for i in 180:
+			sim.step(1.0 / 60.0, {"throttle": 1.0, "steer": 0.0}, float(spec.max_speed))
+		check(sim.vel.length() > 9.0, "%s : %.0f km/h en trois secondes" % [style, sim.vel.length() * 3.6])
+		var most := 0.0
+		for i in 150:
+			sim.step(1.0 / 60.0, {"throttle": 1.0, "steer": 0.0, "lift": true}, float(spec.max_speed))
+			most = maxf(most, sim.rear_up)
+		check(most > 0.25 and most < 0.9, "%s : roue avant levée de %.0f°" % [style, rad_to_deg(most)])
+		for i in 60:
+			sim.step(1.0 / 60.0, {"throttle": 1.0, "steer": 0.0}, float(spec.max_speed))
+		check(sim.rear_up < 0.02 and sim.wheelie_done > 8.0, "%s : reposée après %.0f m" % [style, sim.wheelie_done])
+		# Appui bref : un petit saut.
+		var high := 0.0
+		for i in 60:
+			sim.step(1.0 / 60.0, {"throttle": 0.4, "steer": 0.0, "lift": i < 5}, float(spec.max_speed))
+			high = maxf(high, sim.air)
+		check(high > 0.25 and high < 1.4 and sim.air < 0.05, "%s : petit saut de %.2f m" % [style, high])
+		v.free()
+	# Le casque : une pièce par longueur de cheveux, et le visage reste visible dessous.
+	for one in ["hair_lid_c", "hair_lid_long_c", "hair_lid_bare_c", "car_libellule", "car_rascasse", "car_chevrette", "car_dorade", "cv_jets_0"]:
+		check(PlantKit.has(one), "modèle %s" % one)
+	var m := CharacterModel.new(Player.LOOK)
+	root.add_child(m)
+	check(not m.has_lid(), "le héros est tête nue")
+	m.set_lid(Color("#d8b13c"))
+	check(m.has_lid(), "casque mis")
+	m.set_lid(null)
+	check(not m.has_lid(), "casque enlevé")
+	m.free()
+	# Les places des deux-roues, le long des trottoirs.
+	var w := ZoneWorld.new(ZONE)
+	var bikes: Array = ZONE.get("bikes", [])
+	check(bikes.size() > 60, "%d places de deux-roues" % bikes.size())
+	check(bikes.all(func(b: Array) -> bool: return not w.blocked(Vector2(b[0], b[1]), 0.35)), "elles sont toutes libres")
+	# Les jet-skis à louer flottent, à portée d'un ponton.
+	var jets: Array = ZONE.boats.filter(func(b: Dictionary) -> bool: return b.style == "dorade")
+	check(jets.size() >= 4 and jets.all(func(b: Dictionary) -> bool: return w.is_sea(Vector2(b.x, b.y)) and int(b.rent) > 0), "%d jet-skis à louer" % jets.size())
+	# Le jet-ski bondit et retombe.
+	var j := Boat.new({"id": "t_jet", "kind": "boat", "style": "dorade", "color": "#e5673f", "x": 0.0, "y": 0.0, "heading": 0.0})
+	root.add_child(j)
+	j.speed = 18.0
+	var top := 0.0
+	for i in 120:
+		j._leap(1.0 / 60.0, {"throttle": 1.0, "lift": i < 5})
+		top = maxf(top, j.hop)
+	check(top > 0.7 and top < 2.5 and j.hop <= 0.0, "jet-ski : bond de %.2f m" % top)
+	j.free()
+	# Toinette, sa dépanneuse, la dalle.
+	var who: Array = ZONE.jobs.contacts.filter(func(c: Dictionary) -> bool: return c.id == "toinette")
+	var truck: Array = ZONE.vehicles.filter(func(c: Dictionary) -> bool: return c.id == "depanneuse_biscuit")
+	check(who.size() == 1 and truck.size() == 1, "Toinette et sa dépanneuse sont en ville")
+	if who.size() == 1 and truck.size() == 1:
+		var a := Vector2(who[0].x, who[0].y)
+		var b := Vector2(truck[0].x, truck[0].y)
+		check(a.distance_to(b) < 9.0 and not w.blocked(a + Vector2(0, 1.2), 0.35) and not w.blocked(b, 1.0), "côte à côte, et rien ne les coince")
+		check(w.clear_path(b, b + Vector2(0, 7.0), 1.05), "la dépanneuse sort dans la rue")
+	const T := preload("res://data/jobs.gd").TOW
+	for sort: String in ["stuck", "blocked"]:
+		check(T.pay[sort] > 40 and (T.offer[sort] % ["ici", T.pay[sort]]).length() > 20, "dépannage : tarif et phrase (%s)" % sort)
+		check((T.styles[sort] as Array).all(func(q: String) -> bool: return V.STYLES.has(q)), "dépannage : des modèles qui existent (%s)" % sort)
+	check("toinette" in MoneyGame.HONEST, "Toinette paie en argent propre")

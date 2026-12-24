@@ -10,17 +10,30 @@ const SINK_TIME := 6.0
 ## Où il était amarré (il y revient quand personne ne regarde).
 var base := Vector2.ZERO
 var base_heading := 0.0
+## Jet-ski : hauteur au-dessus de l'eau et vitesse verticale (il saute les vagues) ; dernière retombée (force, numéro).
+var hop := 0.0
+var hop_v := 0.0
+var land_force := 0.0
+var land_count := 0
+## Le bouton du saut est encore enfoncé (un appui, un saut).
+var _leapt := false
+const LEAP := 6.4
+const LEAP_FALL := 12.0
 ## Dérive (m/s), inclinaison, temps depuis qu'il coule (-1 : à flot).
 var drift := Vector2.ZERO
 var sinking := -1.0
 var world: ZoneWorld
 var harbor: Harbor
+## Jet-ski de location : son prix (0 : bateau qu'on emprunte), et s'il est payé.
+var rent := 0
+var paid := false
 
 
 func _init(def: Dictionary) -> void:
 	super(def)
 	base = Vector2(def.x, def.y)
 	base_heading = heading
+	rent = int(def.get("rent", 0))
 	collision_mask = 1 | ZoneWorld.WATER_LAYER | LAYER
 
 
@@ -39,7 +52,7 @@ func open_door(_i: int, _close_after := false) -> void:
 func damage(strength: float, _at := Vector2.INF) -> void:
 	if strength <= 2.5 or sinking >= 0.0:
 		return
-	health = maxf(0.0, health - (strength - 2.5) * (3.0 if spec.length > 12.0 else 5.0))
+	health = maxf(0.0, health - (strength - 2.5) * (3.0 if spec.length > 12.0 or spec.get("jet", false) else 5.0))
 	last_hit = maxf(last_hit, strength)
 	_check_hull()
 
@@ -92,6 +105,11 @@ func drive(delta: float, controls: Dictionary) -> void:
 		if bubble_time <= 0.0:
 			bubble_text = ""
 	var free := harbor.push_out(pos2, spec.width / 2.0 + 0.6) if harbor and rect_near() else Vector2.ZERO
+	if spec.get("jet", false):
+		_leap(delta, controls)
+		if hop > 0.05:
+			# En l'air, l'hélice brasse du vide.
+			controls = {"throttle": 0.0, "steer": float(controls.get("steer", 0.0)) * 0.3, "pivot": 0.0}
 	if controls.is_empty() and speed == 0.0 and drift == Vector2.ZERO and free == Vector2.ZERO:
 		return
 	var throttle: float = controls.get("throttle", 0.0)
@@ -104,7 +122,7 @@ func drive(delta: float, controls: Dictionary) -> void:
 		speed += (spec.brake if speed > 0.0 else spec.reverse_accel) * throttle * delta
 		speed = maxf(speed, -spec.max_reverse)
 	# L'eau freine : fort quand on va vite, doucement à la fin (il continue sur son erre).
-	speed -= speed * (0.16 + absf(speed) * 0.012 + (0.9 if controls.get("handbrake", false) else 0.0)) * delta
+	speed -= speed * (((0.16 + absf(speed) * 0.012) * float(spec.get("slick", 1.0)) if hop <= 0.05 else 0.02) + (0.9 if controls.get("handbrake", false) else 0.0)) * delta
 	if absf(speed) < 0.06 and absf(throttle) < 0.05:
 		speed = 0.0
 	steer += (steer_in - steer) * minf(1.0, delta * 3.5)
@@ -142,6 +160,8 @@ func drive(delta: float, controls: Dictionary) -> void:
 			speed = drift.dot(forward) * 0.7
 			impact = maxf(impact, minf(1.0, into / 12.0))
 			damage(into)
+			if spec.get("jet", false) and into > THROWN_FACE and occupied:
+				thrown = into
 	var inside := pos2.clamp(BAY.position, BAY.end)
 	if inside != pos2:
 		position = Vector3(inside.x, 0, inside.y)
@@ -149,6 +169,27 @@ func drive(delta: float, controls: Dictionary) -> void:
 	if delta > 0.0:
 		accel = lerpf(accel, (speed - before) / delta, minf(1.0, delta * 5.0))
 	lateral = steer * speed
+
+
+## Le jet-ski quitte l'eau : à l'appui s'il file assez, ou tout seul, un peu, sur une vague prise à pleine vitesse.
+func _leap(delta: float, controls: Dictionary) -> void:
+	var want: bool = controls.get("lift", false)
+	if want and not _leapt and hop <= 0.0 and speed > 5.0 and sinking < 0.0:
+		hop_v = LEAP * (0.55 + 0.45 * clampf(speed / float(spec.max_speed), 0.0, 1.0))
+		hop = 0.01
+	_leapt = want
+	if hop <= 0.0:
+		if speed > 0.8 * float(spec.max_speed) and occupied and randf() < delta * 0.7:
+			hop_v = randf_range(1.6, 2.4)
+			hop = 0.01
+		return
+	hop_v -= LEAP_FALL * delta
+	hop += hop_v * delta
+	if hop <= 0.0:
+		hop = 0.0
+		land_force = -hop_v
+		land_count += 1
+		hop_v = 0.0
 
 
 func rect_near() -> bool:
@@ -163,6 +204,8 @@ func at_bay_edge() -> bool:
 func moor() -> void:
 	place(base, base_heading)
 	drift = Vector2.ZERO
+	paid = false
+	hop = 0.0
 	health = MAX_HEALTH
 	sinking = -1.0
 	driver = {}

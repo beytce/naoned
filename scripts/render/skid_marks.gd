@@ -110,23 +110,27 @@ func _update_sim(v: Vehicle, key: int) -> void:
 		return
 	if (wheels[2] as Vector2).distance_to(prev[2]) < STEP and (wheels[0] as Vector2).distance_to(prev[0]) < STEP:
 		return
-	for i in 4:
-		var m := v.sim.marks[i]
+	var bike := v.two_wheels
+	for i: int in (DriveFx.TWO if bike else DriveFx.FOUR):
+		if bike and i == 0 and (v.sim as BikePhysics).rear_up > 0.08:
+			# Roue avant en l'air : une seule trace.
+			continue
+		var m := maxf(v.sim.marks[i], v.sim.marks[i + 1]) if bike else v.sim.marks[i]
 		if loose:
-			_mark(prev[i], wheels[i], Color(0.32, 0.25, 0.17, 0.16 + 0.3 * m))
+			_mark(prev[i], wheels[i], Color(0.32, 0.25, 0.17, 0.16 + 0.3 * m), 0.12 if bike else 0.2)
 		elif m > 0.18:
-			_mark(prev[i], wheels[i], Color(0.05, 0.05, 0.06, 0.5 * m * (1.0 - 0.6 * Vehicle.road_wet)))
+			_mark(prev[i], wheels[i], Color(0.05, 0.05, 0.06, 0.5 * m * (1.0 - 0.6 * Vehicle.road_wet)), 0.12 if bike else 0.2)
 	_last[key] = wheels
 
 
-func _mark(a: Vector2, b: Vector2, color := Color(0.05, 0.05, 0.06, 0.42)) -> void:
+func _mark(a: Vector2, b: Vector2, color := Color(0.05, 0.05, 0.06, 0.42), width := 0.2) -> void:
 	var mid := (a + b) / 2.0
 	var d := b - a
 	var len := d.length()
 	if len > 3.0:
 		return
 	var y := world.ground_at(mid) + 0.025
-	var basis := Basis(Vector3.UP, -d.angle()).scaled_local(Vector3(len + 0.04, 1.0, 0.2))
+	var basis := Basis(Vector3.UP, -d.angle()).scaled_local(Vector3(len + 0.04, 1.0, width))
 	multimesh.set_instance_transform(_next, Transform3D(basis, Vector3(mid.x, y, mid.y)))
 	multimesh.set_instance_color(_next, color)
 	_next = (_next + 1) % MAX

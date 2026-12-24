@@ -548,6 +548,42 @@ def buoy():
 	return b.finish()
 
 
+def jetstand():
+	"""Le comptoir des jet-skis : un panneau de bois peint, une vague et un sillage découpés, trois gilets pendus dessous,
+	une bouée au pied."""
+	b = Builder("cv_jets_0", 6, smooth_angle=math.radians(50))
+	navy = lin("#21485c")
+	coral = lin("#e5673f")
+	sun = lin("#f3b53c")
+	for s in (-1, 1):
+		b.add(tube([(s * 1.02, 0, 0), (s * 1.02, 0, 2.28)], [0.055, 0.045], 9), "plain", ao(WOOD, 0, 1.4, 0.7))
+		b.add(ball(0.075, s * 1.02, 0, 2.31, 2), "plain", solid(WHITE))
+		b.add(rbox(s * 1.02 - 0.17, s * 1.02 + 0.17, -0.2, 0.2, 0, 0.09, 0.03, 2), "plain", ao(WOOD_D, 0, 0.1, 0.8))
+	for k in range(4):
+		z = 1.42 + k * 0.2
+		b.add(rbox(-1.2, 1.2, -0.075, -0.02, z, z + 0.192, 0.016, 2), "plain", solid(navy if k > 0 else coral))
+	letters(b, "JET-SKI", 0.12, -0.085, 1.7, 0.42, WHITE, "plain", 0.035, 1.04)
+	# La vague : trois crêtes rondes devant la planche du bas.
+	for k in range(5):
+		b.add(moved(ring(0.12, 0.03, 16, 6), T(-0.96 + k * 0.48, -0.085, 1.5) @ Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Diagonal((1.7, 0.62, 1, 1))), "plain", solid(WHITE))
+	b.add(moved(ball(0.17, 0, 0, 0, 3), T(-0.96, -0.075, 1.92) @ Matrix.Diagonal((1, 0.22, 1, 1))), "plain", solid(sun))
+	# Trois gilets de sauvetage pendus à la barre.
+	b.add(tube([(-1.02, 0, 1.26), (1.02, 0, 1.26)], [0.025, 0.025], 7), "metal", solid(IRON))
+	for k, col in enumerate((coral, sun, lin("#2f9aa6"))):
+		x = -0.62 + k * 0.62
+		for s in (-1, 1):
+			b.add(moved(rbox(-0.1, 0.1, -0.075, 0.075, 0.0, 0.5, 0.05, 3), T(x + s * 0.115, -0.02, 0.68) @ Matrix.Rotation(s * 0.06, 4, "Y")), "cloth", ao(col, 0.6, 1.2, 0.75))
+			b.add(tube([(x + s * 0.1, -0.02, 1.15), (x + s * 0.03, 0, 1.28)], [0.02, 0.018], 6), "cloth", solid(col))
+		b.add(rbox(x - 0.22, x + 0.22, -0.105, 0.065, 0.86, 0.905, 0.012, 1), "plain", solid(DARK))
+		b.add(rbox(x - 0.035, x + 0.035, -0.125, -0.09, 0.85, 0.915, 0.01, 1), "plain", solid(WHITE))
+	b.add(moved(ring(0.27, 0.085, 22, 9), T(0.78, -0.2, 0.33) @ Matrix.Rotation(math.radians(74), 4, "X")), "plain", solid(WHITE))
+	for a in range(4):
+		t = a * TAU / 4 + 0.5
+		c = Vector((0.27 * math.cos(t), 0.27 * math.sin(t), 0))
+		b.add(moved(ball(0.095, 0, 0, 0, 2), T(0.78, -0.2, 0.33) @ Matrix.Rotation(math.radians(74), 4, "X") @ T(*c)), "plain", solid(coral))
+	return b.finish()
+
+
 def anchor():
 	"""Le piton et sa corde : la voie d'escalade de la falaise."""
 	b = Builder("cv_rope_0", 6, smooth_angle=math.radians(50))
@@ -781,6 +817,7 @@ def main():
 	kayak()
 	paddle()
 	buoy()
+	jetstand()
 	fish()
 	route()
 	knotted()

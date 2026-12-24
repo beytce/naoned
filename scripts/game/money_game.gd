@@ -10,7 +10,7 @@ const REACH := 1.7
 ## Ce que la carrosserie ne prend pas.
 const NOT_HERE := ["bus", "chariot", "tracteur"]
 ## Commandes payées en argent propre (les autres contacts paient de la main à la main).
-const HONEST := ["marius", "honore"]
+const HONEST := ["marius", "honore", "toinette"]
 
 var g
 var eco := Economy.new()
@@ -428,7 +428,7 @@ func _paint_page(id: String) -> Dictionary:
 	if v == null:
 		page.sub = "« Gare ta voiture sur la dalle ATELIER, à côté. On la répare, on la repeint, et si elle est à toi, on la prépare. »"
 		return page
-	if v.two_wheels or v.style in NOT_HERE or v.kind == "rental":
+	if v.two_wheels and not v.motorbike or v.style in NOT_HERE or v.kind == "rental":
 		page.sub = "« Ça ? Non, désolée, je ne fais que les voitures. »"
 		return page
 	if v.style == "police":
@@ -468,6 +468,8 @@ func _paint_page(id: String) -> Dictionary:
 		page.rows.append({"k": "note", "text": "Moteur, freins, pneus increvables et blindage : seulement sur une voiture à toi (concession Autos Mirador, à la plage)."})
 		return page
 	for part: String in CARS.TUNING:
+		if v.motorbike and part == "armor":
+			continue
 		var t: Dictionary = CARS.TUNING[part]
 		var level := int(c.tune.get(part, 0))
 		var top: int = t.costs.size()

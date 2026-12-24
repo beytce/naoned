@@ -52,6 +52,15 @@ const CONTACTS := {
 		"busy": "Alors, ce travail ? Les tournesols n'attendent pas.",
 		"rest": "Tu as bien mérité un verre d'eau fraîche. Repasse tout à l'heure.",
 	},
+	"toinette": {
+		"name": "Toinette",
+		"kinds": ["tow"],
+		## Le téléphone du dépannage, devant la Carrosserie Arc-en-Ciel : du travail honnête (étape 41).
+		"hours": [7, 22],
+		"closed": "La nuit, les pannes attendront. Repasse à sept heures.",
+		"busy": "La dépanneuse est là, les clés dessus. Tu attends quoi, la révérence ?",
+		"rest": "Le téléphone ne sonne pas. Repasse dans un moment.",
+	},
 	"gege": {
 		"name": "Gégé",
 		"kinds": ["order"],
@@ -93,6 +102,41 @@ const ORDER := {
 	"colors": {
 		"#e8e6e1": "blanche", "#a9acb0": "grise", "#2b2d31": "noire", "#2f4060": "bleu marine",
 		"#9b2f2f": "rouge", "#3f5a48": "vert sapin", "#cbbd9f": "beige", "#6f8296": "bleu-gris",
+	},
+}
+
+## Dépannage (étape 41) : la dépanneuse de Toinette, une voiture en panne ou mal garée à ramener devant la Carrosserie.
+const TOW := {
+	"offer": {
+		"stuck": "Une panne : %s. Prends ma dépanneuse et ramène-la ici, sans une bosse. %d €.",
+		"blocked": "Mal garée : %s. Enlève-la avant que le quartier s'énerve. %d €. Et méfie-toi du propriétaire.",
+	},
+	"pay": {"stuck": 90, "blocked": 75}, "bonus": 40, "bribe": 120, "time": 480.0,
+	## À quelle distance on va la chercher (m), et jusqu'où il faut la ramener (de l'atelier).
+	"near": 130.0, "far": 420.0, "reach": 15.0,
+	"styles": {"stuck": ["berline", "citadine", "garrigue", "puce", "cigale"], "blocked": ["tramontane", "eclair", "berline", "mesange", "maquis"]},
+	"colors": ["#c9c4b4", "#7c8a96", "#8a4a3c", "#4e6a58", "#2f4060", "#e8e6e1"],
+	"say": {
+		"call": ["Par ici ! Ça fume, et ce n'est pas la cuisine !", "Enfin ! J'allais la pousser moi-même.", "Doucement avec elle, c'est la voiture de ma mère."],
+		"board": ["Je monte avec vous !", "Attendez-moi, je viens !"],
+		"road": ["J'avais fait la vidange. Enfin, l'année dernière.", "Vous conduisez toujours comme ça ?", "Le voyant était rouge, mais j'aime bien le rouge.", "Et si elle ne redémarre jamais ? Non, ne répondez pas."],
+		"shock": ["Aïe ! Ma voiture !", "Eh ! Elle n'avait rien, cette aile !", "Je paie le dépannage, pas la casse !"],
+		"thanks": ["Pas une égratignure ! Merci, vraiment.", "Bon. Elle avait plus de tôle au départ."],
+		"owner": ["Hé ! C'est ma voiture !", "Arrêtez ! J'en avais pour deux minutes !", "%d € et vous la reposez. On ne s'est jamais vus.", "Je me plaindrai ! À quelqu'un !"],
+		"deal": "Marché conclu. Reposez-la doucement.",
+	},
+	"thanks": {
+		"clean": ["Pas une bosse. Tu as des mains en or, toi.", "Propre et vite. Je te garde les bonnes adresses."],
+		"bumped": ["Tu as pris tous les trottoirs ou quoi ? Pas de prime.", "Elle est arrivée, c'est déjà ça. La prime, on oublie."],
+	},
+	"lost": {
+		"wreck": "La voiture est fichue. Toinette ne dira rien, mais elle le pensera fort.",
+		"taken": "Tu étais censé la remorquer, pas la voler.",
+		"gege": "Tu l'as vendue à Gégé ? Toinette la cherche encore.",
+		"client": "Le client a pris peur : plus de dépannage.",
+		"dropped": "La voiture est restée en route : pas de paie.",
+		"sold": "La voiture reste au quartier. Toinette n'en saura rien.",
+		"cheat": "Tu as pris son billet et gardé la voiture. Il a appelé Toinette.",
 	},
 }
 

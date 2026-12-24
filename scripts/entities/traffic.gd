@@ -84,6 +84,14 @@ func release(v: Vehicle) -> void:
 	v.kind = "extra"
 
 
+## Un pilote de deux-roues roule casqué (étape 41), rien dans les mains.
+func _helmet(v: Vehicle) -> void:
+	v.driver = v.driver.duplicate()
+	v.driver.lid = VehicleModel.LID_COLORS[rng.randi() % VehicleModel.LID_COLORS.size()]
+	v.driver.erase("phone")
+	v.model.has_rack_lid = false
+
+
 ## Complète la circulation jusqu'au nombre voulu. away_from : position à éviter (le joueur).
 ## initial : en début de partie, on peut apparaître plus près.
 func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> void:
@@ -125,6 +133,8 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 		_next_id += 1
 		var v: Vehicle = spawn_vehicle.call(def)
 		v.driver = Npc.random_look(rng)
+		if v.motorbike:
+			_helmet(v)
 		v.speed = minf(cruise_of(lane), v.spec.max_speed) * 0.6
 		drivers.append(_new_driver(v, lane))
 
