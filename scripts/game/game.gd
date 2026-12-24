@@ -1194,14 +1194,8 @@ func _physics(delta: float) -> void:
 				if e.hit:
 					hud.flash_hurt()
 			_:
-				# Un passant (ou un membre de gang) frappe le joueur.
-				player.hurt(float(e.get("damage", RULES.NPC_PUNCH)))
-				hud.flash_hurt()
-				_flinch((e.npc as Npc).pos2, 0.45)
-				_impact(0.04, 0.25)
-				sound.play("punch", -10.0)
-				effects.star(player.pos2, _ground_at(player.pos2))
-				player.vel2 += (player.pos2 - (e.npc as Npc).pos2).normalized() * 3.0
+				# Un passant (ou un membre de gang) frappe le joueur : ça porte quand son poing arrive.
+				_blows.append({"t": Gestures.DATA.BLOW.fists[1], "do": _punched.bind(e)})
 	for at in npcs.dropped_phones:
 		effects.dropped(at, Color("#2f2a3a"), _ground_at(Vector2(at.x, at.z)))
 	npcs.dropped_phones.clear()
@@ -1460,6 +1454,12 @@ func _attack() -> void:
 			if h.npc:
 				away = minf(away, ((h.npc as Npc).model.global_position - player.model.global_position).length())
 		player.model.attack("melee", third, away)
+		if id == "fists":
+			res["move"] = player.model.acts.brawl.move
+			for h in res.hits:
+				if h.npc:
+					_spar = h.npc
+					_spar_t = 1.3
 		sound.play("swing_heavy" if third or id in ["bat", "wrench"] else "swing_light", -13.0, 0.12)
 		_blows.append({"t": FigureActs.lands_after(id, third), "do": _strike_lands.bind(id, w, res)})
 		return
@@ -1521,6 +1521,22 @@ func _land_blows(delta: float) -> void:
 			(b.do as Callable).call()
 
 
+func _punched(e: Dictionary) -> void:
+	if not is_instance_valid(e.npc) or player.vehicle:
+		return
+	var n: Npc = e.npc
+	player.hurt(float(e.get("damage", RULES.NPC_PUNCH)))
+	hud.flash_hurt()
+	var move: Dictionary = {}
+	if n.model.acts and n.model.acts.brawl:
+		move = FigureBrawl.DATA.MOVES.get(n.model.acts.brawl.move, {})
+	_flinch(n.pos2, 0.45, move.get("where", ""), move.get("side", 0.0))
+	_impact(0.04, 0.25)
+	sound.play("punch", -10.0)
+	effects.star(player.pos2, _ground_at(player.pos2))
+	player.vel2 += (player.pos2 - n.pos2).normalized() * 3.0
+
+
 func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
 	for e in heists.strike(player, _interior, []):
 		_heist_event(e)
@@ -1531,9 +1547,10 @@ func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
 		Controls.rumble(0.3, 0.6, 0.12)
 		_impact(0.06, 0.12)
 		effects.star(res.hits[0].point, _ground_at(res.hits[0].point))
+		var move: Dictionary = FigureBrawl.DATA.MOVES.get(res.get("move", ""), {})
 		for h in res.hits:
 			if h.npc and h.npc.model.role != "":
-				h.npc.model.vital().hit(h.npc.pos2 - player.pos2, 0.5)
+				h.npc.model.vital().hit(h.npc.pos2 - player.pos2, 0.5, move.get("where", ""), move.get("side", 0.0))
 		npcs.alarm(res.hits[0].point, 8.0, NpcManager.LINES.brawl)
 	_hurt_by(w, res)
 
@@ -1555,7 +1572,8 @@ func _hurt_by(w: Dictionary, res: Dictionary) -> void:
 				effects.star(h.point, _ground_at(h.point))
 				_impact(0.09, 0.3)
 				Controls.rumble(0.5, 0.9, 0.18)
-			h.npc.struck = {"gun": "bullet", "stun": "taser", "melee": player.weapon if player.weapon in ["bat", "wrench"] else "fist"}.get(w.kind, "fist")
+			var blow: String = FigureBrawl.DATA.MOVES.get(res.get("move", ""), {}).get("push", "fist")
+			h.npc.struck = {"gun": "bullet", "stun": "taser", "melee": player.weapon if player.weapon in ["bat", "wrench"] else blow}.get(w.kind, "fist")
 			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
 		elif h.vehicle:
 			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
@@ -1892,10 +1910,10 @@ func _update_lock() -> void:
 ## réel) et secousse de la caméra. Les vibrations sont réglées à part (Controls.rumble).
 var _stopping := false
 ## Le joueur encaisse : le corps part dans le sens du coup, la tête suit, il grimace, le souffle coupé.
-func _flinch(from: Vector2, force: float) -> void:
+func _flinch(from: Vector2, force: float, where := "", side := 0.0) -> void:
 	if player.vehicle:
 		return
-	player.model.vital().hit(player.pos2 - from, force)
+	player.model.vital().hit(player.pos2 - from, force, where, side)
 	sound.play("hurt_breath", -12.0, 0.1)
 
 
@@ -1942,13 +1960,39 @@ func _elbow_room(n: Npc) -> Vector2:
 		return Vector2.ZERO
 	var off := n.glide.pos - player.glide.pos
 	var d := off.length()
-	if d > FigureActs.HEADS or d < 0.05:
+	# À la bagarre, il faut la place d'envoyer un poing.
+	var room := FigureActs.HEADS
+	if n == _spar or n.state == Npc.State.FIGHT and n.model.acts and n.model.acts.brawl and n.model.acts.brawl.up() > 0.0:
+		room = FigureBrawl.DATA.SPACE
+	if d > room or d < 0.05:
 		return Vector2.ZERO
-	var by := off / d * (FigureActs.HEADS - d)
+	var by := off / d * (room - d)
 	return Vector2.ZERO if world.blocked(n.pos2 + by, 0.3) else by
 
 
+## Celui sur qui le joueur vient de frapper à mains nues, et pour combien de temps encore (s).
+var _spar: Npc
+var _spar_t := 0.0
+
+
+## Les poings montent quand la bagarre approche, et restent levés un moment après le dernier coup.
+func _guard_up(delta: float) -> void:
+	_spar_t -= delta
+	if _spar_t <= 0.0 or not is_instance_valid(_spar):
+		_spar = null
+	if player.weapon != "fists" or player.vehicle or not player.alive or player.carrying != "" or player.speed() > Player.WALK * 1.1:
+		return
+	var near: float = FigureBrawl.DATA.NEAR
+	var threat := _lock != null and is_instance_valid(_lock) and _lock.pos2.distance_to(player.pos2) < near
+	if not threat:
+		threat = npcs.npcs.any(func(n: Npc) -> bool: return n.state == Npc.State.FIGHT and n.pos2.distance_squared_to(player.pos2) < near * near)
+	if threat:
+		var fists := player.model.gestures().fists()
+		fists.ready = maxf(fists.ready, 0.3)
+
+
 func _live(delta: float) -> void:
+	_guard_up(delta)
 	var life := player.model.vital()
 	life.calm = police.stars == 0 and _brawl <= 0.0 and _lock == null and robbery.active.is_empty() and not heists.touch() and not coups.touch() and _busted < 0.0
 	life.wounded = clampf((Gestures.DATA.WOUNDED - player.health / RULES.PLAYER_HEALTH) * 8.0, 0.0, 1.0) if player.alive else 0.0

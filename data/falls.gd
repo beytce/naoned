@@ -32,6 +32,9 @@ const MOST := 9
 ## (s, au hasard entre les deux, chaque jambe le sien) ; désordre ; stiff : raide pendant ce temps.
 const HOW := {
 	"fist": {"low": 0.05, "mid": 0.9, "high": 1.55, "spin": 2.4, "hold": [0.06, 0.34], "loose": 0.7},
+	"upper": {"low": 0.55, "mid": 0.9, "high": 1.5, "spin": 1.6, "hold": [0.0, 0.1], "loose": 0.8},
+	"swing": {"low": 0.05, "mid": 0.8, "high": 1.6, "spin": 6.0, "hold": [0.04, 0.24], "loose": 0.8},
+	"kick": {"low": 0.35, "mid": 1.5, "high": 0.75, "spin": 1.8, "hold": [0.0, 0.12], "loose": 0.7},
 	"wrench": {"low": 0.1, "mid": 0.9, "high": 1.6, "spin": 3.4, "hold": [0.0, 0.26], "loose": 0.9},
 	"bat": {"low": 0.25, "mid": 1.1, "high": 1.5, "spin": 5.0, "hold": [0.0, 0.16], "loose": 1.0},
 	"bullet": {"low": 0.0, "mid": 0.8, "high": 1.15, "spin": 4.2, "hold": [0.05, 0.5], "loose": 0.7},

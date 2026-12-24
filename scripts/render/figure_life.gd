@@ -123,7 +123,7 @@ func stance(delta: float, moving: float) -> void:
 # ————————————————————————— Par-dessus tout le reste —————————————————————————
 
 func over(delta: float, speed: float) -> void:
-	var busy := m.swing > 0.0 or m.aim > 0.0 or m.roll > 0.0 or m.airborne or m.swim > 0.01 or lying > 0.0 or m.pivot.rotation.z > 0.2
+	var busy := m.swing > 0.0 or m.acts != null and m.acts.brawl != null and m.acts.brawl.up() > 0.15 or m.aim > 0.0 or m.roll > 0.0 or m.airborne or m.swim > 0.01 or lying > 0.0 or m.pivot.rotation.z > 0.2
 	_rest(delta, speed, busy)
 	_wait(delta, speed, busy)
 	if _wound > 0.01 and _free_hands() and not busy and _act == "":
@@ -167,21 +167,89 @@ func _stay_above() -> void:
 	m.pivot.position.y += maxf(0.0, -low - m.lift / CharacterModel.SCALE)
 
 
-## Un coup reçu. push : direction du choc (monde) ; force : 0 … 1.
-func hit(push: Vector2, force: float) -> void:
+## Un coup reçu. push : direction du choc (monde) ; force : 0 … 1 ; where : « face », « side », « belly », « chin »
+## (data/brawl.gd), « » : n'importe où ; side : d'où vient un crochet (1 : le bras gauche de l'autre, -1 : le droit).
+func hit(push: Vector2, force: float, where := "", side := 0.0) -> void:
 	var local := push.rotated(m.rotation.y)
 	if push.length() < 0.01:
 		local = Vector2(-1, 0)
-	_tip_v += local.normalized() * lerpf(5.5, 14.0, clampf(force, 0.0, 1.0))
-	_pain = DATA.FLINCH
+	local = local.normalized()
+	var hard := lerpf(5.5, 14.0, clampf(force, 0.0, 1.0))
+	var odd := randf_range(-1.0, 1.0)
+	_belly = 0.0
+	match where:
+		"face":
+			# La tête part la première, le corps suit.
+			_tip_v += local.rotated(odd * 0.25) * hard * 0.7
+			_nod_v += Vector3(odd * 5.0, odd * 6.0, -local.x * 15.0) * (0.6 + force)
+		"side":
+			# Elle tourne avec le poing, tout le corps vrille derrière.
+			_tip_v += (local * 0.55 + Vector2(-local.y, local.x) * side * signf(-local.x + 0.001) * 0.6) * hard * 0.8
+			_nod_v += Vector3(9.0 * side * signf(-local.x), 17.0 * side, -local.x * 5.0) * (0.6 + force)
+			_twist_v += 7.0 * side * (0.5 + force)
+		"belly":
+			# Plié en deux, les bras au ventre, le souffle coupé.
+			_tip_v += local * hard * 0.25
+			_belly = 1.0
+			_nod_v += Vector3(odd * 2.0, odd * 2.0, -7.0) * (0.6 + force)
+		"chin":
+			_tip_v += local * hard
+			_nod_v += Vector3(odd * 4.0, odd * 5.0, 19.0) * (0.6 + force)
+			m._hop = maxf(m._hop, 0.35)
+		_:
+			_tip_v += local * hard
+			_nod_v += Vector3(odd * 2.0, odd * 3.0, -local.x * 5.0)
+	_pain = DATA.FLINCH if where == "" else DATA.REEL
+	_reel = DATA.REEL
 	_cut()
+
+
+## Tête qui part et revient (x : sur le côté, y : tourne, z : + en arrière), buste qui vrille, ventre plié.
+var _nod := Vector3.ZERO
+var _nod_v := Vector3.ZERO
+var _twist := 0.0
+var _twist_v := 0.0
+var _belly := 0.0
+var _belly_k := 0.0
+## Sonné : combien de temps encore ses pieds rattrapent le corps au lieu de marcher (s).
+var _reel := 0.0
+
+
+## Ébranlé par un coup : il se rattrape, un vrai pas après l'autre.
+func reeling() -> bool:
+	return _reel > 0.0
 
 
 ## Le corps part dans le sens du coup, la tête suit, un pied se rattrape ; retour en ressort.
 func _feel(delta: float) -> void:
 	_pain = maxf(0.0, _pain - delta)
 	_mood_t -= delta
+	_reel = maxf(0.0, _reel - delta)
 	var dt := minf(delta, 0.033)
+	if _nod != Vector3.ZERO or _nod_v != Vector3.ZERO or _twist != 0.0 or _twist_v != 0.0:
+		_nod_v += (-_nod * 170.0 - _nod_v * 13.0) * dt
+		_nod = (_nod + _nod_v * dt).limit_length(0.75)
+		_twist_v += (-_twist * 110.0 - _twist_v * 12.0) * dt
+		_twist = clampf(_twist + _twist_v * dt, -0.7, 0.7)
+		if _nod.length_squared() < 1e-5 and _nod_v.length_squared() < 1e-3 and absf(_twist) < 0.003 and absf(_twist_v) < 0.03:
+			_nod = Vector3.ZERO
+			_nod_v = Vector3.ZERO
+			_twist = 0.0
+			_twist_v = 0.0
+		m.head.rotation += Vector3(_nod.x, _nod.y, _nod.z)
+		m.body.rotation.y += _twist
+		m.arm_l.rotation.x += absf(_twist) * 0.9 + maxf(0.0, _nod.z) * 0.8
+		m.arm_r.rotation.x -= absf(_twist) * 0.9 + maxf(0.0, _nod.z) * 0.8
+	if _belly > 0.0 or _belly_k > 0.0:
+		_belly = maxf(0.0, _belly - delta / (DATA.REEL * 1.3))
+		_belly_k = move_toward(_belly_k, smoothstep(0.0, 0.45, _belly), delta / 0.07)
+		m.body.rotation.z -= 0.42 * _belly_k
+		m.body.position.x -= 0.24 * _belly_k
+		m.body.position.y -= 0.03 * _belly_k
+		m.head.rotation.z -= 0.05 * _belly_k
+		if m.weapon == "fists":
+			m.gestures().reach(true, Vector3(m.acts.ahead(0.46) + 0.05, 0.46, 0.06), _belly_k, Vector3(-0.4, -0.4, 1.0))
+			m.acts.reach(false, Vector3(m.acts.ahead(0.52) + 0.05, 0.52, -0.05), _belly_k, Vector3(-0.4, -0.4, -1.0))
 	_tip_v += (-_tip * 190.0 - _tip_v * 15.0) * dt
 	_tip = (_tip + _tip_v * dt).limit_length(0.6)
 	if _tip.length_squared() < 1e-5:

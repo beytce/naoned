@@ -416,7 +416,7 @@ func crowd(delta: float) -> void:
 		_was[key] = n.state
 		if was != n.state:
 			_changed(n, was)
-		if n.state == Npc.State.FIGHT or n.model.tasks and n.model.tasks.wind > 0.0:
+		if n.state == Npc.State.FIGHT or n.model.tasks and n.model.tasks.wind > 0.0 or n.model.acts and n.model.acts.brawl and n.model.acts.brawl.load > 0.0:
 			_wind_up(n)
 		if n.state == Npc.State.SHOP and n.has_meta("shopper"):
 			_customer(n)
@@ -493,7 +493,14 @@ func _wind_up(n: Npc) -> void:
 	var h := n.model.hands()
 	var arm := String(n.get_meta("arm", "fists"))
 	var d := n.pos2.distance_to(p.pos2)
-	h.wind = 1.0 if n.state == Npc.State.FIGHT and not arm in ["pistol", "taser"] and p.vehicle == null and d < DATA.WIND_FROM and n.punch_cooldown < DATA.WIND else 0.0
+	var soon := n.state == Npc.State.FIGHT and not arm in ["pistol", "taser"] and p.vehicle == null and d < DATA.WIND_FROM and n.punch_cooldown < DATA.WIND
+	h.wind = 1.0 if soon and arm != "fists" else 0.0
+	if arm == "fists" and n.model.role != "":
+		# À mains nues : la garde dès qu'il est tout près, puis le prochain coup qu'il arme.
+		var fists := n.model.gestures().fists()
+		fists.load = 1.0 if soon else 0.0
+		if n.state == Npc.State.FIGHT and p.vehicle == null and d < FigureBrawl.DATA.NEAR:
+			fists.ready = maxf(fists.ready, 0.3)
 
 
 ## Au comptoir, le client se tient de trois quarts, un pas de côté : on voit sa main, le tiroir et le marchand au lieu

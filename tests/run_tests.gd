@@ -2811,9 +2811,10 @@ func _test_hero() -> void:
 		var fore: Node3D = m.fore_r if right else m.fore_l
 		return m.global_transform.affine_inverse() * (fore.global_transform * Vector3(0, -CharacterModel.FORE, 0))
 	var sides := []
-	for blow in 2:
-		var before: Array = [tip.call(false), tip.call(true)]
+	var moves := {}
+	for blow in 8:
 		m.attack("melee")
+		moves[m.acts.brawl.move] = true
 		check(m.swing > 0.0, "le bouton répond tout de suite")
 		var t := 0.0
 		while t < FigureActs.lands_after("fists") + 0.05:
@@ -2821,11 +2822,35 @@ func _test_hero() -> void:
 			t += 0.0083
 		var far: Vector3 = tip.call(true) if tip.call(true).x > tip.call(false).x else tip.call(false)
 		sides.append(tip.call(true).x > tip.call(false).x)
-		check(far.x > 0.45 and absf(far.z) < 0.2, "le poing part droit devant lui (%.2f, %.2f)" % [far.x, far.z])
-		for i in 90:
+		check(far.x > 0.45 and absf(far.z) < 0.32, "%s : le poing part droit devant lui (%.2f, %.2f)" % [m.acts.brawl.move, far.x, far.z])
+		for i in 70:
 			m.animate(0.0, 0.0083)
-		check(m.swing == 0.0 and tip.call(sides[-1]).distance_to(before[1 if sides[-1] else 0]) < 0.06 and m.arm_r.scale.is_equal_approx(Vector3.ONE), "puis il revient à sa posture")
-	check(sides[0] != sides[1], "une gauche, une droite")
+		# En garde : les deux poings devant lui, au menton, et il reprend sa posture plus tard.
+		var l: Vector3 = tip.call(false)
+		var r: Vector3 = tip.call(true)
+		check(m.swing == 0.0 and minf(l.x, r.x) > 0.2 and minf(l.y, r.y) > 0.55 and m.acts.brawl.up() > 0.9, "puis il reste en garde, poings levés")
+	check(sides[0] != sides[1] and sides[1] != sides[2], "une gauche, une droite")
+	check(moves.size() >= 3, "les coups varient : %s" % ", ".join(moves.keys()))
+	for i in 60 * 3:
+		m.animate(0.0, 0.0167)
+	check(m.acts.brawl.quiet() and m.arm_r.scale.is_equal_approx(Vector3.ONE), "la bagarre finie, il baisse les poings (%s, %.2f, %s)" % [m.acts.brawl.quiet(), tip.call(true).y, m.arm_r.scale])
+	# Les coups forts, et ce que l'autre encaisse : chacun à sa façon, puis il se redresse.
+	for id: String in FigureBrawl.DATA.HEAVY:
+		m.acts.brawl.next = id
+		m.acts.brawl._tell = 1.0
+		m.attack("melee", true)
+		check(m.acts.brawl.move == id, "coup fort : %s" % id)
+		for i in 80:
+			m.animate(0.0, 0.0167)
+	for where: String in ["face", "side", "belly", "chin"]:
+		life.hit(Vector2(1, 0), 0.5, where, 1.0)
+		var most := 0.0
+		for i in 90:
+			m.animate(0.0, 0.0167)
+			most = maxf(most, absf(m.head.rotation.x) + absf(m.head.rotation.y) + absf(m.head.rotation.z) + absf(m.body.rotation.z))
+		check(most > 0.35 and not life.reeling(), "touché (%s) : il l'encaisse (%.2f) puis se redresse" % [where, most])
+	for i in 60 * 3:
+		m.animate(0.0, 0.0167)
 	# À l'arrêt, il vit mais ne bouge pas de place.
 	life.calm = true
 	var acted := {}

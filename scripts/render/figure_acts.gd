@@ -68,7 +68,8 @@ func _init(model: CharacterModel) -> void:
 ## Rien en cours : la figurine peut s'en passer.
 func idle() -> bool:
 	return _say_t < 0.0 and _bye < 0.0 and calling <= 0.0 and raised <= 0.0 and cuffed <= 0.0 and _grab_l <= 0.0 \
-		and _grab_r <= 0.0 and goal_l == Vector3.INF and goal_r == Vector3.INF and not listening and not m.handy and not striking()
+		and _grab_r <= 0.0 and goal_l == Vector3.INF and goal_r == Vector3.INF and not listening and not m.handy and not striking() \
+		and (brawl == null or brawl.quiet())
 
 
 func striking() -> bool:
@@ -92,6 +93,14 @@ var _wind := 0.0
 var _hit := 0.0
 var _after := 0.0
 var _punched := false
+## La garde et les coups à mains nues (data/brawl.gd).
+var brawl: FigureBrawl
+
+
+func fists() -> FigureBrawl:
+	if brawl == null:
+		brawl = FigureBrawl.new(m)
+	return brawl
 
 
 ## Place devant lui : où s'arrête le poing (sur le torse d'en face, jamais dedans) et combien il peut s'avancer
@@ -111,13 +120,13 @@ func strike(id: String, heavy := false, away := INF) -> void:
 	_heavy = heavy
 	_blow = DATA.BLOW["heavy" if heavy and id == "fists" else id if DATA.BLOW.has(id) else "fists"]
 	_blow_t = 0.0
-	# À mains nues : gauche, droite, puis le coup fort du droit.
-	_hand = 1.0 if id != "fists" or heavy or _blow_side < 0.0 else -1.0
-	_blow_side = _hand
+	_hand = 1.0
+	if id == "fists":
+		if fists().announced():
+			# On l'a vu venir : il ne reste qu'à frapper.
+			_blow_t = _blow[0]
+		brawl.strike(heavy, away)
 	m.swing = 1.0
-
-
-var _blow_side := 1.0
 
 
 ## Temps entre l'appui et l'impact.
@@ -128,6 +137,10 @@ static func lands_after(id: String, heavy := false) -> float:
 
 func _step_blow(delta: float) -> void:
 	if _blow.is_empty():
+		if brawl:
+			brawl.step(delta, 0.0, _blow)
+			if brawl.up() > 0.0:
+				return
 		if _punched:
 			_punched = false
 			m.arm_l.scale = Vector3.ONE
@@ -147,9 +160,11 @@ func _step_blow(delta: float) -> void:
 		m.swing = 0.0
 		_wind = 0.0
 		_hit = 0.0
+		if brawl:
+			brawl.step(delta, 0.0, _blow)
 		return
 	if _blow_id == "fists":
-		_punch()
+		brawl.step(delta, _blow_t, _blow)
 	else:
 		_sweep()
 
@@ -175,35 +190,16 @@ func _body_in(turn: float, lean: float, step: float) -> void:
 	var rear_shin := m.shin_r if _hand > 0.0 else m.shin_l
 	m.body.position.x += step * _hit - 0.03 * _wind
 	m.body.position.y -= 0.022 * _hit + 0.012 * _wind
+	if m.feet and _wind + _hit > 0.3:
+		# Il avance le pied gauche pour frapper, l'autre pousse derrière.
+		m.feet.stance = [Vector3(0.12 + 0.14 * _hit, 0.1, -0.12), Vector3(-0.14, -0.5, 0.14)] as Array[Vector3]
+		m.feet.quick = true
 	_to(lead, Vector3(lead.rotation.x, 0, 0.62), _hit)
 	_to(lead_shin, Vector3(0, 0, -0.5), _hit)
 	_to(rear, Vector3(rear.rotation.x, 0, -0.55), _hit)
 	_to(rear_shin, Vector3(0, 0, -0.12), _hit)
 	_to(rear, Vector3(rear.rotation.x, 0, 0.12), _wind)
 	_to(rear_shin, Vector3(0, 0, -0.45), _wind)
-
-
-func _punch() -> void:
-	var s := _hand
-	var right := s > 0.0
-	_punched = true
-	var arm := m.arm_r if right else m.arm_l
-	var other := m.arm_l if right else m.arm_r
-	arm.scale = Vector3.ONE * (1.0 + DATA.PUNCH_STRETCH * _hit)
-	other.scale = Vector3.ONE
-	if _heavy:
-		# Coup montant : il se ramasse, puis tout le corps se déplie.
-		_body_in(s * (-0.75 * _wind + 0.7 * _hit), -0.3 * _wind + 0.1 * _hit, 0.05)
-		m.body.position.y += (0.075 * (1.0 - _after * 0.6)) * _hit - 0.05 * _wind
-		reach(right, Vector3(0.02, 0.32, s * 0.3), _wind, Vector3(-1, 0.2, s * 0.6))
-		reach(right, _front(minf(0.46, _far + 0.06), 1.02 - 0.05 * _after, 0.02 * s), _hit, Vector3(0.2, -1.0, s * 0.8))
-	else:
-		var far := 1.0 if right else 0.8
-		_body_in(s * (-0.6 * _wind + 0.66 * far * _hit), 0.1 * _wind - 0.17 * far * _hit, 0.07 * far)
-		reach(right, Vector3(-0.17, 0.56, s * 0.33), _wind, Vector3(-1, 0.3, s * 0.4))
-		reach(right, _front(_far, 0.7 - 0.03 * _after, 0.0), _hit, Vector3(0, -0.6, s))
-	# L'autre poing garde le menton.
-	reach(not right, Vector3(0.21, 0.63, -s * 0.13), _wind + _hit, Vector3(-0.3, -1.0, -s * 0.8))
 
 
 ## Un point droit devant lui, quelle que soit la torsion du buste (repère des pieds → repère du corps).
@@ -549,6 +545,10 @@ func _hand_to(p: String, k: float) -> void:
 
 ## Avant le lissage des articulations.
 func joints(delta: float) -> void:
+	if m.feet:
+		m.feet.stance = []
+		m.feet.quick = false
+		m.feet.lifted = [false, false]
 	_from = ["", 0.0]
 	if _long_l:
 		_long_l = false

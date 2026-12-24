@@ -78,14 +78,14 @@ const PHONE := 0.3
 
 ## Coups : [préparation, détente, pose tenue, retour]. Le coup porte à la fin de la détente (dégâts et cadence inchangés).
 const BLOW := {
-	"fists": [0.05, 0.06, 0.24, 0.13], "heavy": [0.06, 0.06, 0.30, 0.16],
+	"fists": [0.05, 0.06, 0.2, 0.15], "heavy": [0.07, 0.07, 0.26, 0.2],
 	"wrench": [0.06, 0.07, 0.26, 0.16], "bat": [0.06, 0.08, 0.30, 0.18], "knife": [0.05, 0.05, 0.22, 0.13],
 }
-## Bras qui s'étire sur un coup de poing (grosse tête, bras courts : sans ça on ne verrait pas le poing).
-const PUNCH_STRETCH := 0.5
 
 ## Un coup reçu : durée du sursaut et de la grimace ; santé sous laquelle il se tient les côtes et boite.
 const FLINCH := 0.35
+## Frappé à mains nues : il titube un peu plus longtemps (affichage seulement ; le jeu lui rend la main comme avant).
+const REEL := 0.5
 const WOUNDED := 0.35
 ## Tomber ; se relever (compris dans le temps où il est au sol : on reprend la main au même moment qu'avant).
 const FALL := 0.17
@@ -107,7 +107,7 @@ const IDLE_CUT := 0.08
 
 ## Pieds à l'arrêt (FigureFeet) : sous cette vitesse (m/s) les semelles ne bougent plus ; écart (unités de figurine) et
 ## tour (rad) qu'on laisse prendre au corps avant de refaire un pas ; hauteur où un pied est levé exprès.
-const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13}
+const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13, "reel": 4.5}
 ## Un pas sur place : durée (s) d'un petit ajustement, d'un pas pressé ; hauteur du pied.
 const STEP := {"slow": 0.22, "fast": 0.11, "lift": 0.055}
 

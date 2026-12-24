@@ -17,6 +17,8 @@ var carried := false
 ## figurine ; vide : là où la pose les met. quick : pas plus vifs.
 var stance: Array[Vector3] = []
 var quick := false
+## Pied levé exprès par un coup de pied.
+var lifted := [false, false]
 ## Nombre de pas faits sur place (pour les essais et le bruit des semelles).
 var steps := 0
 
@@ -75,7 +77,11 @@ func hold(delta: float, speed: float, free: bool) -> void:
 	if free or not m.is_inside_tree():
 		let_go()
 		return
-	_k = move_toward(_k, 1.0 if speed < DATA.PLANT.speed else 0.0, delta / (0.07 if speed < DATA.PLANT.speed else 0.05))
+	# Repoussé par un coup, il ne marche pas à reculons : ses pieds se rattrapent l'un après l'autre.
+	var reels := m.life != null and m.life.reeling() and speed < DATA.PLANT.reel
+	var stays: bool = speed < DATA.PLANT.speed or reels
+	quick = quick or reels
+	_k = move_toward(_k, 1.0 if stays else 0.0, delta / (0.07 if stays else 0.05))
 	if _k <= 0.0:
 		_loose()
 		return
@@ -103,12 +109,12 @@ func hold(delta: float, speed: float, free: bool) -> void:
 		var way := foot.basis.x
 		up[i] = p.y
 		var yaw := atan2(-way.z, way.x)
-		if not stance.is_empty():
+		if not stance.is_empty() and not lifted[i]:
 			p = Vector3(stance[i].x, 0.0, stance[i].z)
 			yaw = stance[i].y
 			up[i] = 0.0
-		var raised: bool = stance.is_empty() and (p.y > DATA.PLANT.lifted or foot.basis.y.normalized().y < 0.6)
-		_held[i] = move_toward(_held[i], 0.0 if raised else 1.0, delta / 0.14)
+		var raised: bool = lifted[i] or stance.is_empty() and (p.y > DATA.PLANT.lifted or foot.basis.y.normalized().y < 0.6)
+		_held[i] = move_toward(_held[i], 0.0 if raised else 1.0, delta / (0.05 if quick else 0.14))
 		if raised and _held[i] <= 0.0:
 			# À genoux, un pied levé exprès : la pose décide.
 			_at[i] = Vector3.INF
@@ -167,12 +173,12 @@ func _put(i: int, world: Transform3D, trunk: Transform3D, lift: float) -> void:
 	var pole := (back.basis * toes).normalized()
 	m._limb(leg, shin, CharacterModel.THIGH, -SOLE.y, back * local, pole, -1.0)
 	# (Pas de cheville : le tibia penché, la pointe ou le talon passerait sous le sol.)
-	for go in 2:
+	for go in 5:
 		var foot := trunk * leg.transform * shin.transform
 		var low := 0.0
 		for p: Vector3 in FigureLife.SOLE:
 			low = minf(low, (foot * p).y)
 		if low > -0.004:
 			return
-		local.y -= low
+		local.y -= low * 1.5
 		m._limb(leg, shin, CharacterModel.THIGH, -SOLE.y, back * local, pole, -1.0)
