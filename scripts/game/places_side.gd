@@ -6,6 +6,7 @@ extends RefCounted
 var g: Node
 var p: Player
 var palace: Palace
+var club: Nightclub
 var list: Array = []
 var _hooked := false
 
@@ -14,7 +15,8 @@ func _init(game: Node) -> void:
 	g = game
 	p = game.player
 	palace = Palace.new(self)
-	list = [palace]
+	club = Nightclub.new(self)
+	list = [palace, club]
 
 
 func mesh(model: String, paint := {}) -> Mesh:
@@ -57,8 +59,18 @@ func action() -> bool:
 
 
 ## Le joueur est à une table : ses boutons sont pour le jeu.
-func playing() -> TablePlay:
-	return palace.play
+func playing() -> Object:
+	for x: GrandPlace in list:
+		if x.playing():
+			return x.playing()
+	return null
+
+
+## Où regarder pendant ce temps (Vector2.INF : rien de spécial).
+func focus() -> Vector2:
+	if palace.play:
+		return palace.play.rig.c
+	return p.pos2 if club.dance else Vector2.INF
 
 
 func status() -> String:

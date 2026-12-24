@@ -303,7 +303,18 @@ def moto_kick():
 	return out
 
 
+def denied():
+	"""Non : deux notes basses, feutrées."""
+	out = np.zeros(int(RATE * 0.36))
+	for k, f in enumerate((233.0, 185.0)):
+		m = int(RATE * 0.16)
+		t = np.arange(m) / RATE
+		put(out, (np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t)) * np.exp(-t * 14) * np.minimum(1, t * 200), 0.15 * k)
+	return out
+
+
 TABLE = {
+	"denied": (denied, 0.45),
 	"clink": (clink, 0.4), "cloche_ting": (cloche_ting, 0.45), "tray_fall": (tray_fall, 0.6), "party_murmur": (party_murmur, 0.4),
 	"slot_spin": (slot_spin, 0.45), "slot_win": (slot_win, 0.55), "roulette": (roulette, 0.5), "chips": (chips, 0.4), "card": (card, 0.4),
 	"music_club": (music_club, 0.6),

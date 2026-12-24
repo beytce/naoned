@@ -382,7 +382,7 @@ static func to_real(z: Dictionary, old_streets: Dictionary) -> Dictionary:
 		var poly := PackedVector2Array()
 		for q in lu.poly:
 			poly.append(Vector2(q[0], q[1]) * k)
-		if lu.get("kind", "") == "plaza":
+		if lu.get("kind", "") == "plaza" and not lu.get("exact", false):
 			var grown := Geometry2D.offset_polygon(poly, 3.5)
 			if not grown.is_empty():
 				poly = grown[0]

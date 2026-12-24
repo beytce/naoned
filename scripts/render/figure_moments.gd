@@ -20,6 +20,49 @@ static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 			a.reach(false, Vector3(0.2, 0.62, -0.22), k, Vector3(-0.5, -0.4, -1.0))
 			m.body.position.y += 0.03 * absf(jab) * k
 			m.head.rotation.z += 0.12 * k
+		"dance_left", "dance_right":
+			# Glissé de côté : un grand pas, les deux bras balayent, la tête suit.
+			var s := -1.0 if id == "dance_left" else 1.0
+			var go := sin(u * PI)
+			m.body.position.z -= s * 0.26 * go * k
+			m.body.position.y += 0.07 * go * k
+			m.body.rotation.x += s * 0.34 * go * k
+			m.body.rotation.y += s * 0.3 * go * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.3, 0.8 + 0.16 * go, side * 0.24 - s * 0.44 * go), k, Vector3(-0.3, -0.7, side))
+			FigureTasks._turn(m.leg_l, 0.34 * go, k)
+			FigureTasks._turn(m.leg_r, -0.34 * go, k)
+		"dance_up":
+			# Les deux bras au ciel, un vrai bond. Ouverts en V : la tête est large, elle cacherait des bras serrés.
+			var go := sin(u * PI)
+			m.body.position.y += 0.26 * go * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.22 + 0.06 * go, 0.85 + 0.4 * go, side * (0.42 + 0.22 * go)), k, Vector3(-0.3, -0.6, side))
+				FigureTasks._turn(m.leg_l if side > 0.0 else m.leg_r, 0.3 * go, k)
+				FigureTasks._turn(m.shin_l if side > 0.0 else m.shin_r, -0.8 * go, k)
+			m.head.rotation.z += 0.2 * go * k
+		"dance_down":
+			# Au ras du sol, une main par terre, puis il remonte d'un coup.
+			var go := sin(minf(1.0, u * 1.2) * PI)
+			f._squat(0.62 * go * k)
+			m.body.rotation.z -= 0.24 * go * k
+			a.reach(true, Vector3(0.36, lerpf(0.8, 0.28, go), 0.22), k, Vector3(-0.5, 0.2, 1.0))
+			a.reach(false, Vector3(-0.1, 0.8 + 0.3 * go, -0.46), k, Vector3(-0.3, 0.2, -1.0))
+		"dance_spin":
+			# Un tour complet, les bras rentrés puis ouverts.
+			var go := sin(u * PI)
+			m.body.rotation.y += TAU * smoothstep(0.0, 1.0, u) * (1.0 if k > 0.0 else 0.0)
+			m.body.position.y += 0.2 * go * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.1, 0.78 + 0.16 * go, side * lerpf(0.36, 0.68, go)), k, Vector3(-0.2, -0.5, side))
+			FigureTasks._turn(m.shin_l, -0.9 * go, k)
+		"dance_slip":
+			# Raté : il bat des bras, un genou lâche.
+			var go := sin(u * PI)
+			m.body.rotation.x += 0.3 * go * k
+			f._squat(0.26 * go * k)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.1, 0.82 + side * 0.2 * go, side * 0.52), k, Vector3(-0.2, 0.2, side))
 		"snatch":
 			# Il plonge vers le sac, l'empoigne à deux mains et l'arrache d'un tour d'épaules.
 			var pull := smoothstep(0.35, 1.0, u)
@@ -435,6 +478,57 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			a.reach(false, Vector3(0.3, 0.78, -0.34), k, Vector3(-0.2, -0.6, -1.0))
 			FigureTasks._turn(m.leg_l, 0.14 * sin(b0), k * 0.7)
 			FigureTasks._turn(m.leg_r, -0.14 * sin(b0), k * 0.7)
+		"groove", "groove1", "groove2", "groove3":
+			# Danser sur le temps (turn : le temps de la musique, compté par la salle) : quatre façons.
+			var n := f.turn
+			var hit := absf(cos(n * PI))
+			var sway := sin(n * PI)
+			f._squat((0.07 + 0.1 * hit) * k)
+			match id:
+				"groove":
+					# Un pas de chaque côté, les coudes au corps.
+					m.body.rotation.x += 0.15 * sway * k
+					m.body.rotation.y += 0.14 * sway * k
+					for side: float in [1.0, -1.0]:
+						a.reach(side > 0.0, Vector3(0.27, 0.72 + 0.1 * sway * side, side * 0.3), k, Vector3(-0.5, -0.5, side))
+					FigureTasks._turn(m.leg_l, 0.26 * maxf(0.0, sway), k * 0.8)
+					FigureTasks._turn(m.leg_r, 0.26 * maxf(0.0, -sway), k * 0.8)
+				"groove1":
+					# Les bras en l'air, qui ondulent.
+					var w := sin(n * PI * 0.5)
+					m.body.rotation.x += 0.12 * w * k
+					for side: float in [1.0, -1.0]:
+						a.reach(side > 0.0, Vector3(0.24, 1.08 + 0.12 * hit + 0.14 * side * w, side * 0.58 - 0.1 * w), k, Vector3(-0.3, -0.7, side))
+				"groove2":
+					# Le twist : épaules d'un côté, hanches de l'autre.
+					m.body.rotation.y += 0.46 * sway * k
+					for side: float in [1.0, -1.0]:
+						a.reach(side > 0.0, Vector3(0.3, 0.68, side * 0.26 + 0.12 * sway), k, Vector3(-0.4, -0.6, side))
+					FigureTasks._turn(m.shin_l, -0.3 * hit, k)
+					FigureTasks._turn(m.shin_r, -0.3 * hit, k)
+				"groove3":
+					# Un poing qui bat la mesure, l'autre main sur la hanche.
+					a.reach(true, Vector3(0.36, 0.86 + 0.3 * (1.0 - hit), 0.5), k, Vector3(-0.3, -0.7, 1.0))
+					a.reach(false, Vector3(0.02, 0.62, -0.28), k, Vector3(-0.5, 0.1, -1.0))
+					m.body.position.y += 0.07 * (1.0 - hit) * k
+					m.head.rotation.z -= 0.16 * hit * k
+			m.head.rotation.x -= 0.1 * sway * k
+			if m.life:
+				m.vital().feel("happy")
+		"dj":
+			# Une main sur la platine, l'autre au casque ou en l'air ; la tête bat la mesure.
+			var n := f.turn
+			var hit := absf(cos(n * PI))
+			var part := fposmod(n, 32.0)
+			var scratch := sin(n * TAU * 2.0) * (1.0 if fposmod(n, 8.0) > 6.0 else 0.15)
+			a.reach(true, Vector3(0.42, 0.68, 0.3 + 0.07 * scratch), k, Vector3(-0.4, -0.2, 1.0))
+			if part > 24.0:
+				a.reach(false, Vector3(0.26, 1.08 + 0.14 * (1.0 - hit), -0.6), k, Vector3(-0.3, -0.7, -1.0))
+			else:
+				a.reach(false, Vector3(0.42, 0.68, -0.3 - 0.04 * sin(n)), k, Vector3(-0.4, -0.2, -1.0))
+			m.body.position.y -= 0.03 * hit * k
+			m.head.rotation.z -= 0.2 * hit * k
+			m.body.rotation.x += 0.06 * sin(n * PI * 0.5) * k
 		"dance":
 			var b := time * 7.4
 			for side: float in [1.0, -1.0]:

@@ -121,6 +121,7 @@ func _ready() -> void:
 
 	root.add_child(hands)
 	root.add_child(table)
+	root.add_child(dance)
 	root.add_child(_prompt)
 	root.add_child(_help)
 	_prompt.visible = false
@@ -478,6 +479,8 @@ var _card_key := ""
 var hands := TouchPanel.new()
 ## Les tables du casino (TablePanel), en bas au milieu.
 var table := TablePanel.new()
+## Les pas de danse du Poulpe (DancePanel).
+var dance := DancePanel.new()
 
 
 func set_heist_card(c: Dictionary) -> void:

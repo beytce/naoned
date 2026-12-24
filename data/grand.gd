@@ -23,9 +23,41 @@ const SHELLS := {
 	# Le porche du Grand Hôtel, devant le palace (bâtiment « g_hotel » de la Plage) ; derrière : hall, casino, bar, piscine, chambre.
 	"grand_hotel": {"district": "plage", "name": "Grand Hôtel des Guimauves", "door": [-40.0, 24.97], "w": 9.4, "h": 4.7, "door_at": 0.5,
 		"door_width": 2.0, "height": 3.9, "facade": "porch", "free": true, "plan": "grand_hotel", "color": "#f6e3c4", "roof_color": "#4f97a0"},
+	# Le Poulpe : la boîte de nuit des docks, derrière l'entrepôt des Chapeaux-Melon.
+	"poulpe": {"district": "quais", "name": "Le Poulpe", "door": [149.0, 49.4], "w": 13.0, "h": 9.0, "door_at": 0.5,
+		"door_width": 1.8, "height": 4.8, "facade": "club", "plan": "poulpe", "color": "#54376b", "roof_color": "#2f8f92"},
 }
 
 const HALLS := {
+	# Le Poulpe : le vestiaire en entrant, la piste au milieu, le DJ au fond, le bar à l'ouest, les banquettes autour.
+	"poulpe": {
+		"w": 30.0, "h": 22.0, "door_at": 0.5, "door_width": 1.8, "height": 4.6,
+		"furniture": [
+			["wall", 0.3, 16.6, 12.4, 16.9], ["wall", 17.6, 16.6, 29.7, 16.9],
+			# Le vestiaire.
+			["prop", 6.4, 17.3, 8.8, 17.9, {"model": "pl_coats_0"}], ["prop", 3.4, 17.3, 5.8, 17.9, {"model": "pl_coats_0"}], ["prop", 4.6, 19.6, 8.8, 20.35, {"model": "pl_bar_0"}],
+			["prop", 19.6, 17.9, 22.5, 19.35, {"model": "pl_sofa_0"}], ["prop", 24.6, 17.9, 27.5, 19.35, {"model": "pl_sofa_0"}], ["plant", 28.9, 20.9, 29.5, 21.5], ["plant", 0.5, 20.9, 1.1, 21.5],
+			# La cabine du DJ, ses enceintes, le néon au mur.
+			["prop", 11.4, 0.35, 18.6, 0.55, {"model": "pl_mural_0"}], ["prop", 13.4, 2.1, 16.6, 3.0, {"model": "pl_booth_0"}],
+			["prop", 9.9, 1.6, 11.0, 2.44, {"model": "pl_speaker_0"}], ["prop", 19.0, 1.6, 20.1, 2.44, {"model": "pl_speaker_0"}],
+			["prop", 8.4, 14.6, 9.5, 15.44, {"model": "pl_speaker_0"}], ["prop", 20.5, 14.6, 21.6, 15.44, {"model": "pl_speaker_0"}],
+			# Le bar.
+			["prop", 1.4, 0.4, 5.6, 0.74, {"model": "pl_shelves_0"}], ["prop", 1.4, 2.6, 5.6, 3.35, {"model": "pl_bar_0"}],
+			# Les banquettes.
+			["prop", 23.6, 1.2, 26.5, 2.65, {"model": "pl_sofa_0"}], ["prop", 24.63, 2.75, 25.47, 3.59, {"model": "pl_table_0"}],
+			["prop", 25.6, 6.6, 28.5, 8.05, {"model": "pl_sofa_0"}], ["prop", 26.63, 8.15, 27.47, 8.99, {"model": "pl_table_0"}],
+			["prop", 23.6, 11.8, 26.5, 13.25, {"model": "pl_sofa_0"}], ["prop", 24.63, 13.35, 25.47, 14.19, {"model": "pl_table_0"}],
+			["prop", 1.4, 7.6, 4.3, 9.05, {"model": "pl_sofa_0"}], ["prop", 2.43, 9.15, 3.27, 9.99, {"model": "pl_table_0"}],
+			["prop", 2.6, 12.4, 5.5, 13.85, {"model": "pl_sofa_0"}], ["prop", 3.63, 13.95, 4.47, 14.79, {"model": "pl_table_0"}],
+		],
+		"spots": {
+			"floor": [10.0, 5.0, 20.0, 13.0], "dj": [15.0, 1.45], "booth": [15.0, 2.55], "speakers": [[10.45, 2.02], [19.55, 2.02], [8.95, 15.02], [21.05, 15.02]],
+			"bar_man": [3.5, 1.7], "drinkers": [[2.1, 3.95], [3.4, 3.95], [5.0, 3.95]], "coats": [6.7, 18.75],
+			# Assis en arc sur les banquettes : [u, v, cap].
+			"sofas": [[24.35, 2.15, 60.0], [25.75, 2.15, 120.0], [27.05, 7.05, 90.0], [25.05, 12.25, 90.0], [24.2, 12.7, 45.0], [2.05, 8.6, 55.0], [3.65, 8.6, 125.0], [4.05, 12.85, 90.0], [21.05, 18.35, 90.0]],
+			"guards": [[12.9, 15.7], [18.6, 18.9]],
+		},
+	},
 	# Une maison de famille : l'entrée au milieu, le salon d'un côté, la salle à manger de l'autre, les chambres au fond.
 	"villa_a": {
 		"w": 26.0, "h": 19.0, "door_at": 0.5, "door_width": 1.6, "height": 4.0,

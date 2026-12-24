@@ -152,6 +152,7 @@ const NOTICE_EVERY := 9.0
 const SCENE := ["tugged", "unbell", "thank", "hug", "despair", "point", "plead", "flagdrop"]
 const TASK := {
 	"fist": [0.08, 0.7, 0.2],
+	"dance_left": [0.04, 0.3, 0.1], "dance_right": [0.04, 0.3, 0.1], "dance_up": [0.04, 0.34, 0.1], "dance_down": [0.05, 0.36, 0.1], "dance_spin": [0.03, 0.42, 0.06], "dance_slip": [0.05, 0.34, 0.12],
 	"skid": [0.0, 0.12, 0.15], "pay": [0.1, 0.25, 0.15], "receive": [0.1, 0.25, 0.15], "mask": [0.1, 0.2, 0.1], "grab": [0.08, 0.2, 0.1],
 	"lift": [0.12, 0.28, 0.1], "drop": [0.1, 0.25, 0.1], "load": [0.1, 0.25, 0.1], "unload": [0.12, 0.28, 0.1],
 	"radio": [0.1, 0.8, 0.2], "startle": [0.05, 0.15, 0.3], "peek": [0.2, 5.6, 0.3], "emerge": [0.2, 0.3, 0.2],

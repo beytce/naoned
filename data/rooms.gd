@@ -10,6 +10,10 @@ extends RefCounted
 ##   counter : modules du comptoir, le premier portant la caisse ; tops : ce qui est posé dessus ;
 ##   walls : ce qui pend aux murs, dans l'ordre, du mur du fond aux côtés ; light : couleur des lampes.
 const THEMES := {
+	"club": {
+		"floor": "parquet", "tiles": ["#3a3048"], "wall": "#3c2c52", "stripe": "#443260", "wains": "#241c30", "rail": "#2f8f92",
+		"paint": "#8f3f74", "tops": [], "walls": ["w_mirror_0", "w_picture_3", "w_mirror_0", "w_picture_2"], "light": "#b98cff",
+	},
 	"bank": {
 		"floor": "marble", "tiles": ["#e6dcc6", "#3f5a4a"], "wall": "#d9c79c", "stripe": "#d2bd8d", "wains": "#5a3420", "rail": "#a87443",
 		"paint": "#24493a", "runner": "#5c2422", "tops": ["t_banker_0", "t_cash_0", "t_papers_0"],
@@ -110,6 +114,7 @@ const PLACES := {
 	"grand_hotel": {"theme": "villa", "floor": "marble", "tiles": ["#f0e4cc", "#4f97a0"], "wall": "#f0d9b4", "stripe": "#f5e2c2", "wains": "#fbf1dd", "rail": "#d6a13f", "paint": "#4f97a0", "rug": "#a8323f", "sofa": "#d9705a", "light": "#ffdca0",
 		"zones": [[25.3, 4.7, 39.7, 25.7, "chevron", ["#7d3a45"]], [25.3, 0.3, 39.7, 4.4, "tiles", ["#d9d2c2", "#a9b0ac"]], [0.3, 12.3, 11.0, 25.7, "chevron", ["#9a6237"]],
 			[0.3, 0.3, 11.0, 12.0, "tiles", ["#dff0ee", "#8fc7c9"]], [11.3, 0.3, 25.0, 9.3, "chevron", ["#c2935c"]]]},
+	"poulpe": {"theme": "club"},
 	"villa_cedres": {"theme": "villa"},
 	"villa_bellevue": {"theme": "villa", "floor": "marble", "tiles": ["#ece2cd", "#5b7f8c"], "wall": "#b9cdc8", "stripe": "#c6d8d3", "wains": "#efe6d2", "rail": "#2f5a78",
 		"paint": "#2f5a78", "rug": "#c9a45c", "sofa": "#2f5a78", "light": "#ffe2b8"},

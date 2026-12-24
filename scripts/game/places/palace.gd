@@ -21,7 +21,6 @@ var concierge: Npc
 var porter: Npc
 var barman: Npc
 var pianist: Npc
-var guards: Array[Npc] = []
 var _hour := -1.0
 var _porter_leg := 0
 var _porter_stay := 2.0
@@ -30,7 +29,6 @@ var _door: Node3D
 var _door_open := 0.0
 var _chat := 3.0
 var _chips: Array[Node3D] = []
-var _warned := 0.0
 var _spin_wait := [4.0, 9.0]
 var _deal_wait := [3.0, 7.0]
 
@@ -131,7 +129,6 @@ func cleared() -> void:
 	slots.clear()
 	wheels.clear()
 	felts.clear()
-	guards.clear()
 	_chips.clear()
 	concierge = null
 	porter = null
@@ -394,28 +391,14 @@ func _players(delta: float) -> void:
 
 # ————————————————————————— Les vigiles, le braquage —————————————————————————
 
-## Une arme sortie : on le prie de la ranger, puis c'est l'alarme.
+## La caisse braquée, l'alarme sonnée : panique ; sinon, les vigiles surveillent les armes (watch).
 func _watch(delta: float) -> void:
 	var r: Dictionary = g.robbery.active
-	if not r.is_empty() and r.interior.def.id == hall_id and r.alarm:
-		scare(p.pos2, CASINO.SAY.panic)
+	if not r.is_empty() and r.interior.def.id == hall_id:
+		if r.alarm:
+			scare(p.pos2, CASINO.SAY.panic)
 		return
-	if p.weapon == "fists" or not p.alive or p.model.swing > 0.0 and p.weapon == "fists":
-		_warned = maxf(0.0, _warned - delta)
-		return
-	var near_guard: Npc = null
-	for n in guards:
-		if calm(n) and n.pos2.distance_to(p.pos2) < 13.0 and g.world.clear_sight(n.pos2, p.pos2):
-			near_guard = n
-	if near_guard == null or not r.is_empty():
-		return
-	if _warned <= 0.0:
-		near_guard.say(CASINO.SAY.weapon, 3.0, true)
-		near_guard.model.hands().begin("halt")
-	_warned += delta
-	face(near_guard, p.pos2, delta)
-	if _warned > 4.0:
-		scare(p.pos2, CASINO.SAY.panic)
+	watch(delta, CASINO.SAY.weapon, CASINO.SAY.panic)
 
 
 func alarmed(from: Vector2) -> void:
@@ -431,8 +414,8 @@ func alarmed(from: Vector2) -> void:
 
 # ————————————————————————— Le joueur —————————————————————————
 
-func playing() -> bool:
-	return play != null
+func playing() -> Object:
+	return play
 
 
 ## La table à portée : [kind, rig, place assise, cap], ou [].

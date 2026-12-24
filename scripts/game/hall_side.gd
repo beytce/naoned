@@ -21,6 +21,10 @@ signal crossed(hall: Dictionary, inward: bool, side: String)
 var g
 var halls: Halls
 var iris := Iris.new()
+## Lieux qui filtrent leur porte (étape 41, lot E) : id → Callable qui rend pourquoi on n'entre pas ("" : on entre).
+var refuse := {}
+## Lieux où la lumière est basse : id → part des lampes.
+var dims := {"poulpe": 0.3}
 ## "" : rien ; "close" : l'image se ferme ; "open" : elle se rouvre.
 var phase := ""
 var t := 0.0
@@ -95,6 +99,11 @@ func _at_a_door(move: Vector2) -> void:
 					continue
 				var gate: Rect2 = g.world.door_rect(w.shell)
 				if p.pos2.y < gate.end.y - 0.08 and p.pos2.x > gate.position.x and p.pos2.x < gate.end.x and _open(w.shell.def, "gate"):
+					if refuse.has(String(h.id)) and (refuse[String(h.id)] as Callable).call() != "":
+						# Un pas en arrière, devant le videur.
+						p.pos2.y = gate.end.y + 0.35
+						p.vel2 = Vector2.ZERO
+						return
 					_leave("door", h, w.landing, -PI / 2.0, Vector2.UP, true)
 					trip.side = "" if is_same(w, h) else "back"
 					return
@@ -175,6 +184,8 @@ func _lamps(now: bool) -> void:
 		to = 0.12 if site.power_off > 0.0 else 0.38
 	elif villa >= 0.0:
 		to = villa
+	elif dims.has(id):
+		to = dims[id]
 	for r in g._decor.rooms.rooms:
 		if String(r.it.def.id) == id and r.has("street"):
 			r.dim_to = to

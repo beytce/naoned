@@ -7,12 +7,12 @@ extends RefCounted
 const SCENES := [
 	# L'esplanade du Grand Hôtel des Guimauves (étape 41) : tapis rouge, fontaines, haies basses, palmiers.
 	{"id": "palace", "props": [
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 73.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 74.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 75.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 76.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 77.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
-		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 78.6, "r": 0.0, "stretch": [3.2, 1.0, 1.02]},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 73.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 74.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 75.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 76.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 77.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
+		{"type": "piece", "model": "gh_carpet_0", "x": -120.0, "y": 78.6, "r": 0.0, "stretch": [3.2, 1.0, 1.01], "drape": true},
 		{"type": "piece", "model": "gh_rope_0", "x": -122.2, "y": 74.4, "rot": 90.0, "r": 0.25}, {"type": "piece", "model": "gh_rope_0", "x": -117.8, "y": 74.4, "rot": 90.0, "r": 0.25},
 		{"type": "piece", "model": "gh_rope_0", "x": -122.2, "y": 76.6, "rot": 90.0, "r": 0.25}, {"type": "piece", "model": "gh_rope_0", "x": -117.8, "y": 76.6, "rot": 90.0, "r": 0.25},
 		{"type": "fountain", "x": -134.4, "y": 75.9, "size": 1.9},

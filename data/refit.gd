@@ -141,6 +141,7 @@ const PLACES := {
 	"atelier": {"wall": "#e6c088", "color": "#7a4f9a", "emblem": "paintpot"},
 	"bastide": {"wall": "#efdfba", "color": "#5f8f7a", "emblem": ""},
 	"grand_hotel": {"wall": "#f6e3c4", "color": "#4f97a0", "emblem": ""},
+	"poulpe": {"wall": "#54376b", "color": "#2f8f92", "emblem": ""},
 	"bastide_service": {"wall": "#e2cda2", "color": "#5f8f7a", "emblem": ""},
 	"villa_cedres": {"wall": "#ead2a4", "color": "#7a4634", "emblem": ""},
 	"villa_bellevue": {"wall": "#f1e4cc", "color": "#2f5a78", "emblem": ""},

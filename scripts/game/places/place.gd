@@ -15,6 +15,9 @@ var pose_at := Vector3.INF
 var mood := ""
 var panic_t := 0.0
 var live := false
+## Les gardes de la maison, et depuis combien de temps une arme est sortie devant eux.
+var guards: Array[Npc] = []
+var _warned := 0.0
 var _bell := 0.0
 var _cups := {}
 var _loops: Array[AudioStreamPlayer] = []
@@ -81,6 +84,8 @@ func leave() -> void:
 	for t3 in things.duplicate():
 		drop(t3)
 	things.clear()
+	guards.clear()
+	_warned = 0.0
 	cleared()
 
 
@@ -136,6 +141,11 @@ func pick(list: Array) -> Variant:
 ## Signes sur la carte : [où, dessin (Minimap._sight)].
 func sights() -> Array:
 	return []
+
+
+## Le joueur est occupé ici (table de jeu, piste) : ses boutons sont pour ce lieu.
+func playing() -> Object:
+	return null
 
 
 func sound_at(file: String, where: Vector2, db: float) -> void:
@@ -268,6 +278,26 @@ func flee(delta: float, bell := true) -> void:
 					g.npcs.set_present(n, false)
 			else:
 				walk(n, gate + Vector2(0, -2.2), 5.0, delta, 0.3)
+
+
+## Une arme sortie devant un garde : on le prie de la ranger, puis c'est la panique.
+func watch(delta: float, line: String, panic: Array) -> void:
+	if p.weapon == "fists" or not p.alive:
+		_warned = maxf(0.0, _warned - delta)
+		return
+	var close: Npc = null
+	for n in guards:
+		if calm(n) and n.pos2.distance_to(p.pos2) < 13.0 and g.world.clear_sight(n.pos2, p.pos2):
+			close = n
+	if close == null:
+		return
+	if _warned <= 0.0:
+		close.say(line, 3.0, true)
+		close.model.hands().begin("halt")
+	_warned += delta
+	face(close, p.pos2, delta)
+	if _warned > 4.0:
+		scare(p.pos2, panic)
 
 
 ## Les vigiles passent à l'action.

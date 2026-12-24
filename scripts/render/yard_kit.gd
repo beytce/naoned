@@ -122,6 +122,14 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 			var fit := Vector3.ONE * float(p.get("size", 1.0))
 			if p.has("stretch"):
 				fit = Vector3(p.stretch[0], p.stretch[1], p.stretch[2])
+			if p.get("drape", false):
+				# Un tapis : il épouse la pente.
+				var q := Vector2(p.x, p.y)
+				var ax := Vector3(1.0, (world.ground_at(q + Vector2(0.5, 0)) - world.ground_at(q - Vector2(0.5, 0))), 0)
+				var az := Vector3(0, (world.ground_at(q + Vector2(0, 0.5)) - world.ground_at(q - Vector2(0, 0.5))), 1.0)
+				var mid := (world.ground_at(q + Vector2(0, 0.5)) + world.ground_at(q - Vector2(0, 0.5))) / 2.0 - kit.frame.origin.y
+				PlantKit.place_xf(kit, String(p.model), Transform3D(Basis(ax * fit.x, Vector3.UP * fit.y, az * fit.z), Vector3(at.x, mid + 0.025, at.z)), 1.0, tones)
+				return true
 			PlantKit.place(kit, String(p.model), at, ry, fit, 1.0, tones)
 		"bike_rack":
 			PlantKit.place(kit, "bike_rack_0", at, ry)

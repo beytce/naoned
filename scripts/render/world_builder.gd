@@ -2240,6 +2240,9 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	if d.get("facade", "") == "porch":
 		_porch(fk, d, slab, at, t_door)
 		return
+	if d.get("facade", "") == "club":
+		_club_front(fk, d, wall_color, slab, length)
+		return
 	if d.get("facade", "") == "service":
 		_service_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
@@ -2333,11 +2336,39 @@ func _villa_front(fk: MeshKit, d: Dictionary, wall_color: Color, trim: Color, sl
 	_upper_floor(fk, d, wall_color)
 
 
-## Le porche du Grand Hôtel : colonnes et marquise (modèle), toit-terrasse à balustres.
+## Le Poulpe : son toit-terrasse ; la façade, l'enseigne et la pieuvre sont posées par _neon.
+func _club_front(fk: MeshKit, d: Dictionary, wall_color: Color, slab: Callable, length: float) -> void:
+	var cx: float = d.x + d.w / 2.0
+	var cz: float = d.y + d.h / 2.0
+	# Le toit : une terrasse bordée d'un bandeau d'émail, la pieuvre assise dessus (_neon).
+	fk.box(cx, d.height - 0.05, cz, d.w + 0.2, 0.2, d.h + 0.2, wall_color.darkened(0.3), 0.05)
+	for sz: float in [-1.0, 1.0]:
+		fk.box(cx, d.height + 0.1, cz + sz * (d.h / 2.0 + 0.02), d.w + 0.3, 0.42, 0.26, Color("#2f8f92"), 0.05)
+	for sx: float in [-1.0, 1.0]:
+		fk.box(cx + sx * (d.w / 2.0 + 0.02), d.height + 0.1, cz, 0.26, 0.42, d.h + 0.3, Color("#2f8f92"), 0.05)
+	slab.call(length / 2.0, 0.02, d.height - 0.5, length + 0.1, 0.1, 0.16, Color("#e0b04a"), 0.03)
+
+
+## Enseignes et lettres lumineuses d'une façade : la matière du décor les fait briller la nuit (celle des boutiques, non).
+func _neon(fade: Node3D, d: Dictionary) -> void:
+	var nk := MeshKit.new()
+	var door := Vector2(d.x + d.w * float(d.door.at), d.y + d.h)
+	if d.facade == "club":
+		PlantKit.place(nk, "pl_front_0", Vector3(door.x, CURB, door.y), 0.0)
+		PlantKit.place(nk, "pl_octopus_0", Vector3(d.x + d.w / 2.0, d.height + 0.1, d.y + d.h / 2.0 + 0.6), 0.0)
+	else:
+		PlantKit.place(nk, "gh_porch_0", Vector3(door.x, CURB, door.y), 0.0, Vector3.ONE, 1.0, {}, true)
+	var m := MeshInstance3D.new()
+	m.layers = Rooms.DECOR_LAYER
+	m.mesh = nk.build()
+	m.material_override = _decor_mat
+	fade.add_child(m)
+	fade.set_meta("neon", m)
+
+
+## Le porche du Grand Hôtel : la marquise et ses colonnes (posées par _neon), la terrasse et sa balustrade.
 func _porch(fk: MeshKit, d: Dictionary, slab: Callable, at: Callable, t_door: float) -> void:
 	var stone := Color("#fbf3e2")
-	var q: Vector2 = at.call(t_door, 0.0)
-	PlantKit.place(fk, "gh_porch_0", Vector3(q.x, CURB, q.y), 0.0, Vector3.ONE, 1.0, {}, true)
 	var cx: float = d.x + d.w / 2.0
 	var cz: float = d.y + d.h / 2.0
 	fk.box(cx, d.height - 0.05, cz, d.w + 0.3, 0.2, d.h + 0.3, stone, 0.05)
@@ -2611,6 +2642,8 @@ func _interior(it: Dictionary) -> Dictionary:
 		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
+	if d.get("facade", "") in ["club", "porch"]:
+		_neon(fade, d)
 	if d.get("shell", false):
 		_shell_walls(it, fade, fade_mat.call(wall_color))
 		return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}

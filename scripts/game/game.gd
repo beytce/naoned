@@ -2206,8 +2206,12 @@ func _heist_screen() -> void:
 		var b := hand.buzz()
 		if b != Vector2.ZERO:
 			Controls.rumble(b.x, b.y, 0.08)
-	hud.table.show_table(places.playing(), Controls.pad("action") if Controls.last_device == "gamepad" else "E", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
-	if places.playing():
+	hud.dance.show_dance(places.club.dance, Controls.pad("jump") if Controls.last_device == "gamepad" else "Espace", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
+	if places.club.dance:
+		var room := get_viewport().get_visible_rect().size
+		hud.dance.position = Vector2((room.x - hud.dance.size.x) / 2.0, room.y - hud.dance.size.y - 26.0)
+	hud.table.show_table(places.palace.play, Controls.pad("action") if Controls.last_device == "gamepad" else "E", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
+	if places.palace.play:
 		var room := get_viewport().get_visible_rect().size
 		hud.table.position = Vector2((room.x - hud.table.size.x) / 2.0, room.y - hud.table.size.y - 26.0)
 	var near := {}
@@ -2694,10 +2698,10 @@ var _brawl := 0.0
 func _look_ahead() -> void:
 	camera.aim = Vector2.ZERO
 	camera.aim_far = 1.0
-	if places.playing():
-		# Assis à une table : on se penche dessus.
-		camera.aim = (places.playing().rig.c - player.pos2) * 0.5
-		camera.aim_far = 0.62
+	if places.focus() != Vector2.INF:
+		# Assis à une table, sur la piste : on se penche dessus.
+		camera.aim = (places.focus() - player.pos2) * 0.5
+		camera.aim_far = 0.62 if places.palace.play else 0.72
 	camera.tense = player.vehicle == null and player.alive and (police.stars > 0 or not _threats.is_empty())
 	if player.vehicle or not player.alive or not (Input.is_action_pressed("aim") or _debug_aim):
 		return
@@ -4089,6 +4093,8 @@ func _process(delta: float) -> void:
 		if label:
 			label.modulate.a = iv.opacity
 		iv.fade.visible = iv.opacity > 0.03
+		if iv.fade.has_meta("neon"):
+			(iv.fade.get_meta("neon") as Node3D).visible = iv.opacity > 0.55
 		# Murs qui cachent la salle à la caméra : presque transparents quand on est dedans.
 		var back := -camera.forward2()
 		for w: Dictionary in iv.walls:
