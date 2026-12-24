@@ -26,6 +26,7 @@ const NEWS := {
 	"murder": ["Un drame en ville. La police cherche quelqu'un de pressé.", "Triste nouvelle : une personne a perdu la vie en pleine rue."],
 	"murder_police": ["Un agent est tombé. Toute la police de Port-Mirabelle est dehors.", "Journée noire pour la police municipale. Les barrages sortent."],
 	"robbery": ["Un commerce braqué. La caisse est vide, le marchand est debout.", "On a encore vidé une caisse. Pensez à payer par carte."],
+	"casino": ["Le casino du Grand Hôtel braqué ! Pour une fois, la maison perd.", "On a vidé la caisse du casino. Les machines à sous, elles, n'ont rien rendu."],
 	"robbery_big": ["Une bijouterie braquée ! Les perles courent toujours."],
 	"bank_heist": ["Braquage au Crédit Mirabellois. Le directeur « cherche ses mots ».", "La banque a été dévalisée. Pour vos crédits, repassez demain."],
 	"jewelry_heist": ["Casse dans une bijouterie. Du travail soigné, dit la police, un peu admirative."],

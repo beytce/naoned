@@ -27,6 +27,8 @@ const ZONE := {
 					[24, 77.5], [24, 130], [-88, 130]]},
 		],
 		"flats": [
+			# Le palace et son esplanade.
+			{"poly": [[-50, 13], [-30, 13], [-30, 27], [-50, 27.2]], "blend": 4},
 			# Le jardin des Guimauves.
 			{"poly": [[-34, 45.5], [-20.5, 45.5], [-20.5, 52.6], [-34, 52.6]], "blend": 4},
 		],
@@ -65,13 +67,22 @@ const ZONE := {
 		{"kind": "sand", "poly": [[-80, 63], [-1, 62.6], [0, 63], [0, 80], [-80, 80]]},
 		# La jetée en planches.
 		{"kind": "boardwalk", "poly": [[-42, 74], [-38, 74], [-38, 90], [-42, 90]]},
+		# L'esplanade du Grand Hôtel : deux pelouses, le reste pavé (ce qui s'y trouve : data/compositions.gd).
+		{"kind": "grass", "poly": [[-47.2, 24.2], [-42.3, 24.2], [-42.3, 26.5], [-47.2, 26.6]]},
+		{"kind": "grass", "poly": [[-37.7, 24.2], [-32.8, 24.2], [-32.8, 26.4], [-37.7, 26.4]]},
+		{"kind": "plaza", "poly": [[-48.6, 22.4], [-31.4, 22.4], [-31.4, 24.2], [-48.6, 24.2]]},
+		{"kind": "plaza", "poly": [[-42.3, 24.2], [-37.7, 24.2], [-37.7, 26.5], [-42.3, 26.5]]},
+		{"kind": "plaza", "poly": [[-48.6, 24.2], [-47.2, 24.2], [-47.2, 26.6], [-48.6, 26.6]]},
+		{"kind": "plaza", "poly": [[-32.8, 24.2], [-31.4, 24.2], [-31.4, 26.4], [-32.8, 26.4]]},
+		{"kind": "plaza", "poly": [[-48.6, 26.55], [-31.4, 26.4], [-31.4, 26.9], [-48.6, 27.2]]},
 		# Le jardin des Guimauves.
 		{"kind": "grass", "poly": [[-33.8, 45.6], [-20.6, 45.6], [-20.6, 52.6], [-33.8, 52.6]]},
 	],
 
 	"buildings": [
 		# Le Grand Hôtel des Guimauves, à flanc de colline, face à la mer.
-		{"id": "g_hotel", "x": -49.5, "y": 13.3, "w": 19, "h": 11, "height": 15, "color": "#efe6d4", "roof": "flat", "roof_color": "#b4ab9c", "door": "s"},
+		# (Étape 41 : sculpté dans Blender, tools/blender/palace.py ; son porche et ce qu'il y a derrière : data/grand.gd.)
+		{"id": "g_hotel", "x": -49.5, "y": 13.3, "w": 19, "h": 11, "height": 10.9, "model": "gh_palace_0", "model_roof": 8.4, "color": "#f6e3c4", "roof": "flat", "roof_color": "#4f97a0"},
 	],
 
 	"interiors": [

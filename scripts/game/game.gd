@@ -40,6 +40,8 @@ var strangers: StrangersSide
 var races: RaceSide
 var rescue: RescueSide
 var coups: CoupSide
+## Les grands lieux (étape 41, lot E) : hôtel et casino, boîte de nuit, station, gare, circuit, calanques.
+var places: PlacesSide
 var halls: HallSide
 var _radio_plate: RadioPlate
 var viewfinder: Viewfinder
@@ -241,6 +243,7 @@ func _ready() -> void:
 	races = RaceSide.new(self)
 	rescue = RescueSide.new(self)
 	coups = CoupSide.new(self)
+	places = PlacesSide.new(self)
 	halls = HallSide.new(self)
 	_radio_plate = RadioPlate.new(rescue.radio)
 	viewfinder = Viewfinder.new(self)
@@ -605,6 +608,8 @@ func _debug_command(args: Array) -> void:
 			rescue.trial(parts[1], parts[2] if parts.size() > 2 else "")
 		"coup":
 			coups.trial(parts[1], " ".join(parts.slice(2)))
+		"place":
+			places.trial(parts[1], parts[2] if parts.size() > 2 else "")
 		"race":
 			# Commande d'essai : « race port » (la course), « race port desk » (y aller), « race rally », « race duel », « race off ».
 			if parts[1] == "off":
@@ -1063,7 +1068,7 @@ func _physics(delta: float) -> void:
 		# Un geste de casse est en cours : le bouton d'action est dans ses mains ; Rond lâche tout.
 		if heists.touch() and (Controls.just("roll") or player.stun_time > 0):
 			heists.cancel()
-	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy() and not days.busy():
+	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy() and not days.busy() and places.playing() == null:
 		_do_action()
 	if not (menu.is_open or shop.is_open or clothes.is_open or deals.is_open or city_map.is_open or phone.is_open or dialogue.is_open):
 		if Controls.just("map"):
@@ -1143,6 +1148,7 @@ func _physics(delta: float) -> void:
 	races.physics(delta)
 	rescue.physics(delta)
 	coups.physics(delta)
+	places.physics(delta)
 	halls.physics(delta)
 	viewfinder.step(delta)
 	_vehicle_damage()
@@ -2058,6 +2064,7 @@ func _wake_at(spot: Dictionary) -> void:
 	races.reset()
 	rescue.reset()
 	coups.reset()
+	places.reset()
 	halls.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
@@ -2199,6 +2206,10 @@ func _heist_screen() -> void:
 		var b := hand.buzz()
 		if b != Vector2.ZERO:
 			Controls.rumble(b.x, b.y, 0.08)
+	hud.table.show_table(places.playing(), Controls.pad("action") if Controls.last_device == "gamepad" else "E", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
+	if places.playing():
+		var room := get_viewport().get_visible_rect().size
+		hud.table.position = Vector2((room.x - hud.table.size.x) / 2.0, room.y - hud.table.size.y - 26.0)
 	var near := {}
 	if player.vehicle == null and _interior == null and police.stars == 0 and player.alive:
 		for id: String in heists.order:
@@ -2683,6 +2694,10 @@ var _brawl := 0.0
 func _look_ahead() -> void:
 	camera.aim = Vector2.ZERO
 	camera.aim_far = 1.0
+	if places.playing():
+		# Assis à une table : on se penche dessus.
+		camera.aim = (places.playing().rig.c - player.pos2) * 0.5
+		camera.aim_far = 0.62
 	camera.tense = player.vehicle == null and player.alive and (police.stars > 0 or not _threats.is_empty())
 	if player.vehicle or not player.alive or not (Input.is_action_pressed("aim") or _debug_aim):
 		return
@@ -2767,6 +2782,7 @@ func _update_minimap() -> void:
 		"convoy": coups.convoy.marks(),
 		"atms": coups.tow.marks(),
 		"villas": coups.villas.marks(),
+		"sights": places.sights(),
 		"rivals": races.rivals(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
@@ -2788,6 +2804,7 @@ func _speakers() -> Dictionary:
 	for id: String in StrangersSide.DATA.WHO:
 		var name: String = StrangersSide.DATA.WHO[id].name
 		out["stranger:" + id] = {"name": name, "look": Npc.LOOKS.NAMED.get(name, {})}
+	out.merge(places.speakers())
 	for id: String in Missions.DATA.PHONE:
 		out[id] = {"name": Missions.DATA.PHONE[id].name, "look": Npc.LOOKS.NAMED.get(Missions.DATA.PHONE[id].name, Missions.DATA.PHONE[id].look)}
 	return out
@@ -3415,7 +3432,7 @@ func _nearest_jackable() -> Vehicle:
 
 ## Ce que ferait le bouton d'action maintenant : [libellé court, phrase] ou [].
 func _context() -> Array:
-	if gestures.busy():
+	if gestures.busy() or places.playing():
 		return []
 	if _can_sell():
 		return ["Vendre", "Vendre %s (%d €)" % [player.vehicle.label, chop.price(player.vehicle)]]
@@ -3442,6 +3459,9 @@ func _context() -> Array:
 	if not ours.is_empty():
 		return ours
 	ours = coups.context()
+	if not ours.is_empty():
+		return ours
+	ours = places.context()
 	if not ours.is_empty():
 		return ours
 	ours = rescue.context()
@@ -3496,7 +3516,7 @@ func _context() -> Array:
 				"salon": return ["Coiffeur", "S'asseoir dans le fauteuil (coupe, couleur, barbe)"]
 			return ["Acheter", "Acheter chez " + n.person_name]
 		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
-		return ["Parler", ("Parler à " + n.person_name).replace("à Le ", "au ").replace("à Les ", "aux ") if named else "Parler"]
+		return ["Parler", ("Parler à " + n.person_name).replace("à Le ", "au ").replace("à Les ", "aux ").replace("à Un", "à un").replace("à La ", "à la ") if named else "Parler"]
 	return []
 
 
@@ -3521,6 +3541,8 @@ func _do_action() -> void:
 	if streets.action():
 		return
 	if coups.action():
+		return
+	if places.action():
 		return
 	if rescue.action():
 		return
@@ -3984,6 +4006,7 @@ func _process(delta: float) -> void:
 	races.draw(delta)
 	rescue.draw(delta)
 	coups.draw(delta)
+	places.draw(delta)
 	halls.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
@@ -4216,6 +4239,8 @@ func _process(delta: float) -> void:
 		hud.set_status(coups.status())
 	elif strangers.status() != "":
 		hud.set_status(strangers.status())
+	elif places.status() != "":
+		hud.set_status(places.status(), true)
 	elif streets.status() != "":
 		hud.set_status(streets.status())
 	elif player.riding or (car == null and _bus_status() != ""):
@@ -4274,7 +4299,7 @@ func _update_help(delta := 0.0) -> void:
 		# Grues, bateaux, tracteur : leurs commandes restent affichées tant qu'on s'en sert.
 		hud.set_help(special)
 		return
-	if player.riding:
+	if player.riding or places.playing():
 		hud.set_help("")
 		return
 	if player.swimming and Controls.last_device != "touch":
@@ -4562,6 +4587,7 @@ func snapshot() -> Dictionary:
 		"races": races.to_save(),
 		"radio": rescue.radio.to_save(),
 		"coups": coups.to_save(),
+		"places": places.to_save(),
 	}
 
 
@@ -4620,6 +4646,7 @@ func _apply_save(s: Dictionary) -> void:
 	races.from_save(s.get("races", {}))
 	rescue.radio.from_save(s.get("radio", {}))
 	coups.from_save(s.get("coups", {}))
+	places.from_save(s.get("places", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

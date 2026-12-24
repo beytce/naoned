@@ -119,7 +119,10 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 			var tones := paint
 			if p.has("flower"):
 				tones["flower"] = Color(String(p.flower))
-			PlantKit.place(kit, String(p.model), at, ry, Vector3.ONE * float(p.get("size", 1.0)), 1.0, tones)
+			var fit := Vector3.ONE * float(p.get("size", 1.0))
+			if p.has("stretch"):
+				fit = Vector3(p.stretch[0], p.stretch[1], p.stretch[2])
+			PlantKit.place(kit, String(p.model), at, ry, fit, 1.0, tones)
 		"bike_rack":
 			PlantKit.place(kit, "bike_rack_0", at, ry)
 		_:

@@ -114,6 +114,7 @@ const GROUPS := [
 	["Corps et tonneaux", "bodies_and_rolls"],
 	["Casses : banques, bijouteries, receleur, masque", "heists"],
 	["Grandes salles : passage, infiltration des banques", "halls"],
+	["Grands lieux : casino, boîte, station, train, circuit, calanques", "places"],
 	["Casses : cinq niveaux, gestes, repérage", "heist_ladder"],
 	["Tout se voit du sud, zoom, menaces", "south_view"],
 	["Sons de la ville", "sounds"],
@@ -5942,3 +5943,45 @@ func _test_rescue() -> void:
 		var near: Dictionary = w.net.nearest(at)
 		far += 1 if near.is_empty() or float(near.d) > R.ROAD_REACH else 0
 	check(all > 100 and far < all * 0.03, "les secours approchent presque partout (%d coins trop loin sur %d)" % [far, all])
+
+
+## Étape 41, lot E : les grands lieux.
+func _test_places() -> void:
+	const C := preload("res://data/casino.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	# Le casino : on peut gagner, mais la maison garde un peu, jamais tout.
+	var back := 0
+	var hits := 0
+	for k in 60000:
+		var r := TableGames.spin(rng)
+		back += int(r.times)
+		hits += 1 if int(r.times) > 0 else 0
+	var share := back / 60000.0
+	check(share > 0.84 and share < 0.98, "machines : %.1f %% des mises reviennent" % (share * 100.0))
+	check(hits > 60000 * 0.12, "machines : on gagne une fois sur %.1f" % (60000.0 / hits))
+	for k in C.ROULETTE.size():
+		var got := 0
+		for n in TableGames.POCKETS:
+			got += TableGames.roulette_pays(k, n)
+		var rate := got / float(TableGames.POCKETS)
+		check(rate > 0.85 and rate < 1.0, "roulette, %s : %.0f %% des mises reviennent" % [C.ROULETTE[k][0], rate * 100.0])
+	var game := TableGames.TwentyOne.new(rng)
+	var staked := 0.0
+	var paid := 0.0
+	for k in 12000:
+		game.start()
+		while game.phase == "play":
+			if TableGames.TwentyOne.total(game.you) < 16:
+				game.hit()
+			else:
+				game.stand()
+		var guard := 0
+		while game.phase == "bank" and guard < 12:
+			guard += 1
+			game.bank_step()
+		check(game.phase == "done", "vingt-et-un : la main se termine") if game.phase != "done" else null
+		staked += 1.0
+		paid += game.pays()
+	check(paid / staked > 0.86 and paid / staked < 1.0, "vingt-et-un, joué simplement : %.1f %% des mises reviennent" % (paid / staked * 100.0))
+	check(C.HOUSE_LIMIT <= 10000, "la maison arrête un joueur trop chanceux à %d €" % C.HOUSE_LIMIT)

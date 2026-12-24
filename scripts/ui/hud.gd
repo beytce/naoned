@@ -120,6 +120,7 @@ func _ready() -> void:
 	_toast.modulate.a = 0
 
 	root.add_child(hands)
+	root.add_child(table)
 	root.add_child(_prompt)
 	root.add_child(_help)
 	_prompt.visible = false
@@ -475,6 +476,8 @@ var _card_text: Label
 var _card_key := ""
 ## Les gestes de casse (TouchPanel), placés par le jeu au-dessus du joueur.
 var hands := TouchPanel.new()
+## Les tables du casino (TablePanel), en bas au milieu.
+var table := TablePanel.new()
 
 
 func set_heist_card(c: Dictionary) -> void:

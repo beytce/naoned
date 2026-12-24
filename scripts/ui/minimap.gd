@@ -311,6 +311,8 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-7.5, 0.5), c + Vector2(0, -7.5), c + Vector2(7.5, 0.5), c + Vector2(5.5, 0.5), c + Vector2(5.5, 6.5), c + Vector2(-5.5, 6.5), c + Vector2(-5.5, 0.5)]), Color(C.INK, 0.9))
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-4.8, -0.6), c + Vector2(0, -5.6), c + Vector2(4.8, -0.6), c + Vector2(4.0, 5.0), c + Vector2(-4.0, 5.0)]), Color("#d9b4e6"))
 		draw_rect(Rect2(c + Vector2(-1.2, 1.4), Vector2(2.4, 3.6)), Color(C.INK, 0.85))
+	for m: Array in state.get("sights", []):
+		_sight(_pt(m[0]), m[1])
 	# Une rencontre qui attend (étape 41).
 	if state.get("ask", Vector2.INF) != Vector2.INF:
 		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)
@@ -395,3 +397,41 @@ func _flag(c: Vector2, tint: Color) -> void:
 		for j in 2:
 			if (i + j) % 2 == 0:
 				draw_rect(Rect2(c + Vector2(-3.5 + i * 4.0, -8.5 + j * 4.0), Vector2(4, 4)), tint)
+
+
+## Les grands lieux (étape 41, lot E), chacun son petit signe : jeton du casino, note de la boîte, pompe, train, circuit, eau.
+func _sight(c: Vector2, kind: String) -> void:
+	draw_circle(c, 8.2, Color(C.INK, 0.9))
+	match kind:
+		"casino":
+			draw_circle(c, 6.6, Color("#c8402f"))
+			for k in 6:
+				draw_line(c + Vector2.from_angle(k * TAU / 6.0) * 4.2, c + Vector2.from_angle(k * TAU / 6.0) * 6.4, Color("#fff4dc"), 2.0)
+			draw_circle(c, 3.0, Color("#fff4dc"))
+		"club":
+			draw_circle(c, 6.6, Color("#8a4fc4"))
+			draw_circle(c + Vector2(-1.6, 2.6), 2.0, Color("#ffe3f4"))
+			draw_line(c + Vector2(0.2, 2.6), c + Vector2(0.2, -4.0), Color("#ffe3f4"), 1.5)
+			draw_line(c + Vector2(0.2, -4.0), c + Vector2(3.0, -2.2), Color("#ffe3f4"), 1.8)
+		"fuel":
+			draw_circle(c, 6.6, Color("#e8a02c"))
+			draw_rect(Rect2(c + Vector2(-3.2, -4.0), Vector2(4.6, 8.0)), Color("#fff4dc"))
+			draw_rect(Rect2(c + Vector2(-2.2, -2.8), Vector2(2.6, 2.2)), Color(C.INK, 0.9))
+			draw_polyline(PackedVector2Array([c + Vector2(1.4, 1.0), c + Vector2(3.2, 1.0), c + Vector2(3.2, -2.6), c + Vector2(2.0, -4.0)]), Color("#fff4dc"), 1.3)
+		"train":
+			draw_circle(c, 6.6, Color("#3f8f86"))
+			draw_rect(Rect2(c + Vector2(-3.4, -4.2), Vector2(6.8, 7.0)), Color("#fff4dc"))
+			draw_rect(Rect2(c + Vector2(-2.4, -3.2), Vector2(4.8, 2.6)), Color(C.INK, 0.9))
+			draw_line(c + Vector2(-2.2, 3.0), c + Vector2(-3.6, 5.0), Color("#fff4dc"), 1.3)
+			draw_line(c + Vector2(2.2, 3.0), c + Vector2(3.6, 5.0), Color("#fff4dc"), 1.3)
+		"track":
+			draw_circle(c, 6.6, Color("#fff4dc"))
+			for i in 4:
+				for j in 4:
+					if (i + j) % 2 == 0:
+						draw_rect(Rect2(c + Vector2(-4.4 + i * 2.2, -4.4 + j * 2.2), Vector2(2.2, 2.2)), Color(C.INK, 0.95))
+		"cove":
+			draw_circle(c, 6.6, Color("#38a7b8"))
+			for j in 2:
+				draw_arc(c + Vector2(-2.4, -0.8 + j * 3.4), 2.4, PI, TAU, 8, Color("#fff4dc"), 1.5)
+				draw_arc(c + Vector2(2.4, -0.8 + j * 3.4), 2.4, PI, TAU, 8, Color("#fff4dc"), 1.5)

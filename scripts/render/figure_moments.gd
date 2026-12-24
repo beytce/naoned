@@ -13,6 +13,13 @@ static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 	var m := f.m
 	var a := m.gestures()
 	match id:
+		"fist":
+			# Gagné : le poing serré qu'on ramène à soi, un petit bond du buste.
+			var jab := sin(u * PI * 3.0)
+			a.reach(true, Vector3(0.3, 0.92 + 0.12 * absf(jab), 0.2), k, Vector3(-0.3, -0.9, 0.7))
+			a.reach(false, Vector3(0.2, 0.62, -0.22), k, Vector3(-0.5, -0.4, -1.0))
+			m.body.position.y += 0.03 * absf(jab) * k
+			m.head.rotation.z += 0.12 * k
 		"snatch":
 			# Il plonge vers le sac, l'empoigne à deux mains et l'arrache d'un tour d'épaules.
 			var pull := smoothstep(0.35, 1.0, u)
@@ -376,6 +383,48 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			a.reach(true, Vector3(0.36, 0.6, 0.2).lerp(Vector3(0.38, 0.76, 0.06), drink), k, Vector3(-0.3, -0.8, 1.0))
 			m.head.rotation.z += (0.16 * drink + 0.12 * laugh) * k
 			m.body.rotation.z += 0.06 * laugh * k + 0.012 * laugh * sin(time * 17.0) * k
+		"lever":
+			# Assis à la machine : une main sur la tablette, l'autre au bras ; il l'abaisse d'un coup quand la partie part
+			# (turn : 0 bras levé … 1 abaissé), et penche la tête vers les rouleaux.
+			var pull := clampf(f.turn, 0.0, 1.0)
+			a.reach(true, Vector3(0.34, 0.98, 0.3).lerp(Vector3(0.42, 0.52, 0.34), pull), k, Vector3(-0.3, -0.4, 1.0))
+			a.reach(false, Vector3(0.34, 0.6, -0.14), k, Vector3(-0.3, -0.4, -1.0))
+			m.body.rotation.z -= (0.05 + 0.12 * pull) * k
+			m.body.rotation.y += 0.12 * pull * k
+			m.head.rotation.z -= 0.06 * k
+		"bet":
+			# À la table : une main posée sur le bord, l'autre joue avec trois jetons ; il ne quitte pas le jeu des yeux.
+			var roll := time * 5.0
+			a.reach(false, Vector3(0.36, 0.62, -0.2), k, Vector3(-0.2, -0.5, -1.0))
+			a.reach(true, Vector3(0.36 + 0.015 * sin(roll), 0.66 + 0.02 * absf(sin(roll)), 0.16).lerp(Vector3(0.5, 0.62, 0.06), clampf(f.turn, 0.0, 1.0)), k, Vector3(-0.2, -0.6, 1.0))
+			m.body.rotation.z -= 0.12 * k
+			m.head.rotation.z -= 0.12 * k
+		"croupier":
+			# Les mains à plat au bord du tapis ; de temps en temps il lisse, compte, regarde chacun.
+			var wipe := smoothstep(0.7, 0.95, sin(time * 0.6 + m.get_instance_id() % 6))
+			a.reach(true, Vector3(0.34, 0.6, 0.2 - 0.22 * wipe * sin(time * 3.0)), k, Vector3(-0.3, -0.4, 1.0))
+			a.reach(false, Vector3(0.32, 0.6, -0.2), k, Vector3(-0.3, -0.4, -1.0))
+			m.head.rotation.y += 0.3 * sin(time * 0.5 + m.get_instance_id() % 3) * k
+		"deal":
+			# Il sort une carte du sabot et la fait glisser (turn : 0 au sabot … 1 lâchée).
+			a.reach(false, Vector3(0.3, 0.64, -0.4).lerp(Vector3(0.56, 0.62, 0.06), smoothstep(0.0, 1.0, clampf(f.turn, 0.0, 1.0))), k, Vector3(-0.3, -0.5, -1.0))
+			a.reach(true, Vector3(0.32, 0.62, 0.22), k, Vector3(-0.3, -0.4, 1.0))
+			m.body.rotation.y += lerpf(0.16, -0.06, clampf(f.turn, 0.0, 1.0)) * k
+			m.head.rotation.z -= 0.1 * k
+		"wheel":
+			# Il lance le plateau : la main part de loin et accompagne (turn : 0 … 1).
+			a.reach(true, Vector3(0.3, 0.72, 0.42).lerp(Vector3(0.5, 0.66, -0.04), smoothstep(0.0, 1.0, clampf(f.turn, 0.0, 1.0))), k, Vector3(-0.3, -0.4, 1.0))
+			a.reach(false, Vector3(0.3, 0.6, -0.24), k, Vector3(-0.3, -0.4, -1.0))
+			m.body.rotation.y += lerpf(-0.3, 0.2, clampf(f.turn, 0.0, 1.0)) * k
+			m.body.rotation.z -= 0.14 * k
+		"shaker":
+			# Le barman : il secoue au-dessus de l'épaule, puis essuie son comptoir.
+			var shake := smoothstep(0.0, 0.25, sin(time * 0.55))
+			var jig := sin(time * 26.0) * 0.05
+			a.reach(true, Vector3(0.36, 0.6, 0.14 + 0.16 * sin(time * 3.4)).lerp(Vector3(0.16 + jig, 1.02 + jig, 0.24), shake), k, Vector3(-0.3, -0.5, 1.0))
+			a.reach(false, Vector3(0.3, 0.6, -0.2).lerp(Vector3(0.18 + jig, 1.0 + jig, 0.1), shake), k, Vector3(-0.3, -0.5, -1.0))
+			m.body.rotation.x += 0.05 * sin(time * 13.0) * shake * k
+			m.head.rotation.z += 0.08 * shake * k
 		"slow":
 			# Une danse à deux : une main tendue, l'autre dans le dos du cavalier, ils se balancent.
 			var b0 := time * 2.6

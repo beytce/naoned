@@ -118,10 +118,11 @@ func stand_for(kind: String) -> Vector2:
 
 # ————————————————————————— Le lit —————————————————————————
 
-func to_bed(night: Callable) -> void:
+func to_bed(night: Callable, bed := Rect2()) -> void:
 	if busy():
 		return
-	for f: Dictionary in g.home.def.furniture:
+	_bed = bed
+	for f: Dictionary in (g.home.def.furniture if bed == Rect2() else []):
 		if f.kind == "bed":
 			_bed = Rect2(f.x, f.y, f.w, f.h)
 	scene = "bed"

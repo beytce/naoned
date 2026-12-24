@@ -168,6 +168,10 @@ func _working(h: FigureTasks, delta: float) -> void:
 		# L'histoire d'un inconnu lui occupe les mains (plateau, jumelles, serrure…).
 		h.work = g.strangers.tale.pose
 		h.work_at = g.strangers.tale.pose_at
+	elif g.places and not (g.places.hands() as Array).is_empty():
+		# Une table de casino, la piste de danse…
+		h.work = g.places.hands()[0]
+		h.work_at = g.places.hands()[1]
 	if h.work == "pry":
 		if fmod(h.m._time * 7.0, TAU) < 7.0 * delta:
 			g.sound.play("port_forks", -20.0, 0.12)

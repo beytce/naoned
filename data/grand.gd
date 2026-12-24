@@ -20,6 +20,9 @@ const SHELLS := {
 		"door_width": 1.6, "height": 3.9, "facade": "villa", "free": true, "plan": "bastide", "color": "#efdfba", "roof_color": "#5f8f7a"},
 	"bastide_service": {"district": "campagne", "name": "Les cuisines de la bastide", "door": [-162.0, -860.0], "w": 9.0, "h": 8.0, "door_at": 0.61,
 		"door_width": 1.2, "height": 3.3, "facade": "service", "free": true, "back_of": "bastide", "color": "#e2cda2", "roof_color": "#5f8f7a"},
+	# Le porche du Grand Hôtel, devant le palace (bâtiment « g_hotel » de la Plage) ; derrière : hall, casino, bar, piscine, chambre.
+	"grand_hotel": {"district": "plage", "name": "Grand Hôtel des Guimauves", "door": [-40.0, 24.97], "w": 9.4, "h": 4.7, "door_at": 0.5,
+		"door_width": 2.0, "height": 3.9, "facade": "porch", "free": true, "plan": "grand_hotel", "color": "#f6e3c4", "roof_color": "#4f97a0"},
 }
 
 const HALLS := {
@@ -93,6 +96,70 @@ const HALLS := {
 				["lo_vase_0", 7.05, 7.0, 0.89, 240, 380], ["lo_bust_0", 16.85, 7.0, 0.89, 320, 520], ["lo_candles_0", 0.72, 10.1, 1.24, 220, 360],
 				["lo_silver_0", 27.17, 9.6, 0.89, 320, 480], ["lo_silver_0", 22.95, 10.9, 0.8, 260, 400], ["lo_vase_0", 21.9, 0.6, 0.86, 260, 420]],
 		},
+	},
+	# Le Grand Hôtel : le hall au milieu, la salle de jeu à l'est (et la salle des comptes derrière la caisse), le bar à
+	# l'ouest, la piscine d'hiver et la chambre douze au fond.
+	"grand_hotel": {
+		"w": 40.0, "h": 26.0, "door_at": 0.45, "door_width": 2.2, "height": 4.4,
+		"furniture": [
+			["wall", 0.3, 12.0, 8.4, 12.3], ["wall", 10.4, 12.0, 12.4, 12.3], ["wall", 13.8, 12.0, 25.3, 12.3],
+			["wall", 11.0, 12.3, 11.3, 16.4], ["wall", 11.0, 20.6, 11.3, 25.7], ["wall", 25.0, 0.3, 25.3, 16.4], ["wall", 25.0, 20.6, 25.3, 25.7],
+			["wall", 25.3, 4.4, 31.0, 4.7], ["wall", 34.2, 4.4, 36.4, 4.7], ["wall", 37.8, 4.4, 39.7, 4.7], ["staff_door", 36.4, 4.4, 37.8, 4.7],
+			["wall", 11.0, 0.3, 11.3, 9.6], ["wall", 11.0, 9.3, 16.0, 9.6], ["wall", 17.4, 9.3, 25.0, 9.6], ["tech_door", 16.0, 9.3, 17.4, 9.6],
+			# Le hall.
+			["prop", 15.9, 13.4, 20.1, 14.3, {"model": "gh_reception_0"}], ["prop", 16.4, 12.3, 19.6, 12.55, {"model": "gh_keys_0"}],
+			["prop", 21.7, 12.3, 23.6, 12.5, {"model": "gh_lift_0"}],
+			["prop", 12.0, 13.0, 12.8, 13.8, {"model": "hl_column_0"}], ["prop", 24.0, 13.0, 24.8, 13.8, {"model": "hl_column_0"}],
+			["prop", 21.6, 21.4, 22.6, 22.4, {"model": "gh_armchair_0", "rot": 0.0}], ["prop", 23.9, 21.4, 24.9, 22.4, {"model": "gh_armchair_0", "rot": 180.0}],
+			["prop", 22.85, 21.5, 23.65, 22.3, {"model": "gm_stand_0"}], ["prop", 12.0, 16.0, 13.0, 17.0, {"model": "gh_armchair_0", "rot": 0.0, "tint": "#4f97a0"}],
+			["rug", 15.0, 16.2, 21.0, 24.4], ["plant", 11.5, 24.9, 12.1, 25.5], ["plant", 24.2, 24.9, 24.8, 25.5], ["plant", 14.6, 12.6, 15.2, 13.2],
+			# Le bar.
+			["run", 1.6, 14.4, 7.6, 15.1, {"model": "gh_bar_0"}], ["prop", 1.6, 12.3, 4.6, 12.75, {"model": "gh_barback_0"}], ["prop", 4.6, 12.3, 7.6, 12.75, {"model": "gh_barback_0"}],
+			["prop", 1.0, 20.6, 2.55, 23.0, {"model": "vl_piano_0"}], ["prop", 5.4, 18.4, 6.28, 19.28, {"model": "gm_stand_0"}], ["prop", 7.4, 22.0, 8.28, 22.88, {"model": "gm_stand_0"}],
+			["prop", 4.3, 18.3, 5.3, 19.3, {"model": "gh_armchair_0", "rot": 0.0, "tint": "#8d2b45"}], ["prop", 6.4, 18.3, 7.4, 19.3, {"model": "gh_armchair_0", "rot": 180.0, "tint": "#8d2b45"}],
+			["prop", 6.3, 22.0, 7.3, 23.0, {"model": "gh_armchair_0", "rot": 0.0, "tint": "#c79a45"}], ["prop", 8.4, 22.0, 9.4, 23.0, {"model": "gh_armchair_0", "rot": 180.0, "tint": "#c79a45"}],
+			["rug", 4.0, 17.4, 8.0, 20.4], ["plant", 0.5, 24.9, 1.1, 25.5], ["plant", 10.2, 24.9, 10.8, 25.5],
+			# La piscine d'hiver.
+			["prop", 1.6, 2.6, 8.6, 7.8, {"model": "gh_pool_0"}], ["plant", 0.5, 0.5, 1.3, 1.3], ["plant", 10.0, 0.5, 10.8, 1.3], ["plant", 0.5, 10.9, 1.3, 11.7],
+			["prop", 9.3, 3.0, 10.2, 5.0, {"model": "gh_lounger_0"}], ["prop", 9.3, 6.0, 10.2, 8.0, {"model": "gh_lounger_0"}],
+			# La chambre douze.
+			["bed", 19.2, 0.45, 21.0, 2.8], ["prop", 18.5, 0.4, 19.0, 0.84, {"model": "vl_nightstand_0"}], ["prop", 21.3, 0.4, 21.8, 0.84, {"model": "vl_nightstand_0"}],
+			["wardrobe", 23.2, 0.35, 24.4, 0.95], ["prop", 11.8, 0.5, 13.5, 1.44, {"model": "vl_bath_0"}], ["prop", 14.4, 0.35, 15.7, 0.89, {"model": "vl_dresser_0"}],
+			["sofa", 12.0, 5.4, 12.9, 7.4, {"face": [1, 0]}], ["rug", 17.4, 3.4, 22.8, 6.6], ["plant", 24.2, 8.5, 24.8, 9.1], ["prop", 22.9, 8.65, 24.0, 9.2, {"model": "vl_cabinet_0", "rot": 270.0}],
+			# La salle de jeu : deux rangées de machines, deux roulettes, deux tables de vingt-et-un, la caisse.
+			["prop", 25.7, 4.75, 26.6, 5.5, {"model": "cs_slot_0", "tint": "#c4414f"}], ["prop", 26.65, 4.75, 27.55, 5.5, {"model": "cs_slot_0", "tint": "#2f6fa0"}],
+			["prop", 27.6, 4.75, 28.5, 5.5, {"model": "cs_slot_0", "tint": "#3f8f6a"}], ["prop", 28.55, 4.75, 29.45, 5.5, {"model": "cs_slot_0", "tint": "#d08a35"}],
+			["prop", 29.5, 4.75, 30.4, 5.5, {"model": "cs_slot_0", "tint": "#7a4a9a"}],
+			["prop", 26.2, 9.6, 27.1, 10.35, {"model": "cs_slot_0", "tint": "#2f6fa0"}], ["prop", 27.15, 9.6, 28.05, 10.35, {"model": "cs_slot_0", "tint": "#d08a35"}],
+			["prop", 28.1, 9.6, 29.0, 10.35, {"model": "cs_slot_0", "tint": "#c4414f"}], ["prop", 29.05, 9.6, 29.95, 10.35, {"model": "cs_slot_0", "tint": "#7a4a9a"}],
+			["prop", 30.0, 9.6, 30.9, 10.35, {"model": "cs_slot_0", "tint": "#3f8f6a"}],
+			["prop", 25.91, 5.74, 26.39, 6.22, {"model": "cs_stool_0"}], ["prop", 26.86, 5.74, 27.34, 6.22, {"model": "cs_stool_0"}], ["prop", 27.81, 5.74, 28.29, 6.22, {"model": "cs_stool_0"}], ["prop", 28.76, 5.74, 29.24, 6.22, {"model": "cs_stool_0"}], ["prop", 29.71, 5.74, 30.19, 6.22, {"model": "cs_stool_0"}],
+			["prop", 26.41, 10.60, 26.89, 11.08, {"model": "cs_stool_0"}], ["prop", 27.36, 10.60, 27.84, 11.08, {"model": "cs_stool_0"}], ["prop", 28.31, 10.60, 28.79, 11.08, {"model": "cs_stool_0"}], ["prop", 29.26, 10.60, 29.74, 11.08, {"model": "cs_stool_0"}], ["prop", 30.21, 10.60, 30.69, 11.08, {"model": "cs_stool_0"}],
+			["prop", 31.0, 4.05, 34.2, 4.85, {"model": "cs_cage_0"}],
+			["prop", 34.2, 9.6, 37.4, 11.1, {"model": "cs_roulette_0"}], ["prop", 29.0, 14.3, 32.2, 15.8, {"model": "cs_roulette_0"}],
+			["prop", 28.1, 20.9, 30.82, 22.6, {"model": "cs_cards_0"}], ["prop", 35.0, 17.1, 37.72, 18.8, {"model": "cs_cards_0"}],
+			["prop", 38.8, 5.0, 39.6, 5.8, {"model": "hl_column_0"}], ["plant", 39.0, 24.9, 39.6, 25.5], ["plant", 25.5, 24.9, 26.1, 25.5], ["plant", 39.0, 14.0, 39.6, 14.6],
+			["rug", 33.4, 8.4, 38.4, 12.8], ["rug", 34.2, 16.2, 38.6, 20.0],
+			# La salle des comptes.
+			["safe", 38.7, 0.5, 39.4, 1.1], ["prop", 25.7, 0.4, 28.1, 0.9, {"model": "hl_cabinet_0"}], ["desk", 30.0, 1.4, 32.0, 2.1],
+		],
+		"spots": {
+			"concierge": [18.0, 12.95], "desk": [18.0, 15.0], "key": [16.7, 10.4], "bed": [19.2, 0.45, 21.0, 2.8], "porter": [14.9, 23.4], "door_in": [19.6, 24.2],
+			# Machines : milieu de la caisse, au sol.
+			"slots": [[26.15, 5.12], [27.1, 5.12], [28.05, 5.12], [29.0, 5.12], [29.95, 5.12], [26.65, 9.98], [27.6, 9.98], [28.55, 9.98], [29.5, 9.98], [30.45, 9.98]],
+			"players": [0, 3, 5, 8],
+			# Tables : milieu, croupier, joueur, badauds [u, v].
+			"roulettes": [[35.8, 10.35], [30.6, 15.05]], "roulette_men": [[36.4, 8.8], [31.2, 13.5]], "roulette_you": [[38.1, 10.5], [32.9, 15.2]],
+			"roulette_fans": [[33.4, 10.5], [36.9, 11.95], [28.3, 15.4]],
+			"cards": [[29.46, 21.75], [36.36, 17.95]], "card_men": [[29.46, 20.75], [36.36, 16.95]], "card_you": [[31.0, 22.7], [37.9, 18.9]],
+			"card_fans": [[28.1, 22.9], [34.8, 19.1]],
+			"bar_man": [4.6, 13.6], "drinkers": [[2.6, 15.85], [5.6, 15.85], [6.6, 15.85]], "pianist": [2.95, 21.8],
+			"lounge": [[5.0, 18.85, 0.0], [6.85, 18.85, 180.0], [6.95, 22.5, 0.0]], "hall": [[22.2, 21.9, 0.0], [24.3, 21.9, 180.0]],
+			"guard_a": [34.9, 6.0], "guard_b": [26.2, 21.6], "swimmer": [9.6, 9.4],
+		},
+		"keeper": {"at": [32.6, 3.3], "facing": 90, "name": "Madame Tirelire", "greeting": "Jetons, monnaie, regrets : c'est ici.",
+			"look": {"skin": "#d9a47c", "shirt": "#f2ece0", "coat": "#5a2434", "pants": "#26232c", "hair": "#2f2430", "hair_style": "bun", "outfit": "vest", "tie": "#c9a13f", "glasses": "round", "lips": "#a8404a", "scale": 0.98}},
+		"robbery": {"cash_min": 1400, "cash_max": 2300, "alarm": 2.5, "time": 9.0, "crime": "casino"},
 	},
 	# La bastide des Truffières, un soir de réception.
 	"bastide": {
@@ -173,7 +240,7 @@ static func shell(id: String) -> Dictionary:
 			out[key] = k[key]
 	if k.has("back_of"):
 		out.service = true
-	if k.get("facade", "") in ["villa", "service"]:
+	if k.get("facade", "") in ["villa", "service"] or k.get("wood", false):
 		out.wood_door = true
 	if k.get("free", false):
 		out.on_square = true
@@ -198,6 +265,8 @@ static func hall(s: Dictionary, at: Vector2) -> Dictionary:
 	for key: String in ["hours", "sign", "wood_door"]:
 		if s.has(key):
 			out[key] = s[key]
+	if plan.has("robbery"):
+		out.robbery = plan.robbery
 	if plan.has("keeper"):
 		out.keeper = (plan.keeper as Dictionary).duplicate(true)
 		out.keeper.x = at.x + (w - float(plan.keeper.at[0]) if flip > 0.0 else float(plan.keeper.at[0]))

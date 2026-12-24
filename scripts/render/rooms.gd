@@ -35,7 +35,10 @@ const SIZES := {"hl_monitors_0": Vector2(3.6, 0.8), "hl_keys_0": Vector2(2.4, 0.
 	"vl_nightstand_0": Vector2(0.5, 0.44), "vl_dresser_0": Vector2(1.3, 0.54), "vl_cabinet_0": Vector2(1.4, 0.48), "vl_bath_0": Vector2(1.7, 0.94),
 	"vl_fireplace_0": Vector2(1.9, 0.7), "vl_piano_0": Vector2(1.55, 2.4), "vl_dining_0": Vector2(2.35, 2.3), "vl_island_0": Vector2(2.24, 0.98),
 	"bs_barrel_0": Vector2(1.46, 1.66), "bs_buffet_0": Vector2(3.04, 0.94), "bs_rack_0": Vector2(2.05, 0.4), "bs_crates_0": Vector2(1.7, 0.7),
-	"gm_stand_0": Vector2(0.88, 0.88), "gm_stove_0": Vector2(2.44, 1.0), "gm_pass_0": Vector2(2.26, 0.76), "gm_plinth_0": Vector2(0.72, 0.72)}
+	"gm_stand_0": Vector2(0.88, 0.88), "gm_stove_0": Vector2(2.44, 1.0), "gm_pass_0": Vector2(2.26, 0.76), "gm_plinth_0": Vector2(0.72, 0.72),
+	"gh_reception_0": Vector2(4.16, 0.86), "gh_keys_0": Vector2(3.2, 0.25), "gh_lift_0": Vector2(1.9, 0.2), "gh_trolley_0": Vector2(1.2, 0.65), "gh_armchair_0": Vector2(1.0, 1.0),
+	"gh_barback_0": Vector2(3.0, 0.45), "gh_pool_0": Vector2(7.0, 5.2), "gh_lounger_0": Vector2(0.9, 2.0), "cs_slot_0": Vector2(0.9, 0.75), "cs_stool_0": Vector2(0.48, 0.48), "cs_cage_0": Vector2(3.2, 0.8),
+	"cs_roulette_0": Vector2(3.2, 1.5), "cs_cards_0": Vector2(2.72, 1.7)}
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.

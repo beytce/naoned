@@ -219,7 +219,7 @@ func _number_houses() -> void:
 		var c := Vector2(b.cx, b.cy) if b.has("cx") else Vector2(b.x + b.w / 2.0, b.y + b.h / 2.0)
 		var curved := _world.is_curved(c)
 		var base := _door_lift(b, c) if curved else 0.0
-		var roof: float = {"gable": 2.4, "hip": 2.6, "mansard": 2.7, "shed": 2.0, "spire": 6.0}.get(String(b.roof), 0.6)
+		var roof := roof_of(b)
 		var rot := deg_to_rad(float(b.get("rot", 0.0))) if curved else 0.0
 		var ridge := Vector2.INF
 		if b.roof == "hip":
@@ -1125,6 +1125,10 @@ func _model_far(t: Dictionary) -> void:
 		_kit.house = sink.number(String(b.id))
 		_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, 0, c.y))
 		_kit.ground = lo
+		if b.has("model"):
+			var light := String(b.model).trim_suffix("_0") + "_far_0"
+			PlantKit.place(_kit, light if PlantKit.has(light) else String(b.model), Vector3(0, _world.base_at(c), 0))
+			continue
 		_kit.box(0, lo - 0.3, 0, b.w, top + 0.3 + (_world.base_at(c) - lo), b.h, wall.darkened(0.05))
 		var ry0 := lo + top + (_world.base_at(c) - lo)
 		if b.roof == "gable" or b.roof == "hip":
@@ -1515,6 +1519,11 @@ static func storeys(b: Dictionary) -> Array:
 	return [n, top]
 
 
+## Ce qui dépasse au-dessus des murs (toit, dômes, enseigne).
+static func roof_of(b: Dictionary) -> float:
+	return float(b.model_roof) if b.has("model_roof") else {"gable": 2.4, "hip": 2.6, "mansard": 2.7, "shed": 2.0, "spire": 6.0}.get(String(b.roof), 0.6)
+
+
 ## Une façade : travées régulières, porte au milieu côté rue, rien du tout sur un mur mitoyen.
 func _facade(b: Dictionary, side: String, door: bool, look: Dictionary) -> void:
 	var horizontal := side == "n" or side == "s"
@@ -1764,6 +1773,10 @@ func _building(b: Dictionary) -> void:
 		look.refit = true
 	if b.has("use"):
 		YardKit.work_building(_kit, b, top, _blind)
+		return
+	if b.has("model"):
+		# Étape 41 : un monument sculpté d'un bloc dans Blender (façade vers le sud).
+		PlantKit.place(_kit, String(b.model), Vector3(cx, 0.0, cz), 0.0, Vector3.ONE, 1.0, {}, true)
 		return
 	# Murs : arêtes nettes, soubassement de pierre, bandeau au-dessus du rez-de-chaussée.
 	var brick: bool = style == "biscuit" and color.s > 0.45
@@ -2224,6 +2237,9 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	if d.get("facade", "") == "villa":
 		_villa_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
+	if d.get("facade", "") == "porch":
+		_porch(fk, d, slab, at, t_door)
+		return
 	if d.get("facade", "") == "service":
 		_service_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
@@ -2315,6 +2331,23 @@ func _villa_front(fk: MeshKit, d: Dictionary, wall_color: Color, trim: Color, sl
 	# Plaque de laiton et lanternes.
 	slab.call(t_door + dw / 2.0 + 0.42, 0.06, CURB + 1.35, 0.42, 0.26, 0.05, Color("#c79a45"), 0.02)
 	_upper_floor(fk, d, wall_color)
+
+
+## Le porche du Grand Hôtel : colonnes et marquise (modèle), toit-terrasse à balustres.
+func _porch(fk: MeshKit, d: Dictionary, slab: Callable, at: Callable, t_door: float) -> void:
+	var stone := Color("#fbf3e2")
+	var q: Vector2 = at.call(t_door, 0.0)
+	PlantKit.place(fk, "gh_porch_0", Vector3(q.x, CURB, q.y), 0.0, Vector3.ONE, 1.0, {}, true)
+	var cx: float = d.x + d.w / 2.0
+	var cz: float = d.y + d.h / 2.0
+	fk.box(cx, d.height - 0.05, cz, d.w + 0.3, 0.2, d.h + 0.3, stone, 0.05)
+	for k in int(d.w / 0.5):
+		var t: float = 0.3 + 0.5 * k
+		var b: Vector2 = at.call(t, -0.1)
+		if absf(t - t_door) > 2.5:
+			fk.cylinder(b.x, d.height + 0.15, b.y, 0.07, 0.07, 0.55, stone)
+	for sx: float in [-1.0, 1.0]:
+		slab.call(t_door + sx * (d.w / 4.0 + 1.3), -0.1, d.height + 0.7, d.w / 2.0 - 2.5, 0.12, 0.22, stone, 0.03)
 
 
 ## L'entrée du personnel (étape 41) : un mur simple, une fenêtre de cuisine, la porte sous son auvent de tuiles, une lanterne.
