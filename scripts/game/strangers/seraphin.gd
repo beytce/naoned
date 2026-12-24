@@ -448,7 +448,7 @@ func _jobs(delta: float) -> void:
 			match gala.reach_for_keys(delta):
 				"done":
 					_stop_work()
-					g.sound.play("keys" if ResourceLoader.exists("res://assets/sounds/keys.wav") else "gear_shift", -8.0)
+					g.sound.play("keys", -8.0)
 					g.effects.twinkle(p.pos2, g._ground_at(p.pos2) + 0.8)
 					g.hud.toast("Le trousseau est à toi. Il n'a rien senti.", 2.8)
 				"felt":

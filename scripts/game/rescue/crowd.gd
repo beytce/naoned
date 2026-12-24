@@ -258,7 +258,7 @@ func grab() -> void:
 	n.model.hands().lose_camera()
 	n.model.hands().work = ""
 	n.model.hands().begin("despair", Vector3.INF)
-	g.sound.play("whoosh", -14.0, 0.1)
+	g.sound.play("snatch", -14.0, 0.1)
 	say(n, "Hé ! Mon téléphone !", 2.4, false)
 	g.hud.toast("Vidéo effacée.", 2.2)
 	_let_go(n)

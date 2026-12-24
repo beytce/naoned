@@ -53,24 +53,6 @@ func _to_bank(id: String, hour: float) -> void:
 	await ticks(30)
 
 
-## Marche par la salle, en contournant les meubles.
-func stroll(to: Vector2, close := 0.35, limit := 25.0, run := false) -> float:
-	var t := 0.0
-	if run:
-		await press("sprint")
-	while t < limit:
-		if p.pos2.distance_to(to) < close:
-			break
-		var way: Vector2 = (g.world.halls.toward(p.pos2, to) - p.pos2)
-		way = way.normalized() * (1.0 if p.pos2.distance_to(to) > 1.0 else 0.55)
-		push(way.x, way.y)
-		await ticks(1)
-		t += dt()
-	push(0, 0)
-	await ticks(6)
-	return t if t < limit else -1.0
-
-
 func dt() -> float:
 	return 1.0 / Engine.physics_ticks_per_second
 
@@ -246,9 +228,9 @@ func _loud() -> void:
 		n.timer = 9999.0
 	# La porte du personnel ouverte (badge du garde), jusqu'au coffre, et la charge.
 	h._open_staff(site)
-	await stroll(h.door_rect(site, "vault_door").get_center() + Vector2(0, 1.0), 0.4, 25.0, true)
+	await stroll(h.door_rect(site, "vault_door").get_center() + Vector2(0, 1.0), 0.4, 25.0, false, true)
 	ok(await act("plant"), "charge posée")
-	await stroll(site.origin + Vector2(4.0, 7.6), 0.5, 6.0, true)
+	await stroll(site.origin + Vector2(4.0, 7.6), 0.5, 6.0, false, true)
 	t = await until(func() -> bool: return h.door_open(site, "vault_door"), 8.0)
 	ok(t >= 0.0 and site.blown, "le coffre a sauté")
 	# Les agents passent la porte de la rue et entrent.

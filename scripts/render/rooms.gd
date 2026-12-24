@@ -152,7 +152,11 @@ func compose(r: Dictionary) -> void:
 		r.parts.till = Transform3D(Basis(Vector3.UP, till[2]), Vector3(till[0].x, r.y + till[1], till[0].y))
 
 
-## Le tambour de l'entrée : une cabine de bois verni et de laiton, vitrée sur les côtés, posée devant la porte de la salle.
+## Hauteur du sas d'entrée (m).
+const SAS := 0.62
+
+
+## Le sas de l'entrée : bois verni, laiton et paillasson, posé devant la porte de la salle.
 func _drum(kit: MeshKit, it: Dictionary, t: Dictionary, gate: Vector2, wide: float) -> void:
 	var w := wide + 0.5
 	var deep := 2.05
@@ -165,18 +169,22 @@ func _drum(kit: MeshKit, it: Dictionary, t: Dictionary, gate: Vector2, wide: flo
 			PlantKit.place(kit, "cv_pillar_0", Vector3(c.x + s * (w / 2.0 + 0.55), FLOOR - 0.3, c.y - 0.1), s * 1.3, Vector3(0.75, 1.1, 1.15), t.rock)
 		kit.box(c.x, 1.98, c.y + 0.1, w + 0.6, 0.55, deep * 0.9, Color("#8d7d62"), 0.2)
 		return
+	# Coupé à mi-cuisse, comme tous les murs du côté de la caméra : on voit le héros entrer.
 	var wood := Color(String(t.rail)).darkened(0.25)
+	var brass := Color("#c79a45")
 	kit.pattern = P.wood
-	kit.box(c.x, 0.0, c.y + deep / 2.0, w, 1.98, 0.16, wood, 0.03)
+	kit.box(c.x, 0.0, c.y + deep / 2.0, w, SAS, 0.14, wood, 0.03)
 	for s: float in [-1.0, 1.0]:
-		kit.box(c.x + s * w / 2.0, 0.0, c.y, 0.16, 1.98, deep, wood, 0.03)
-	kit.box(c.x, 1.94, c.y, w + 0.3, 0.2, deep + 0.3, wood.lightened(0.06), 0.05)
-	kit.pattern = P.plain
-	kit.box(c.x, 2.14, c.y, w - 0.2, 0.06, deep - 0.2, Color("#c79a45"), 0.02)
-	kit.box(c.x, FLOOR, c.y, w - 0.16, 0.02, deep - 0.16, Color("#5a4632"), 0.0)
+		kit.box(c.x + s * w / 2.0, 0.0, c.y, 0.14, SAS, deep, wood, 0.03)
+	kit.box(c.x, FLOOR, c.y, w - 0.14, 0.02, deep - 0.14, Color("#5a4632"), 0.0)
+	# Les deux battants de la rue, vus par la tranche.
 	for x: float in [-0.25, 0.25]:
-		kit.box(c.x + x * w, 0.55, c.y + deep / 2.0 + 0.07, w * 0.4, 1.15, 0.04, wood.lightened(0.1), 0.02)
-	kit.box(c.x, 1.72, c.y + deep / 2.0 + 0.08, w * 0.7, 0.14, 0.05, Color("#c79a45"), 0.02)
+		kit.box(c.x + x * w, FLOOR + 0.02, c.y + deep / 2.0 - 0.1, w * 0.42, SAS - FLOOR - 0.06, 0.05, wood.lightened(0.14), 0.02)
+	kit.pattern = P.plain
+	kit.box(c.x, SAS, c.y + deep / 2.0, w + 0.1, 0.05, 0.2, brass, 0.02)
+	for s: float in [-1.0, 1.0]:
+		kit.box(c.x + s * w / 2.0, SAS, c.y, 0.2, 0.05, deep + 0.1, brass, 0.02)
+	_mat(kit, c, Vector2(w - 0.7, deep - 0.8), Color("#7a3b34"), 0.03)
 
 
 func _floor(kit: MeshKit, it: Dictionary, t: Dictionary) -> void:

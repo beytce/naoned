@@ -103,7 +103,41 @@ def crowd_cheer():
 	return out * np.minimum(1.0, t / 0.1) * np.minimum(1.0, (2.0 - t) / 0.5)
 
 
+def boot_open():
+	"""Le verrou lâche, le hayon monte sur ses vérins."""
+	t = axis(0.3)
+	lift = onepole(noise(0.3), 900) * np.sin(np.pi * np.minimum(1.0, t / 0.3)) ** 1.4
+	return mix(0.5, (0, click(0.05, (820, 1700, 2600), 0.012, 0.5), 0.9), (0.02, mc.thud(0.14, 150, 0.3), 0.5), (0.06, lift, 0.5), (0.36, mc.thud(0.1, 210, 0.25), 0.3))
+
+
+def keys():
+	"""Un trousseau qu'on fait sauter dans la main."""
+	parts = []
+	for at in (0.0, 0.05, 0.085, 0.16, 0.2, 0.27, 0.31):
+		f = rng.uniform(2600, 5200)
+		parts.append((at, ring(0.22, (f, f * 1.51, f * 2.12), 0.035 + rng.uniform(0, 0.03)), rng.uniform(0.35, 0.9)))
+	return mix(0.56, *parts)
+
+
+def tap_water():
+	"""Un verre qu'on remplit au robinet : le jet, et la note qui monte avec l'eau."""
+	sec = 1.7
+	t = axis(sec)
+	jet = high(onepole(noise(sec), 5200), 700) * 0.7
+	f = 420 + 620 * (t / sec) ** 1.4
+	fill = onepole(noise(sec), 1500) * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(f) / RATE))
+	return (jet * 0.5 + fill) * np.minimum(1.0, t / 0.08) * np.minimum(1.0, (sec - t) / 0.12)
+
+
+def snatch():
+	"""Un objet arraché des mains : un coup de vent, une manche qui claque."""
+	t = axis(0.3)
+	wind = high(onepole(noise(0.3), 3800), 500) * np.exp(-((t - 0.11) / 0.06) ** 2)
+	return mix(0.34, (0, wind, 1.0), (0.13, mc.thud(0.08, 260, 0.2), 0.45))
+
+
 TABLE = {
+	"boot_open": (boot_open, 0.7), "keys": (keys, 0.5), "tap_water": (tap_water, 0.45), "snatch": (snatch, 0.55),
 	"race_beep": (race_beep, 0.55), "race_go": (race_go, 0.6), "race_gate": (race_gate, 0.45), "race_lap": (race_lap, 0.5), "race_win": (race_win, 0.65), "crowd_cheer": (crowd_cheer, 0.55),
 	"meow": (meow, 0.55), "purr": (purr, 0.5), "shutter_photo": (shutter_photo, 0.6), "paper_tear": (paper_tear, 0.6),
 }

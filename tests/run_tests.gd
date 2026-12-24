@@ -50,7 +50,7 @@ func check(cond: bool, what: String) -> void:
 ## Chaque script du jeu se charge sans erreur (le jeu lui-même n'est pas lancé par les tests :
 ## une erreur dans game.gd ou l'affichage passerait sinon inaperçue).
 func _test_scripts_compile() -> void:
-	var dirs := ["res://scripts", "res://data"]
+	var dirs := ["res://scripts", "res://data", "res://tools"]
 	while not dirs.is_empty():
 		var d: String = dirs.pop_back()
 		var da := DirAccess.open(d)
@@ -4077,6 +4077,23 @@ func _test_heists() -> void:
 	await process_frame
 
 
+## Les sons demandés par leur nom dans les scripts, mais absents du dossier.
+func _lost_sounds(dir: String) -> Array:
+	var out := []
+	var ask := RegEx.create_from_string("\\b(?:sound|city_audio)\\.(?:play|play_at)\\((\"[a-z0-9_]+\"(?: if [^,]*? else \"[a-z0-9_]+\")?)")
+	var name := RegEx.create_from_string("(?:^|else )\"([a-z0-9_]+)\"")
+	for sub in DirAccess.get_directories_at(dir):
+		out.append_array(_lost_sounds(dir + "/" + sub))
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			for m in ask.search_all(FileAccess.get_file_as_string(dir + "/" + f)):
+				for n in name.search_all(m.get_string(1)):
+					var id := n.get_string(1)
+					if not ResourceLoader.exists("res://assets/sounds/%s.wav" % id) and not Sound.MADE.has(id):
+						out.append("%s (%s)" % [id, f])
+	return out
+
+
 func _test_sounds() -> void:
 	var w := ZoneWorld.new(ZONE)
 	check(CityAudio.engine_of("velo") == "bike_freewheel" and CityAudio.engine_of("camionnette") == "engine_diesel"
@@ -4101,6 +4118,8 @@ func _test_sounds() -> void:
 			"thunder", "door_bell", "door_swing"]:
 		files.append(f)
 	check(files.all(func(f): return ResourceLoader.exists("res://assets/sounds/%s.wav" % f)), "tous les sons existent (%d)" % files.size())
+	var lost := _lost_sounds("res://scripts")
+	check(lost.is_empty(), "aucun script ne demande un son qui n'existe pas %s" % [lost])
 	audio.free()
 	# Sols : l'intérieur d'une boutique est carrelé, la ville a ses rues, ses places, son sable, son herbe.
 	var shop: Dictionary = w.interiors.filter(func(i): return i.def.id == "nougat")[0]
@@ -5815,6 +5834,19 @@ func _reaches(w: ZoneWorld, from: Vector2, to: Vector2, near := 1.3) -> bool:
 
 ## Étape 41, lot D : distributeurs, fourgon blindé, villas, réception de la bastide.
 func _test_coups() -> void:
+	# Distributeurs : contre la vitrine, visibles (ni derrière la pancarte « à vendre », ni devant la porte).
+	var streets := ZoneWorld.new(ZONE)
+	var seen_atms := 0
+	for id: String in TowHook.DATA.ATMS:
+		for it: Dictionary in streets.interiors:
+			if String(it.def.id) == TowHook.DATA.ATMS[id]:
+				var at := TowHook.wall_spot(streets, it)
+				var board: float = it.def.x + it.def.w * float(it.def.door.at) + TowHook.ECONOMY.sign_offset(it.def.door).x if TowHook.ECONOMY.BUSINESSES.has(it.def.id) else INF
+				if at != Vector2.INF and absf(at.x - (it.door_outside as Vector2).x) >= 1.9 and absf(at.x - board) >= 1.7:
+					seen_atms += 1
+				else:
+					print("  distributeur mal placé : ", id, " ", at)
+	check(seen_atms == TowHook.DATA.ATMS.size(), "%d distributeurs bien visibles devant leur boutique" % seen_atms)
 	const C := preload("res://data/coups.gd")
 	const GALA := preload("res://data/gala.gd")
 	const HEISTS := preload("res://data/heists.gd")

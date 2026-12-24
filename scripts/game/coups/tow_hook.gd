@@ -6,6 +6,7 @@ extends RefCounted
 ## Réglages : data/coups.gd.
 
 const DATA := preload("res://data/coups.gd")
+const ECONOMY := preload("res://data/economy.gd")
 const DAY := Heists.DAY
 
 var g: Node
@@ -42,17 +43,33 @@ func _init(game: Node) -> void:
 	for id: String in DATA.ATMS:
 		for it: Dictionary in g.world.interiors:
 			if String(it.def.id) == DATA.ATMS[id] and String(it.def.door.side) == "s":
-				var x0: float = it.def.x + 2.2
-				var x1: float = it.def.x + it.def.w - 2.2
-				var door: float = (it.door_outside as Vector2).x
-				var y: float = (it.door_outside as Vector2).y - 0.36
-				var side: Array = [x0, x1] if absf(x0 - door) > absf(x1 - door) else [x1, x0]
-				for x: float in side:
-					var at := Vector2(x, y)
-					if absf(x - door) > 1.9 and not g.world.blocked(at + Vector2(0, 0.9), 0.4):
-						_add(id, at)
-						break
+				var at := wall_spot(g.world, it)
+				if at != Vector2.INF:
+					_add(id, at)
 	g.add_child(_wall)
+
+
+## Contre la vitrine, loin de la porte, et jamais derrière la pancarte « à vendre » ni un poteau du trottoir.
+static func wall_spot(world: ZoneWorld, it: Dictionary) -> Vector2:
+	var door: float = (it.door_outside as Vector2).x
+	var y: float = (it.door_outside as Vector2).y - 0.36
+	var board := INF
+	if ECONOMY.BUSINESSES.has(String(it.def.id)):
+		board = float(it.def.x) + float(it.def.w) * float(it.def.door.at) + ECONOMY.sign_offset(it.def.door).x
+	var best := Vector2.INF
+	var top := -INF
+	var n := int((float(it.def.w) - 2.4) / 0.2)
+	for i in n + 1:
+		var x: float = it.def.x + 1.2 + i * 0.2
+		var at := Vector2(x, y)
+		if absf(x - door) < 1.9 or absf(x - board) < 1.7 or world.blocked(at + Vector2(0, 0.9), 0.4) or world.blocked(at + Vector2(0, 2.2), 0.3):
+			continue
+		var edge := minf(x - float(it.def.x), float(it.def.x) + float(it.def.w) - x)
+		var good := minf(absf(x - door), 4.0) - maxf(0.0, 2.2 - edge)
+		if good > top:
+			top = good
+			best = at
+	return best
 
 
 func _add(id: String, at: Vector2) -> void:

@@ -6,6 +6,8 @@ extends Node
 const RATE := 22050
 const DIR := "res://assets/sounds/"
 const VOICES := 14
+## Ceux qui sont calculés au lancement (les autres viennent du dossier des sons).
+const MADE := ["horn", "punch", "pistol", "shotgun", "taser", "buy", "boom", "crash", "revolver", "smg", "sniper", "pepper", "smoke", "throw", "roll"]
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []

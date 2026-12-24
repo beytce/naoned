@@ -395,7 +395,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			if _walk(n, at(v, v.s.water), 2.1, delta):
 				_go(q, "drink")
 				n.model.hands().begin("grab", _at3(at(v, v.s.water) + Vector2(0.6, 0) * (1.0 if (v.s.water[0] as float) > 13.0 else -1.0), 1.2), Callable())
-				g.city_audio.play_at("hose", n.pos2, -20.0, p.pos2, 18.0)
+				g.city_audio.play_at("tap_water", n.pos2, -20.0, p.pos2, 18.0)
 		"drink":
 			_still(n, delta)
 			_face(n, at(v, v.s.water) + Vector2(1.0 if (v.s.water[0] as float) > 13.0 else -1.0, 0), delta)

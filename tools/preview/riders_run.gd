@@ -325,7 +325,6 @@ func _take_job(sort: String) -> TowJob:
 	g.jobs.tow = func(from: Vector2) -> Dictionary: return g.coups.start_tow(from, sort)
 	await press("action")
 	await until(_in_job, 2.0)
-	if not _in_job():
 	ok(_in_job(), "boulot pris : %s" % g._job_title())
 	g.jobs.tow = g.coups.start_tow
 	var job: TowJob = g.coups.rescue
