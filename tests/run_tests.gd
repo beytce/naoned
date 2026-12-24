@@ -5989,14 +5989,14 @@ func _test_places() -> void:
 	# Le Poulpe : la danse. Juste à chaque pas = tout l'or ; jamais de pas = rien ; un pas à côté coûte la série.
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 4
-	var game := BeatGame.new(dice, 8.0)
-	check(game.notes.size() >= 20, "danse : au moins vingt pas (%d)" % game.notes.size())
-	for k in range(1, game.notes.size()):
-		check(BeatGame.seconds(float(game.notes[k].beat) - float(game.notes[k - 1].beat)) > BeatGame.DATA.GOOD * 1.2, "danse : on a le temps entre deux pas (%d)" % k)
-	for n: Dictionary in game.notes:
-		game.pass_by(n.beat)
-		check(game.step(n.move, n.beat) == "perfect", "danse : dans le temps = parfait")
-	check(is_equal_approx(game.share(), 1.0) and int(game.prize()[1]) > 0 and game.best == game.notes.size(), "danse : sans faute, le grand prix")
+	var turn := BeatGame.new(dice, 8.0)
+	check(turn.notes.size() >= 20, "danse : au moins vingt pas (%d)" % turn.notes.size())
+	for k in range(1, turn.notes.size()):
+		check(BeatGame.seconds(float(turn.notes[k].beat) - float(turn.notes[k - 1].beat)) > BeatGame.DATA.GOOD * 1.2, "danse : on a le temps entre deux pas (%d)" % k)
+	for n: Dictionary in turn.notes:
+		turn.pass_by(n.beat)
+		check(turn.step(n.move, n.beat) == "perfect", "danse : dans le temps = parfait")
+	check(is_equal_approx(turn.share(), 1.0) and int(turn.prize()[1]) > 0 and turn.best == turn.notes.size(), "danse : sans faute, le grand prix")
 	var lazy := BeatGame.new(dice, 8.0)
 	lazy.pass_by(lazy.length() + 1.0)
 	check(lazy.share() == 0.0 and int(lazy.prize()[1]) == 0 and lazy.over(lazy.length() + 1.0), "danse : sans danser, rien")
