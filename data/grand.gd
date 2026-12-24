@@ -15,6 +15,11 @@ const SHELLS := {
 		"height": 3.7, "facade": "villa", "plan": "villa_b", "color": "#f1e4cc", "roof_color": "#2f5a78"},
 	"villa_lauriers": {"district": "pralines", "name": "Villa Les Lauriers", "door": [-5.4, -28.36], "w": 14.0, "h": 10.0, "door_at": 0.5,
 		"height": 3.7, "facade": "villa", "plan": "villa_a", "flip": true, "free": true, "color": "#e8bfa0", "roof_color": "#5d7a3c"},
+	# La bastide des Truffières : la grande maison, et l'aile des cuisines avec sa porte de service.
+	"bastide": {"district": "campagne", "name": "Bastide des Truffières", "door": [-178.0, -859.0], "w": 20.0, "h": 11.0, "door_at": 0.5,
+		"door_width": 1.6, "height": 3.9, "facade": "villa", "free": true, "plan": "bastide", "color": "#efdfba", "roof_color": "#5f8f7a"},
+	"bastide_service": {"district": "campagne", "name": "Les cuisines de la bastide", "door": [-162.0, -860.0], "w": 9.0, "h": 8.0, "door_at": 0.61,
+		"door_width": 1.2, "height": 3.3, "facade": "service", "free": true, "back_of": "bastide", "color": "#e2cda2", "roof_color": "#5f8f7a"},
 }
 
 const HALLS := {
@@ -89,9 +94,57 @@ const HALLS := {
 				["lo_silver_0", 27.17, 9.6, 0.89, 320, 480], ["lo_silver_0", 22.95, 10.9, 0.8, 260, 400], ["lo_vase_0", 21.9, 0.6, 0.86, 260, 420]],
 		},
 	},
+	# La bastide des Truffières, un soir de réception.
+	"bastide": {
+		"w": 36.0, "h": 26.0, "door_at": 0.32, "door_width": 1.8, "height": 4.2,
+		"furniture": [
+			["wall", 0.3, 7.0, 5.0, 7.3], ["wall", 6.4, 7.0, 15.0, 7.3], ["wall", 16.8, 7.0, 29.4, 7.3], ["wall", 31.0, 7.0, 35.7, 7.3],
+			["wall", 0.3, 9.9, 7.0, 10.2], ["wall", 8.4, 9.9, 26.5, 10.2], ["wall", 28.1, 9.9, 35.7, 10.2],
+			["wall", 23.3, 10.2, 23.6, 15.8], ["wall", 23.3, 18.2, 23.6, 25.7], ["wall", 10.0, 0.3, 10.3, 7.0], ["wall", 22.3, 0.3, 22.6, 7.0],
+			["staff_door", 5.0, 7.0, 6.4, 7.3], ["tech_door", 29.4, 7.0, 31.0, 7.3], ["exit_b", 30.4, 25.7, 31.6, 26.0],
+			# Le bureau de Monsieur de Saint-Praliné.
+			["desk", 4.6, 2.9, 6.8, 3.7], ["hl_chair", 5.45, 2.1, 5.95, 2.6], ["prop", 1.0, 0.35, 2.4, 0.83, {"model": "vl_cabinet_0"}], ["safe", 9.2, 0.4, 9.9, 1.0],
+			["prop", 0.35, 2.6, 1.05, 4.5, {"model": "vl_fireplace_0", "rot": 0.0}], ["rug", 3.6, 4.2, 7.8, 6.4], ["plant", 9.3, 6.2, 9.9, 6.8],
+			# La galerie.
+			["prop", 12.0, 3.0, 12.8, 3.8, {"model": "gm_plinth_0"}], ["prop", 19.0, 3.0, 19.8, 3.8, {"model": "gm_plinth_0"}], ["prop", 10.4, 0.35, 11.8, 0.83, {"model": "vl_cabinet_0"}],
+			["prop", 20.7, 0.35, 22.1, 0.83, {"model": "vl_cabinet_0"}], ["sofa", 15.0, 3.2, 17.0, 4.1], ["rug", 13.8, 2.2, 18.2, 5.4],
+			# La cave.
+			["prop", 23.0, 0.5, 24.5, 2.16, {"model": "bs_barrel_0"}], ["prop", 24.8, 0.5, 26.3, 2.16, {"model": "bs_barrel_0"}], ["prop", 26.6, 0.5, 28.1, 2.16, {"model": "bs_barrel_0"}],
+			["prop", 22.65, 3.2, 23.05, 5.25, {"model": "bs_rack_0", "rot": 0.0}], ["prop", 24.8, 5.4, 26.5, 6.1, {"model": "bs_crates_0"}], ["prop", 33.9, 5.9, 35.6, 6.6, {"model": "bs_crates_0"}],
+			["prop", 29.0, 0.35, 31.05, 0.75, {"model": "bs_rack_0"}], ["prop", 33.5, 0.35, 35.55, 0.75, {"model": "bs_rack_0"}], ["prop", 32.0, 2.4, 32.72, 3.12, {"model": "gm_plinth_0"}],
+			# Le couloir du personnel.
+			["prop", 11.0, 7.35, 12.3, 7.89, {"model": "vl_dresser_0"}], ["prop", 20.4, 7.35, 21.7, 7.89, {"model": "vl_dresser_0"}], ["plant", 0.5, 8.3, 1.1, 8.9], ["plant", 34.9, 8.3, 35.5, 8.9],
+			# Le salon.
+			["prop", 11.4, 10.35, 14.44, 11.29, {"model": "bs_buffet_0"}], ["prop", 1.0, 20.6, 2.55, 23.0, {"model": "vl_piano_0"}],
+			["prop", 0.35, 14.2, 1.05, 16.1, {"model": "vl_fireplace_0", "rot": 0.0}], ["sofa", 3.6, 14.2, 4.5, 16.2, {"face": [-1, 0]}], ["rug", 8.6, 15.4, 14.8, 20.0],
+			["prop", 6.0, 11.9, 6.88, 12.78, {"model": "gm_stand_0"}], ["prop", 6.2, 19.0, 7.08, 19.88, {"model": "gm_stand_0"}], ["prop", 17.2, 12.6, 18.08, 13.48, {"model": "gm_stand_0"}],
+			["prop", 19.6, 18.8, 20.48, 19.68, {"model": "gm_stand_0"}], ["prop", 16.2, 22.4, 17.08, 23.28, {"model": "gm_stand_0"}],
+			["prop", 0.4, 10.4, 1.2, 11.2, {"model": "hl_column_0"}], ["prop", 22.4, 10.4, 23.2, 11.2, {"model": "hl_column_0"}], ["plant", 0.5, 24.9, 1.1, 25.5], ["plant", 22.5, 24.9, 23.1, 25.5],
+			# Les cuisines.
+			["prop", 30.6, 10.35, 33.04, 11.35, {"model": "gm_stove_0"}], ["prop", 29.0, 14.4, 31.24, 15.38, {"model": "vl_island_0"}], ["prop", 25.2, 20.4, 27.46, 21.16, {"model": "gm_pass_0"}],
+			["prop", 31.0, 18.6, 33.26, 19.36, {"model": "gm_pass_0"}], ["fridge", 35.0, 12.6, 35.7, 14.6], ["kitchen", 35.05, 15.4, 35.7, 17.8, {"face": [-1, 0]}],
+			["prop", 33.9, 24.8, 35.6, 25.5, {"model": "bs_crates_0"}], ["prop", 23.65, 11.6, 24.05, 13.65, {"model": "bs_rack_0", "rot": 0.0}],
+		],
+		"spots": {
+			"service": [31.0, 24.4], "pass": [26.3, 19.9], "chef": [31.8, 12.0], "commis": [30.1, 16.0], "desk": [5.7, 4.3], "book": [5.5, 3.3], "bell": [32.36, 2.76], "plinth": [32.36, 3.75],
+			"cash": [[34.7, 5.4], [25.6, 4.9]], "study_door": [5.7, 7.9], "cellar_door": [30.2, 7.9], "study_in": [5.7, 6.4], "pad": [31.35, 7.32], "painting": [16.0, 0.32], "bare": [[16.0, 0.95]],
+			"busts": [[12.4, 3.4], [19.4, 3.4]],
+			"host": [[15.6, 14.6], [9.4, 13.4], [5.2, 17.6], [18.4, 16.4]],
+			"dance": [[10.4, 16.8], [12.8, 18.2]],
+			"guests": [[5.4, 13.2, 6.4, 12.3], [7.4, 13.0, 6.4, 12.3], [5.6, 18.4, 6.6, 19.4], [7.7, 19.9, 6.6, 19.4], [16.6, 12.2, 17.6, 13.0], [18.6, 13.6, 17.6, 13.0],
+				[19.1, 20.1, 20.0, 19.2], [21.0, 18.7, 20.0, 19.2], [15.7, 23.5, 16.6, 22.8], [17.6, 22.3, 16.6, 22.8], [12.4, 12.1, 12.4, 11.0], [4.6, 22.2, 1.8, 21.8]],
+			"pianist": [2.95, 21.8],
+			"guard_a": [[7.7, 8.8, 3.0], [16.0, 8.6, 2.5], [16.0, 5.8, 3.5], [16.0, 8.6, 0.5], [7.7, 8.6, 2.0], [2.6, 8.6, 2.5]],
+			"guard_b": [[33.2, 8.6, 2.5], [27.3, 8.6, 1.0], [12.0, 8.6, 3.0], [20.5, 8.6, 1.0]],
+			"porter": [13.2, 24.6],
+			"waiters": [[[26.3, 19.8, 2.5], [21.4, 16.8, 1.0], [15.2, 20.6, 3.0], [8.6, 21.6, 2.5], [21.6, 17.4, 0.5]], [[28.4, 20.0, 3.0], [21.8, 14.6, 1.5], [9.6, 14.2, 3.0], [14.8, 15.2, 2.0], [22.0, 16.6, 0.5]]],
+		},
+	},
 }
 
 
+## Là où l'on va dans la bastide, en mètres depuis le coin nord-ouest de la salle : le salon et ses invités au sud, les
+## cuisines à l'est, le couloir du personnel, puis le bureau, la galerie et la cave au nord.
 static func interiors_for(district: String) -> Array:
 	var out := []
 	for id: String in SHELLS:
@@ -108,7 +161,7 @@ static func shell(id: String) -> Dictionary:
 	var dw: float = k.get("door_width", 1.3)
 	var dx: float = x + float(k.w) * float(k.door_at)
 	var out := {
-		"id": id, "name": k.name, "shell": true, "hall": id,
+		"id": id, "name": k.name, "shell": true, "hall": k.get("back_of", id),
 		"x": x, "y": y, "w": k.w, "h": k.h, "height": k.height, "color": k.color, "roof_color": k.roof_color,
 		"door": {"side": "s", "at": k.door_at, "width": dw}, "hours": k.get("hours", []),
 		"furniture": [{"kind": "gate", "x": snappedf(dx - dw / 2.0, 0.01), "y": snappedf(y + float(k.h) - 0.3, 0.01), "w": dw, "h": 0.3}],
@@ -118,7 +171,9 @@ static func shell(id: String) -> Dictionary:
 	for key: String in ["sign", "facade"]:
 		if k.has(key):
 			out[key] = k[key]
-	if k.get("facade", "") == "villa":
+	if k.has("back_of"):
+		out.service = true
+	if k.get("facade", "") in ["villa", "service"]:
 		out.wood_door = true
 	if k.get("free", false):
 		out.on_square = true

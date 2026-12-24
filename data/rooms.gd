@@ -105,6 +105,8 @@ const PLACES := {
 	"coquillage": {"theme": "jewel", "wall": "#b8887a", "stripe": "#b07f71", "paint": "#3f7f8a"},
 	"banque_mirabelle": {"theme": "bank_grand", "crest": true},
 	"studio": {"theme": "home"},
+	"bastide": {"theme": "villa", "wall": "#cfe0d2", "stripe": "#dbe8dc", "wains": "#efe6d2", "rail": "#c79a45", "tiles": ["#b5834f"], "paint": "#7a2f4a", "rug": "#7a2f4a", "sofa": "#5f8f7a", "light": "#ffdca0",
+		"zones": [[23.6, 10.2, 35.7, 25.7, "tiles", ["#ece7da", "#a9b8b4"]], [22.6, 0.3, 35.7, 7.0, "tomette", ["#a4583c"]], [0.3, 7.3, 35.7, 9.9, "marble", ["#ece2cd", "#5f8f7a"]], [10.3, 0.3, 22.3, 7.0, "marble", ["#ece2cd", "#7a2f4a"]]]},
 	"villa_cedres": {"theme": "villa"},
 	"villa_bellevue": {"theme": "villa", "floor": "marble", "tiles": ["#ece2cd", "#5b7f8c"], "wall": "#b9cdc8", "stripe": "#c6d8d3", "wains": "#efe6d2", "rail": "#2f5a78",
 		"paint": "#2f5a78", "rug": "#c9a45c", "sofa": "#2f5a78", "light": "#ffe2b8"},

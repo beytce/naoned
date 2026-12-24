@@ -165,8 +165,7 @@ const ZONE := {
 		{"id": "mas", "x": 494, "y": -603, "w": 17, "h": 9.5, "height": 6.6, "color": "#e6cfa4", "roof": "gable", "roof_color": "#c67c50", "door": "s"},
 		{"id": "mas_aile", "x": 511, "y": -601, "w": 8, "h": 8, "height": 3.6, "color": "#dcc294", "roof": "gable", "roof_color": "#cf8858", "door": ""},
 		# La bastide des Truffières.
-		{"id": "bastide", "x": -188, "y": -870, "w": 20, "h": 11, "height": 9.8, "color": "#efdfba", "roof": "hip", "roof_color": "#b96a42", "door": "s", "shutters": true},
-		{"id": "bastide_aile", "x": -168, "y": -868, "w": 9, "h": 8, "height": 4.0, "color": "#e2cda2", "roof": "gable", "roof_color": "#c67c50", "door": ""},
+		# (Une grande salle derrière sa façade : data/grand.gd, « bastide » et « bastide_service ».)
 		# Le Domaine de la Figue (la maison et le chai).
 		{"id": "figue", "x": -120, "y": -497, "w": 14, "h": 9, "height": 6.6, "color": "#e9c79a", "roof": "gable", "roof_color": "#c4774c", "door": "s"},
 		{"id": "chai", "x": -98, "y": -498, "w": 22, "h": 10, "height": 5.0, "color": "#d8c29a", "roof": "gable", "roof_color": "#b96a42", "door": "s"},

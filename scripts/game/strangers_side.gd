@@ -10,6 +10,7 @@ const TALES := {
 	"firmin": preload("res://scripts/game/strangers/firmin.gd"),
 	"vasco": preload("res://scripts/game/strangers/vasco.gd"),
 	"olympe": preload("res://scripts/game/strangers/olympe.gd"),
+	"seraphin": preload("res://scripts/game/strangers/seraphin.gd"),
 }
 
 var g: Node

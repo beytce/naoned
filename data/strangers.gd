@@ -1,4 +1,4 @@
-## Les inconnus (étape 41) : cinq personnes à croiser hors des sentiers battus, chacune avec une petite histoire en trois
+## Les inconnus (étape 41) : six personnes à croiser hors des sentiers battus, chacune avec une petite histoire en trois
 ## chapitres. Rien n'est imposé : on les trouve, on les écoute, on dit oui ou plus tard. Ce qui se passe dans chaque
 ## chapitre est dans scripts/game/strangers/ ; ici, qui ils sont, où, quand, ce qu'ils disent et ce que cela rapporte.
 ##
@@ -114,5 +114,29 @@ const WHO := {
 					"On a décidé de rester. Tous. On se donnera la main devant la porte. Mais ils ont payé des gros bras pour nous déloger.",
 					"Il y a une clé sur le tableau de bord de cet engin. Si quelqu'un la prenait… Vous serez avec nous ?"],
 				"outro": ["Écoutez. Vous entendez ? Plus de moteur. Les oiseaux.", "Ils reviendront avec des papiers. Nous, on sera là, avec des chaises. Restez donc, il y a du café."]},
+		]},
+	# Le grand coup (lot D) : réglages dans data/gala.gd, la soirée dans scripts/game/strangers/gala.gd.
+	"seraphin": {"name": "Séraphin", "job": "maître d'hôtel sans hôtel", "color": "#c9a6d8", "at": [231.0, -711.0], "facing": 90, "hours": [8, 26],
+		"say": ["Trente ans de plateaux, et je n'ai jamais renversé que des secrets.", "On reconnaît un homme à la façon dont il pose son verre."],
+		"done": ["Ma sœur a gardé sa maison. Elle a mis des géraniums. Rouges.", "Il cherche encore sa prune. Il a fait sonder l'étang."],
+		"chapters": [
+			{"title": "Les préparatifs", "hours": [8, 20], "pay": [60, true],
+				"intro": ["Trente ans maître d'hôtel à la bastide des Truffières. Renvoyé en cinq minutes. J'avais refusé de signer la vente de la maison de ma sœur, au Vieux-Carillon.",
+					"C'est lui qui paie Mirabelle Nouvelle, vous savez. Monsieur de Saint-Praliné. Il a fait couler une mirabelle en or massif, onze kilos, pour fêter ça. Elle dort à la cave.",
+					"J'aimerais qu'elle dorme ailleurs. Il vous faudra une tenue de serveur, à la laverie Bulle-de-Savon, et un bon coup d'œil sur la maison. Ça vous parle ?"],
+				"outro": ["Elle vous va. Redressez-vous un peu. Voilà.", "Ils cherchent toujours un extra pour le soir. Revenez à la nuit tombée : vous allez apprendre le métier."]},
+			{"title": "Un soir de service", "hours": [17, 25], "pay": [80, true],
+				"intro": ["Ce soir, on ne vole rien. On sert. Un serveur, personne ne le regarde : c'est toute la beauté du métier.",
+					"Le plateau à hauteur d'épaule. Vous allez vers ceux qui lèvent la main. Ne courez jamais.",
+					"Et pendant ce temps, ouvrez l'œil : où sont ses clés, où est le bureau, comment ferme la cave. Vous y allez ?"],
+				"outro": ["Le trousseau dans le dos, toujours. Il croit que personne n'oserait.", "Le code de la cave change chaque année, et il l'écrit dans son carnet, au bureau. Il a la mémoire courte pour tout ce qui ne le concerne pas.",
+					"Demain soir, il reçoit encore. Demain soir, ce sera pour de bon."]},
+			{"title": "La Mirabelle d'or", "hours": [18, 26], "pay": [45000, false],
+				"intro": ["C'est ce soir. Garez une voiture près de l'aile, pas devant : derrière, il fait noir.",
+					"Le trousseau. Le bureau. Le carnet. La cave. Et ensuite, le plus dur : vous ressortez par les cuisines, avec onze kilos d'or sous une cloche d'argent, en souriant.",
+					"Si un vigile vous arrête, c'est le dessert de Madame. On n'arrête jamais le dessert de Madame. Prêt ?"],
+				"outro": ["Laissez-moi la regarder. … Quelle horreur. Trente ans de bon goût, et il fait couler ça.",
+					"Un ami bijoutier va lui rendre une forme plus modeste. Ma sœur garde sa maison, trois voisins aussi. Le reste est à vous.",
+					"Tenez-vous droit en sortant. On ne sait jamais qui regarde."]},
 		]},
 }

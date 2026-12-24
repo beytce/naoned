@@ -4,7 +4,7 @@ extends "res://tools/preview/encounters_run.gd"
 ## godot --headless --fixed-fps 30 --path . -s tools/preview/strangers_run.gd -- [celestin_1 ines_2 …]
 
 var _hurt := 0.0
-const TALES := ["celestin_1", "celestin_2", "celestin_3", "ines_1", "ines_2", "ines_3", "firmin_1", "firmin_2", "firmin_3", "olympe_1", "olympe_2", "olympe_3"]
+const TALES := ["celestin_1", "celestin_2", "celestin_3", "ines_1", "ines_2", "ines_3", "firmin_1", "firmin_2", "firmin_3", "olympe_1", "olympe_2", "olympe_3", "seraphin_1", "seraphin_2", "seraphin_3", "seraphin_alarm"]
 
 
 func _run() -> void:
@@ -504,3 +504,262 @@ func _olympe_3() -> void:
 	ok(t >= 0.0 and s._engine < 0.1, "moteur coupé")
 	await finish_talk()
 	ok(p.money == 360, "payé : %d €" % p.money)
+
+
+# ————————————————————————— Séraphin et la bastide —————————————————————————
+
+func _word() -> String:
+	var x: Array = g._context()
+	return String(x[1]) if x.size() > 1 else ""
+
+
+func _seraphin_1() -> void:
+	var s = await meet_up("seraphin", 1, 10.0)
+	if s == null:
+		return
+	var door: Vector2 = s._shop_door()
+	await at(door + Vector2(0, 2))
+	await walk(func() -> Vector2: return door + Vector2(0, -2.2), 0.4, 4.0)
+	ok(g._interior != null and not g._interior.is_empty() and g._interior.def.id == "laverie", "dans la laverie")
+	await stroll_in(s._rail() + Vector2(0.1, 3.2), 0.5)
+	await stroll_in(s._rail() + Vector2(0, 0.5), 0.8)
+	ok("tenue" in _word() or "pressing" in _word(), "la tenue est là : %s" % _word())
+	var paid: int = p.money
+	await press("action")
+	await until(func() -> bool: return s.outfit, 4.0)
+	ok(s.outfit, "la tenue est à lui (%d €)" % (paid - p.money))
+	for i in 2:
+		var q := Vector2(s.D.LOOKOUTS[i][0], s.D.LOOKOUTS[i][1])
+		await at(g.world.free_spot(q) if g.world.blocked(q, 0.4) else q)
+		print("  · point de vue ", i, " ", p.pos2, " libre ", not g.world.blocked(q, 0.4))
+		ok("jumelles" in _word(), "point de vue %d : %s" % [i + 1, _word()])
+		await press("action")
+		await ticks(20)
+		ok(p.model.hands().work == "binoculars", "aux jumelles")
+		await until(func() -> bool: return s.looked[i], 5.0)
+		ok(s.looked[i], "vu")
+	await at(StrangersSide.spot("seraphin") + Vector2(0, 5))
+	await walk(func() -> Vector2: return StrangersSide.spot("seraphin"), 1.6, 6.0)
+	await finish_talk()
+	ok(g.strangers.chapter("seraphin") == 1, "chapitre fini")
+
+
+## Marche dans une petite boutique, en ligne droite puis en se décalant.
+func stroll_in(to: Vector2, close := 0.5) -> void:
+	await walk(func() -> Vector2: return to, close, 5.0)
+
+
+## Entre dans la bastide par la porte de service.
+func _to_service(s) -> void:
+	var b: Dictionary = g.world.halls.behind("bastide").back
+	await at((b.street as Vector2) + Vector2(0, 3))
+	await walk(func() -> Vector2: return b.street, 0.9, 5.0)
+	push(0, -1)
+	var t := await until(func() -> bool: return s.gala != null and s.gala.inside(), 4.0)
+	push(0, 0)
+	ok(t >= 0.0, "entré par les cuisines")
+	await ticks(30)
+
+
+func _seraphin_2() -> void:
+	var s = await meet_up("seraphin", 2, 19.0)
+	if s == null:
+		return
+	await _to_service(s)
+	if s.gala == null:
+		return
+	var gl: Gala = s.gala
+	ok(p.look.outfit == "vest" and p.disguise == "waiter", "en tenue de serveur")
+	print("  · monde : ", gl._all().size(), " personnes")
+	var spent := 0.0
+	while gl.served < s.D.SERVE[0] and spent < 100.0 and gl.mood == "party":
+		if gl.glasses < 0:
+			spent += maxf(0.0, await stroll(gl.at(gl.s.pass) + Vector2(0.2, 0.0), 1.3, 20.0))
+			await press("action")
+			await until(func() -> bool: return gl.glasses > 0, 1.5)
+			await ticks(4)
+			ok(gl.glasses == s.D.GLASSES and p.model.hands().work == "tray", "un plateau de %d coupes" % gl.glasses)
+		var q := gl.next_to_serve()
+		if q == Vector2.INF:
+			await stroll(gl.at([11.0, 18.5]), 1.5, 8.0)
+			await ticks(30)
+			spent += 1.0
+			continue
+		await stroll(q, 1.7, 12.0)
+		spent += 1.0
+		if _word().begins_with("Servir"):
+			var was := gl.served
+			await press("action")
+			await until(func() -> bool: return gl.served > was, 1.5)
+			await ticks(12)
+		else:
+			await ticks(10)
+			spent += 0.3
+	ok(gl.served >= s.D.SERVE[0], "%d invités servis en %d s, %d € de pourboire, humeur %s" % [gl.served, roundi(spent), gl.tips, gl.mood])
+	await stroll(gl.at([7.7, 10.9]), 0.8, 20.0)
+	ok("bureau" in _word(), _word())
+	await press("action")
+	await ticks(20)
+	await stroll(gl.at([27.3, 10.9]), 0.8, 25.0)
+	ok("cave" in _word(), _word())
+	await press("action")
+	await ticks(20)
+	for i in 6:
+		if s.seen.keys:
+			break
+		await stroll(gl.host.pos2, 2.2, 15.0)
+		if "trousseau" in _word():
+			await press("action")
+		await ticks(20)
+	ok(s.seen.keys, "le trousseau est repéré")
+	await _out_by_kitchen(s)
+	ok(s.phase == "tell", "service fini")
+	await at(StrangersSide.spot("seraphin") + Vector2(0, 5))
+	await walk(func() -> Vector2: return StrangersSide.spot("seraphin"), 1.6, 6.0)
+	await finish_talk()
+	ok(g.strangers.chapter("seraphin") == 2, "chapitre fini")
+
+
+func _out_by_kitchen(s) -> void:
+	var h: Dictionary = g.world.halls.behind("bastide")
+	await stroll(h.back.landing + Vector2(0, -1.9), 0.4, 25.0)
+	push(0, 1)
+	await until(func() -> bool: return not s.gala.inside(), 4.0)
+	push(0, 0)
+	await ticks(30)
+	ok(not s.gala.inside(), "ressorti par les cuisines")
+
+
+## Où en sont les vigiles : le couloir est-il libre devant q ?
+func _coast_clear(gl: Gala, q: Vector2) -> bool:
+	for d: Dictionary in gl.guards:
+		if is_instance_valid(d.n) and d.n.pos2.distance_to(q) < 9.5 and d.n.state != Npc.State.KNOCKED:
+			return false
+	return true
+
+
+func _seraphin_3() -> void:
+	var s = await meet_up("seraphin", 3, 21.0)
+	if s == null:
+		return
+	var b: Dictionary = g.world.halls.behind("bastide").back
+	await at((b.street as Vector2) + Vector2(0, 3))
+	await _to_service(s)
+	var v: Vehicle = g._add_vehicle({"id": "essai", "style": "berline", "x": b.street.x + 7.0, "y": b.street.y + 5.0, "heading": 0, "color": "#33455f", "kind": "extra"})
+	if s.gala == null:
+		return
+	var gl: Gala = s.gala
+	var t := 0.0
+	# Dans le dos du patron.
+	while gl.keys and t < 90.0 and gl.mood == "party":
+		var hb: Vector2 = gl.host.pos2 - Vector2.from_angle(gl.host.facing) * 0.95
+		await stroll(hb, 0.5, 1.0)
+		t += 1.0
+		if "trousseau" in _word() and gl._back > s.D.PILFER + 0.5:
+			await press("action")
+			ok(p.model.hands().work == "pilfer", "les doigts sur le trousseau")
+			await until(func() -> bool: return not gl.keys or s._work == "", 3.0)
+	ok(not gl.keys, "le trousseau est pris (%d s, humeur %s)" % [roundi(t), gl.mood])
+	# Attendre que le couloir soit libre.
+	await stroll(gl.at([8.6, 11.2]), 0.6, 25.0)
+	t = await until(func() -> bool: return _coast_clear(gl, gl.at([5.7, 7.9])), 40.0)
+	print("  · couloir libre après ", t, " vigiles ", gl.guards.map(func(d: Dictionary) -> Vector2: return d.n.pos2 - gl.origin))
+	await stroll(gl.at(gl.s.study_door), 0.5, 12.0)
+	ok(_word() == "Ouvrir avec le trousseau", _word())
+	await press("action")
+	await until(func() -> bool: return s.study_open, 3.0)
+	await ticks(30)
+	await stroll(gl.at(gl.s.desk) + Vector2(0, 0.4), 0.4, 10.0)
+	print("  · au bureau : ", p.pos2 - gl.origin, " porte ouverte ", g.world.door_open("bastide:staff_door"))
+	ok("carnet" in _word(), _word())
+	await press("action")
+	await until(func() -> bool: return s.code, 5.0)
+	ok(s.code and gl.mood == "party", "le code est lu, humeur %s" % gl.mood)
+	t = await until(func() -> bool: return _coast_clear(gl, gl.at([7.0, 8.6])), 40.0)
+	print("  · couloir libre après ", t)
+	t = await stroll(gl.at([8.2, 11.4]), 0.8, 15.0)
+	print("  · au salon en ", t, " ", p.pos2 - gl.origin)
+	t = await stroll(gl.at([27.3, 11.4]), 0.8, 25.0)
+	print("  · aux cuisines en ", t, " ", p.pos2 - gl.origin)
+	t = await until(func() -> bool: return _coast_clear(gl, gl.at([31.0, 8.4])), 45.0)
+	print("  · couloir libre après ", t)
+	await stroll(gl.at(gl.s.cellar_door), 0.6, 15.0)
+	ok(_word().begins_with("Taper"), _word())
+	await press("action")
+	await ticks(4)
+	ok(g.coups.touch() != null, "les touches sous les doigts")
+	await fiddle(25.0)
+	ok(s.gate_open, "la cave est ouverte, humeur %s" % gl.mood)
+	await ticks(30)
+	for i in 2:
+		await stroll(gl.at(gl.s.cash[i]) + Vector2(0, 0.7), 0.9, 10.0)
+		if "caisses" in _word():
+			await press("action")
+			await until(func() -> bool: return s.cash[i], 4.0)
+	ok(not s.cash.has(false), "%d € dans le sac" % s.got)
+	await stroll(gl.at(gl.s.plinth) + Vector2(0, 0.4), 0.7, 10.0)
+	ok("Mirabelle" in _word(), _word())
+	await press("action")
+	t = await until(func() -> bool: return s.plum, 4.0)
+	ok(s.plum and p.arms, "la prune sous cloche en %.1f s" % t)
+	# Ressortir, en marchant ; on répond au vigile s'il demande.
+	var h: Dictionary = g.world.halls.behind("bastide")
+	t = 0.0
+	while s.gala.inside() and t < 60.0 and gl.mood == "party":
+		if g.dialogue.is_open:
+			print("  · le vigile : ", gl._asked)
+			for i in 6:
+				if g.dialogue.is_open:
+					await tap("ui_accept" if g.dialogue._choices.get_child_count() > 0 else "action")
+		if await stroll(h.back.landing + Vector2(0, -1.9), 0.4, 3.0) >= 0.0:
+			push(0, 1)
+			await until(func() -> bool: return not s.gala.inside(), 3.0)
+			push(0, 0)
+		t += 3.0
+	ok(not s.gala.inside() and gl.mood == "party", "dehors, au nez de tout le monde (%s, humeur %s)" % [p.pos2, gl.mood])
+	await ticks(20)
+	await walk(func() -> Vector2: return v.pos2, 2.2, 8.0)
+	ok("cloche" in _word(), _word())
+	await press("action")
+	await until(func() -> bool: return s.stowed != null, 3.0)
+	ok(s.stowed == v and not p.arms, "dans la voiture")
+	await ticks(20)
+	g._enter(v, false)
+	await ticks(20)
+	v.place(StrangersSide.spot("seraphin") + Vector2(-9, 2), 0.0)
+	await ticks(10)
+	g._exit_vehicle()
+	await until(func() -> bool: return p.vehicle == null and not g.gestures.busy(), 4.0)
+	await ticks(20)
+	ok("cloche" in _word(), _word())
+	await press("action")
+	await until(func() -> bool: return s.phase == "hand", 3.0)
+	ok(p.arms, "la cloche ressort")
+	await walk(func() -> Vector2: return StrangersSide.spot("seraphin"), 1.6, 12.0)
+	await finish_talk()
+	ok(g.strangers.finished("seraphin") and p.dirty >= 45000, "histoire finie : %d € sales, étoiles %d" % [p.dirty, g.police.stars])
+
+
+## Vu dans le bureau : l'alarme, la fuite des invités, les vigiles, puis dehors.
+func _seraphin_alarm() -> void:
+	var s = await meet_up("seraphin", 3, 21.0)
+	if s == null:
+		return
+	await _to_service(s)
+	if s.gala == null:
+		return
+	var gl: Gala = s.gala
+	p.pos2 = gl.at([12.0, 8.6])
+	var t := await until(func() -> bool: return gl._shooed > 0, 20.0)
+	ok(t >= 0.0, "un vigile le renvoie au salon après %.1f s" % t)
+	await until(func() -> bool: return gl.mood == "panic", 25.0)
+	ok(gl.mood == "panic", "il insiste : l'alarme (%d avertissement(s))" % gl._shooed)
+	await ticks(90)
+	ok(gl.guards.any(func(d: Dictionary) -> bool: return d.n.state == Npc.State.FIGHT), "les vigiles arrivent")
+	p.health = 100.0
+	await until(func() -> bool: return gl.panic_t > s.D.POLICE_IN + 0.5, 14.0)
+	var left := gl.guests.filter(func(d: Dictionary) -> bool: return d.n.has_meta("gone")).size()
+	print("  · santé ", p.health, " debout ", p.alive, " étoiles ", g.police.stars, ", sortis ", left, "/", gl.guests.size())
+	ok(g.police.stars >= 3 or not p.alive, "la police est prévenue : %d étoiles" % g.police.stars)
+	print("  · où : ", gl.guests.filter(func(d: Dictionary) -> bool: return not d.n.has_meta("gone")).map(func(d: Dictionary) -> String: return "%.1f %.1f" % [d.n.pos2.x - gl.origin.x, d.n.pos2.y - gl.origin.y]))
+	ok(left >= 6, "les invités se sauvent")

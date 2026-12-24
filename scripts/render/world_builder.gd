@@ -2224,6 +2224,9 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	if d.get("facade", "") == "villa":
 		_villa_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
+	if d.get("facade", "") == "service":
+		_service_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
+		return
 	if d.get("home", false):
 		# Le studio (étape 19) : une façade d'habitation, pas de vitrine. Fenêtres à volets, porte en bois.
 		for t in [t_door - 2.6, t_door + 2.6]:
@@ -2314,6 +2317,25 @@ func _villa_front(fk: MeshKit, d: Dictionary, wall_color: Color, trim: Color, sl
 	_upper_floor(fk, d, wall_color)
 
 
+## L'entrée du personnel (étape 41) : un mur simple, une fenêtre de cuisine, la porte sous son auvent de tuiles, une lanterne.
+func _service_front(fk: MeshKit, d: Dictionary, wall_color: Color, trim: Color, slab: Callable, at: Callable, length: float, t_door: float) -> void:
+	var stone := Color("#d9c9a8")
+	var dw: float = d.door.width
+	slab.call(length / 2.0, 0.04, CURB, length, 0.4, 0.1, stone.darkened(0.12), 0.03)
+	for t: float in [t_door - 3.6, t_door + 2.4]:
+		if t > 0.8 and t < length - 0.8:
+			var q: Vector2 = at.call(t, 0.0)
+			PlantKit.place(fk, "window_0", Vector3(q.x, CURB + 0.85, q.y), 0.0, Vector3.ONE, 1.0, {"shutter": trim})
+			PlantKit.place(fk, "shutters_0", Vector3(q.x, CURB + 0.85, q.y), 0.0, Vector3.ONE, 1.0, {"shutter": trim})
+	for sx: float in [-1.0, 1.0]:
+		slab.call(t_door + sx * (dw / 2.0 + 0.08), 0.05, CURB, 0.16, 2.3, 0.14, stone, 0.03)
+	slab.call(t_door, 0.05, CURB + 2.25, dw + 0.32, 0.16, 0.16, stone, 0.03)
+	slab.call(t_door, 0.5, CURB + 2.62, dw + 1.0, 0.1, 1.1, Color(String(d.roof_color)).lerp(Color("#b96a42"), 0.7), 0.04)
+	slab.call(t_door + dw / 2.0 + 0.5, 0.12, CURB + 1.75, 0.2, 0.32, 0.2, Color("#ffd98a"), 0.04)
+	slab.call(t_door + dw / 2.0 + 0.5, 0.12, CURB + 2.05, 0.28, 0.06, 0.28, Color("#2c3340"), 0.03)
+	_upper_floor(fk, d, wall_color, 0.0)
+
+
 ## Ce qu'on devine derrière la vitre : une étagère, des boîtes et des bocaux en ombres chaudes.
 func _window_goods(slab: Callable, t0: float, t1: float, draw: int) -> void:
 	var tones := [Color("#b5552f"), Color("#7f8f3c"), Color("#d08a35"), Color("#8c4a3a"), Color("#c9a15a")]
@@ -2331,17 +2353,19 @@ func _window_goods(slab: Callable, t0: float, t1: float, draw: int) -> void:
 
 
 ## Étage d'habitation : murs, bandeau, fenêtres à volets, toit de tuiles à quatre pans.
-func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color) -> void:
+## L'étage et son toit ; storey 0 : le toit seul, posé sur le rez-de-chaussée.
+func _upper_floor(fk: MeshKit, d: Dictionary, wall_color: Color, storey := 3.0) -> void:
 	var cx: float = d.x + d.w / 2.0
 	var cz: float = d.y + d.h / 2.0
-	var top: float = d.height + 3.0
-	fk.box(cx, d.height - 0.05, cz, d.w, 3.05, d.h, wall_color, 0.1)
+	var top: float = d.height + storey
+	if storey > 0.0:
+		fk.box(cx, d.height - 0.05, cz, d.w, storey + 0.05, d.h, wall_color, 0.1)
 	fk.box(cx, d.height - 0.1, cz, d.w + 0.12, 0.14, d.h + 0.12, wall_color.lightened(0.12), 0.03)
 	var shutter := Color(["#4f8f5a", "#5f8fb3", "#d4d0c6", "#94603e"][absi(hash(d.id)) % 4])
 	var fit := Refit.place(d)
 	if not fit.is_empty():
 		shutter = Color(String(fit.shutter))
-	for sd in ["s", "n", "e", "w"]:
+	for sd in (["s", "n", "e", "w"] if storey > 0.0 else []):
 		var hz: bool = sd == "s" or sd == "n"
 		var l: float = d.w if hz else d.h
 		var n := maxi(1, floori((l - 1.0) / 2.5))

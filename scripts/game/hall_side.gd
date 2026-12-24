@@ -15,6 +15,9 @@ const COP_PASS := 0.7
 ## Au-delà (m), on a quitté la tenue de la banque.
 const STRIP_AT := 55.0
 
+## Dans le noir, de l'autre côté : la salle, vrai s'il entre, et par où (« back » : la porte de service).
+signal crossed(hall: Dictionary, inward: bool, side: String)
+
 var g
 var halls: Halls
 var iris := Iris.new()
@@ -87,17 +90,24 @@ func _at_a_door(move: Vector2) -> void:
 		if move.y > 0.0:
 			return
 		for h in halls.list:
-			if not h.has("street") or absf(p.pos2.x - (h.street as Vector2).x) > 2.0 or absf(p.pos2.y - (h.porch as Vector2).y) > 1.4:
-				continue
-			var gate: Rect2 = g.world.door_rect(h.shell)
-			if p.pos2.y < gate.end.y - 0.08 and p.pos2.x > gate.position.x and p.pos2.x < gate.end.x and _open(h, "gate"):
-				_leave("door", h, h.landing, -PI / 2.0, Vector2.UP, true)
-				return
+			for w: Dictionary in [h, h.get("back", {})]:
+				if not w.has("street") or absf(p.pos2.x - (w.street as Vector2).x) > 2.0 or absf(p.pos2.y - (w.porch as Vector2).y) > 1.4:
+					continue
+				var gate: Rect2 = g.world.door_rect(w.shell)
+				if p.pos2.y < gate.end.y - 0.08 and p.pos2.x > gate.position.x and p.pos2.x < gate.end.x and _open(w.shell.def, "gate"):
+					_leave("door", h, w.landing, -PI / 2.0, Vector2.UP, true)
+					trip.side = "" if is_same(w, h) else "back"
+					return
 	elif move.y > 0.0:
 		var h: Dictionary = halls.list[i]
 		var gate: Rect2 = g.world.door_rect(h.it)
 		if p.pos2.y > gate.position.y + 0.12 and p.pos2.x > gate.position.x and p.pos2.x < gate.end.x and _open(h, "exit"):
 			_leave("door", h, h.porch, PI / 2.0, Vector2.DOWN, false)
+		elif h.has("back"):
+			gate = h.back.gate
+			if p.pos2.y > gate.position.y + 0.12 and p.pos2.x > gate.position.x and p.pos2.x < gate.end.x and _open(h, "exit_b"):
+				_leave("door", h, h.back.porch, PI / 2.0, Vector2.DOWN, false)
+				trip.side = "back"
 
 
 func _open(h: Dictionary, kind: String) -> bool:
@@ -135,6 +145,7 @@ func _cross() -> void:
 	p.vel2 = trip.way * minf(Player.WALK, 4.0)
 	p.glide.snap(p.pos2, p.facing)
 	settle(h, trip.inward)
+	crossed.emit(h, trip.inward, String(trip.get("side", "")))
 	if chased:
 		# Ils l'ont vu passer la porte.
 		g.police.last_known = p.pos2
@@ -277,6 +288,10 @@ func dress_up(what: String, site: Dictionary) -> void:
 	for k in ["gear", "backpack", "bag", "stripes", "pattern", "hat", "cap", "neck", "apron"]:
 		look.erase(k)
 	var suit := BANKS.uniform(String(site.id)) if what == "bank" else {}
+	if what == "waiter":
+		suit = Gala.DATA.UNIFORM.duplicate()
+		if String(look.get("hair_style", "")) in ["sunhat", "beret", "cap", "beanie", "scarf", "bowler", "straw"]:
+			look.hair_style = "side"
 	suit.erase("role")
 	look.merge(suit, true)
 	p.disguise = what

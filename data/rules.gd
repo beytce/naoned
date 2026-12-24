@@ -56,6 +56,7 @@ const CRIMES := {
 	# Étape 41 : le distributeur arraché (2 étoiles), le fourgon blindé (3).
 	"atm": {"points": 55, "range": 20.0, "name": "Vol d'un distributeur"},
 	"villa": {"points": 60, "range": 16.0, "name": "Cambriolage"},
+	"estate": {"points": 150, "range": 20.0, "name": "Vol de la Mirabelle d'or"},
 	"convoy": {"points": 115, "range": 24.0, "name": "Attaque du fourgon blindé"},
 	"jewelry_heist": {"points": 110, "range": 18.0, "name": "Casse d'une bijouterie"},
 	"bank_heist": {"points": 110, "range": 18.0, "name": "Braquage d'une banque"},

@@ -597,6 +597,8 @@ func _debug_command(args: Array) -> void:
 				strangers.reset()
 			else:
 				strangers.start(parts[1], int(parts[2]) - 1 if parts.size() > 2 else -1)
+				if parts.size() > 3 and strangers.tale and strangers.tale.has_method("trial"):
+					strangers.tale.trial(parts[3])
 		"rescue":
 			# Commande d'essai : « rescue fire » (la voiture la plus proche prend feu), « medic » (le passant le plus proche
 			# tombe), « tow » (épave froide), « film » (quelqu'un filme le joueur), « radio 2 » (station), « off ».
@@ -3648,8 +3650,8 @@ func _trim_extras() -> void:
 	var extras := vehicles.filter(func(v): return v.kind == "extra" and v != player.vehicle)
 	if extras.size() <= MAX_EXTRA:
 		return
-	extras.sort_custom(func(a, b): return a.pos2.distance_to(player.pos2) > b.pos2.distance_to(player.pos2))
-	if extras[0].pos2.distance_to(player.pos2) > Traffic.SPAWN_AWAY:
+	extras.sort_custom(func(a, b): return a.pos2.distance_to(player.street) > b.pos2.distance_to(player.street))
+	if extras[0].pos2.distance_to(player.street) > Traffic.SPAWN_AWAY:
 		_remove_vehicle(extras[0])
 
 

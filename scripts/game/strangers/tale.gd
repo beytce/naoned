@@ -13,6 +13,9 @@ var chapter := 0
 var host: Npc
 ## L'essai est abouti mais imparfait (la lentille fêlée) : autre remerciement.
 var poor := false
+## Ce que font les mains du joueur tant que l'histoire le veut (« tray », « binoculars »…), et où (HandWork).
+var pose := ""
+var pose_at := Vector3.INF
 var _cones := {}
 var _arms: Node3D
 var _eyes := {}
@@ -114,6 +117,7 @@ func gone() -> void:
 		if is_instance_valid(_cones[n]):
 			_cones[n].queue_free()
 	_cones.clear()
+	pose = ""
 	p.model.hands().work = ""
 	hold_in(p.model, "")
 

@@ -38,7 +38,10 @@ func working() -> bool:
 
 ## Un geste fin (crochets, clavier, molette) a pris les mains du joueur.
 func touch() -> HeistTouch:
-	return villas.hand
+	if villas.hand:
+		return villas.hand
+	# (La serrure et le code de la bastide passent par les mêmes mains.)
+	return g.strangers.tale.hand if g.strangers and g.strangers.tale and "hand" in g.strangers.tale else null
 
 
 func context() -> Array:

@@ -164,6 +164,10 @@ func _working(h: FigureTasks, delta: float) -> void:
 	elif not (g.harbor_side.smuggling.work as Dictionary).is_empty():
 		h.work = "pry"
 		h.work_at = Vector3.INF
+	elif g.strangers and g.strangers.tale and g.strangers.tale.pose != "":
+		# L'histoire d'un inconnu lui occupe les mains (plateau, jumelles, serrure…).
+		h.work = g.strangers.tale.pose
+		h.work_at = g.strangers.tale.pose_at
 	if h.work == "pry":
 		if fmod(h.m._time * 7.0, TAU) < 7.0 * delta:
 			g.sound.play("port_forks", -20.0, 0.12)

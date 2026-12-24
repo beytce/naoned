@@ -19,7 +19,10 @@ func _init(w: ZoneWorld) -> void:
 		var i: int = DATA.ORDER.find(it.def.hall)
 		if i < 0:
 			continue
-		if it.def.get("shell", false):
+		if it.def.get("service", false):
+			# La porte de service : une autre coquille, dans la rue, pour la même salle.
+			list[i].back = {"shell": it, "street": it.door_outside, "porch": (it.door_outside as Vector2) - Vector2(0, 0.8 + ZoneWorld.WALL + DATA.PORCH * 0.5)}
+		elif it.def.get("shell", false):
 			list[i].shell = it
 			list[i].id = String(it.def.id)
 			# Devant la porte, sur le trottoir ; et le porche, juste derrière elle.
@@ -30,6 +33,11 @@ func _init(w: ZoneWorld) -> void:
 			list[i].rect = Rect2(it.def.x, it.def.y, it.def.w, it.def.h)
 			list[i].entry = (it.door_outside as Vector2) - Vector2(0, 0.8 + ZoneWorld.WALL + 1.1)
 			list[i].landing = (it.door_outside as Vector2)
+	for h in list:
+		if h.has("back") and h.has("it"):
+			var r := w.door_box(String(h.id) + ":exit_b")
+			h.back.gate = r
+			h.back.landing = Vector2(r.get_center().x, r.end.y + 0.8)
 
 
 ## La salle où est ce point (-1 : la ville).

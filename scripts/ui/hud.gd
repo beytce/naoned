@@ -643,6 +643,13 @@ func _process(delta: float) -> void:
 			var room := view.x - (minimap.size.x + 30.0 if minimap and minimap.visible else 0.0)
 			p.position = Vector2(clampf((view.x - p.size.x) / 2.0, 10.0, maxf(10.0, room - p.size.x)), line)
 			line -= Pills.H + 8.0
+	# Le nom du quartier passe au-dessus des pastilles au lieu de se cacher dessous.
+	if _place.modulate.a > 0.0:
+		var under := view.y - _place.size.y - 14.0
+		for p: Pills in [_prompt, _help]:
+			if p.visible and p.modulate.a > 0.0 and p.position.x < _place.position.x + _place.size.x + 8.0:
+				under = minf(under, p.position.y - _place.size.y - 4.0)
+		_place.position.y = under
 	# L'argent défile vers la vraie somme (vite pour les grosses sommes).
 	if _money_shown >= 0.0 and absf(_money_shown - _money_real) > 0.5:
 		_money_shown = move_toward(_money_shown, _money_real, maxf(40.0, absf(_money_real - _money_shown) * 3.0) * delta)

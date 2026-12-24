@@ -142,17 +142,21 @@ func _init(zone_def: Dictionary) -> void:
 			_add_rect(Rect2(gate.end.x, def.y + def.h - deep, def.x + def.w - WALL - gate.end.x, HALLS.PORCH), "building")
 		elif def.has("hall"):
 			# Le palier derrière la porte de la salle : on n'ira pas plus loin.
-			var gate := door_rect(it)
-			_add_rect(Rect2(gate.position.x - WALL, gate.end.y, WALL, HALLS.LANDING), "wall")
-			_add_rect(Rect2(gate.end.x, gate.end.y, WALL, HALLS.LANDING), "wall")
-			_add_rect(Rect2(gate.position.x - WALL, gate.end.y + HALLS.LANDING, gate.size.x + 2.0 * WALL, WALL), "wall")
+			var gates := [door_rect(it)]
+			for f: Dictionary in def.furniture:
+				if f.kind == "exit_b":
+					gates.append(Rect2(f.x, f.y, f.w, f.h))
+			for gate: Rect2 in gates:
+				_add_rect(Rect2(gate.position.x - WALL, gate.end.y, WALL, HALLS.LANDING), "wall")
+				_add_rect(Rect2(gate.end.x, gate.end.y, WALL, HALLS.LANDING), "wall")
+				_add_rect(Rect2(gate.position.x - WALL, gate.end.y + HALLS.LANDING, gate.size.x + 2.0 * WALL, WALL), "wall")
 		for w in it.walls:
 			_add_rect(w.rect, "wall")
 		for f in def.furniture:
 			if f.kind in DOOR_KINDS:
 				# Porte qui s'ouvre (casses) : l'entrée est ouverte au départ, les autres fermées.
 				var key: String = def.id + ":" + String(f.kind)
-				var dc := {"kind": "rect", "x": f.x, "y": f.y, "w": f.w, "h": f.h, "tag": f.kind, "door": key, "off": f.kind in ["gate", "exit"]}
+				var dc := {"kind": "rect", "x": f.x, "y": f.y, "w": f.w, "h": f.h, "tag": f.kind, "door": key, "off": f.kind in ["gate", "exit", "exit_b"]}
 				doors[key] = dc
 				colliders.append(dc)
 				continue
@@ -256,7 +260,7 @@ func _water_walls() -> void:
 
 
 ## Portes des casses (étape 17) : entrée de la boutique (fermée la nuit), porte du personnel, coffre.
-const DOOR_KINDS := ["gate", "exit", "staff_door", "guard_door", "tech_door", "sas_door", "vault_door"]
+const DOOR_KINDS := ["gate", "exit", "exit_b", "staff_door", "guard_door", "tech_door", "sas_door", "vault_door"]
 const FLOOR_KINDS := ["rug", "hl_dance", "hl_hatch", "hl_mark", "hl_chair"]
 const HALLS := preload("res://data/halls.gd")
 ## Les grands intérieurs, posés à part (étape 41).
@@ -264,6 +268,11 @@ var halls: Halls
 ## « id de la boutique:sorte » → l'obstacle (off : porte ouverte).
 var doors := {}
 var door_shapes := {}
+
+
+## L'emprise d'une porte (« lieu:sorte »).
+func door_box(key: String) -> Rect2:
+	return Rect2(doors[key].x, doors[key].y, doors[key].w, doors[key].h) if doors.has(key) else Rect2()
 
 
 func set_door(key: String, open: bool) -> void:
@@ -616,6 +625,16 @@ func _build_interior(def: Dictionary) -> Dictionary:
 			walls.append({"rect": Rect2(r.position.x, r.position.y, t, start - r.position.y), "side": side})
 			walls.append({"rect": Rect2(r.position.x, end, t, r.end.y - end), "side": side})
 			door_outside = Vector2(x + w + 0.8 if side == "e" else x - 0.8, (start + end) / 2)
+	# Une deuxième ouverture au sud (la porte du personnel) : le mur s'y coupe en deux.
+	for f: Dictionary in def.get("furniture", []):
+		if f.kind != "exit_b":
+			continue
+		for k in walls.size():
+			var r: Rect2 = walls[k].rect
+			if walls[k].side == "s" and r.position.x < f.x and r.end.x > f.x + f.w:
+				walls[k].rect = Rect2(r.position.x, r.position.y, f.x - r.position.x, t)
+				walls.append({"rect": Rect2(f.x + f.w, r.position.y, r.end.x - f.x - f.w, t), "side": "s"})
+				break
 	return {"def": def, "inner": Rect2(x + t, y + t, w - 2 * t, h - 2 * t), "walls": walls, "door_outside": door_outside}
 
 

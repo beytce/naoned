@@ -172,9 +172,40 @@ def pass_counter():
 	b.finish()
 
 
+def suit_rail():
+	"""La tenue de serveur, repassée, sur son portant à roulettes : gilet aubergine, chemise, pantalon noir."""
+	b = Builder("gm_suit_0", 469, smooth_angle=0.9)
+	for x in (-0.42, 0.42):
+		b.add(tube([(x, 0, 0.08), (x, 0, 1.62)], [0.018, 0.018], 8), "metal", solid(BRASS))
+		b.add(tube([(x, -0.2, 0.08), (x, 0.2, 0.08)], [0.018, 0.018], 8), "metal", solid(BRASS_D))
+		for y in (-0.2, 0.2):
+			b.add(ball(0.035, x, y, 0.035, 2), "plain", solid(DARK))
+	b.add(tube([(-0.42, 0, 1.62), (0.42, 0, 1.62)], [0.02, 0.02], 8), "metal", solid(BRASS))
+	for x, c in ((-0.26, None), (0.24, 1)):
+		b.add(tube([(x, 0, 1.63), (x, 0, 1.55)], [0.008, 0.008], 6), "metal", solid(STEEL))
+		if c is None:
+			# Des chemises qui attendent leur client.
+			for k in range(3):
+				box(b, x - 0.05 + k * 0.075, 0, 0.98, 0.05, 0.36, 0.56, scale_col(lin(["#dfe6ee", "#f1d9c4", "#d6e4d2"][k]), 0.98), "plain", 0.024)
+			continue
+		b.add(tube([(x, -0.17, 1.47), (x, 0, 1.54), (x, 0.17, 1.47)], [0.014, 0.014, 0.014], 8), "wood", solid(WALNUT))
+	# La tenue, de face, accrochée devant.
+	f = -0.2
+	box(b, 0.14, f, 0.92, 0.4, 0.1, 0.56, WHITE, "plain", 0.05)
+	box(b, 0.14, f - 0.02, 0.9, 0.36, 0.1, 0.44, lin("#6d2a44"), "plain", 0.045)
+	box(b, 0.14, f - 0.068, 1.12, 0.1, 0.012, 0.22, WHITE, "plain", 0.006)
+	for z in (0.98, 1.05):
+		b.add(ball(0.014, 0.14, f - 0.076, z, 2), "metal", solid(BRASS))
+	for sx in (-1, 1):
+		b.add(moved(rbox(-0.022, 0.022, -0.01, 0.01, -0.013, 0.013, 0.008, 2), Matrix.Translation((0.14 + sx * 0.028, f - 0.08, 1.41))), "plain", solid(DARK))
+		box(b, 0.14 + sx * 0.2, f + 0.01, 0.95, 0.07, 0.08, 0.5, scale_col(WHITE, 0.94), "plain", 0.034)
+		box(b, 0.14 + sx * 0.085, f + 0.02, 0.36, 0.14, 0.07, 0.6, lin("#2a2832"), "plain", 0.03)
+	b.finish()
+
+
 def main():
 	bpy.ops.wm.read_factory_settings(use_empty=True)
-	for make in (mirabelle, plinth, bell, cloche, toque, flute, stand, stove, pass_counter):
+	for make in (mirabelle, plinth, bell, cloche, toque, flute, stand, stove, pass_counter, suit_rail):
 		make()
 	bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_apply=True,
 		export_vertex_color="ACTIVE", export_normals=True, export_materials="EXPORT")

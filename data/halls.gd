@@ -16,11 +16,13 @@ const X0 := 4000.0
 const STEP := 200.0
 ## Rang de chaque salle (ne jamais en changer l'ordre : ajouter à la fin).
 const ORDER := ["banque_carillon", "banque_quais", "banque_biscuit", "banque_plage", "banque_mirabelle",
-	"villa_cedres", "villa_bellevue", "villa_lauriers"]
+	"villa_cedres", "villa_bellevue", "villa_lauriers", "bastide"]
 
 ## Profondeur du porche derrière la porte de la rue, et du palier derrière celle de la salle (m).
 const PORCH := 1.0
 const LANDING := 1.7
+## Une salle peut avoir une deuxième porte sur la rue, celle du personnel : une coquille marquée « service » (Halls.back).
+
 ## Fermeture, puis ouverture de l'image quand on passe la porte (s).
 const IRIS := [0.26, 0.34]
 
@@ -33,7 +35,7 @@ static func corner(id: String) -> Vector2:
 static func build(shells: Array) -> Array:
 	var out := []
 	for s: Dictionary in shells:
-		if s.has("hall") and ORDER.has(s.hall):
+		if s.has("hall") and not s.get("service", false) and ORDER.has(s.hall):
 			out.append(make(s))
 	return out
 

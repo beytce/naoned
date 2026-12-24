@@ -53,6 +53,12 @@ func _run() -> void:
 				cam.far = 2000
 				cam.current = true
 				g.hud.visible = false
+			"bare":
+				# Sans l'interface.
+				game.hud.visible = false
+				for c in game.get_children():
+					if c is CanvasLayer:
+						c.visible = false
 			"mapsize":
 				print("joueur : carte %s, largeur %d m, milieu %s" % [g.city_map.map.size, g.city_map.map.span, g.city_map.map.framed])
 			"near":

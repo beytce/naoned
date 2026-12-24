@@ -2,6 +2,7 @@ extends SceneTree
 ## Banc de fluidité (sans affichage) : temps de calcul par tour de jeu et par image, à-coups compris,
 ## quand le joueur court dans la ville puis roule.
 ## godot --headless --path . -s tools/preview/perf_lab.gd [-- secondes [heure]]
+## « -- 4 21 gala » : la réception de la bastide, ses vingt-deux personnes, le joueur au milieu.
 
 var game: Node
 
@@ -23,8 +24,18 @@ func _run() -> void:
 	# On mène le jeu à la main : un tour, une image, en boucle ; chacun chronométré.
 	game.set_physics_process(false)
 	game.set_process(false)
-	for spot: Array in [["à pied", "tp 300 200"], ["en voiture", "board berline 193 12"]]:
+	var spots := [["à pied", "tp 300 200"], ["en voiture", "board berline 193 12"]]
+	if args.size() > 2 and args[2] == "gala":
+		spots = [["à la réception", "tale seraphin 2"]]
+	for spot: Array in spots:
 		game._debug_command([spot[1]])
+		if spot[0] == "à la réception":
+			var h: Dictionary = game.world.halls.behind("bastide")
+			game.player.pos2 = h.landing + Vector2(0, -8)
+			game.halls.settle(h, true)
+			game.halls.crossed.emit(h, true, "back")
+			for i in 30:
+				await physics_frame
 		var phys := []
 		var draw := []
 		var t := 0.0

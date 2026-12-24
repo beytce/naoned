@@ -143,6 +143,8 @@ const NAMED := {
 		"brows": "setbushy", "mouth": "setsmile", "beard": "moustache", "body": "b", "outfit": "vest", "footwear": "boot", "shoes": "#4a3826", "scale": 1.0, "role": "farmer"},
 	"Vasco": {"skin": "#c98d62", "iris": "#7a4a26", "shirt": "#efe9dd", "coat": "#b8352c", "under": "#efe9dd", "pants": "#2c3240", "hair": "#2a2020", "hair_style": "quiff", "head": "c", "eyes": "sethalf",
 		"brows": "set", "mouth": "smirk", "beard": "stubble", "body": "m", "outfit": "jacket", "footwear": "sneaker", "shoes": "#efe9dd", "scale": 1.06, "role": "adult"},
+	"Séraphin": {"skin": "#e0b594", "iris": "#4d6a7a", "shirt": "#f2ede2", "coat": "#3a3346", "pants": "#2a2832", "hair": "#d8d4cc", "hair_style": "slick", "head": "e", "eyes": "sethalf",
+		"brows": "set", "mouth": "setsmile", "beard": "moustache", "body": "m", "outfit": "vest", "tie": "#7a3f8a", "footwear": "dress", "shoes": "#1c1a20", "scale": 1.05, "role": "elder"},
 	# Les pilotes (étape 41, lot B), et ceux qui donnent le départ.
 	"Zaza": {"skin": "#9a6a48", "iris": "#4a2f1e", "shirt": "#e9b45a", "coat": "#2b2a33", "pants": "#3a4a6a", "hair": "#d4475a", "hair_style": "bob", "head": "d", "eyes": "set", "lips": "#a8504a",
 		"brows": "setsoft", "mouth": "smirk", "body": "f", "outfit": "jacket", "under": "#e9b45a", "footwear": "boot", "shoes": "#2b2a33", "scale": 0.98, "role": "young"},

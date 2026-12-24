@@ -5,6 +5,9 @@ extends RefCounted
 ## appelle ces poses quand il ne connaît pas le geste demandé : posées après la marche, sans rien changer au jeu.
 ## Repère du corps : x devant, y en haut, z à droite, en unités de figurine. k : part du geste (0 … 1).
 
+## Le plateau du serveur, dans le repère du corps : on le pose là, bien à plat (Gala).
+const TRAY := Vector3(0.36, 0.6, 0.3)
+
 ## Gestes d'une traite (durées : TASK dans data/gestures.gd). u : avancement de l'action.
 static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 	var m := f.m
@@ -43,6 +46,22 @@ static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 			a.reach(true, Vector3(0.14, 0.5, 0.2).lerp(Vector3(0.42, 0.62, 0.05), smoothstep(0.0, 0.7, u)), k, Vector3(-0.3, -0.4, 1.0))
 			m.body.rotation.z -= 0.12 * k * u
 			m.head.rotation.z -= 0.08 * k
+		"hand_over":
+			# De la main libre, il prend une coupe sur son plateau et la tend.
+			a.reach(false, (TRAY + Vector3(0.05, 0.12, -0.12)).lerp(Vector3(0.45, 0.66, -0.06), smoothstep(0.35, 0.85, u)), k, Vector3(-0.2, -0.8, -1.0))
+			m.body.rotation.y += lerpf(-0.12, 0.16, u) * k
+			m.body.rotation.z -= 0.1 * k * u
+			m.head.rotation.z -= 0.06 * k
+		"unbell":
+			# Il soulève le globe à deux mains, le pose à côté, puis referme les bras sur ce qu'il y avait dessous.
+			var over := smoothstep(0.1, 0.4, u)
+			var side_step := smoothstep(0.35, 0.6, u)
+			var take := smoothstep(0.62, 0.9, u)
+			for side: float in [1.0, -1.0]:
+				var up := Vector3(0.44, lerpf(0.72, 0.98, over), side * 0.15 + side_step * 0.24)
+				a.reach(side > 0.0, up.lerp(Vector3(0.42, 0.7, side * 0.1), take), k, Vector3(-0.4, -0.4, side))
+			m.body.rotation.y += -0.3 * side_step * (1.0 - take) * k
+			m.head.rotation.z += 0.08 * over * k
 		"thank":
 			# La main sur le cœur, il s'incline, puis relève la tête en souriant.
 			var bow := sin(clampf(u / 0.8, 0.0, 1.0) * PI)
@@ -326,6 +345,47 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			m.head.rotation.y -= 0.2 * k
 			if m.life:
 				m.vital().feel("angry")
+		"tray":
+			# Le plateau à plat sur la main droite, à hauteur d'épaule ; l'autre main dans le dos. Il se tient droit.
+			var sway := sin(m.phase) * 0.012 * f._pace
+			a.reach(true, TRAY + Vector3(-0.03, -0.06 + sway, -0.04), k, Vector3(-0.3, -1.0, 0.6))
+			a.reach(false, Vector3(-0.17, 0.5, -0.05), k, Vector3(-0.3, -0.2, -1.0))
+			m.body.rotation.x *= 1.0 - 0.6 * k
+			m.body.rotation.z += 0.05 * k
+			m.head.rotation.z += 0.04 * k
+		"stir":
+			# Au fourneau : il tourne la cuillère, goûte du regard, secoue la tête.
+			var spin := time * 5.2
+			a.reach(true, Vector3(0.42 + 0.05 * cos(spin), 0.6 + 0.01 * sin(spin * 2.0), 0.04 + 0.06 * sin(spin)), k, Vector3(-0.3, -0.2, 1.0))
+			a.reach(false, Vector3(0.36, 0.55, -0.2), k, Vector3(-0.3, -0.2, -1.0))
+			m.head.rotation.z -= 0.16 * k
+			m.head.rotation.y += 0.12 * sin(time * 0.7) * k
+		"piano":
+			# Assis au clavier : les mains courent chacune de leur côté, le buste suit la musique.
+			for side: float in [1.0, -1.0]:
+				var run := sin(time * (1.1 if side > 0.0 else 0.8) + side)
+				var hit := maxf(0.0, sin(time * (11.0 if side > 0.0 else 7.4)))
+				a.reach(side > 0.0, Vector3(0.44, 0.52 - 0.025 * hit, side * 0.17 + 0.1 * run), k, Vector3(-0.5, -0.2, side))
+			m.body.rotation.x += 0.07 * sin(time * 1.9) * k
+			m.head.rotation.z -= (0.1 + 0.05 * sin(time * 3.8)) * k
+			m.head.rotation.x += 0.08 * sin(time * 1.9) * k
+		"sip":
+			# Une coupe à la main ; il la porte à ses lèvres de temps en temps, et rit entre deux.
+			var drink := smoothstep(0.93, 0.97, sin(time * 0.37 + m.get_instance_id() % 7))
+			var laugh := smoothstep(0.75, 0.95, sin(time * 0.53 + 2.0 + m.get_instance_id() % 5))
+			a.reach(true, Vector3(0.36, 0.6, 0.2).lerp(Vector3(0.38, 0.76, 0.06), drink), k, Vector3(-0.3, -0.8, 1.0))
+			m.head.rotation.z += (0.16 * drink + 0.12 * laugh) * k
+			m.body.rotation.z += 0.06 * laugh * k + 0.012 * laugh * sin(time * 17.0) * k
+		"slow":
+			# Une danse à deux : une main tendue, l'autre dans le dos du cavalier, ils se balancent.
+			var b0 := time * 2.6
+			m.body.rotation.x += 0.09 * sin(b0) * k
+			m.body.position.y += 0.012 * absf(sin(b0)) * k
+			m.body.rotation.y += 0.08 * sin(b0 * 0.5) * k
+			a.reach(true, Vector3(0.34, 0.6, 0.02), k, Vector3(-0.2, -0.3, 1.0))
+			a.reach(false, Vector3(0.3, 0.78, -0.34), k, Vector3(-0.2, -0.6, -1.0))
+			FigureTasks._turn(m.leg_l, 0.14 * sin(b0), k * 0.7)
+			FigureTasks._turn(m.leg_r, -0.14 * sin(b0), k * 0.7)
 		"dance":
 			var b := time * 7.4
 			for side: float in [1.0, -1.0]:

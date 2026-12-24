@@ -286,53 +286,6 @@ func _charge() -> void:
 
 # ————————————————————————— Les villas —————————————————————————
 
-## Marche dans la salle en contournant les meubles, sur la pointe des pieds (soft) ou non.
-func stroll(to: Vector2, close := 0.4, limit := 25.0, soft := false, run := false) -> float:
-	var t := 0.0
-	if run:
-		await press("sprint")
-	while t < limit:
-		if p.pos2.distance_to(to) < close:
-			break
-		var way: Vector2 = (g.world.halls.toward(p.pos2, to) - p.pos2).normalized()
-		way *= 0.42 if soft else (1.0 if run or p.pos2.distance_to(to) > 1.0 else 0.6)
-		push(way.x, way.y)
-		await ticks(1)
-		t += 1.0 / Engine.physics_ticks_per_second
-	push(0, 0)
-	await ticks(6)
-	return t if t < limit else -1.0
-
-
-## Joue le geste en cours comme une vraie personne : dans le vert, au bon cran, ou en essayant les touches.
-func fiddle(limit := 40.0) -> bool:
-	var t := 0
-	while c.touch() and t < limit * Engine.physics_ticks_per_second:
-		var hand := c.touch()
-		match hand.kind:
-			"pick", "dial":
-				var turn := clampf((hand.goal - hand.value) * 14.0, -1.0, 1.0) if hand.kind == "dial" else 0.0
-				push(turn if absf(turn) > 0.05 else 0.0, 0)
-				if hand.in_zone() and t % 4 == 0:
-					Input.action_press("action")
-				elif t % 4 == 2:
-					Input.action_release("action")
-			"code":
-				# Il essaie les touches l'une après l'autre.
-				var k := t % 46
-				push(1.0 if k < 3 and hand.tried.has(hand.sel) else 0.0, 0)
-				if k == 12:
-					Input.action_press("action")
-				elif k == 15:
-					Input.action_release("action")
-		await ticks(1)
-		t += 1
-	Input.action_release("action")
-	push(0, 0)
-	await ticks(4)
-	return c.touch() == null
-
-
 func _villa_door(id: String) -> Dictionary:
 	c.villas.reset()
 	for q: String in list_ids():

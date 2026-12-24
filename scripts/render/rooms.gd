@@ -34,7 +34,8 @@ const SIZES := {"hl_monitors_0": Vector2(3.6, 0.8), "hl_keys_0": Vector2(2.4, 0.
 	"hl_atm_0": Vector2(1.0, 0.8), "hl_generator_0": Vector2(2.4, 1.2), "hl_statue_0": Vector2(1.6, 1.6),
 	"vl_nightstand_0": Vector2(0.5, 0.44), "vl_dresser_0": Vector2(1.3, 0.54), "vl_cabinet_0": Vector2(1.4, 0.48), "vl_bath_0": Vector2(1.7, 0.94),
 	"vl_fireplace_0": Vector2(1.9, 0.7), "vl_piano_0": Vector2(1.55, 2.4), "vl_dining_0": Vector2(2.35, 2.3), "vl_island_0": Vector2(2.24, 0.98),
-	"bs_barrel_0": Vector2(1.46, 1.66), "bs_buffet_0": Vector2(3.04, 0.94), "bs_rack_0": Vector2(2.05, 0.4), "bs_crates_0": Vector2(1.7, 0.7)}
+	"bs_barrel_0": Vector2(1.46, 1.66), "bs_buffet_0": Vector2(3.04, 0.94), "bs_rack_0": Vector2(2.05, 0.4), "bs_crates_0": Vector2(1.7, 0.7),
+	"gm_stand_0": Vector2(0.88, 0.88), "gm_stove_0": Vector2(2.44, 1.0), "gm_pass_0": Vector2(2.26, 0.76), "gm_plinth_0": Vector2(0.72, 0.72)}
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
@@ -122,7 +123,10 @@ func compose(r: Dictionary) -> void:
 	var movers: Array = []
 	_furnish(kit, panes, r.it, t, till, movers)
 	if d.has("hall"):
-		_drum(kit, panes, r.it, t)
+		_drum(kit, r.it, t, r.it.door_outside, float(r.it.def.door.width))
+		for f: Dictionary in r.it.def.furniture:
+			if f.kind == "exit_b":
+				_drum(kit, r.it, t, Vector2(f.x + f.w / 2.0, f.y + f.h), f.w)
 	var pans := []
 	var count := [0]
 	# Les tableaux vont d'abord au mur du fond, le mieux vu.
@@ -143,9 +147,8 @@ func compose(r: Dictionary) -> void:
 
 
 ## Le tambour de l'entrée : une cabine de bois verni et de laiton, vitrée sur les côtés, posée devant la porte de la salle.
-func _drum(kit: MeshKit, _panes: MeshKit, it: Dictionary, t: Dictionary) -> void:
-	var gate: Vector2 = it.door_outside
-	var w: float = float(it.def.door.width) + 0.5
+func _drum(kit: MeshKit, it: Dictionary, t: Dictionary, gate: Vector2, wide: float) -> void:
+	var w := wide + 0.5
 	var deep := 2.05
 	var c := Vector2(gate.x, float(it.def.y) + float(it.def.h) + deep / 2.0 - 0.1)
 	var wood := Color(String(t.rail)).darkened(0.25)
@@ -184,6 +187,19 @@ func _floor(kit: MeshKit, it: Dictionary, t: Dictionary) -> void:
 		for ix in range(floori(inner.position.x / step), ceili(inner.end.x / step)):
 			for iy in range(floori(inner.position.y / step), ceili(inner.end.y / step)):
 				_slab(kit, Rect2(ix * step, iy * step, step, step).intersection(inner), b if posmod(ix + iy, 2) else a)
+	# Les pièces au sol différent (cuisine carrelée, cave…) : [u0, v0, u1, v1, motif, couleurs].
+	for z: Array in t.get("zones", []):
+		var part := Rect2(float(d.x) + float(z[0]), float(d.y) + float(z[1]), float(z[2]) - float(z[0]), float(z[3]) - float(z[1])).intersection(inner)
+		var ca := Color(String(z[5][0]))
+		var cb := Color(String(z[5][-1]))
+		var tile: float = {"marble": 0.9, "tiles": 0.5}.get(String(z[4]), 0.0)
+		kit.pattern = P[String(z[4])]
+		if tile == 0.0:
+			_slab(kit, part, ca, 0.006)
+			continue
+		for ix in range(floori(part.position.x / tile), ceili(part.end.x / tile)):
+			for iy in range(floori(part.position.y / tile), ceili(part.end.y / tile)):
+				_slab(kit, Rect2(ix * tile, iy * tile, tile, tile).intersection(part), cb if posmod(ix + iy, 2) else ca, 0.006)
 	kit.pattern = P.plain
 	# Paillasson, puis chemin de tapis de la porte au comptoir.
 	var out: Vector2 = OUT[String(d.door.side)]
@@ -404,7 +420,7 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 		var r := Rect2(f.x, f.y, f.w, f.h)
 		var c := r.get_center()
 		match String(f.kind):
-			"showcase", "gate", "exit", "staff_door", "vault_door", "guard_door", "tech_door", "sas_door":
+			"showcase", "gate", "exit", "exit_b", "staff_door", "vault_door", "guard_door", "tech_door", "sas_door":
 				pass
 			"prop":
 				# Étape 41 : un meuble des grandes salles, étiré à sa place, tourné vers « rot ».
