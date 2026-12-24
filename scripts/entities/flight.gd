@@ -19,7 +19,11 @@ static func launch(b: Object, vel: Vector2, up: float, spin: float) -> void:
 static func step(b: Object, delta: float) -> bool:
 	if b.air <= 0.0 and b.vy <= 0.0:
 		# Au sol : la rotation revient au tour complet le plus proche (le corps finit à plat).
-		b.tumble = move_toward(b.tumble, roundf(b.tumble / TAU) * TAU, delta * 9.0)
+		var whole := roundf(b.tumble / TAU) * TAU
+		b.tumble = move_toward(b.tumble, whole, delta * 9.0)
+		if is_equal_approx(b.tumble, whole):
+			# (Un tour complet, c'est zéro : sinon il passerait pour toujours en train de rouler, et resterait couché.)
+			b.tumble = 0.0
 		return false
 	b.vy -= GRAVITY * delta
 	b.air += b.vy * delta

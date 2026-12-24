@@ -39,6 +39,7 @@ var _suit: Node3D
 
 
 func begin() -> bool:
+	steady = true
 	if g.world.halls.behind("bastide").is_empty():
 		return false
 	g.halls.crossed.connect(_crossed)

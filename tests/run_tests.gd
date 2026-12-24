@@ -3351,7 +3351,14 @@ func _test_bodies_and_rolls() -> void:
 	check(top > 0.4 and top < 1.0 and t > 0.4 and t < 2.0, "projeté : il vole (%.2f m de haut, %.1f s en l'air)" % [top, t])
 	for i in 120:
 		Flight.step(p, 1.0 / 60)
-	check(p.air == 0.0 and is_zero_approx(fposmod(p.tumble + 0.001, TAU) - 0.001), "il retombe et finit à plat")
+	check(p.air == 0.0 and p.tumble == 0.0, "il retombe et finit à plat")
+	# Un grand vol, avec un tour complet : il finit à plat aussi (sinon l'image le laisse couché).
+	Flight.launch(p, Vector2(8, 0), 8.0, 9.0)
+	var turned := 0.0
+	for i in 240:
+		Flight.step(p, 1.0 / 60)
+		turned = maxf(turned, absf(p.tumble))
+	check(turned > 4.0 and p.tumble == 0.0, "après un tour complet (%.1f rad), il peut se relever" % turned)
 	p.free()
 	# Tonneaux : un petit souffle fait pencher la voiture qui retombe sur ses roues ; un gros la couche.
 	var scene := Node3D.new()

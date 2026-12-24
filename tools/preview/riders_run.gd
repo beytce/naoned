@@ -188,6 +188,8 @@ func _chute() -> void:
 	ok(p.health < hp and p.health > hp - 45.0, "blessé (%.0f), mais vivant" % (hp - p.health))
 	var t := await until(func() -> bool: return p.stun_time <= 0.0 and p.air <= 0.0, 5.0)
 	ok(t >= 0.0, "il se relève en %.1f s" % t)
+	await until(func() -> bool: return g._lying < 0.05, 1.0)
+	ok(g._lying < 0.05, "et à l'image aussi, il est debout (%.2f)" % g._lying)
 	t = await until(func() -> bool: return g.rides.lid == "", 5.0)
 	ok(t >= 0.0 and not p.model.has_lid(), "il enlève le casque et le lâche (%.1f s)" % t)
 	ok(v.speed < 0.5 and v.push.length() < 0.5, "la moto a fini de glisser")

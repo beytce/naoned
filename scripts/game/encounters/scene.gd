@@ -9,6 +9,8 @@ const LOOKS := preload("res://data/looks.gd")
 
 ## Écart à l'écran où l'on voit bien deux personnes côte à côte (m).
 const SHOW := 1.05
+## Vrai : personne ne s'écarte devant le héros (une soirée où l'on s'approche des gens par derrière).
+var steady := false
 
 var side: Object
 var g: Node
@@ -127,7 +129,7 @@ func hold(n: Npc) -> void:
 ## La caméra regarde depuis le sud : quelqu'un d'arrêté juste devant le héros le cacherait. Il fait un pas de côté (quand
 ## ses mains sont libres et que le héros ne marche pas).
 func aside(n: Npc, delta: float) -> void:
-	if not calm(n) or n.state != Npc.State.WORK or p.vehicle != null or p.vel2.length() > 0.7:
+	if steady or p.model.hands().work != "" or p.model.hands().busy() or not calm(n) or n.state != Npc.State.WORK or p.vehicle != null or p.vel2.length() > 0.7:
 		return
 	var off := n.pos2 - p.pos2
 	if off.y < 0.15 or off.y > 1.9 or absf(off.x) > SHOW or n.model.hands().work != "" or n.model.hands().busy():
