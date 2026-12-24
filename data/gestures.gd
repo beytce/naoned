@@ -98,12 +98,18 @@ const SHIFT := [3.2, 6.0]
 const IDLE_AFTER := 2.0
 const IDLE_EVERY := [5.0, 9.0]
 const IDLE := {"scarf": [0.2, 0.8, 0.3], "look": [0.25, 1.3, 0.3], "hips": [0.25, 2.2, 0.3], "cuff": [0.2, 0.9, 0.25],
-	"toe": [0.2, 0.9, 0.25], "shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2],
+	"shrug": [0.15, 0.45, 0.25], "dust": [0.12, 0.55, 0.2],
 	"radio": [0.15, 1.1, 0.25], "belt": [0.2, 0.7, 0.25], "lapel": [0.2, 0.8, 0.25], "knuckles": [0.2, 0.7, 0.25], "wipe": [0.25, 1.9, 0.3],
 	"lock": [0.2, 0.7, 0.25], "ache": [0.3, 1.1, 0.35], "nod": [0.2, 2.0, 0.3], "watch": [0.2, 1.0, 0.25],
 	"bounce": [0.15, 1.4, 0.25], "neck": [0.25, 1.3, 0.3], "sweep": [0.35, 2.2, 0.35], "brow": [0.25, 0.9, 0.3], "wring": [0.2, 1.4, 0.25], "measure": [0.25, 1.4, 0.3],
 	"snip": [0.2, 1.2, 0.25], "inspect": [0.3, 1.7, 0.3], "tap": [0.2, 1.1, 0.2], "rub": [0.2, 1.1, 0.25], "call": [0.2, 1.3, 0.3]}
 const IDLE_CUT := 0.08
+
+## Pieds à l'arrêt (FigureFeet) : sous cette vitesse (m/s) les semelles ne bougent plus ; écart (unités de figurine) et
+## tour (rad) qu'on laisse prendre au corps avant de refaire un pas ; hauteur où un pied est levé exprès.
+const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13}
+## Un pas sur place : durée (s) d'un petit ajustement, d'un pas pressé ; hauteur du pied.
+const STEP := {"slow": 0.22, "fast": 0.11, "lift": 0.055}
 
 ## Regard : les yeux partent d'abord, la tête suit (degrés au plus, à l'arrêt et en marchant).
 const GAZE_TURN := 60.0
@@ -119,9 +125,9 @@ const ROLES := {
 	"keeper": {"rest": "counter", "lean": -5.0, "chin": 3.0, "feet": 1.0, "idle": ["wipe", "look", "wipe"]},
 	"lady": {"rest": "bag", "lean": 1.0, "chin": 0.0, "feet": 0.6, "idle": ["look", "lock", "watch"]},
 	"elder": {"rest": "sides", "lean": -9.0, "chin": 6.0, "feet": 0.9, "idle": ["look", "ache", "watch"]},
-	"young": {"rest": "pockets", "lean": -3.0, "chin": -2.0, "feet": 1.0, "idle": ["nod", "toe", "look"]},
+	"young": {"rest": "pockets", "lean": -3.0, "chin": -2.0, "feet": 1.0, "idle": ["nod", "look", "shrug"]},
 	# Bandes et uniformes.
-	"rabbit": {"rest": "belly", "lean": -9.0, "chin": -6.0, "feet": 1.15, "idle": ["bounce", "look", "toe"]},
+	"rabbit": {"rest": "belly", "lean": -9.0, "chin": -6.0, "feet": 1.15, "idle": ["bounce", "look", "neck"]},
 	"guard": {"rest": "arms", "lean": 3.0, "chin": 1.0, "feet": 1.4, "idle": ["look", "neck"]},
 	"customs": {"rest": "torch", "lean": -2.0, "chin": 1.0, "feet": 1.25, "idle": ["sweep", "look", "sweep"]},
 	"docker": {"rest": "straps", "lean": 5.0, "chin": 3.0, "feet": 1.3, "idle": ["brow", "ache", "look"]},

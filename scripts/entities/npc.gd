@@ -124,6 +124,9 @@ var nudge := Vector2.ZERO
 ## et où il en est (1 : arrivé).
 var slip := Vector3.ZERO
 var slip_t := 1.0
+## Son vrai déplacement (m/s, lissé) : ses jambes suivent ce qu'il parcourt, pas ce qu'il voudrait parcourir.
+var pace := 0.0
+var _was2 := Vector2.INF
 ## Temps passé à pousser contre quelque chose sans avancer, et temps où il se faufile (s).
 var stuck_t := 0.0
 var squeeze := 0.0
@@ -131,6 +134,18 @@ var squeeze := 0.0
 var pos2: Vector2:
 	get: return Vector2(position.x, position.z)
 	set(v): position = Vector3(v.x, 0, v.y)
+
+
+## Vitesse à montrer : coincé contre quelqu'un ou contre un mur, il ne court pas sur place.
+func shown_speed(delta: float) -> float:
+	var went := pos2.distance_to(_was2) / maxf(delta, 0.001) if _was2 != Vector2.INF else 0.0
+	_was2 = pos2
+	var asked := vel2.length()
+	if went > 16.0:
+		# Posé ailleurs d'un coup.
+		went = asked
+	pace = lerpf(pace, went, 1.0 - exp(-18.0 * delta))
+	return minf(pace, asked * 1.15)
 
 
 func id_number() -> int:

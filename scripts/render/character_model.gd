@@ -834,6 +834,10 @@ func vital() -> FigureLife:
 	return life
 
 
+## Ses pieds, plantés au sol quand il est à l'arrêt.
+var feet: FigureFeet
+
+
 func set_gaze(to: Vector2) -> void:
 	gaze = to
 	if _face:
@@ -1458,6 +1462,11 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	elif not _joints.is_empty():
 		_joints.clear()
 		_pose.clear()
+	if alive:
+		if feet == null:
+			feet = FigureFeet.new(self)
+		feet.hold(delta, speed, driving or riding or scooting or not astride.is_empty() or sit > 0.01 or airborne or _air_k > 0.0 or lift > 0.03 or roll > 0.0 \
+			or swim > 0.01 or life != null and life.lying > 0.0 or fall > 0.1 or absf(flip) > 0.01 or absf(pivot.rotation.z) > 0.6)
 	if acts:
 		acts.lay()
 	if _prop and _prop.visible:

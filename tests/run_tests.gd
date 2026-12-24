@@ -2989,6 +2989,43 @@ func _test_fixed_view() -> void:
 			speed = move_toward(speed, maxf(0.0, out.throttle) * 14.0, 8.0 / 60.0)
 		check(absf(angle_difference(heading, want)) < 0.12 and speed > 5.0, "stick vers %d° : il y va (%d°, %.0f km/h)" % [roundi(rad_to_deg(want)), roundi(rad_to_deg(heading)), speed * 3.6])
 	check(drive.steer(0.1, Vector2.ZERO, 0.4, 0.0, 5.0) == {"throttle": 0.4, "steer": 0.0}, "stick lâché : tout droit, à la gâchette")
+	# Une voiture ne tourne qu'en roulant (retour du porteur) : demi-tour au large, puis entre deux murs, en trois temps.
+	for kind: String in ["puce", "berline", "depanneuse", "velo", "tracteur"]:
+		for wall: float in [60.0, 4.2]:
+			var car := Vehicle.new({"id": "demi", "style": kind, "x": 0.0, "y": 0.0, "heading": 0.0, "color": "#ffffff"})
+			root.add_child(car)
+			car.occupied = true
+			if CarPhysics.fits(car):
+				car.sim = CarPhysics.new(car)
+			var sides := StaticBody3D.new()
+			for way: float in [-1.0, 1.0]:
+				var side := CollisionShape3D.new()
+				var slab := BoxShape3D.new()
+				slab.size = Vector3(80, 4, 1)
+				side.shape = slab
+				side.position.z = way * (wall + 0.5)
+				sides.add_child(side)
+			root.add_child(sides)
+			await physics_frame
+			var hand := PointDrive.new()
+			var spot := 0.0
+			var took := INF
+			for i in 60 * 12:
+				await physics_frame
+				var was := car.heading
+				var from := car.pos2
+				var c := hand.steer(1.0 / 60, Vector2(-1, 0.02), 0.0, car.heading, car.speed, Vector2.ZERO, car.two_wheels)
+				c.handbrake = false
+				car.drive(1.0 / 60, c)
+				if car.pos2.distance_to(from) < 0.004:
+					spot += absf(angle_difference(was, car.heading))
+				if absf(angle_difference(car.heading, PI)) < 0.2:
+					took = i / 60.0
+					break
+			check(spot < 0.16 and took < (3.6 if wall > 9.0 else 11.0), "%s, demi-tour %s : %.1f s, jamais sur place (%.2f rad)" % [kind, "au large" if wall > 9.0 else "dans une ruelle", took, spot])
+			car.queue_free()
+			sides.queue_free()
+			await physics_frame
 	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 30.0).throttle < -0.5, "virage serré à 108 km/h : il freine de lui-même")
 	check(drive.steer(0.1, Vector2.from_angle(0.7), 0.0, 0.0, 8.0).throttle > 0.3, "le même à 29 km/h : il garde les gaz")
 	check(drive.steer(0.1, Vector2.from_angle(0.1), 0.0, 0.0, 30.0).throttle > 0.9, "presque droit : il ne freine pas")

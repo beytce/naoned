@@ -73,8 +73,24 @@ var _ay := 0.0
 var _look := 0
 
 
-## Demi-tour au pas (rad/s) quand le stick montre où aller.
+## Demi-tour au pas (rad/s) quand le stick montre où aller…
 const PIVOT := 2.7
+## … mais jamais sur place : une voiture ne tourne qu'en roulant. Rayon (m) du plus petit cercle, selon sa longueur.
+const CIRCLE := 0.52
+const CIRCLE_BIKE := 1.25
+
+
+static func circle(v: Vehicle) -> float:
+	return CIRCLE_BIKE if v.two_wheels else float(v.spec.length) * CIRCLE
+
+
+## Le coup de volant en plus (rad/s) qu'on peut donner à cette vitesse, celui des roues (turning) déjà compté.
+static func pivot_rate(v: Vehicle, asked: float, speed: float, turning := 0.0) -> float:
+	if asked == 0.0:
+		return 0.0
+	var way := signf(asked) * (1.0 if speed >= 0.0 else -1.0)
+	var room := maxf(0.0, absf(speed) / circle(v) - maxf(0.0, turning * way))
+	return way * minf(absf(asked), room)
 
 
 func _init(v: Vehicle) -> void:
@@ -118,9 +134,9 @@ func step(delta: float, controls: Dictionary, top: float) -> void:
 		var dt := delta / SUBSTEPS
 		for i in SUBSTEPS:
 			_forces(dt, _gas, handbrake, top)
-		var pivot: float = float(controls.get("pivot", 0.0)) * PIVOT * (1.0 - smoothstep(4.0, 9.5, vel.length())) * delta
+		var pivot := pivot_rate(car, float(controls.get("pivot", 0.0)) * PIVOT * (1.0 - smoothstep(4.0, 9.5, vel.length())), vel.dot(car.forward), yaw_rate) * delta
 		if pivot != 0.0 and not handbrake:
-			# Au pas, elle pivote vers la direction du stick (PointDrive) : demi-tour court, sans manœuvre.
+			# Au pas, elle tourne très court vers la direction du stick (PointDrive).
 			car.heading = wrapf(car.heading + pivot, -PI, PI)
 			vel = vel.rotated(pivot)
 		_tyre_marks(delta, handbrake)
@@ -311,7 +327,8 @@ func _forces(dt: float, gas: float, handbrake: bool, top: float) -> void:
 	# ——— De côté : chaque essieu glisse d'un angle, le pneu répond ———
 	var s := maxf(absf(long), PARKING)
 	var dir := 1.0 if long >= 0.0 else -1.0
-	var slip_f := atan2(lat + yaw_rate * a, s) - wheel_angle * dir
+	# (Roues braquées à l'arrêt : elles ne poussent la voiture de côté qu'une fois qu'elle roule.)
+	var slip_f := atan2(lat + yaw_rate * a, s) - wheel_angle * dir * minf(1.0, absf(long) / PARKING)
 	var slip_r := atan2(lat - yaw_rate * b, s)
 	var fall := lerpf(1.38, 1.5, Vehicle.road_wet)
 	var fy_f := -cap_f * side_f * tyre(slip_f / PEAK_F, fall)

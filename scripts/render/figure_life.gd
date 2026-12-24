@@ -330,7 +330,7 @@ func _choose() -> String:
 			mine = ["look"]
 		var other := mine.filter(func(a: String) -> bool: return a != _last_act)
 		return mine[0] if other.is_empty() else other.pick_random()
-	var list := ["look", "toe"]
+	var list := ["look", "neck"]
 	if _free_hands() and _wound < 0.1:
 		list.append_array(["hips", "cuff", "shrug"])
 		if m.tails:
@@ -369,13 +369,6 @@ func _pose(what: String, u: float, k: float) -> void:
 			a.reach(true, Vector3(0.21 - tug * 0.06, 0.53, 0.0 - tug * 0.05), k, Vector3(-0.2, -0.6, 1.0))
 			m.head.rotation.z -= 0.2 * k
 			m.head.rotation.y += 0.12 * k
-		"toe":
-			# La pointe du pied tape deux fois derrière lui.
-			var tap := absf(sin(u * PI * 2.0)) * 0.24
-			m.leg_r.rotation.z = lerpf(m.leg_r.rotation.z, -0.22 + tap * 0.6, k)
-			m.shin_r.rotation.z = lerpf(m.shin_r.rotation.z, -0.7 - tap, k)
-			m.head.rotation.z -= 0.12 * k
-			m.body.rotation.x -= 0.04 * k
 		"shrug":
 			m.arm_l.rotation = m.arm_l.rotation.lerp(Vector3(0.5, 0, 0.15), k)
 			m.arm_r.rotation = m.arm_r.rotation.lerp(Vector3(-0.5, 0, 0.15), k)
@@ -435,8 +428,6 @@ func _pose(what: String, u: float, k: float) -> void:
 			var beat := sin(u * TAU * 5.0)
 			m.head.rotation.z += (beat * 0.09 - 0.04) * k
 			m.body.position.y -= absf(beat) * 0.012 * k
-			m.shin_r.rotation.z -= absf(beat) * 0.12 * k
-			m.leg_r.rotation.z += absf(beat) * 0.07 * k
 		"watch":
 			# L'heure à son poignet.
 			a.reach(false, Vector3(a.ahead(0.58) + 0.06, 0.6, -0.02), k, Vector3(0.1, -0.3, -1.0))
@@ -448,16 +439,12 @@ func _pose(what: String, u: float, k: float) -> void:
 			a.reach(true, Vector3(0.2, 0.55 + brush, -0.03), k, Vector3(-0.3, -0.6, 1.0))
 			m.head.rotation.z -= 0.2 * k
 		"bounce":
-			# Il rebondit d'un pied sur l'autre, les mains dans la poche.
+			# Il se balance sur ses genoux, les mains dans la poche, les pieds bien plantés.
 			var beat := absf(sin(u * PI * 5.0))
 			var way := 1.0 if int(u * 5.0) % 2 == 0 else -1.0
-			m.body.position.y += beat * 0.045 * k
-			m.body.rotation.x += way * beat * 0.09 * k
-			m.head.rotation.x -= way * beat * 0.07 * k
-			for t: Array in [[m.leg_l, m.shin_l, 1.0], [m.leg_r, m.shin_r, -1.0]]:
-				var up := beat * maxf(0.0, way * float(t[2])) * k
-				(t[0] as Node3D).rotation.z += 0.5 * up
-				(t[1] as Node3D).rotation.z -= 0.95 * up
+			m.body.position.y -= beat * 0.03 * k
+			m.body.rotation.x += way * beat * 0.07 * k
+			m.head.rotation.x -= way * beat * 0.06 * k
 		"neck":
 			# La nuque raide : la tête roule d'une épaule à l'autre.
 			m.head.rotation.x += sin(u * TAU) * 0.3 * k

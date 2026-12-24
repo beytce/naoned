@@ -1320,6 +1320,7 @@ func _pilot(v: Vehicle, stick: Vector2, delta: float) -> Dictionary:
 		var near := world.net.nearest(v.pos2, StreetNet.is_road)
 		if not near.is_empty() and near.d < StreetNet.half_at(world.net.streets[near.street], near.s) + 1.0:
 			road = near.dir
+	_point.held = coups != null and coups.tow.straining() and coups.tow.truck == v
 	var out := _point.steer(delta, camera.to_map(stick) + _debug_push, Controls.pedals(), v.heading, v.speed, road, v.two_wheels or v is Boat)
 	out.handbrake = hb
 	out.lift = lift

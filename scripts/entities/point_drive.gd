@@ -4,8 +4,8 @@ extends RefCounted
 ## l'écran et le véhicule s'y dirige de lui-même. Cette classe ne fait que tourner le volant et doser les
 ## pédales : la physique (poids, glisse, pluie) reste celle du véhicule.
 ##
-## Au pas, le véhicule pivote presque sur place vers la direction montrée (« pivot ») : un demi-tour prend
-## moins de deux secondes et tient dans la rue. Coincé contre un mur, il recule un peu tout seul.
+## Au pas, le véhicule tourne très court vers la direction montrée (« pivot »), mais toujours en roulant : un
+## demi-tour prend deux secondes. S'il manque de place, il le fait en trois temps, tout seul.
 ## Gâchettes : R2 accélère à fond, L2 freine puis recule (le stick montre alors où va l'arrière).
 
 ## Derrière soi (on freine d'abord), et à peu près en face.
@@ -17,6 +17,10 @@ const FOLLOW := deg_to_rad(32.0)
 var _backing := false
 var _back_time := 0.0
 var _stuck := 0.0
+## Il a roulé depuis le dernier arrêt (s'il ne bouge plus, c'est que quelque chose le bloque, pas qu'il démarre).
+var _rolled := false
+## Retenu par un câble (crochet de dépannage) : il tire, il ne manœuvre pas.
+var held := false
 
 
 ## stick : direction voulue sur la carte (longueur 0…1). pedals : gâchettes (-1 frein … 1 accélérateur).
@@ -27,6 +31,7 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 	if push < 0.15:
 		_backing = false
 		_stuck = 0.0
+		_rolled = false
 		return {"throttle": pedals, "steer": 0.0}
 	var want := stick.angle()
 	# Marche arrière demandée à la gâchette : le stick montre où va l'arrière.
@@ -40,12 +45,15 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 	var turn := absf(off)
 	# Coincé contre un mur, roues qui poussent dans le vide : un coup de marche arrière.
 	_stuck = _stuck + delta if not _backing and absf(speed) < 0.4 and pedals > -0.1 else 0.0
+	_rolled = _rolled or absf(speed) > 1.0
 	if _backing:
 		_back_time += delta
-		if turn < READY and _stuck_free() or _back_time > 2.2:
+		# (Assez tourné, ou plus de place derrière : on repart vers l'avant.)
+		if turn < READY * 0.8 and _stuck_free() or _back_time > 2.2 or _back_time > 0.6 and absf(speed) < 0.15:
 			_backing = false
 			_stuck = 0.0
-	elif _stuck > 0.9 and turn > 0.15:
+			_rolled = false
+	elif not held and turn > 0.15 and _stuck > (0.25 if _rolled and turn > READY * 0.8 else 0.9):
 		_backing = true
 		_back_time = 0.0
 	if _backing:
@@ -59,7 +67,7 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 		gas *= room
 		if turn > READY and absf(speed) < 5.0:
 			# Il tourne court : juste assez de gaz pour rouler au pas.
-			gas = clampf((3.6 - speed) * 0.5, 0.0, 0.7)
+			gas = clampf((4.6 - speed) * 0.5, 0.0, 0.8)
 		elif turn > BEHIND and not tight:
 			gas = -1.0
 		elif not tight and speed > safe_speed(turn):

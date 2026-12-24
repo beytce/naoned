@@ -93,7 +93,7 @@ func hero(look: Dictionary, id: String) -> void:
 		m.set_weapon(id)
 		run(1), true, 1)
 	scene(id, "au repos", 480, func(_i: int, _u: float) -> void: run(1), true, 12)
-	for act: String in ["look", "toe"]:
+	for act: String in ["look", "neck"]:
 		for side: float in [-1.0, 1.0]:
 			life.begin(act)
 			life._act_dir = side

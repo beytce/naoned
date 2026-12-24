@@ -584,7 +584,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			if not n.visible or n.pos2.distance_squared_to(player.pos2) > 8100.0:
 				continue
 			n.model.expression = "fear" if n.has_meta("hands_up") else ""
-			n.model.animate(n.vel2.length(), delta, 0.0, 0.0, n.has_meta("hands_up"))
+			n.model.animate(n.shown_speed(delta), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
 			_leave_seat(n)
@@ -609,7 +609,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			n.stagger = maxf(0.0, n.stagger - delta)
 			n.model.sit = 1.0 if n.state == Npc.State.SIT or n.has_meta("seated") else 0.0
 			continue
-		var speed := 0.0 if n.state == Npc.State.KNOCKED else n.vel2.length()
+		var speed := n.shown_speed(delta) if n.state != Npc.State.KNOCKED else 0.0
 		# Il s'assoit une fois au bord du banc, pas en chemin.
 		n.model.sit = move_toward(n.model.sit, 1.0 if (n.state == Npc.State.SIT and n.slip_t > 0.6) or n.has_meta("seated") else 0.0, delta * 4.0)
 		if n.slip_t < 0.7:

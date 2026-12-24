@@ -317,7 +317,13 @@ func _speed_away(n: Vector2) -> float:
 	return (truck.sim.vel if truck.sim else truck.forward * truck.speed).dot(n)
 
 
-## Retient le camion au bout du câble ; renvoie la force du coup de collier (m/s).
+## Le camion tire sur ce qui ne vient pas encore : ses roues patinent, il se cramponne.
+func straining() -> bool:
+	return held == "atm" and tied.get("state", "") == "up" and _taut
+
+
+## Retient le camion au bout du câble ; renvoie la force du coup de collier (m/s). Ses roues l'empêchent de glisser de
+## côté : c'est son élan vers l'avant qui s'arrête, il ne tourne pas autour du câble.
 func _hold_back(anchor: Vector2, bite: float) -> float:
 	var h := _hitch()
 	var d := h - anchor
@@ -325,14 +331,18 @@ func _hold_back(anchor: Vector2, bite: float) -> float:
 	if d.length() <= _length:
 		return 0.0
 	var n := d.normalized()
+	var f := truck.forward
+	var along := n.dot(f)
 	var over := (d.length() - _length) * bite
-	truck.position -= Vector3(n.x, 0, n.y) * over
+	var way := f / along if along > 0.4 else (f / along if along < -0.4 else n)
+	truck.position -= Vector3(way.x, 0, way.y) * over
 	var out := _speed_away(n)
 	if out <= 0.0:
 		return 0.0
 	if truck.sim:
-		truck.sim.vel -= n * out * bite
-	truck.speed -= out * n.dot(truck.forward) * bite
+		truck.sim.vel -= way * out * bite
+		truck.sim.yaw_rate *= 1.0 - bite
+	truck.speed -= out * way.dot(f) * bite
 	return out
 
 
@@ -345,6 +355,11 @@ func _pull(delta: float) -> void:
 	a.shake = move_toward(float(a.shake), 0.0, delta * 3.0)
 	if jerk > 0.0:
 		a.shake = 1.0
+		if truck.sim:
+			# Il se cramponne : les roues arrière patinent et fument.
+			truck.sim.wheelspin = maxf(truck.sim.wheelspin, 0.85)
+			truck.sim.marks[2] = maxf(truck.sim.marks[2], 0.75)
+			truck.sim.marks[3] = maxf(truck.sim.marks[3], 0.75)
 		_groan -= delta
 		if jerk > 2.5:
 			g.sound.play("port_clank", -6.0)
