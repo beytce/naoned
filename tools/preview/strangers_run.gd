@@ -213,6 +213,7 @@ func _celestin_3() -> void:
 			print("  · %.0f s barque %s  vus %.2f %.2f" % [t, b.round(), s._cutters[0].see, s._cutters[1].see])
 	push(0, 0)
 	ok(s.phase == "ashore", "la barque touche le môle en %.0f s (%s)" % [t, s.get_meta("why", "")])
+	await until(func() -> bool: return g.dialogue.is_open, 9.0)
 	await finish_talk()
 	ok(p.dirty == 380, "payé : %d € sales" % p.dirty)
 
@@ -295,22 +296,27 @@ func _ines_3() -> void:
 	print("  · eux ", s._men[0].pos2, s._men[1].pos2, " guetteurs ", s._guards[0].pos2, s._guards[1].pos2)
 	# Il s'approche par l'ouest, à l'écart des guetteurs.
 	var best := Vector2.INF
-	for a in 36:
-		var q: Vector2 = s.FORT + Vector2.from_angle(a * TAU / 36.0) * 19.0
+	var most := 0.0
+	for a in 72:
+		var q: Vector2 = s.FORT + Vector2.from_angle(a * TAU / 36.0) * (19.0 if a < 36 else 22.5)
 		if g.world.blocked(q, 0.5) or g.world.is_sea(q):
 			continue
+		# Loin des rondes des guetteurs, pas seulement de là où ils sont maintenant.
 		var safe := INF
-		for n in s._guards:
-			safe = minf(safe, n.pos2.distance_to(q))
-		if best == Vector2.INF or safe > 14.0 and q.distance_to(p.pos2) < best.distance_to(p.pos2):
+		for d: Vector2 in [Vector2(-15, -15), Vector2(-3, -20), Vector2(-13, -5), Vector2(9, -8), Vector2(9, -22), Vector2(3, -14)]:
+			safe = minf(safe, (s.FORT + d).distance_to(q))
+		if safe > most:
+			most = safe
 			best = q
-	print("  · poste ", best)
+	print("  · poste ", best, " à ", most, " m des rondes")
 	await at(best)
 	var t := await until(func() -> bool: return s._deal == "case" and s._dt > 0.6 or s.over, 26.0)
 	ok(t >= 0.0 and not s.over, "la mallette passe au bout de %.0f s" % t)
 	await _frame(s)
 	print("  · note %.2f" % g.viewfinder._score)
-	ok(s.phase in ["escape", "back"], "photo prise, ils courent (%s)" % s.phase)
+	ok(s.phase in ["escape", "back"], "photo prise, ils courent (%s) %s" % [s.phase, s.get_meta("why", "")])
+	if s.over:
+		return
 	await at(Vector2(200, 200))
 	await until(func() -> bool: return s.phase == "back", 5.0)
 	await at(StrangersSide.spot("ines") + Vector2(0, 5))

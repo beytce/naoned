@@ -1340,7 +1340,7 @@ var _nod_v := 0.0
 var _bar := 0.0
 var _tall := 0.0
 ## Inclinaison la plus forte (rad), et angle où elle repose une fois couchée.
-const BANK_MAX := 0.86
+const BANK_MAX := 0.7
 const LAID := 1.2
 
 
