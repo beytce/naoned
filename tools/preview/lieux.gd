@@ -4,6 +4,7 @@ extends "res://tools/preview/coups.gd"
 
 
 func _there(at: Vector2, facing: float, settle := 60) -> void:
+	g._debug_push = Vector2.ZERO
 	put(at, facing)
 	g.camera.snap(p.pos2)
 	g._decor.build_around(p.pos2)
