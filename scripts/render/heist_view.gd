@@ -572,7 +572,7 @@ func _live(site: Dictionary, g: Node3D, shown: bool) -> void:
 				c = Color(0.5, 0.55, 0.6, 0.07)
 			cones.append([cam.pos, float(cam.dir), Heists.RULES.CAMERA_HALF_ANGLE, Heists.DATA.CAMERA_REACH, c])
 	if not site.alarm:
-		for n: Npc in site.guards:
+		for n in site.guards:
 			if is_instance_valid(n) and n.has_meta("night") and n.alive and n.state == Npc.State.WALK:
 				cones.append([n.glide.pos, n.facing, Heists.RULES.GUARD_HALF_ANGLE, Heists.RULES.GUARD_SIGHT,
 					Color(1.0, 0.86, 0.42, 0.2).lerp(Color(1.0, 0.25, 0.1, 0.5), hot)])
@@ -649,7 +649,7 @@ func _cone(im: ImmediateMesh, site: Dictionary, blinds: Array, p: Vector2, dir: 
 
 ## Lampe torche du vigile de nuit, qui suit son regard.
 func _lamps(site: Dictionary) -> void:
-	for n: Npc in site.guards:
+	for n in site.guards:
 		if not is_instance_valid(n) or not n.has_meta("night"):
 			continue
 		var lamp: SpotLight3D = n.get_node_or_null("Lampe")

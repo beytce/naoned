@@ -137,6 +137,9 @@ func _burning() -> void:
 			v.fire = minf(v.fire, 2.0)
 		if fmod(t, 2.0) < 1.0 / 60.0:
 			print("  · %.0f s feu %.1f, camion : %s" % [t, v.fire, "%s %s à %.0f m" % [rs.units.fire.phase, rs.units.fire.get_meta("step", ""), rs.units.fire.v.pos2.distance_to(v.pos2)] if rs.units.has("fire") else "aucun"])
+			if rs.units.has("fire"):
+				var u = rs.units.fire
+				print("    ", Vector2i(u.v.pos2), " v %.1f reste %.0f " % [u.v.speed, u.pilot.left()], str(u.v.ai_controls).left(70), " but ", Vector2i(u.pilot.path[-1]) if "path" in u.pilot and not u.pilot.path.is_empty() else "")
 	ok(is_instance_valid(v) and not v.burnt and v.fire < 0.0, "prise à temps, la voiture n'explose pas (%.0f s) %s" % [t, [v.burnt, v.fire] if is_instance_valid(v) else "disparue"])
 
 
@@ -289,7 +292,7 @@ func _radio() -> void:
 	ok(seen.size() == 6, "cinq stations et le silence (%s)" % str(seen.keys()))
 	rs.radio._switch(1)
 	rs.news("explosion")
-	await ticks(60 * 17)
+	await until(func() -> bool: return rs.radio._said.has("explosion"), 50.0)
 	ok(rs.radio.line.begins_with("Flash info") or rs.radio._said.has("explosion"), "le flash parle de l'explosion")
 	g._exit_vehicle()
 	await ticks(60)

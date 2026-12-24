@@ -83,7 +83,7 @@ func _boarded() -> void:
 
 
 func _on_the_road(delta: float) -> void:
-	var v: Vehicle = cars[0]
+	var v = cars[0]
 	if not is_instance_valid(v) or v.wrecked or v.passenger.is_empty():
 		finish(false)
 		return

@@ -113,7 +113,7 @@ func update(delta: float, ctx: Dictionary) -> Array:
 			if int(ctx.get("stars", 0)) == 0:
 				return _next()
 		"knock":
-			var n: Npc = active.get("npc")
+			var n = active.get("npc")
 			if n == null or not is_instance_valid(n):
 				return []
 			active.target = n.pos2

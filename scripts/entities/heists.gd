@@ -323,7 +323,7 @@ func _leave(site: Dictionary) -> void:
 
 
 func _dismiss(site: Dictionary) -> void:
-	for n: Npc in site.guards:
+	for n in site.guards:
 		if is_instance_valid(n):
 			npcs.npcs.erase(n)
 			n.queue_free()
@@ -340,7 +340,7 @@ func _dismiss(site: Dictionary) -> void:
 func _staff(site: Dictionary) -> void:
 	if int(site.people_open) == int(site.open) or site.alarm:
 		return
-	for g: Npc in site.guards:
+	for g in site.guards:
 		if is_instance_valid(g) and g.state in [Npc.State.CHASE, Npc.State.KNOCKED]:
 			return
 	_dismiss(site)
@@ -404,7 +404,7 @@ func _alarm(site: Dictionary, player: Player, events: Array, text := "") -> void
 	var face: bool = not player.mask_on or _time - float(site.face_t) < RULES.FACE_MEMORY
 	events.append({"kind": "alarm", "site": site.id, "crime": site.crime, "pos": site.street, "face": face,
 		"gang": site.gang, "text": text})
-	for g: Npc in site.guards:
+	for g in site.guards:
 		if is_instance_valid(g) and g.alive and g.state != Npc.State.KNOCKED:
 			g.state = Npc.State.CHASE
 			g.provoked = true
@@ -681,7 +681,8 @@ func card(id: String, player: Player) -> Dictionary:
 # ————————————————————————— Gardes —————————————————————————
 
 func _guards(site: Dictionary, delta: float, player: Player, here: bool, events: Array) -> void:
-	for g: Npc in site.guards:
+	for g in site.guards:
+		# (Un blessé emmené par l'ambulance n'existe plus.)
 		if not is_instance_valid(g) or not g.alive or g.state == Npc.State.KNOCKED:
 			continue
 		if g.state != Npc.State.WALK and g.state != Npc.State.CHASE:
@@ -760,7 +761,7 @@ func _patrol(site: Dictionary, g: Npc, delta: float, player: Player, events: Arr
 	if g.has_meta("scold"):
 		g.remove_meta("scold")
 	# Un collègue à terre dans sa lumière : il va le secouer, puis donne l'alerte.
-	for other: Npc in site.guards:
+	for other in site.guards:
 		if other == g or not is_instance_valid(other) or other.state != Npc.State.KNOCKED:
 			continue
 		if not g.has_meta("found") and not _lit(site, g.pos2, g.facing, RULES.GUARD_HALF_ANGLE, RULES.GUARD_SIGHT, other.pos2):

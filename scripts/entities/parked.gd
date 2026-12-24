@@ -82,7 +82,7 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 	_t = 0.5
 	# Loin : on retire (une voiture poussée loin de sa place devient ordinaire).
 	for i in cars.keys():
-		var v: Vehicle = cars[i]
+		var v = cars[i]
 		if not is_instance_valid(v):
 			cars.erase(i)
 			continue

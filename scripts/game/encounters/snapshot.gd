@@ -81,6 +81,6 @@ func status() -> String:
 
 func gone() -> void:
 	hold_in(p.model, "")
-	for n: Npc in [a, b]:
+	for n in [a, b]:
 		if is_instance_valid(n):
 			hold_in(n.model, "")

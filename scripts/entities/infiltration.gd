@@ -114,7 +114,7 @@ func update(site: Dictionary, delta: float, player: Player, here: bool, events: 
 		return
 	_doors(site, delta, player, here)
 	_charge(site, delta, player, here, events)
-	for n: Npc in site.staff:
+	for n in site.staff:
 		if is_instance_valid(n) and n.alive:
 			_clerk(site, n, delta, player, here, events)
 	if _up(site.director) and site.open and site.director_t < 0.0 and not site.alarm:
@@ -428,7 +428,7 @@ func finish(site: Dictionary, c: Dictionary, player: Player, events: Array) -> b
 			h.world.set_door(h.door_key(site, c.door), true)
 			events.append({"kind": "sound", "name": "door_swing", "db": -8.0})
 		"badge":
-			var n: Npc = c.get("npc")
+			var n = c.get("npc")
 			site.badge = true
 			if is_instance_valid(n):
 				n.remove_meta("badge")

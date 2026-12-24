@@ -24,6 +24,9 @@ var held := HeldItem.new()
 ## Nom du quartier où l'on arrive : petit, en bas à gauche, quelques secondes (étape 39).
 var _place: Label
 var _place_time := 0.0
+## En course : le bas du panneau de course, qui prend la place de l'argent et de l'heure (0 : pas de course).
+var racing := 0.0
+var _dial: Control
 var _status: PanelContainer
 var _status_label: Label
 var _purse: Control
@@ -285,6 +288,8 @@ static func flat_box(color: Color, radius := 11, pad := 6) -> StyleBoxFlat:
 
 ## Compteur de vitesse, en bas à gauche.
 func add_speedometer(m: Control) -> void:
+	if m is Speedometer:
+		_dial = m
 	_root.add_child(m)
 	_root.move_child(m, 1)
 
@@ -632,6 +637,8 @@ func _process(delta: float) -> void:
 	_place_time -= delta
 	_place.modulate.a = move_toward(_place.modulate.a, 1.0 if _place_time > 0.0 else 0.0, delta * 3.0)
 	_place.position = Vector2(24, view.y - _place.size.y - 20)
+	_purse.visible = racing <= 0.0
+	_clock.visible = racing <= 0.0
 	# Les poings n'ont rien à dire : ils s'effacent avec les raccourcis.
 	held.modulate.a = gauges.shown() if held.weapon == "fists" else 1.0
 	_toast_time -= delta
@@ -652,6 +659,8 @@ func _process(delta: float) -> void:
 	# Le nom du quartier passe au-dessus des pastilles au lieu de se cacher dessous.
 	if _place.modulate.a > 0.0:
 		var under := view.y - _place.size.y - 14.0
+		if _dial and _dial.visible:
+			under = view.y - Speedometer.SIZE - 20.0 - _place.size.y
 		for p: Pills in [_prompt, _help]:
 			if p.visible and p.modulate.a > 0.0 and p.position.x < _place.position.x + _place.size.x + 8.0:
 				under = minf(under, p.position.y - _place.size.y - 4.0)
@@ -664,12 +673,12 @@ func _process(delta: float) -> void:
 		g.time += delta
 		var lb: Label = g.label
 		lb.position = _purse.position + Vector2(-8.0 - lb.size.x, -4.0 - g.time * 12.0)
-		lb.modulate.a = clampf(2.0 - g.time, 0.0, 1.0)
+		lb.modulate.a = clampf(2.0 - g.time, 0.0, 1.0) if racing <= 0.0 else 0.0
 		if g.time > 2.0:
 			lb.queue_free()
 			_gains.erase(g)
 	# Fil des messages, à droite sous l'heure.
-	_feed_box.position = Vector2(view.x - 12 - 244, _clock.position.y + _clock.size.y + 10)
+	_feed_box.position = Vector2(view.x - 12 - 244, (_clock.position.y + _clock.size.y if racing <= 0.0 else racing) + 10)
 	_feed_box.size.x = 244
 	for f in _feed.duplicate():
 		f.time -= delta

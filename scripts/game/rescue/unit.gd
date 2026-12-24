@@ -15,6 +15,9 @@ var target := Vector2.ZERO
 ## [{npc, seat, move (Passenger), look}]
 var crew: Array[Dictionary] = []
 var _slow := 0.0
+## Le moins qu'il lui soit resté à faire (m), et depuis combien de temps il ne gagne plus rien (s).
+var _least := INF
+var _held := 0.0
 var _out := Vector2.INF
 ## Combien de temps ils ont été dérangés (frappés, en fuite) : trop longtemps, ils laissent tomber.
 var _upset := 0.0
@@ -154,10 +157,18 @@ func _drive(delta: float) -> void:
 	var short: float = unit.short
 	var here := v.pos2.distance_to(target)
 	_slow = _slow + delta if absf(v.speed) < 0.8 else maxf(0.0, _slow - delta)
-	if pilot.arrived or left < short + absf(v.speed) * 0.5 or (_slow > 4.0 and here < 24.0) or (_slow > 12.0 and here < 45.0):
+	if left < _least - 3.0:
+		_least = left
+		_held = 0.0
+	else:
+		_held += delta
+	if pilot.arrived or left < short + absf(v.speed) * 0.5 or (_slow > 4.0 and here < 24.0) or (maxf(_slow, _held) > 12.0 and here < 45.0):
 		go("stop")
 		return
-	if _slow > 16.0 or t > 75.0:
+	if _held > 7.0 and _squeeze():
+		_held = 0.0
+		return
+	if _slow > 16.0 or _held > 22.0 or t > 75.0:
 		# Bouchon ou route coupée : personne ne viendra.
 		abort("")
 		return
@@ -165,6 +176,33 @@ func _drive(delta: float) -> void:
 		# Il se range le long du trottoir : on peut encore passer à côté.
 		pilot.aside = lerpf(1.3, _curb(), clampf(1.0 - (left - short) / 18.0, 0.0, 1.0))
 	v.ai_controls = pilot.think(delta, v, _others())
+
+
+## Une voiture o prend-elle de la place là où l'on se mettrait (en q, dans ce sens) ?
+func _overlaps(o: Vehicle, q: Vector2, way: float) -> bool:
+	var rel := (o.pos2 - q).rotated(-way)
+	var tilt := absf(sin(o.heading - way))
+	var long := lerpf(float(o.spec.length), float(o.spec.width), tilt)
+	var wide := lerpf(float(o.spec.width), float(o.spec.length), tilt)
+	return absf(rel.x) < (float(v.spec.length) + long) / 2.0 + 0.6 and absf(rel.y) < (float(v.spec.width) + wide) / 2.0 + 0.1
+
+
+## Coincé dans une rue trop étroite, loin des yeux du joueur : il reprend sa route au premier endroit libre devant lui.
+func _squeeze() -> bool:
+	if ViewFrame.shows(v.pos2) or v.pos2.distance_to(p.pos2) < 34.0:
+		return false
+	for i in range(3, 16):
+		var spot := pilot.place_at(pilot.k + i)
+		var q: Vector2 = spot[0]
+		if pilot.k + i >= pilot.path.size() - 2 or ViewFrame.shows(q) or q.distance_to(p.pos2) < 34.0:
+			return false
+		if g.world.blocked(q, float(v.spec.width) / 2.0) or g.vehicles.any(func(o: Vehicle) -> bool: return o != v and _overlaps(o, q, spot[1])):
+			continue
+		v.place(q, spot[1])
+		v.speed = 3.0
+		pilot.find(q)
+		return true
+	return false
 
 
 ## Écart à l'axe de la rue quand on est rangé contre le trottoir de droite.

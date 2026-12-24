@@ -154,10 +154,7 @@ func _c_podium() -> void:
 	pilot = null
 	g._debug_command(["time 10.0"])
 	g._debug_command(["race rally 2"])
-	for i in 400:
-		await process_frame
-		if g.races.run and g.races.run.phase == "grid":
-			break
+	await skip(func() -> bool: return g.races.run != null and g.races.run.phase == "grid", 400)
 	nerve = 0.55
 	await skip(func() -> bool: return g.races.tour.is_empty() or g.races.run == null, 9000)
 	await skip(func() -> bool: return p.vehicle == null, 900)
@@ -174,10 +171,7 @@ func _c_duel() -> void:
 			put(Vector2(arm.stop[0], arm.stop[1]) - dir * 3.0, dir.angle())
 			g._debug_command(["board citadine %.1f" % rad_to_deg(dir.angle())])
 			var i: int = g.world.signals.signals.find(s)
-			for k in 2400:
-				await process_frame
-				if g.races.duel._to_green(i, int(arm.group)) > 14.0:
-					break
+			await skip(func() -> bool: return g.races.duel._to_green(i, int(arm.group)) > 14.0, 2400)
 			var l: Array = g.races.duel._light()
 			if l.is_empty() or not g.races.duel.challenge(l):
 				g._exit_vehicle()

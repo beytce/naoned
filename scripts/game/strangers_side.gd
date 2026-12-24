@@ -108,7 +108,7 @@ func lend(id: String, on: bool) -> void:
 		lent.erase(id)
 		return
 	lent[id] = true
-	var n: Npc = people.get(id)
+	var n = people.get(id)
 	if n and is_instance_valid(n):
 		g.npcs.remove(n)
 	people.erase(id)
@@ -195,7 +195,7 @@ func _run(delta: float) -> void:
 func _reward(s: StrangerTale) -> void:
 	steps[s.who] = s.chapter + 1
 	waits[s.who] = DATA.REST
-	var n: Npc = people.get(s.who)
+	var n = people.get(s.who)
 	if n and is_instance_valid(n):
 		n.set_meta("talk_lines", DATA.WHO[s.who].done if finished(s.who) else DATA.WHO[s.who].say)
 		n.model.vital().feel("happy")

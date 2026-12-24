@@ -503,10 +503,10 @@ func _by_the_counter(n: Npc, delta: float) -> void:
 	if not there and not _turned.has(n):
 		return
 	if not _turned.has(n):
-		var k: Npc = g.npcs.shop_life.shops[v.shop].keeper
+		var k = g.npcs.shop_life.shops[v.shop].keeper
 		if not is_instance_valid(k):
 			return
-		var ahead := (k.pos2 - n.pos2).normalized()
+		var ahead: Vector2 = (k.pos2 - n.pos2).normalized()
 		var side := Vector2(ahead.y, -ahead.x)
 		if g.world.blocked(n.pos2 + side * DATA.COUNTER_STEP, 0.25):
 			side = -side

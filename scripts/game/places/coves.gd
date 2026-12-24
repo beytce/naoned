@@ -1130,7 +1130,7 @@ func _wear(_delta: float) -> void:
 		for shin: Node3D in [p.model.shin_l, p.model.shin_r]:
 			_feet.append(_tie("cv_fin_0", shin))
 	elif not on and _mask != null:
-		for m: Node in [_mask] + _feet:
+		for m in [_mask] + _feet:
 			if is_instance_valid(m):
 				m.queue_free()
 		_mask = null

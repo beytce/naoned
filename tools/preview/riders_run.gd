@@ -261,7 +261,11 @@ func _garees() -> void:
 	ok(_word().begins_with("Monter sur"), "« %s »" % _word())
 	await press("action")
 	ok(await until(func() -> bool: return p.vehicle == v and not g.gestures.busy(), 3.0) >= 0.0, "en selle")
-	await _along(v, 2.0)
+	# Du trottoir à la chaussée : on vise la rue devant soi, comme un joueur.
+	for i in 120:
+		var road: Dictionary = g.world.net.nearest(v.pos2 + v.forward * 5.0, StreetNet.is_road)
+		g._debug_push = (g.world.net.point_at(road.street, road.s) - v.pos2).normalized()
+		await ticks(1)
 	ok(absf(v.speed) > 5.0, "parti du trottoir à %.0f km/h" % (v.speed * 3.6))
 	await _stop(v)
 

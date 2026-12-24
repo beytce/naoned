@@ -668,7 +668,7 @@ func _cheer(n: Npc, delta: float) -> void:
 	host.still(n, delta)
 	var near := INF
 	var at := path.at(path.line)
-	for v: Vehicle in [car] + rivals.map(func(r: Dictionary) -> Vehicle: return r.v):
+	for v in [car] + rivals.map(func(r: Dictionary) -> Vehicle: return r.v):
 		if is_instance_valid(v) and v.pos2.distance_to(n.pos2) < near and (absf(v.speed) > 2.0 or phase in ["grid", "count"]):
 			near = v.pos2.distance_to(n.pos2)
 			at = v.pos2

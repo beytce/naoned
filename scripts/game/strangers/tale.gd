@@ -100,7 +100,7 @@ func draw(_delta: float) -> void:
 		var body := p.model.body.global_transform
 		_arms.global_transform = body * Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3.ONE * 0.8 / CharacterModel.SCALE), Vector3(0.34, 0.42, 0))
 		p.model.hands().crate = body.affine_inverse() * _arms.global_position
-	for n: Npc in _cones:
+	for n in _cones:
 		if not is_instance_valid(n):
 			continue
 		var c: MeshInstance3D = _cones[n]

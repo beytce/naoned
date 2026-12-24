@@ -46,6 +46,14 @@ func show_run(info: Dictionary) -> void:
 	queue_redraw()
 
 
+## Le bas des plaques de droite (0 : pas de course), pour que le reste de l'affichage se range autour.
+func bottom() -> float:
+	if not visible or state.is_empty():
+		return 0.0
+	var n: int = (state.list as Array).size()
+	return 104.0 + (82.0 + n * 21.0 if n > 1 else 66.0)
+
+
 func _process(delta: float) -> void:
 	_pop = move_toward(_pop, 0.0, delta * 4.5)
 	_bump = move_toward(_bump, 0.0, delta * 3.0)

@@ -92,7 +92,7 @@ const ZONE := {
 		# ——— Le Cabanon : la cale, ses filets, ses barques.
 		{"type": "fishing_nets", "x": -385.5, "y": 153.6, "rot": 8}, {"type": "piece", "model": "traps_0", "x": -381.6, "y": 152.4, "r": 0.6}, {"type": "piece", "model": "traps_1", "x": -388.4, "y": 157.2, "r": 0.6, "rot": 70},
 		{"type": "fish_crates", "x": -372.4, "y": 152.6, "rot": 12}, {"type": "rope_coil", "x": -371.0, "y": 158.6}, {"type": "piece", "model": "buoys_0", "x": -376.6, "y": 152.0, "r": 0.5}, {"type": "piece", "model": "buoys_1", "x": -350.6, "y": 152.2, "r": 0.5, "rot": 40},
-		{"type": "piece", "model": "anchor_0", "x": -390.6, "y": 152.4, "r": 0.7, "rot": -20}, {"type": "piece", "model": "cat_0", "x": -379.2, "y": 153.8, "rot": 30, "r": 0.0},
+		{"type": "piece", "model": "anchor_0", "x": -391.8, "y": 151.4, "r": 0.7, "rot": -20}, {"type": "piece", "model": "cat_0", "x": -379.2, "y": 153.8, "rot": 30, "r": 0.0},
 		{"type": "bollard", "x": -386, "y": 162.0}, {"type": "bollard", "x": -378, "y": 162.0}, {"type": "bollard", "x": -371.6, "y": 162.0},
 		{"type": "piece", "model": "cv_kayak_0", "x": -358.6, "y": 156.2, "rot": 14, "color": "#e8574a", "r": 0.8}, {"type": "piece", "model": "cv_kayak_0", "x": -357.6, "y": 154.8, "rot": 9, "color": "#f0b63c", "r": 0.8}, {"type": "piece", "model": "cv_kayak_0", "x": -356.4, "y": 153.5, "rot": 6, "color": "#2f9aa0", "r": 0.8},
 		{"type": "boat", "x": -376.4, "y": 165.0, "rot": 4, "size": 5.0, "color": "#3f7f9a"}, {"type": "boat", "x": -384.6, "y": 165.4, "rot": 176, "size": 4.6, "color": "#d2553f"}, {"type": "boat", "x": -362.8, "y": 177.0, "rot": 88, "size": 5.2, "color": "#e2ae3c"},
@@ -100,7 +100,7 @@ const ZONE := {
 		{"type": "piece", "model": "jar_bush_0", "x": -363.6, "y": 138.9, "r": 0.3, "flower": "#d8486a"}, {"type": "piece", "model": "jar_bush_2", "x": -372.0, "y": 137.6, "r": 0.3, "flower": "#e9c04a"}, {"type": "piece", "model": "citrus_0", "x": -355.6, "y": 140.2, "r": 0.3},
 		{"type": "tree", "x": -347.4, "y": 140.0, "species": "tree_pine", "size": 1.15}, {"type": "tree", "x": -391.6, "y": 143.6, "species": "tree_pine", "size": 1.1}, {"type": "palm", "x": -346.6, "y": 154.6},
 		{"type": "laundry", "x": -359.6, "y": 131.4, "rot": 0, "size": 3.0},
-		{"type": "signpost", "x": -402.4, "y": 137.2, "rot": 0}, {"type": "signpost", "x": -451.8, "y": 103.4, "rot": 0},
+		{"type": "signpost", "x": -402.4, "y": 137.2, "rot": 0}, {"type": "signpost", "x": -451, "y": 106.8, "rot": 0},
 		# ——— La crique cachée : serviettes, parasols, l'établi de la plongeuse, le matériel.
 		{"type": "towel", "x": -505.4, "y": 142.6, "rot": 14, "color": "#d2553f"}, {"type": "towel", "x": -502.4, "y": 143.6, "rot": -8, "color": "#3f7f9a"}, {"type": "towel", "x": -487.4, "y": 143.4, "rot": 20, "color": "#e2ae3c"},
 		{"type": "parasol", "x": -504.0, "y": 141.2, "color": "#e8574a"}, {"type": "parasol", "x": -489.4, "y": 141.8, "color": "#2f9aa0"},

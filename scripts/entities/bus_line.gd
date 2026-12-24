@@ -415,7 +415,7 @@ func _populate(player_pos: Vector2, initial := false) -> void:
 		var d: float = (st.curb as Vector2).distance_to(player_pos)
 		if d > STOP_AWAY:
 			if waiting.has(st.key):
-				for n: Npc in waiting[st.key]:
+				for n in waiting[st.key]:
 					_people.erase(n)
 					if is_instance_valid(n):
 						npcs.remove(n)
@@ -440,7 +440,7 @@ func _spot(st: Dictionary, k: int) -> Vector2:
 ## Une place libre à l'arrêt, -1 si c'est plein.
 func _free_spot(st: Dictionary) -> int:
 	var free := range(st.spots.size())
-	for n: Npc in waiting[st.key]:
+	for n in waiting[st.key]:
 		if is_instance_valid(n) and n.has_meta("bus_spot"):
 			free.erase(int(n.get_meta("bus_spot")))
 	return -1 if free.is_empty() else free[0]
@@ -476,7 +476,7 @@ func _recruit(st: Dictionary) -> void:
 func _call_waiters(b: Dictionary, st: Dictionary) -> void:
 	var room: int = MAX_ABOARD - _others(b) + b.out.size()
 	var delay := 0.0
-	for n: Npc in waiting.get(st.key, []).duplicate():
+	for n in waiting.get(st.key, []).duplicate():
 		if room <= 0 or not is_instance_valid(n):
 			break
 		if n.state != Npc.State.BUS or (_people.has(n) and _people[n].then == "wait"):

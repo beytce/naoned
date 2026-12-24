@@ -145,7 +145,7 @@ func close() -> void:
 		if is_instance_valid(_cups[n]):
 			_cups[n].queue_free()
 	_cups.clear()
-	for n: Npc in _all():
+	for n in _all():
 		if is_instance_valid(n):
 			tale.people.erase(n)
 			g.npcs.remove(n)
@@ -594,7 +594,7 @@ func raise(where: Vector2) -> void:
 		if is_instance_valid(d.cone):
 			d.cone.visible = false
 	var first := true
-	for n: Npc in [guards[0].n, guards[1].n, porter]:
+	for n in [guards[0].n, guards[1].n, porter]:
 		if not is_instance_valid(n) or not n.alive or n.state == Npc.State.KNOCKED:
 			continue
 		if first:
@@ -654,7 +654,7 @@ func _panic(delta: float) -> void:
 					g.npcs.set_present(n, false)
 			else:
 				walk(n, gate + Vector2(0, -2.2), 5.0, delta, 0.3)
-	for n: Npc in [host, chef, pianist]:
+	for n in [host, chef, pianist]:
 		if is_instance_valid(n) and n.alive and n.state != Npc.State.KNOCKED:
 			tale.hold(n)
 			n.model.sit = 0.0
@@ -682,10 +682,10 @@ func draw(_delta: float) -> void:
 		c.visible = mood == "party" and tale.calm(n) and room(p.pos2) != "salon"
 		c.global_transform = Transform3D(Basis(Vector3.UP, -n.facing), tale.here(n.pos2, 0.09))
 		(c.material_override as StandardMaterial3D).albedo_color = Color("#ffe08a").lerp(Color("#ff6a4a"), float(d.eye)) * Color(1, 1, 1, 0.28 + 0.25 * float(d.eye))
-	for n: Npc in _trays:
+	for n in _trays:
 		if is_instance_valid(n) and is_instance_valid(_trays[n]):
 			_place(_trays[n], n.model)
-	for n: Npc in _cups:
+	for n in _cups:
 		if is_instance_valid(n) and is_instance_valid(_cups[n]):
 			var c: MeshInstance3D = _cups[n]
 			c.visible = n.model.is_visible_in_tree() and n.seen

@@ -190,7 +190,7 @@ func _close_desk() -> void:
 	for o in _open_desk.get("things", []):
 		if is_instance_valid(o):
 			o.queue_free()
-	var n: Npc = _open_desk.get("npc")
+	var n = _open_desk.get("npc")
 	if n and is_instance_valid(n) and n.alive:
 		g.npcs.remove(n)
 	_open_desk = {}
@@ -198,7 +198,7 @@ func _close_desk() -> void:
 
 ## L'organisatrice : derrière sa table, elle fait signe à qui passe ; pendant la course, elle a un drapeau en main.
 func _stand(delta: float) -> void:
-	var n: Npc = _open_desk.get("npc")
+	var n = _open_desk.get("npc")
 	if n == null or not is_instance_valid(n) or not n.alive:
 		return
 	host.hold(n)
@@ -412,7 +412,7 @@ func _new_run(def: Dictionary) -> RaceRun:
 
 ## La starteuse vient se mettre au bord de la ligne, le drapeau levé.
 func _flag_bearer() -> void:
-	var n: Npc = _open_desk.get("npc")
+	var n = _open_desk.get("npc")
 	if n == null or not is_instance_valid(n):
 		return
 	var k := run.path.line + 3
@@ -501,7 +501,7 @@ func _close(done: bool) -> void:
 
 func _stage() -> void:
 	var s: Dictionary = DATA.RALLY.stages[tour.stage]
-	var v: Vehicle = tour.get("car")
+	var v = tour.get("car")
 	if v == null or not is_instance_valid(v) or v.wrecked:
 		v = g.streets.car("garrigue", "#c4a24a", p.pos2, 0.0, "la Garrigue du rallye")
 		v.kind = "extra"
@@ -615,7 +615,7 @@ func _podium() -> void:
 
 
 func _end_tour() -> void:
-	var v: Vehicle = tour.get("car")
+	var v = tour.get("car")
 	if v and is_instance_valid(v):
 		v.passenger = {}
 	tour = {}

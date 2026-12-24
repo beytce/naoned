@@ -85,7 +85,7 @@ func action() -> void:
 	p.model.hands().begin("shove")
 	g.sound.play("draw_cloth", -8.0)
 	Controls.rumble(0.3, 0.2, 0.1)
-	for n: Npc in [a, b]:
+	for n in [a, b]:
 		if is_instance_valid(n):
 			n.model.hands().work = ""
 			n.stagger = 0.45

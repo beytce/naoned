@@ -252,7 +252,7 @@ func car(style: String, color: String, at: Vector2, heading: float, label := "")
 func clear_bays(at: Vector2, reach: float) -> void:
 	for i: int in g.parked.near(at, reach):
 		if g.parked.cars.has(i):
-			var v: Vehicle = g.parked.cars[i]
+			var v = g.parked.cars[i]
 			if is_instance_valid(v):
 				if ViewFrame.shows(v.pos2):
 					continue

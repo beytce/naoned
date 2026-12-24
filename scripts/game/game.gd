@@ -4251,7 +4251,8 @@ func _process(delta: float) -> void:
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
 	_update_help(delta)
-	_radio_plate.refresh(delta, not (menu.is_open or shop.is_open or deals.is_open or city_map.visible))
+	hud.racing = races.panel.bottom()
+	_radio_plate.refresh(delta, not (menu.is_open or shop.is_open or deals.is_open or city_map.visible or races.panel.visible))
 	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open or deals.is_open) else null)
 	hud.begin_bubbles()
 	for n in npcs.npcs:

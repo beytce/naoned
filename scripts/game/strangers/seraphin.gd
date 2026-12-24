@@ -396,10 +396,10 @@ func _getaway() -> void:
 func _car() -> Vehicle:
 	var best: Vehicle = null
 	var bd := 60.0
-	for v: Vehicle in g.vehicles:
+	for v in g.vehicles:
 		if not is_instance_valid(v) or v.wrecked or v.driver or v is Boat or v.two_wheels:
 			continue
-		var d := v.pos2.distance_to(p.pos2)
+		var d: float = v.pos2.distance_to(p.pos2)
 		if d < bd:
 			bd = d
 			best = v

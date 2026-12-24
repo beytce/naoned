@@ -193,7 +193,7 @@ func status() -> String:
 
 func gone() -> void:
 	hold_in(p.model, "")
-	for n: Npc in [lady, thief]:
+	for n in [lady, thief]:
 		if is_instance_valid(n):
 			hold_in(n.model, "")
 			n.model.hands().haste = 0.0

@@ -77,7 +77,7 @@ func _drive(delta: float) -> void:
 	goal = place.at
 	if p.driven == null or p.driven.passenger.is_empty():
 		# Il est descendu : elle aussi.
-		var v: Vehicle = cars[0] if not cars.is_empty() else null
+		var v = cars[0] if not cars.is_empty() else null
 		_aboard = false
 		if v and is_instance_valid(v) and not v.passenger.is_empty():
 			_out(v)
