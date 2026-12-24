@@ -331,6 +331,8 @@ static func face_viewer(ry: float, rot := 0.0) -> float:
 
 ## Une boutique où l'on entre, si elle est dans un quartier refait : murs, enseigne, volets, tuiles ({} sinon).
 static func place(d: Dictionary) -> Dictionary:
+	if d.get("facade", "") == "cave":
+		return {}  # (Une grotte n'a ni store ni enseigne.)
 	var a := area(Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0))
 	if a.is_empty() or d.has("hangar"):
 		return {}

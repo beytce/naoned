@@ -71,6 +71,15 @@ const AREAS := [
 		"road": Color("#a28d76"), "sidewalk": Color("#d8bd92"), "curb": Color("#c0a888"), "ground": Color("#d6b080"),
 	},
 	{
+		# Les Calanques : cabanons blancs, crème et bleu passé, tuiles pâlies par le sel, chemins de calcaire.
+		"id": "calanques", "rect": Rect2(-600, -236, 344, 572), "setts": [], "wide": 0.0,
+		"walls": ["#f3ead8", "#ecdcbc", "#c8dcd8", "#f0c9a4", "#f6efe0", "#e6b48c", "#d8e2d0"],
+		"roofs": ["#c0785a", "#b06a50", "#cc8866"],
+		"shutters": ["#2f7f98", "#4f94a0", "#5f8f7c", "#d0684c", "#3f6f9a"],
+		"works": ["#c8b08c", "#8fb0b0"],
+		"road": Color("#a89a88"), "sidewalk": Color("#e6d4b0"), "curb": Color("#cfc0a2"), "ground": Color("#e0ceaa"),
+	},
+	{
 		"id": "plaine", "rect": Rect2(256, -240, 764, 240), "setts": [], "wide": 0.0,
 		"walls": ["#e2bd84", "#d99c68", "#ecd6a8", "#c98458", "#e6c890", "#d8a87c", "#f0dcb4", "#c07850", "#dfb47c", "#e8cc9c"],
 		"roofs": ["#b0664a", "#9c5844", "#bc7656", "#a4604c"],
