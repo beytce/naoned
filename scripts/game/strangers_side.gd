@@ -62,6 +62,12 @@ func physics(delta: float) -> void:
 	for id: String in people:
 		if is_instance_valid(people[id]):
 			_stand(id, people[id], delta)
+	# Les passants contournent celui à qui l'on va parler.
+	if g.streets.scene == null:
+		g.npcs.stage = Vector2.INF
+		for id: String in people:
+			if is_instance_valid(people[id]) and people[id].pos2.distance_to(p.pos2) < 14.0:
+				g.npcs.stage = people[id].pos2
 	if tale:
 		_run(delta)
 

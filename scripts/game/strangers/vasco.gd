@@ -6,13 +6,15 @@ const CAR := "garrigue"
 const PAINT := "#c4a24a"
 const COUSIN := "#7f9a8a"
 const LIMIT := 52.0
-const SLIDE := 1.1
+## Secondes de glissade à réunir : deux bons dérapages au frein à main (une demi-seconde chacun), ou un très long.
+const SLIDE := 0.85
 const TOP_KMH := 72
 ## Sa vieille Garrigue, préparée par ses soins.
 const TUNE := {"engine": 3, "brakes": 2, "tyres": 1}
 
 const TALK := {
 	"slide": "Première chose. Fais-la glisser. Une vraie, longue, sans avoir peur.",
+	"more": "Pas mal ! Encore une comme ça, et j'y crois.",
 	"slid": "Ah ! Voilà ! L'arrière qui passe devant !",
 	"fast": "Maintenant, tout droit, à fond. Soixante-douze au compteur ! Dans celle-là, ça compte triple.",
 	"flew": "Soixante-douze ! J'ai vu ma grand-mère !",
@@ -150,7 +152,10 @@ func update(delta: float) -> void:
 	match phase:
 		"slide":
 			var on: bool = car.sim != null and absf(car.sim.drift) > 0.24 and car.sim.vel.length() > 6.0
-			_slide = _slide + delta if on else maxf(0.0, _slide - delta * 0.6)
+			_slide = _slide + delta if on else maxf(0.0, _slide - delta * 0.03)
+			if not on and _slide > 0.3 and not has_meta("half"):
+				set_meta("half", true)
+				car.say("— " + String(TALK.more), 2.8)
 			if _slide > SLIDE:
 				car.say("— " + String(TALK.slid), 3.0)
 				g.sound.play("race_gate", -6.0)

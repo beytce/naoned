@@ -4223,6 +4223,7 @@ func _process(delta: float) -> void:
 	camera.follow(eye, vel, mode, maxf(car.impact if car else 0.0, _shake), delta, eye_h)
 	_decor.update_cutaway(eye, eye_h, vel, camera.position, mode, delta)
 	_lanterns.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.lit, _decor.near_lamps(), delta)
+	effects.dark = _sky.lit
 	_dust.update(Vector3(camera.focus.x, eye_h, camera.focus.y), _sky.moment, 1.0 - weather.clouds, _interior == null and _quality > 0)
 	_focus_lens()
 	_count_fps(delta)

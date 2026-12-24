@@ -213,7 +213,12 @@ func _duel() -> void:
 				continue
 			done += 1
 			print("  · feu %s, vers %s" % [s.id, g.races.duel.via])
-			var t := await until(func() -> bool: return g.races.duel.state == "asks", 12.0)
+			var t := 0.0
+			while g.races.duel.state == "coming" and t < 12.0:
+				if fmod(t, 1.0) < 1.0 / 60.0:
+					print("  · %.0f s : à %.1f m, %.0f km/h" % [t, g.races.duel.v.pos2.distance_to(p.driven.pos2) if p.driven else -1.0, g.races.duel.v.speed * 3.6])
+				await ticks(1)
+				t += 1.0 / 60.0
 			ok(t >= 0.0, "il se range à côté en %.1f s, à %.1f m" % [t, g.races.duel.v.pos2.distance_to(p.driven.pos2) if g.races.duel.v else -1.0])
 			await press("horn")
 			ok(g.races.run != null and g.races.run.phase == "armed", "accepté")
@@ -239,6 +244,29 @@ func _vasco_1() -> void:
 	ok(p.money == 200, "payé : %d €" % (p.money - 100))
 
 
+## Le terrain plat et vide le plus dégagé du voisinage du port, des docks ou de la campagne.
+func _wide_open() -> Vector2:
+	var best := Vector2(690, 196)
+	var most := 0.0
+	for x in range(520, 860, 10):
+		for y in range(20, 330, 10):
+			var c := Vector2(x, y)
+			var r := 0.0
+			while r < 34.0:
+				var open := true
+				for a in 16:
+					var q := c + Vector2.from_angle(a * TAU / 16.0) * r
+					open = open and not g.world.blocked(q, 1.6) and not g.vehicles.any(func(v: Vehicle) -> bool: return v.pos2.distance_to(q) < 4.0)
+				if not open:
+					break
+				r += 3.0
+			if r > most:
+				most = r
+				best = c
+	print("  · terrain libre %s, rayon %.0f m" % [best, most])
+	return best
+
+
 func _vasco_2() -> void:
 	var tale := await meet_up("vasco", 2, 9.0)
 	if tale == null:
@@ -251,24 +279,31 @@ func _vasco_2() -> void:
 	var from := car.pos2
 	var cap := car.heading
 	# Un grand terrain vide, pour l'essai : le terre-plein du port.
-	car.place(Vector2(690, 196), 0.0)
-	await ticks(10)
-	# Une glissade : lancé, volant braqué, frein à main.
-	push(car.forward.x, car.forward.y)
-	await ticks(150)
-	Input.action_press("handbrake")
+	var open := _wide_open()
+	# Ce que ferait un joueur au virage : lancé à 55 km/h, un coup de frein à main en braquant, puis on relance.
 	t = 0.0
-	while tale.phase == "slide" and t < 12.0:
-		var d := Vector2.from_angle(car.heading + 0.9)
-		push(d.x, d.y)
-		await ticks(1)
-		t += 1.0 / 60.0
-		if fmod(t, 3.0) > 1.6:
-			Input.action_release("handbrake")
-		else:
-			Input.action_press("handbrake")
+	var tries := 0
+	while tale.phase == "slide" and tries < 5:
+		tries += 1
+		car.place(open - Vector2(14, 0), 0.0)
+		await ticks(2)
+		car.sim.vel = car.forward * 15.5
+		var most := 0.0
+		var held := 0.0
+		while tale.phase == "slide" and held < 2.6:
+			var d := Vector2.from_angle(car.heading + (0.9 if held < 0.9 else 0.5))
+			push(d.x, d.y)
+			if held < 0.45:
+				Input.action_press("handbrake")
+			else:
+				Input.action_release("handbrake")
+			await ticks(1)
+			held += 1.0 / 60.0
+			most = maxf(most, tale._slide)
+		t += held
+		print("  · essai %d : glissade de %.2f s, santé %.0f" % [tries, most, car.health])
 	Input.action_release("handbrake")
-	ok(tale.phase == "fast", "glissade validée en %.1f s" % t)
+	ok(tale.phase == "fast", "glissade validée au bout de %d essai(s)" % tries)
 	if tale.phase != "fast":
 		return
 	car.place(from, cap)

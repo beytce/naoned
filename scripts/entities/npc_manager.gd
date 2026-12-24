@@ -374,6 +374,22 @@ func _leave_seat(n: Npc) -> void:
 
 
 ## Un passant libre pour faire une pause (ni agent, ni gang, ni conducteur descendu, ni personnage).
+## Une scène se joue là (imprévu, inconnu qui parle) : les passants font demi-tour au lieu de la traverser.
+var stage := Vector2.INF
+const STAGE_ROOM := 3.4
+
+
+func _give_room(n: Npc) -> void:
+	var off := n.pos2 - stage
+	if off.length_squared() > STAGE_ROOM * STAGE_ROOM or not world.nodes.has(n.target) or not world.nodes.has(n.prev):
+		return
+	var way: Vector2 = world.nodes[n.target].pos - n.pos2
+	if way.dot(off) < 0.0 and way.length() > 0.5:
+		var back := n.prev
+		n.prev = n.target
+		n.target = back
+
+
 func _idler(n: Npc) -> bool:
 	return not n.police and not n.extra and not n.has_meta("gang") and not n.has_meta("talk_lines") and n.alive and not n.has_meta("heist_guard")
 
@@ -1142,6 +1158,8 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 				n.target = back.id
 				n.prev = ""
 		Npc.State.WALK:
+			if stage != Vector2.INF and _idler(n):
+				_give_room(n)
 			var t: Dictionary = world.nodes.get(n.target, {})
 			if not t.is_empty() and n.pos2.distance_to(t.pos) < 0.4:
 				var options: Array = t.links.filter(func(l): return l != n.prev)

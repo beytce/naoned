@@ -128,6 +128,7 @@ func _run(delta: float) -> void:
 	s.people.assign(s.people.filter(func(n) -> bool: return is_instance_valid(n)))
 	for n in s.people:
 		s.hold(n)
+	g.npcs.stage = s.mark() if s.phase != "over" else Vector2.INF
 	if s.phase == "over":
 		s.after(delta)
 	else:
@@ -156,6 +157,7 @@ func stop() -> void:
 	scene = null
 	if s == null:
 		return
+	g.npcs.stage = Vector2.INF
 	s.gone()
 	for n in s.people.duplicate():
 		if is_instance_valid(n):

@@ -14,6 +14,10 @@ static var _flash_mesh: ArrayMesh
 static var _shaded := {}
 
 
+## La nuit (0 à 1) : la lueur d'un coup de poing ne doit pas éclairer la rue comme une explosion.
+var dark := 0.0
+
+
 func _init() -> void:
 	name = "Effets"
 
@@ -215,7 +219,7 @@ func star(p: Vector2, ground := 0.0) -> void:
 	glow.shadow_enabled = false
 	glow.position = Vector3(p.x, ground + 1.0, p.y)
 	add_child(glow)
-	_live.append({"node": glow, "life": 0.1, "max": 0.1, "grow": 0.0, "light": 2.6})
+	_live.append({"node": glow, "life": 0.1, "max": 0.1, "grow": 0.0, "light": lerpf(2.6, 0.5, dark)})
 
 
 ## Réussite (argent gagné, mission finie) : quelques paillettes crème qui montent et s'éteignent.

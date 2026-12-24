@@ -18,7 +18,9 @@ static func find(g: Node, def: Dictionary, rng: RandomNumberGenerator) -> Dictio
 		var way: float = ((c.at as Vector2) - me).normalized().dot(ahead)
 		if g.player.vehicle and way < 0.35:
 			continue
-		list.append([rng.randf() * 0.8 - way + d / 120.0, c])
+		# Trottoir au sud de la rue : la maison juste derrière cacherait un peu les gens (la caméra regarde du sud).
+		var hidden := 0.7 if c.has("right") and (c.right as Vector2).y > 0.35 else 0.0
+		list.append([rng.randf() * 0.8 - way + d / 120.0 + hidden, c])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for e: Array in list.slice(0, 6):
 		if _fine(g, def, e[1]):

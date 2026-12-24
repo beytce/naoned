@@ -18,6 +18,9 @@ var _pilot: RoutePilot
 var _stop := []
 var _seen := ""
 var _wait := 60.0
+## Il s'arrête d'abord à cette distance derrière le joueur (m), puis il se range à côté.
+const BEHIND := 11.0
+var _swung := false
 var via: Array = []
 
 
@@ -82,10 +85,13 @@ func physics(delta: float) -> void:
 			if _lost():
 				return
 			v.ai_controls = _pilot.think(delta, v, RoutePilot.around(v, g.vehicles, [], p))
-			if t > 9.0 and v.pos2.distance_to(p.driven.pos2) > 7.0:
+			# Il attend derrière que la voie d'en face soit libre, puis il se déporte.
+			if not _swung and v.pos2.distance_to(p.driven.pos2) < BEHIND + 5.0 and _side_free():
+				_swing()
+			if t > 12.0 and v.pos2.distance_to(p.driven.pos2) > 7.0 or not _swung and green():
 				stop()
 				return
-			if absf(v.speed) < 0.5 and (_pilot.arrived or v.pos2.distance_to(p.driven.pos2) < 5.5) or t > 9.0:
+			if _swung and absf(v.speed) < 0.5 and (_pilot.arrived or v.pos2.distance_to(p.driven.pos2) < 5.5) or t > 12.0:
 				_go("asks")
 				v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true}
 				v.say(ASK[g.streets.rng.randi() % ASK.size()], 4.0)
@@ -100,6 +106,30 @@ func physics(delta: float) -> void:
 			elif green() or t > 12.0:
 				v.say("Dégonflé !", 2.4)
 				stop()
+
+
+## Personne sur la voie d'en face, à côté du joueur et un peu plus loin.
+func _side_free() -> bool:
+	var car := p.driven
+	var from := car.pos2 + car.forward.orthogonal() * 3.1 - car.forward * 9.0
+	for o: Vehicle in g.vehicles:
+		if o != car and o != v and Geometry2D.get_closest_point_to_segment(o.pos2, from, from + car.forward * 30.0).distance_to(o.pos2) < 3.2:
+			return false
+	return true
+
+
+func _swing() -> void:
+	_swung = true
+	var car := p.driven
+	var to := car.pos2 + car.forward.orthogonal() * 3.1 + car.forward * 0.4
+	var line := []
+	var reach := v.pos2.distance_to(to)
+	for i in 9:
+		var u := i / 8.0
+		var along := v.pos2 + v.forward * reach * u
+		line.append(along.lerp(to - car.forward * reach * (1.0 - u), smoothstep(0.0, 0.8, u)))
+	_pilot.set_path(line)
+	_pilot.cruise = 6.0
 
 
 ## Le joueur est parti, ou la voiture n'en est plus une.
@@ -134,17 +164,16 @@ func challenge(l: Array) -> bool:
 	via = _run_from(net, node, int(near.street))
 	if via.is_empty():
 		return false
-	# À gauche de lui, dans le sens de sa marche.
-	var left := car.forward.orthogonal()
+	# Il vient derrière lui, sur sa file ; il se déportera à gauche le moment venu.
+	_swung = false
 	var far := minf(room - 2.0, 62.0)
 	var line := []
-	for i in range(int(far / 2.0), -1, -1):
+	for i in range(int(far / 2.0), int(BEHIND / 2.0) - 1, -1):
 		var s: float = float(near.s) - i * 2.0 * (1.0 if forth else -1.0)
 		var q := net.point_at(near.street, s)
 		var d := net.dir_at(near.street, s) * (1.0 if forth else -1.0)
-		line.append(q + d.orthogonal() * 1.9)
-	line[-1] = car.pos2 + left * 3.1
-	if line.size() < 8 or ViewFrame.shows(line[0]) or g.vehicles.any(func(o: Vehicle) -> bool: return o != car and o.pos2.distance_to(line[-1]) < 5.0):
+		line.append(q - d.orthogonal() * 1.7)
+	if line.size() < 8 or ViewFrame.shows(line[0]) or g.vehicles.any(func(o: Vehicle) -> bool: return o != car and line.any(func(q: Vector2) -> bool: return o.pos2.distance_to(q) < 2.6)):
 		return false
 	who = WHO[g.streets.rng.randi() % WHO.size()]
 	var spec: Dictionary = DATA.RIVALS[who]
