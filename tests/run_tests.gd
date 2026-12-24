@@ -6003,3 +6003,18 @@ func _test_places() -> void:
 	var wrong := BeatGame.new(dice, 8.0)
 	var first: Dictionary = wrong.notes[0]
 	check(wrong.step("up" if first.move != "up" else "down", first.beat) == "bad" and wrong.combo == 0, "danse : le mauvais pas casse la série")
+
+	# Le Relais du Soleil : des places bien devant leur pompe, un chemin d'arrivée et de départ libre, des prix justes.
+	const F := preload("res://data/fuel.gd")
+	for s: Array in F.SLOTS:
+		var pump: Array = F.PUMPS[s[2]]
+		check(absf(s[0] - pump[0]) < 1.6 and signf(s[1] - pump[1]) == float(pump[2]) and absf(s[1] - pump[1]) > 2.4 and absf(s[1] - pump[1]) < 4.0, "station : la place est devant sa pompe (%s)" % str(s))
+	var relief := ZoneWorld.new(ZONE)
+	var level := relief.relief_at(Vector2(F.HEART[0], F.HEART[1]))
+	for q: Array in F.WAY_NORTH.slice(3) + F.SLOTS + [F.POST, F.AIR.spot, [F.WASH.x, F.WASH.spot]] + F.WAY_OUT.slice(0, 1):
+		var at := Vector2(q[0], q[1])
+		check(not relief.blocked(at, 0.9), "station : rien ne barre la piste en %s" % str(at))
+		check(absf(relief.relief_at(at) - level) < 0.25, "station : la piste est plate en %s" % str(at))
+	check(relief.surface_at(Vector2(F.POST[0], F.POST[1])) == "asphalt", "station : on roule sur du bitume")
+	check(F.PRICES.fuel >= 15 and F.PRICES.fuel <= 40 and F.SUPER.accel < 1.3 and F.MEND_TO < 100.0, "station : un petit plus, pas une triche")
+	relief.free()

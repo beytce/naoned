@@ -35,6 +35,8 @@ def sweep(pts, radii, seg=10, col=None):
 	"""Un tuyau continu et lisse le long de points, aux bouts arrondis."""
 	bm = bmesh.new()
 	pts = [Vector(p) for p in pts]
+	# Autant de rayons que de points (étirés s'il en manque).
+	radii = [radii[round(i * (len(radii) - 1) / max(1, len(pts) - 1))] for i in range(len(pts))]
 	side = Vector((1, 0, 0))
 	rings = []
 	for i, p in enumerate(pts):

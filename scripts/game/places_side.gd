@@ -7,6 +7,7 @@ var g: Node
 var p: Player
 var palace: Palace
 var club: Nightclub
+var fuel: FuelStop
 var list: Array = []
 var _hooked := false
 
@@ -16,7 +17,8 @@ func _init(game: Node) -> void:
 	p = game.player
 	palace = Palace.new(self)
 	club = Nightclub.new(self)
-	list = [palace, club]
+	fuel = FuelStop.new(self)
+	list = [palace, club, fuel]
 
 
 func mesh(model: String, paint := {}) -> Mesh:
@@ -98,6 +100,15 @@ func sights() -> Array:
 	for x: GrandPlace in list:
 		out.append_array(x.sights())
 	return out
+
+
+## Une balle passe, une explosion souffle : les pompes de la station n'aiment ni l'une ni l'autre.
+func strike(traces: Array) -> void:
+	fuel.bullets(traces)
+
+
+func blast(at: Vector2, radius: float, by_player: bool) -> void:
+	fuel.blast(at, radius, by_player)
 
 
 func reset() -> void:

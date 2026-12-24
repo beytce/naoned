@@ -1070,6 +1070,9 @@ func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
 func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
 	if n.state == Npc.State.KNOCKED or n.state == Npc.State.FIGHT or car == null:
 		return
+	# Pompiers, ambulanciers, pompiste : ils travaillent au bord de la route, une voiture qui passe ne les affole pas.
+	if n.has_meta("roadside") and not world.is_sidewalk(car.pos2) and not horn:
+		return
 	# Un docker ne s'affole pas pour un chariot élévateur.
 	if n.has_meta("worker") and car.style == "chariot":
 		return

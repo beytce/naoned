@@ -157,7 +157,7 @@ const LANE := Color("#dcc395")
 const SEA := Color("#3d7f8e")
 const CROP_COLORS := {"crop_vine": Color("#9da358"), "crop_lavender": Color("#9a86c4"), "crop_wheat": Color("#dcbb62"), "crop_sunflower": Color("#e3c04a"),
 	"crop_plough": Color("#a67f5a"), "crop_stubble": Color("#dfca8c"), "crop_meadow": Color("#98b765"), "crop_olive": Color("#a9b07c"),
-	"crop_fruit": Color("#96b468"), "crop_salad": Color("#8fae62"), "crop_veg": Color("#8aa65e"), "farmyard": Color("#d9c9a6"), "gravel": Color("#e2d6ba")}
+	"crop_fruit": Color("#96b468"), "crop_salad": Color("#8fae62"), "crop_veg": Color("#8aa65e"), "farmyard": Color("#d9c9a6"), "forecourt": Color("#cfc6b8"), "gravel": Color("#e2d6ba")}
 
 
 func _box(key: Variant, pts: PackedVector2Array) -> Rect2:

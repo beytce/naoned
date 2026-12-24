@@ -1057,7 +1057,8 @@ void fragment() {
 	SPECULAR = 0.5;
 	// Liseré clair sur les bords (effet figurine), lumières du soir.
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = warm * night * (detailed ? 0.0 : glowf) * 1.2 + c * rim * 0.12;
+	// (Graviers et terre : UV.y y porte une distance, pas une lueur.)
+	EMISSION = warm * night * (detailed || p == 25 || p == 26 ? 0.0 : glowf) * 1.2 + c * rim * 0.12;
 	// Reflet du ciel dans les flaques et sur le sol mouillé (sans réflexion réelle : un voile du ciel).
 	if (wetness > 0.001 && up > 0.5 && p != 17 && p != 22 && p != 23) {
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);

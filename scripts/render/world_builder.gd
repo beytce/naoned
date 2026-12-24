@@ -2243,6 +2243,16 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	if d.get("facade", "") == "club":
 		_club_front(fk, d, wall_color, slab, length)
 		return
+	if d.get("facade", "") == "relais":
+		# Le Relais du Soleil : un toit-terrasse bordé de bleu canard ; la façade et ses lampes sont posées par _neon.
+		var mid := Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0)
+		fk.box(mid.x, d.height - 0.05, mid.y, d.w + 0.2, 0.2, d.h + 0.2, Color("#e9d6ae"), 0.05)
+		for sz: float in [-1.0, 1.0]:
+			fk.box(mid.x, d.height + 0.1, mid.y + sz * (d.h / 2.0 + 0.02), d.w + 0.3, 0.3, 0.26, Color("#2f9aa0"), 0.05)
+		for sx: float in [-1.0, 1.0]:
+			fk.box(mid.x + sx * (d.w / 2.0 + 0.02), d.height + 0.1, mid.y, 0.26, 0.3, d.h + 0.3, Color("#2f9aa0"), 0.05)
+		PlantKit.place(fk, "ac_0", Vector3(mid.x + 3.6, d.height + 0.1, mid.y - 1.4), 0.0, Vector3.ONE * 1.6)
+		return
 	if d.get("facade", "") == "service":
 		_service_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
@@ -2356,6 +2366,8 @@ func _neon(fade: Node3D, d: Dictionary) -> void:
 	if d.facade == "club":
 		PlantKit.place(nk, "pl_front_0", Vector3(door.x, CURB, door.y), 0.0)
 		PlantKit.place(nk, "pl_octopus_0", Vector3(d.x + d.w / 2.0, d.height + 0.1, d.y + d.h / 2.0 + 0.6), 0.0)
+	elif d.facade == "relais":
+		PlantKit.place(nk, "fs_front_0", Vector3(door.x, CURB, door.y), 0.0, Vector3.ONE, 1.0, {}, true)
 	else:
 		PlantKit.place(nk, "gh_porch_0", Vector3(door.x, CURB, door.y), 0.0, Vector3.ONE, 1.0, {}, true)
 	var m := MeshInstance3D.new()
@@ -2642,7 +2654,7 @@ func _interior(it: Dictionary) -> Dictionary:
 		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
-	if d.get("facade", "") in ["club", "porch"]:
+	if d.get("facade", "") in ["club", "porch", "relais"]:
 		_neon(fade, d)
 	if d.get("shell", false):
 		_shell_walls(it, fade, fade_mat.call(wall_color))

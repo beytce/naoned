@@ -4,6 +4,8 @@ extends RescueUnit
 ## baisse et fume. Ensuite ils remballent : le tuyau se rembobine pendant qu'ils reviennent.
 
 var car: Vehicle
+## Ou une pompe en feu (FuelStop.Blaze : blaze de 1 à 0).
+var pump: Object
 ## Le tuyau posé par terre : par où l'homme est passé, depuis le dévidoir.
 var _trail := PackedVector2Array()
 var _hose: HoseLine
@@ -47,14 +49,14 @@ func arrived() -> void:
 
 func _spot() -> Vector2:
 	# À bonne distance du feu, du côté du camion, sans mur entre eux et lui, et de préférence au sud (on voit le feu).
-	if _post != Vector2.INF and g.world.clear_path(_post, target, 0.1):
+	if _post != Vector2.INF and g.world.clear_path(_post, _edge(_post), 0.1):
 		return _post
 	var best := v.pos2
 	var top := -INF
 	for i in 16:
 		var out := Vector2.from_angle(TAU * i / 16.0)
 		var q := target + out * R.SPRAY_FROM
-		if g.world.blocked(q, 0.45) or not g.world.clear_path(q, target, 0.1):
+		if g.world.blocked(q, 0.45) or not g.world.clear_path(q, _edge(q), 0.1):
 			continue
 		var score := -q.distance_to(_reel()) * 0.4 + absf(out.x) * 1.5 - (3.0 if out.y < -0.6 else 0.0)
 		if q.distance_to(v.pos2) < float(v.spec.length) / 2.0 + 0.6:
@@ -64,6 +66,11 @@ func _spot() -> Vector2:
 			best = q
 	_post = best
 	return best
+
+
+## Jusqu'où le jet doit passer librement : une pompe est elle-même un obstacle, une voiture non.
+func _edge(from: Vector2) -> Vector2:
+	return target if pump == null else target + (from - target).normalized() * 1.1
 
 
 func work(delta: float) -> void:
@@ -173,13 +180,17 @@ func _to_valve(b: Npc, delta: float, back := false) -> void:
 
 
 func _cold() -> bool:
+	if pump:
+		return pump.blaze <= 0.0
 	return car == null or not is_instance_valid(car) or (not car.burning and car.blaze <= 0.0)
 
 
 func _douse(delta: float) -> void:
-	if car == null or not is_instance_valid(car):
+	if pump:
+		pump.blaze = maxf(0.0, pump.blaze - delta / R.DOUSE)
+	elif car == null or not is_instance_valid(car):
 		return
-	if car.burning:
+	elif car.burning:
 		# Pris à temps : elle n'explosera pas.
 		car.fire = maxf(-1.0, car.fire - delta * 3.0)
 		if car.fire <= 0.0:

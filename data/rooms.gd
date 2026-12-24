@@ -97,6 +97,7 @@ const PLACES := {
 	"nougat": {"theme": "grocery"},
 	"sablee": {"theme": "grocery", "wains": "#a8603a", "paint": "#a8603a", "tiles": ["#dccba6", "#4a6a6e"]},
 	"berlingot": {"theme": "grocery", "wains": "#7a3b45", "paint": "#7a3b45", "floor": "tomette", "tiles": ["#b8684a"]},
+	"relais": {"theme": "grocery", "wall": "#f0dcb4", "wains": "#2f9aa0", "paint": "#e8574a", "rail": "#fff1d6", "tiles": ["#f0e4cc", "#e8574a"]},
 	"poivre": {"theme": "guns"},
 	"commissariat": {"theme": "police"},
 	"bobine": {"theme": "clothes"},

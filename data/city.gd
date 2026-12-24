@@ -35,7 +35,7 @@ const LANDMARK_HEIGHT := 1.3
 const OLD_SIDEWALK := 1.8
 
 ## Listes mises bout à bout d'un quartier à l'autre.
-const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences", "fields", "limits"]
+const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interiors", "props", "vehicles", "walk_links", "gangs", "rentals", "streets", "landuse", "reserve", "fences", "fields", "limits", "open"]
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")

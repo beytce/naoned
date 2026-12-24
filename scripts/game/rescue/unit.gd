@@ -190,6 +190,7 @@ func _climb_down() -> void:
 		n.walk_speed = 2.4
 		n.set_meta("rescue", true)
 		people.append(n)
+		n.set_meta("roadside", true)
 		crew.append({"npc": n, "seat": i, "move": m})
 	go("out")
 	say(crew[0].npc, line_of(kind + "_out"), 2.6, false)

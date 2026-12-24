@@ -115,7 +115,10 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 				var o := Vector2((k - 1) * 1.45, 0).rotated(-ry)
 				PlantKit.place(kit, "recycling_0", at + Vector3(o.x, 0, o.y), ry, Vector3.ONE, 1.0, {"paint": Color(["#3f8f57", "#e2b93a", "#3f6fa0"][k])})
 		"piece":
-			# Objet d'une scène composée (data/compositions.gd).
+			# Objet d'une scène composée (data/compositions.gd) ; sans modèle : on s'y cogne, c'est tout (ce qui bouge est
+			# dessiné ailleurs).
+			if String(p.model) == "":
+				return true
 			var tones := paint
 			if p.has("flower"):
 				tones["flower"] = Color(String(p.flower))

@@ -111,12 +111,12 @@ func _rural(p: Vector2, margin := 0.0) -> bool:
 ## Cours de ferme aux bords adoucis (dessinées à gros traits dans les données) ; rien n'y pousse tout seul.
 func _round_yards() -> void:
 	for l: Dictionary in zone.landuse:
-		if not l.kind in ["farmyard", "gravel", "plaza"]:
+		if not l.kind in ["farmyard", "gravel", "plaza", "forecourt"]:
 			continue
 		var poly := _points(l.poly)
 		if not _rural(poly[0]) and not _rural(poly[poly.size() / 2]):
 			continue
-		if l.kind != "plaza":
+		if not l.kind in ["plaza", "forecourt"]:
 			for k in 2:
 				var smooth := PackedVector2Array()
 				for i in poly.size():
@@ -345,6 +345,9 @@ func _weighted(list: Array) -> String:
 func _grow(kind: String, p: Vector2, size: float, room := -1.0, wild := true, clear := 1.7) -> bool:
 	if not _rural(p, 0.8) or terrain.height(p) < 0.25:
 		return false
+	for o: Array in zone.get("open", []):
+		if Rect2(o[0], o[1], o[2], o[3]).has_point(p):
+			return false
 	if net.clearance(p) < clear or gen._inside_taken(p):
 		return false
 	var need: float = (ROOM[kind] * size) if room < 0.0 else room

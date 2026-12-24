@@ -135,6 +135,7 @@ const PLACES := {
 	"coquillage": {"wall": "#f0d8b8", "color": "#2f7f8c", "emblem": "coin"},
 	"cigale": {"wall": "#e6c48c", "color": "#5e2b38", "emblem": "glass"},
 	"berlingot": {"wall": "#ecd6a8", "color": "#4f7a3c", "emblem": "basket"},
+	"relais": {"wall": "#f0dcb4", "color": "#e8574a", "emblem": ""},
 	"mairie": {"wall": "#ecdcbc", "color": "#28395e", "emblem": "shield"},
 	"laverie": {"wall": "#a9c4bf", "color": "#2f6480", "emblem": "bubbles"},
 	"concession": {"wall": "#f3e0ba", "color": "#c5443a", "emblem": "key"},

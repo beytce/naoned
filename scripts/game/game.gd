@@ -1436,6 +1436,8 @@ func _attack() -> void:
 	strangers.strike(player.pos2, player.facing)
 	rescue.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [], id)
 	coups.strike(player.pos2, res.traces if w.kind == "gun" else [])
+	if w.kind == "gun":
+		places.strike(res.traces)
 	if w.kind != "melee":
 		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 			_heist_event(e)
@@ -1716,6 +1718,7 @@ func _driveby_input() -> void:
 		street.shot(t[0], t[1])
 	rescue.strike(from, aim, res.traces, id)
 	coups.strike(from, res.traces)
+	places.strike(res.traces)
 	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
 	police.crime("gunfire", car.pos2)
 	for h in res.hits:
@@ -1982,8 +1985,11 @@ func _vehicle_damage() -> void:
 
 ## Une voiture explose : boule de feu, souffle qui blesse, renverse et abîme tout autour.
 func _explode(v: Vehicle) -> void:
-	var at := v.pos2
-	var by_player := v.blame > 0.0 or v == player.driven
+	blow_up(v.pos2, v.blame > 0.0 or v == player.driven, v)
+
+
+## Le souffle d'une explosion : une voiture (v), ou une pompe de la station.
+func blow_up(at: Vector2, by_player: bool, v: Vehicle = null) -> void:
 	var radius: float = RULES.EXPLOSION_RADIUS
 	effects.explosion(at, _ground_at(at))
 	sound.play("boom", 0.0)
@@ -1994,8 +2000,9 @@ func _explode(v: Vehicle) -> void:
 		_impact(0.1, 1.0)
 	props.blast(at, radius * 1.4, 9.0)
 	street.blast(at, radius * 1.4, 9.0)
-	v.speed = 0.0
-	if player.vehicle == v:
+	if v:
+		v.speed = 0.0
+	if v and player.vehicle == v:
 		_exit_vehicle()
 		player.hurt(999.0)
 	var d := player.pos2.distance_to(at)
@@ -2021,6 +2028,7 @@ func _explode(v: Vehicle) -> void:
 			o.blast(at, 1.0 - dv / (radius * 1.3))
 			if by_player:
 				o.blame = 30.0
+	places.blast(at, radius, by_player)
 	birds.scare(at, 80.0)
 	npcs.alarm(at, 45.0, NpcManager.LINES.gunfire)
 	if by_player:

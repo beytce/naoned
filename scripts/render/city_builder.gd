@@ -110,7 +110,7 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 ## Ordre de priorité des surfaces (la première servie gagne).
 const LAYERS := ["road", "verge", "track", "shoulder", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
 	"tiles", "gravel", "veg", "concrete", "tarmac", "lawn",
-	"farmyard", "burnt", "crop_vine", "crop_lavender", "crop_wheat", "crop_sunflower", "crop_plough", "crop_stubble", "crop_meadow", "crop_olive",
+	"forecourt", "farmyard", "burnt", "crop_vine", "crop_lavender", "crop_wheat", "crop_sunflower", "crop_plough", "crop_stubble", "crop_meadow", "crop_olive",
 	"crop_fruit", "crop_salad", "crop_veg"]
 ## Largeur de la bordure de granit le long des chaussées.
 const CURBSTONE := 0.28
@@ -443,6 +443,7 @@ func _layer_look(sh: Dictionary) -> Array:
 		"track": return [Color("#cfae7c"), P.gravel, 1.0]
 		"verge": return [Color("#4a9c50"), P.grass, 1.0]
 		"farmyard": return [Color("#d9c198"), P.gravel, 1.0]
+		"forecourt": return [Color("#b9a99a"), P.yard, 1.0]
 		"burnt": return [Color("#a5895c"), P.soil, 1.0]
 		"crop_vine": return [Color("#bd9564"), P.soil, 1.0]
 		"crop_lavender": return [Color("#c2a47a"), P.soil, 1.0]

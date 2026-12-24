@@ -180,15 +180,21 @@ func _init(def: Dictionary) -> void:
 	set_tune(def.get("tune", {}))
 
 
+## Un plein de Super Soleil (data/fuel.gd) : {speed, accel} tant qu'il en reste.
+var juice := {}
+
+
 ## Pose la préparation : la fiche du modèle est recopiée, jamais modifiée.
 func set_tune(parts: Dictionary) -> void:
 	tune = parts
 	var t: Dictionary = preload("res://data/garage.gd").TUNING
 	spec = VEHICLES.spec(style)
 	armor = 1.0
-	if parts.is_empty():
+	if parts.is_empty() and juice.is_empty():
 		return
 	spec = spec.duplicate()
+	spec.max_speed = float(spec.max_speed) * float(juice.get("speed", 1.0))
+	spec.accel = float(spec.accel) * float(juice.get("accel", 1.0))
 	var engine := int(parts.get("engine", 0))
 	spec.max_speed = float(spec.max_speed) * (1.0 + float(t.engine.speed) * engine)
 	spec.accel = float(spec.accel) * (1.0 + float(t.engine.accel) * engine)

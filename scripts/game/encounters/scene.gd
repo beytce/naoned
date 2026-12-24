@@ -169,7 +169,7 @@ func travel(n: Npc, to: Vector2, speed: float, delta: float, close := 1.2) -> bo
 		w = {"to": to, "path": way(n.pos2, to)}
 		_ways[n] = w
 	var path: Array = w.path
-	if n.pos2.distance_to(to) < 9.0 and g.world.clear_path(n.pos2, to, 0.35):
+	if n.pos2.distance_to(to) < 24.0 and g.world.clear_path(n.pos2, to, 0.35):
 		path.clear()
 	while not path.is_empty() and (n.pos2.distance_to(path[0]) < 1.0 or path.size() > 1 and g.world.clear_path(n.pos2, path[1], 0.4) and n.pos2.distance_to(path[1]) < 8.0):
 		path.pop_front()

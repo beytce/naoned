@@ -723,6 +723,11 @@ static func _cracked_mat() -> ShaderMaterial:
 
 
 ## Fumée sous le capot : quelques boules grises qui montent et s'effacent.
+## Hauteur du toit (m), pour ce qui se pose dessus (mousse du lavage).
+func roof_height() -> float:
+	return maxf(1.0, float(_rig.get("roof", 1.3))) * scale.y
+
+
 static func _make_smoke() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.emitting = false

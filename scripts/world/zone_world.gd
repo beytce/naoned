@@ -757,6 +757,7 @@ func surface_at(p: Vector2) -> String:
 				"sand": return "sand"
 				"grass", "yard", "burnt": return "grass"
 				"farmyard", "gravel": return "dirt"
+				"forecourt": return "asphalt"
 	for g in zone.ground:
 		if Rect2(g.x, g.y, g.w, g.h).has_point(p):
 			match String(g.kind):

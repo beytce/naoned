@@ -190,7 +190,12 @@ func start(kind: String, what: Object, where: Vector2) -> bool:
 	u.rescue = self
 	u.rng.seed = rng.randi()
 	match kind:
-		"fire": (u as FireCrew).car = what
+		"fire":
+			# Une voiture, ou une pompe de la station (FuelStop.Blaze).
+			if what is Vehicle:
+				(u as FireCrew).car = what
+			else:
+				(u as FireCrew).pump = what
 		"medic": (u as MedicCrew).patient = what
 		"tow": (u as TowCrew).wreck = what
 	if not u.send(kind, where):

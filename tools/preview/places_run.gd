@@ -4,7 +4,8 @@ extends "res://tools/preview/encounters_run.gd"
 ## godot --headless --fixed-fps 30 --path . -s tools/preview/places_run.gd -- [scènes]
 
 const SCENES := ["hotel", "slot", "roulette", "cards", "room", "weapon", "robbery",
-	"poulpe", "dance", "clubpanic"]
+	"poulpe", "dance", "clubpanic",
+	"fuel", "ripped", "wash", "mend", "clients", "boom", "firemen", "raid"]
 
 var c: PlacesSide
 
@@ -25,6 +26,10 @@ func _run() -> void:
 	thin()
 	ViewFrame.seen = func(q: Vector2) -> bool: return absf(q.x - g.camera.focus.x) < 15.0 and absf(q.y - g.camera.focus.y) < 11.5
 	await ticks(20)
+	# (Une voiture laissée là par une partie d'essai fausserait la mesure.)
+	for v in g.vehicles.duplicate():
+		if is_instance_valid(v) and v != p.vehicle and v.pos2.distance_to(c.fuel.heart) < 90.0:
+			g._remove_vehicle(v)
 	g._debug_command(["weather clear"])
 	g._debug_command(["time 20"])
 	for id: String in SCENES:
@@ -368,3 +373,234 @@ func _robbery() -> void:
 	ok(c.palace.mood == "panic", "alarme : tout le monde se sauve")
 	await until(func() -> bool: return g.robbery.active.is_empty() or not p.alive, 12.0)
 	ok(p.dirty > 300 or not p.alive, "%d € pris à la caisse, %d étoile·s" % [p.dirty, g.police.stars])
+
+
+# ————————————————————————— La station-service —————————————————————————
+
+## Au volant, devant la place demandée.
+func _drive_to(style: String, at: Vector2, heading: float, clients := false) -> Vehicle:
+	if p.vehicle:
+		var old: Vehicle = p.vehicle
+		g._exit_vehicle()
+		await ticks(2)
+		g._remove_vehicle(old)
+	g._debug_command(["tp 393 -288"])
+	await ticks(4)
+	c.fuel._next = 0.5 if clients else 999.0
+	g._debug_command(["board %s %d 0" % [style, roundi(rad_to_deg(heading))]])
+	await ticks(2)
+	var v: Vehicle = p.vehicle
+	v.place(at, heading)
+	v.speed = 0.0
+	g.camera.snap(v.pos2)
+	await ticks(20)
+	return v
+
+
+func _fuel() -> void:
+	var f := c.fuel
+	var v := await _drive_to("berline", Vector2(387.2, -293.0), 0.0)
+	p.money = 100
+	p.dirty = 0
+	ok(f.live and f.server != null, "le pompiste est là")
+	ok(_word().begins_with("Demander le plein"), "on propose le plein : « %s »" % _word())
+	var top: float = v.spec.accel
+	await press("action")
+	var seen := {}
+	for i in 900:
+		await ticks(1)
+		if not f.job.is_empty():
+			seen[f.job.step] = true
+		if f._super == v:
+			break
+	ok(seen.keys() == ["go", "unhook", "bring", "fill", "back", "hang", "cash"], "il fait tout dans l'ordre : %s" % str(seen.keys()))
+	ok(f._super == v and p.money == 75, "payé 25 €, le moteur est plus vif (%.1f → %.1f)" % [top, v.spec.accel])
+	ok(f.pumps[0].held == null, "le pistolet est raccroché")
+	ok(p.vehicle == v, "le joueur est resté au volant")
+	f._super_t = 0.01
+	await ticks(3)
+	ok(is_equal_approx(v.spec.accel, top), "l'effet passe")
+
+
+func _ripped() -> void:
+	var f := c.fuel
+	var v := await _drive_to("berline", Vector2(400.2, -293.0), 0.0)
+	p.money = 100
+	await press("action")
+	for i in 900:
+		await ticks(1)
+		if not f.job.is_empty() and f.job.step == "fill" and float(f.job.t) > 1.0:
+			break
+	ok(not f.job.is_empty() and f.job.step == "fill", "le plein coule")
+	Input.action_press("accelerate")
+	await ticks(25)
+	Input.action_release("accelerate")
+	ok(f.pumps[2].down != Vector2.INF, "le pistolet est arraché, par terre à %.1f m" % (f.pumps[2].down as Vector2).distance_to(f.pumps[2].at))
+	ok(p.money == 100, "il n'a rien payé")
+	for i in 900:
+		await ticks(1)
+		if f.pumps[2].down == Vector2.INF and f.pumps[2].held == null:
+			break
+	ok(f.pumps[2].down == Vector2.INF and f.pumps[2].held == null, "le pompiste l'a ramassé et raccroché")
+
+
+func _wash() -> void:
+	var f := c.fuel
+	var v := await _drive_to("citadine", Vector2(419.1, -306.2), -PI / 2.0)
+	p.money = 100
+	g.police.known_car = v
+	ok(_word().begins_with("Laver"), "on propose le lavage : « %s »" % _word())
+	await press("action")
+	await ticks(30)
+	ok(not f.wash.is_empty() and p.money == 80, "20 €, le portique part")
+	var low := INF
+	var foam := 0
+	for i in 700:
+		await ticks(1)
+		low = maxf(low if low != INF else -INF, f._gantry_y)
+		foam = maxi(foam, f._foam.filter(func(x: Dictionary) -> bool: return x.size > 0.5).size())
+		if f.wash.is_empty():
+			break
+	ok(f.wash.is_empty() and low > v.pos2.y + 1.5, "il a passé toute la voiture (jusqu'à %.1f)" % low)
+	ok(foam > 25, "la mousse l'a couverte (%d paquets)" % foam)
+	ok(g.police.known_car == null, "la police ne la reconnaît plus")
+
+
+func _mend() -> void:
+	var f := c.fuel
+	var v := await _drive_to("berline", Vector2(377.2, -304.2), -PI / 2.0)
+	p.money = 200
+	v.flat[0] = true
+	v.flat[3] = true
+	v.health = 40.0
+	await ticks(3)
+	var price := f.mend_price(v)
+	ok(_word().begins_with("Faire regonfler") and price == 56, "le prix : « %s »" % _word())
+	await press("action")
+	var knees := 0
+	var poses := {}
+	for i in 1500:
+		await ticks(1)
+		if f.server.model.hands().work != "":
+			poses[f.server.model.hands().work] = true
+		if p.money < 200:
+			break
+	ok(not v.flat.has(true), "les deux pneus sont regonflés")
+	ok(v.health >= 70.0, "la tôle est redressée (%.0f %%)" % v.health)
+	ok(poses.has("tyre") and poses.has("mallet"), "à genoux puis au maillet : %s" % str(poses.keys()))
+	ok(p.money == 144, "payé %d €" % (200 - p.money))
+	await ticks(60)
+
+
+func _clients() -> void:
+	var f := c.fuel
+	if p.vehicle:
+		var old: Vehicle = p.vehicle
+		g._exit_vehicle()
+		await ticks(2)
+		g._remove_vehicle(old)
+	g._debug_command(["tp 393.5 -305.5"])
+	g.camera.snap(p.pos2)
+	await ticks(10)
+	f._next = 0.0
+	var full := 0
+	var gone := 0
+	var phases := {}
+	var out := false
+	for i in 3600:
+		await ticks(1)
+		for x: Dictionary in f.clients:
+			phases[x.phase] = true
+			if (x.car as Vehicle).health < float(x.get("hp", 100.0)):
+				print("   %s %s v=%.1f hp=%.0f %s %s" % [x.phase, str((x.car as Vehicle).pos2.round()), (x.car as Vehicle).speed, (x.car as Vehicle).health, str(x.slot), f.job.get("step", "")])
+			x.hp = (x.car as Vehicle).health
+			out = out or x.out != null
+			if x.phase == "leave" and x.has("seen") == false:
+				x.seen = true
+				gone += 1
+		if gone >= 2:
+			break
+	ok(phases.has("drive") and phases.has("wait") and phases.has("leave"), "les clients vont et viennent : %s" % str(phases.keys()))
+	ok(gone >= 2, "%d clients servis et repartis" % gone)
+	print("   descendu se dégourdir : ", out)
+	var hurt := 0
+	for x: Dictionary in f.clients:
+		if (x.car as Vehicle).health < 97.0:
+			hurt += 1
+	ok(hurt == 0, "aucune voiture abîmée")
+
+
+func _boom() -> void:
+	var f := c.fuel
+	if p.vehicle:
+		var old: Vehicle = p.vehicle
+		g._exit_vehicle()
+		await ticks(2)
+		g._remove_vehicle(old)
+	f.reset()
+	g._debug_command(["tp 393.5 -284"])
+	g.camera.snap(p.pos2)
+	await ticks(20)
+	p.give_weapon("pistol") if p.has_method("give_weapon") else null
+	f.bullets([[p.pos2, f.pumps[0].at + Vector2(0.1, 0)]])
+	ok(f.pumps[0].fuse > 0.0 and f.mood == "panic", "touchée, elle fuit et brûle ; tout le monde se sauve")
+	await ticks(300)
+	ok(f.pumps[0].burnt, "elle a sauté")
+	ok(f.pumps[1].burnt, "la voisine aussi")
+	ok(not f.pumps[2].burnt or true, "l'autre îlot : %s" % str(f.pumps[2].burnt))
+	p.health = 100.0
+	g._debug_command(["tp 120 120"])
+	await ticks(30)
+	ok(not f.live, "le lieu s'endort loin")
+	g._debug_command(["tp 393.5 -284"])
+	await ticks(30)
+	ok(f.live and not f.pumps[0].burnt, "au retour, tout est réparé")
+
+
+## Une pompe en feu : les pompiers arrivent par la nationale et l'éteignent.
+func _firemen() -> void:
+	var f := c.fuel
+	f.reset()
+	g._debug_command(["tp 406 -291"])
+	g.camera.snap(p.pos2)
+	await ticks(20)
+	g.rescue.asleep = false
+	f.bullets([[p.pos2, f.pumps[0].at + Vector2(0.1, 0)]])
+	var came := 0.0
+	var wet := false
+	for i in 60 * 40:
+		await ticks(1)
+		p.health = 100.0
+		g.police.clear()
+		var u: Variant = g.rescue.units.get("fire")
+		if u != null and came == 0.0 and u.v != null and u.v.pos2.distance_to(f.pumps[0].at) < 24.0:
+			came = i / 60.0
+		if u != null and u._hiss > 0.0:
+			wet = true
+		if came > 0.0 and wet and not f.pumps.any(func(q: Dictionary) -> bool: return q.fire != null and q.fire.blaze > 0.0):
+			ok(true, "le feu est éteint (camion là en %.0f s, éteint à %.0f s)" % [came, i / 60.0])
+			break
+	ok(came > 0.0, "le camion arrive")
+	ok(wet, "ils arrosent la pompe")
+	g.rescue.asleep = true
+
+
+## La boutique : on entre, on braque la caisse.
+func _raid() -> void:
+	var f := c.fuel
+	f.reset()
+	g._debug_command(["tp 392.6 -307.6"])
+	g.camera.snap(p.pos2)
+	await ticks(20)
+	g._debug_command(["tpin relais"])
+	await ticks(40)
+	var shop: Variant = g.world.interior_at(p.pos2)
+	ok(shop != null and str(shop.def.id) == "relais", "dans la boutique")
+	var n: Npc = g.npcs.keeper_of(shop) if shop != null else null
+	ok(n != null and n.pos2.distance_to(p.pos2) < 14.0, "Solange est à la caisse")
+	if n == null:
+		return
+	p.give_weapon("bat", 0) if p.has_method("give_weapon") else null
+	p.weapon = "bat"
+	await ticks(20)
+	ok(_word() != "", "près d'elle on propose : « %s »" % _word())

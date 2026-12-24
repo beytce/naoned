@@ -350,6 +350,32 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 				FigureTasks._turn(m.leg_r, -0.1, k)
 				FigureTasks._turn(m.shin_r, -0.35, k)
 				m.body.position.y -= 0.04 * k
+		"refuel":
+			# Une main à la gâchette, dans le réservoir ; l'autre sur la hanche, le poids sur une jambe, il regarde le compteur.
+			a.reach(true, Vector3(0.46, 0.47, 0.13), k, Vector3(-0.5, -0.1, 1.0))
+			a.reach(false, Vector3(0.03, 0.5, -0.25), k, Vector3(-0.7, 0.2, -0.8))
+			m.body.rotation.z -= 0.08 * k
+			m.body.rotation.x += 0.05 * k
+			m.head.rotation.y += lerpf(-0.15, 0.5, smoothstep(0.35, 0.75, sin(time * 0.9))) * k
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, 0.2, k)
+				FigureTasks._turn(m.shin_l, -0.32, k)
+		"tyre":
+			# Un genou à terre devant la roue : l'embout sur la valve, l'autre main sur le pneu.
+			f._squat(1.12 * k)
+			var press := sin(time * 7.0) * 0.012
+			m.body.rotation.z -= 0.22 * k
+			m.head.rotation.z -= 0.16 * k
+			a.reach(true, Vector3(0.45, 0.24 + press, 0.1), k, Vector3(-0.5, 0.2, 1.0))
+			a.reach(false, Vector3(0.42, 0.42, -0.12), k, Vector3(-0.6, 0.2, -1.0))
+		"mallet":
+			# Le maillet se lève, tombe sur la tôle, rebondit ; l'autre main tient l'aile.
+			var beat := fposmod(time / 0.52, 1.0)
+			var up := smoothstep(0.0, 0.45, beat) * (1.0 - smoothstep(0.62, 0.78, beat))
+			m.body.rotation.z -= lerpf(0.42, 0.24, up) * k
+			a.reach(true, Vector3(0.46, 0.46, 0.08).lerp(Vector3(0.22, 0.86, 0.3), up), k, Vector3(-0.6, 0.0, 1.0))
+			a.reach(false, Vector3(0.44, 0.46, -0.2), k, Vector3(-0.5, 0.1, -1.0))
+			m.head.rotation.z -= 0.1 * k
 		"care":
 			# À genoux près du blessé : une main au cou, puis les deux sur la poitrine, le regard qui va et vient.
 			f._squat(1.12 * k)
