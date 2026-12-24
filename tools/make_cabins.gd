@@ -6,7 +6,7 @@ extends SceneTree
 const RIG := VehicleModel.RIG_DATA.RIG
 const VEHICLES := preload("res://data/vehicles.gd")
 ## Cabine plus basse que le reste de la caisse : [son toit, où elle commence en x] (m).
-const CAB := {"pompiers": [2.56, 0.9], "ambulance": [2.24, -9.0], "blinde": [2.25, 0.86]}
+const CAB := {"pompiers": [2.56, 0.9], "ambulance": [2.16, -9.0], "blinde": [2.21, 0.86]}
 
 
 func _initialize() -> void:
