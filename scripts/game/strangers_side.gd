@@ -59,7 +59,8 @@ func physics(delta: float) -> void:
 		_t = 0.4
 		_attend()
 	for id: String in people:
-		_stand(id, people[id], delta)
+		if is_instance_valid(people[id]):
+			_stand(id, people[id], delta)
 	if tale:
 		_run(delta)
 
@@ -75,8 +76,10 @@ func _attend() -> void:
 		var w: Dictionary = DATA.WHO[id]
 		var at := spot(id)
 		var d := at.distance_to(p.pos2)
+		if people.has(id) and not is_instance_valid(people[id]):
+			people.erase(id)
 		var n: Npc = people.get(id)
-		if n != null and (not is_instance_valid(n) or not n.alive):
+		if n != null and not n.alive:
 			people.erase(id)
 			waits[id] = DATA.REST
 			n = null
@@ -239,8 +242,10 @@ func _near() -> String:
 	if p.vehicle or not p.alive or p.stun_time > 0.0 or p.acting or p.carrying != "":
 		return ""
 	for id: String in people:
+		if not is_instance_valid(people[id]):
+			continue
 		var n: Npc = people[id]
-		if is_instance_valid(n) and n.alive and n.state == Npc.State.WORK and n.pos2.distance_to(p.pos2) < 2.3:
+		if n.alive and n.state == Npc.State.WORK and n.pos2.distance_to(p.pos2) < 2.3:
 			return id
 	return ""
 

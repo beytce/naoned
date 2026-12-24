@@ -124,6 +124,8 @@ const GROUPS := [
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Gestes du quotidien : bateaux, meubles, grues, traces", "daily"],
+	["Imprévus de la rue et inconnus", "strangers"],
+	["Courses et rallye", "races"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
 	["La ligne de bus", "bus"],
@@ -1609,8 +1611,8 @@ func _test_figurines() -> void:
 			engine.free()
 			continue
 		var one := VehicleModel.model_of(style)
-		check(PlantKit.has(one) and RIG.RIG.has(one), "véhicules : le modèle %s et ses charnières existent" % one)
-		var rig: Dictionary = RIG.RIG.get(one, {})
+		var rig: Dictionary = VehicleModel.rig_of(one)
+		check(PlantKit.has(one) and not rig.is_empty(), "véhicules : le modèle %s et ses charnières existent" % one)
 		check(PlantKit.has("wheel_" + String(rig.get("wheel", ""))), "véhicules : %s a ses roues" % style)
 		for i in rig.get("doors", []).size():
 			check(PlantKit.has("%s_door_%d" % [one, i]), "véhicules : %s a sa portière %d" % [style, i])
@@ -1623,7 +1625,7 @@ func _test_figurines() -> void:
 	check(coach.reach(Vector2(2.2, 1.8)) < 2.6 and coach.reach(Vector2(0, 1.8)) < 2.6 and coach.reach(Vector2(8, 0)) > 2.6, "bus : on monte à hauteur de la portière")
 	coach.free()
 	check(not ParkedCars.MIX.has("bus"), "pas de bus sur les places de stationnement")
-	for one in ["police_bar", "taxi_sign", "crank_velo"]:
+	for one in ["police_bar", "taxi_sign", "crank_velo", "rescue_bar", "amber_bar", "tow_hook_0", "stretcher_0", "stretcher_blanket_0", "fire_nozzle_0"]:
 		check(PlantKit.has(one), "véhicules : le modèle %s existe" % one)
 	for one in ["phone_0", "umbrella_0", "mask_balaclava_c"]:
 		check(PlantKit.has(one), "personnages : le modèle %s existe" % one)
@@ -5547,3 +5549,102 @@ func _balance(E: GDScript) -> void:
 		check(first > 0.0 and first <= 1.3, "%s : premier commerce en %.1f h" % [kind[0], first])
 		check(all > 10.0 and all < 30.0, "%s : toute la ville en %.0f h" % [kind[0], all])
 		p.free()
+
+
+## Étape 41, lot A : chaque imprévu a sa scène, chaque inconnu son histoire, et on peut les approcher.
+func _test_strangers() -> void:
+	var w := ZoneWorld.new(ZONE)
+	const E := preload("res://data/encounters.gd")
+	const D := preload("res://data/strangers.gd")
+	for id: String in E.LIST:
+		check(StreetSide.SCENES.has(id), "imprévu %s : sa scène existe" % id)
+		var e: Dictionary = E.LIST[id]
+		check(e["drive"] or e["foot"], "imprévu %s : à pied ou en voiture" % id)
+	check(StreetSide.SCENES.size() == E.LIST.size(), "autant de scènes que d'imprévus")
+	for id: String in D.WHO:
+		var who: Dictionary = D.WHO[id]
+		check(StrangersSide.TALES.has(id), "%s : son histoire existe" % who.name)
+		check(Npc.LOOKS.NAMED.has(who.name), "%s : son apparence" % who.name)
+		var at := Vector2(who.at[0], who.at[1])
+		check(not w.is_sea(at) and not w.blocked(at, 0.4), "%s : il ne se tient ni dans un mur ni dans l'eau" % who.name)
+		check(who.chapters.size() == 3, "%s : trois chapitres" % who.name)
+		for c: Dictionary in who.chapters:
+			check(not c.intro.is_empty() and not c.outro.is_empty() and int(c.pay[0]) > 0, "%s, « %s » : il parle et il remercie" % [who.name, c.title])
+			for line: String in c.intro + c.outro + c.get("poor", []):
+				check(line.length() < 190, "%s : une réplique tient dans la boîte (%d)" % [who.name, line.length()])
+	# Rien au milieu d'une rue, d'un quartier à l'autre (une voiture lancée s'y écrasait).
+	var stuck := []
+	for i in w.net.streets.size():
+		var st: Dictionary = w.net.streets[i]
+		if not StreetNet.is_road(st) and st.kind != "track":
+			continue
+		var s := 0.0
+		while s < float(st.length):
+			for o: float in [-0.6, 0.0, 0.6]:
+				var q := w.net.point_at(i, s) + w.net.dir_at(i, s).orthogonal() * StreetNet.half_at(st, s) * o
+				if w.blocked(q, 0.5) and not w.is_sea(q):
+					stuck.append("%s %s" % [st.id, q.round()])
+			s += 1.5
+	check(stuck.is_empty(), "aucun obstacle au milieu d'une rue : %s" % [stuck.slice(0, 4)])
+
+
+## Étape 41, lot B : parcours, adversaires, notes du copilote, palmarès.
+func _test_races() -> void:
+	const D := preload("res://data/races.gd")
+	var w := ZoneWorld.new(ZONE)
+	check(D.ORDER.size() == D.RACES.size(), "toutes les courses sont rangées")
+	for id: String in D.ORDER:
+		var r: Dictionary = D.RACES[id]
+		var path := RacePath.build(w, r.via, r.kind == "loop", r.get("track", false), [], Vector2(r.line[0], r.line[1]))
+		check(path != null and path.size() > 100, "%s : le parcours se construit" % r.name)
+		if path == null:
+			continue
+		var gap := 0.0
+		var wall := 0
+		var sea := 0
+		for k in path.size():
+			if path.loop or k + 1 < path.size():
+				gap = maxf(gap, path.at(k).distance_to(path.at(k + 1)))
+			wall += 1 if w.blocked(path.at(k), 0.9) else 0
+			sea += 1 if w.is_sea(path.at(k)) else 0
+		var bends := 0.0
+		for k in range(-17, 14):
+			bends += absf(path.bend_at(k))
+		check(bends < 0.7, "%s : on part en ligne droite (%.2f)" % [r.name, bends])
+		check(gap < 3.2, "%s : la piste est continue (%.1f m)" % [r.name, gap])
+		check(wall == 0 and sea == 0, "%s : rien sur la piste (%d, %d)" % [r.name, wall, sea])
+		check(path.length() * int(r.laps) > 700.0, "%s : assez long (%d m)" % [r.name, int(path.length() * int(r.laps))])
+		check(r.rivals.size() <= 5 and r.rivals.all(func(e: String) -> bool: return D.RIVALS.has(e)), "%s : ses adversaires existent" % r.name)
+		check(int(r.prize[0]) > int(r.prize[1]) and int(r.prize[1]) > int(r.prize[2]) and int(r.prize[2]) > int(r.fee) * 0.9, "%s : la troisième place rembourse la mise" % r.name)
+	for id: String in D.RIVALS:
+		var r: Dictionary = D.RIVALS[id]
+		check(Npc.LOOKS.NAMED.has(r.name), "%s a son apparence" % r.name)
+		check(preload("res://data/vehicles.gd").STYLES.has(r.car), "%s a sa voiture" % r.name)
+	for s: Dictionary in D.RALLY.stages:
+		var path := RacePath.build(w, s.via, false, true)
+		check(path != null and path.length() > 500.0, "spéciale « %s »" % s.name)
+		if path:
+			check(path.notes.size() >= 4, "« %s » : %d notes" % [s.name, path.notes.size()])
+			var pace := path.length() / float(s.par)
+			check(pace > 13.0 and pace < 18.0, "« %s » : un temps à battre honnête (%.1f m/s)" % [s.name, pace])
+			for k in path.size():
+				if w.blocked(path.at(k), 0.9):
+					check(false, "« %s » : obstacle en %s" % [s.name, path.at(k)])
+					break
+	# Le tableau du rallye est classé, et bouge avec le nombre de spéciales courues.
+	var a := RaceSide.crews(1)
+	var b := RaceSide.crews(3)
+	check(float(a[0][1]) < float(a[1][1]) and float(b[0][1]) > float(a[0][1]) * 2.0, "les équipages sont classés")
+	# Le palmarès et les histoires passent dans la sauvegarde ; une valeur absurde est écartée.
+	var path := "user://test_races.json"
+	var sv := SaveManager.new(path)
+	sv.write({"zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 1.0, "y": 2.0, "facing": 0.0},
+		"races": {"best": {"port": [1, 98.5, 31.2, 2], "lune": [1, 2.0, 3.0, 4]}, "rally": [2, 190.0], "duels": [3, 1]}})
+	var back := sv.load_game()
+	check(back.races.best.has("port") and int(back.races.best.port[0]) == 1 and not back.races.best.has("lune"), "relit le palmarès")
+	check(int(back.races.rally[0]) == 2 and int(back.races.duels[0]) == 3, "relit le rallye et les duels")
+	check(SaveManager.parse(JSON.stringify({"version": 17, "zone": "carillon", "driving": "", "vehicles": [], "player": {"x": 1.0, "y": 2.0, "facing": 0.0}})).get("races", {}).get("best", {}).is_empty(), "une partie d'avant n'a couru aucune course")
+	for id: String in ["race_beep", "race_go", "race_gate", "race_lap", "race_win", "crowd_cheer"]:
+		check(ResourceLoader.exists("res://assets/sounds/%s.wav" % id), "son %s" % id)
+	for id: String in ["rc_cone_0", "rc_tyres_0", "rc_bale_0", "rc_arch_0", "rc_board_l", "rc_board_r", "rc_totem_0", "rc_stand_0", "m_checker_0", "m_flag_0", "m_cup_0"]:
+		check(PlantKit.has(id), "%s est modelé" % id)

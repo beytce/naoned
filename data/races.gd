@@ -5,29 +5,30 @@ extends RefCounted
 ## Une course : name, area, kind « loop » (tours) ou « sprint », laps, via (carrefours dans l'ordre : les rues entre eux
 ## se trouvent toutes seules ; un tour finit par son premier carrefour), hours, level (1 facile … 4), rivals (au plus 5),
 ## fee (mise), prize [1er, 2e, 3e] en argent sale, tag (une phrase), cops (étoiles à mi-course, 0 : tranquille), needs (podiums à avoir).
+## line : où l'on trace la ligne de départ (une ligne droite, avec une place dégagée au nord pour le bureau).
 ## track : les chemins de terre sont permis.
 
 const RACES := {
-	"port": {"name": "La Boucle du Vieux-Port", "area": "Les Quais", "kind": "loop", "laps": 3, "via": ["b_2", "d_ne", "d_e", "q_ne", "q_n", "b_2"],
+	"port": {"name": "La Boucle du Vieux-Port", "area": "Les Quais", "kind": "loop", "line": [336, 76], "laps": 3, "via": ["b_2", "d_ne", "d_e", "q_ne", "q_n", "b_2"],
 		"hours": [19, 5], "level": 1, "rivals": ["nino", "gomme", "lola"], "fee": 40, "prize": [260, 140, 70], "cops": 0,
 		"tag": "Large, court, cinq virages à angle droit : parfait pour commencer."},
-	"plage": {"name": "La Promenade", "area": "Plage des Guimauves", "kind": "loop", "laps": 3, "via": ["n_w1", "a1", "a2", "a3", "pw", "pc", "pe", "n_w2", "n_w1"],
+	"plage": {"name": "La Promenade", "area": "Plage des Guimauves", "kind": "loop", "line": [-111, 175], "laps": 3, "via": ["n_w1", "a1", "a2", "a3", "pw", "pc", "pe", "n_w2", "n_w1"],
 		"hours": [19, 5], "level": 1, "rivals": ["lola", "gomme", "crampon", "nino"], "fee": 60, "prize": [340, 180, 90], "cops": 0,
 		"tag": "Le long de la mer, puis derrière les villas. On freine tard, la plage est molle."},
-	"biscuit": {"name": "Four à Fond", "area": "Zone Biscuit", "kind": "loop", "laps": 3, "via": ["s2", "e1", "n_e", "n_c", "n_w", "w1", "s1", "s2"],
+	"biscuit": {"name": "Four à Fond", "area": "Zone Biscuit", "kind": "loop", "line": [140, -35], "laps": 3, "via": ["s2", "e1", "n_e", "n_c", "n_w", "w1", "s1", "s2"],
 		"hours": [20, 5], "level": 2, "rivals": ["mado", "nino", "crampon", "lola"], "fee": 100, "prize": [520, 280, 140], "cops": 0,
 		"tag": "Autour de la biscuiterie : une descente, une chicane, et les Lapins qui sifflent."},
-	"docks": {"name": "Nuit sur les Docks", "area": "Port de commerce", "kind": "loop", "laps": 2, "via": ["d_ne", "p_nw", "p_n", "p_ne", "p_e", "p_c", "p_w", "d_e", "d_ne"],
+	"docks": {"name": "Nuit sur les Docks", "area": "Port de commerce", "kind": "loop", "line": [664, 138], "laps": 2, "via": ["d_ne", "p_nw", "p_n", "p_ne", "p_e", "p_c", "p_w", "d_e", "d_ne"],
 		"hours": [21, 5], "level": 2, "rivals": ["crampon", "mado", "gomme", "lola"], "fee": 120, "prize": [640, 340, 170], "cops": 1,
 		"tag": "Des lignes droites à perte de vue. Quelqu'un finit toujours par appeler la police."},
-	"corniche": {"name": "Le Grand Tour", "area": "Vieux-Carillon", "kind": "loop", "laps": 2,
+	"corniche": {"name": "Le Grand Tour", "area": "Vieux-Carillon", "kind": "loop", "line": [80, 211], "laps": 2,
 		"via": ["n_w2", "k2", "q_sw", "q_nw", "j_e", "c_e", "c_ne", "c_nw", "j_nw", "n_w1", "n_w2"],
 		"hours": [21, 5], "level": 3, "rivals": ["mado", "lola", "nino", "gomme", "crampon"], "fee": 180, "prize": [900, 480, 240], "cops": 0,
 		"tag": "La corniche, les quais, la montée, la place : toute la vieille ville d'un seul souffle."},
-	"pralines": {"name": "Les Lacets du Maire", "area": "Hauts-Pralines", "kind": "loop", "laps": 2, "via": ["h_s", "h_sw", "h_nw", "r_n", "h_ne", "n_w", "w1", "r_e", "h_s"],
+	"pralines": {"name": "Les Lacets du Maire", "area": "Hauts-Pralines", "kind": "loop", "line": [-193, -69], "laps": 2, "via": ["h_s", "h_sw", "h_nw", "r_n", "h_ne", "n_w", "w1", "r_e", "h_s"],
 		"hours": [22, 5], "level": 3, "rivals": ["lola", "mado", "gomme", "nino"], "fee": 220, "prize": [1100, 600, 300], "cops": 1,
 		"tag": "On grimpe, on tourne, on redescend. Les vigiles détestent ça."},
-	"nationale": {"name": "La Nationale", "area": "Val-Réglisse", "kind": "loop", "laps": 1,
+	"nationale": {"name": "La Nationale", "area": "Val-Réglisse", "kind": "loop", "line": [240, -308], "laps": 1,
 		"via": ["vr_s", "vr_w", "vr_wv", "vr_nw", "vr_n1", "vr_n2", "vr_ne", "vr_e", "vr_se", "vr_mid", "vr_s"],
 		"hours": [20, 5], "level": 4, "rivals": ["comete", "lola", "mado", "crampon", "nino"], "fee": 400, "prize": [2400, 1200, 600], "cops": 2, "needs": 4,
 		"tag": "Trois kilomètres et demi à fond, et la Comète, que personne n'a jamais battue."},
@@ -49,7 +50,7 @@ const RIVALS := {
 		"grid": ["Mon frère dit qu'on te pousse dehors. Moi je dis bonjour d'abord.", "On n'a pas de clignotants. On a un pare-buffle."], "win": "Mon frère dit : dommage !", "lose": "Mon frère boude."},
 	"comete": {"name": "La Comète", "car": "fleche", "color": "#1f2433", "pace": 0.9, "nerve": 0.52, "lane": 0.3, "slip": 0.15,
 		"grid": ["…", "Tu es celui dont on parle."], "win": "…", "lose": "Enfin."},
-	"vasco": {"name": "Vasco", "car": "garrigue", "color": "#c4a24a", "pace": 0.98, "nerve": 0.6, "lane": -0.2, "slip": 0.4,
+	"vasco": {"name": "Vasco", "car": "garrigue", "color": "#c4a24a", "pace": 0.97, "nerve": 0.58, "lane": -0.2, "slip": 0.4, "tune": {"engine": 3, "brakes": 2, "tyres": 1},
 		"grid": ["Pas de cadeau.", "Regarde loin. Plus loin."], "win": "Un café, serré.", "lose": "Battu chez moi."},
 }
 
@@ -58,9 +59,9 @@ const RIVALS := {
 const RALLY := {
 	"name": "Rallye du Val-Réglisse", "hours": [8, 20], "fee": 150, "prize": [1500, 800, 400],
 	"stages": [
-		{"name": "Les Vignes", "via": ["vr_s", "rte_s@0.42", "t_vigne", "t_figue", "vr_fig", "vr_wv"], "par": 62.0},
-		{"name": "La Bastide", "via": ["vr_foot", "rte_o2@0.6", "t_oliv", "t_wood", "t_bast", "nat4@0.3"], "par": 60.0},
-		{"name": "La Ruche et le Moulin", "via": ["nat5@0.42", "t_ruche", "vr_lav", "v_e", "vr_mas", "rte_e2@0.72", "t_berg", "t_moulin", "nat7@0.42"], "par": 118.0},
+		{"name": "Les Vignes", "via": ["vr_s", "rte_s@0.42", "t_vigne", "t_figue", "vr_fig", "vr_wv"], "par": 50.0},
+		{"name": "La Bastide", "via": ["vr_foot", "rte_o2@0.6", "t_oliv", "t_wood", "t_bast", "nat4@0.3"], "par": 44.0},
+		{"name": "La Ruche et le Moulin", "via": ["nat5@0.42", "t_ruche", "vr_lav", "v_e", "vr_mas", "rte_e2@0.72", "t_berg", "t_moulin", "nat7@0.42"], "par": 92.0},
 	],
 	# Les autres équipages : part du temps de référence.
 	"crews": [["Vasco / Pépé", 1.0], ["Mado / sa sœur", 1.05], ["Crampon / Crampon", 1.11], ["Gomme / le stagiaire", 1.17], ["Nino / personne", 1.27]],

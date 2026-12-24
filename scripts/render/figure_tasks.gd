@@ -443,6 +443,8 @@ func _works(delta: float) -> void:
 		_bar.visible = k > 0.4 and bar and _work_was in ["pry", "heave"]
 	if work != "haircut" and _work_was == "haircut" and m._prop_id.begins_with("scissors"):
 		m.hold_prop(m._prop_id, false)
+	if _camera and (_work_was != "film" or k < 0.35):
+		_camera.visible = false
 	if work != _work_was and WITH_PROP.has(_work_was) and k < 0.4:
 		m.hold_prop(WITH_PROP[_work_was], false)
 	if k <= 0.0:
@@ -545,6 +547,41 @@ func _works(delta: float) -> void:
 			m.head.rotation.z -= 0.08 * k
 		_:
 			FigureMoments.work(self, _work_was, k, time)
+
+
+## Le téléphone couché, tenu à deux mains pour filmer : l'écran vers lui, l'objectif et son point rouge vers la scène.
+func film(k: float) -> void:
+	if _camera == null:
+		_camera = Node3D.new()
+		_camera.position = Vector3(0.39, 0.965, 0.0)
+		m.body.add_child(_camera)
+		for part: Array in [[Vector3(0.022, 0.115, 0.215), Vector3.ZERO, Color("#23222b"), false], [Vector3(0.006, 0.095, 0.19), Vector3(-0.013, 0, 0), Color("#9fd9f2"), true],
+				[Vector3(0.012, 0.034, 0.034), Vector3(0.014, 0.026, 0.07), Color("#0e0e14"), false], [Vector3(0.012, 0.024, 0.024), Vector3(0.014, 0.026, 0.03), Color("#ff3b30"), true]]:
+			var box := BoxMesh.new()
+			box.size = part[0]
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = part[2]
+			mat.roughness = 0.35
+			if part[3]:
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			box.material = mat
+			var mi := MeshInstance3D.new()
+			mi.mesh = box
+			mi.position = part[1]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_camera.add_child(mi)
+	_camera.visible = k > 0.4
+
+
+## Il ne l'a plus (pris, tombé) : d'où il est parti (monde), INF s'il ne filmait pas.
+func lose_camera() -> Vector3:
+	if _camera == null or not _camera.visible:
+		return Vector3.INF
+	_camera.visible = false
+	return _camera.global_position
+
+
+var _camera: Node3D
 
 
 ## Le pied-de-biche, tenu dans le repère du corps : son milieu et son bec.

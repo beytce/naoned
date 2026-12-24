@@ -283,6 +283,17 @@ func _draw() -> void:
 		_badge(_pt(p), "⚓", Color("#cfe6ef"), 6.5)
 	for p: Vector2 in state.get("contacts", []):
 		_badge(_pt(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
+	# Caméras de rue, tout près (étape 41) : un œil, et où il regarde ; rouge s'il voit le joueur.
+	for c: Array in state.get("cams", []) if not afar else []:
+		var eye := _pt(c[0])
+		var way := (_pt((c[0] as Vector2) + Vector2.from_angle(c[1])) - eye).normalized()
+		var tint := Color("#e8493a") if c[2] else Color("#f0c34e")
+		draw_colored_polygon(PackedVector2Array([eye, eye + way.rotated(-0.5) * 17.0, eye + way.rotated(0.5) * 17.0]), Color(tint, 0.35))
+		draw_circle(eye, 3.6, Color(C.INK, 0.9))
+		draw_circle(eye, 2.2, tint)
+	for r: Vector2 in state.get("rescue", []):
+		draw_circle(_pt(r), 5.4, Color(C.INK, 0.8))
+		draw_circle(_pt(r), 4.0, Color("#5aa7e8") if int(_t * 4.0) % 2 == 0 else Color("#e8574a"))
 	# Une rencontre qui attend (étape 41).
 	if state.get("ask", Vector2.INF) != Vector2.INF:
 		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)

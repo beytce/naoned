@@ -38,6 +38,8 @@ var farm_side: FarmGame
 var streets: StreetSide
 var strangers: StrangersSide
 var races: RaceSide
+var rescue: RescueSide
+var _radio_plate: RadioPlate
 var viewfinder: Viewfinder
 ## L'argent (étape 37) : commerces, voitures à soi, amendes ; son menu.
 var money_side: MoneyGame
@@ -235,6 +237,8 @@ func _ready() -> void:
 	streets = StreetSide.new(self)
 	strangers = StrangersSide.new(self)
 	races = RaceSide.new(self)
+	rescue = RescueSide.new(self)
+	_radio_plate = RadioPlate.new(rescue.radio)
 	viewfinder = Viewfinder.new(self)
 	add_child(viewfinder)
 	swim_side = SwimSide.new(self)
@@ -299,6 +303,7 @@ func _ready() -> void:
 	hud.add_minimap(_minimap)
 	hud.add_speedometer(_speedo)
 	hud.add_speedometer(races.panel)
+	hud.add_speedometer(_radio_plate)
 	add_child(WeaponIcons.new())
 	strip = WeaponStrip.new()
 	hud.add_child(strip)
@@ -582,6 +587,10 @@ func _debug_command(args: Array) -> void:
 				strangers.reset()
 			else:
 				strangers.start(parts[1], int(parts[2]) - 1 if parts.size() > 2 else -1)
+		"rescue":
+			# Commande d'essai : « rescue fire » (la voiture la plus proche prend feu), « medic » (le passant le plus proche
+			# tombe), « tow » (épave froide), « film » (quelqu'un filme le joueur), « radio 2 » (station), « off ».
+			rescue.trial(parts[1], parts[2] if parts.size() > 2 else "")
 		"race":
 			# Commande d'essai : « race port » (la course), « race port desk » (y aller), « race rally », « race duel », « race off ».
 			if parts[1] == "off":
@@ -1049,7 +1058,12 @@ func _physics(delta: float) -> void:
 		_open_wardrobe("Ta tenue")
 	police.masked = player.mask_on
 	var horn := false
-	if Controls.just("horn") and player.driven:
+	if Controls.just("horn") and player.driven and (player.driven.police or player.driven.spec.get("rescue", false)):
+		# Au volant d'un véhicule de secours, le klaxon allume et coupe la sirène.
+		player.driven.siren = not player.driven.siren
+		sound.play("phone_click", -8.0)
+		horn = player.driven.siren
+	elif Controls.just("horn") and player.driven:
 		horn = true
 		_horn_bubble = 1.0
 		sound.honk()
@@ -1097,6 +1111,7 @@ func _physics(delta: float) -> void:
 	streets.physics(delta)
 	strangers.physics(delta)
 	races.physics(delta)
+	rescue.physics(delta)
 	viewfinder.step(delta)
 	_vehicle_damage()
 	_thrown_off()
@@ -1380,6 +1395,7 @@ func _attack() -> void:
 	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
 	streets.strike(player.pos2, player.facing)
 	strangers.strike(player.pos2, player.facing)
+	rescue.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [], id)
 	if w.kind != "melee":
 		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 			_heist_event(e)
@@ -1658,6 +1674,7 @@ func _driveby_input() -> void:
 		effects.tracer(t[0], t[1], Color(1.0, 0.95, 0.7, 0.9), 1.3)
 		effects.puff(t[1])
 		street.shot(t[0], t[1])
+	rescue.strike(from, aim, res.traces, id)
 	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
 	police.crime("gunfire", car.pos2)
 	for h in res.hits:
@@ -2004,6 +2021,7 @@ func _wake_at(spot: Dictionary) -> void:
 	streets.reset()
 	strangers.reset()
 	races.reset()
+	rescue.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
@@ -2700,6 +2718,8 @@ func _update_minimap() -> void:
 		"ask": streets.mark(),
 		"strangers": strangers.marks(),
 		"races": races.marks(),
+		"cams": rescue.cams.marks(),
+		"rescue": rescue.marks(),
 		"rivals": races.rivals(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
@@ -3372,6 +3392,9 @@ func _context() -> Array:
 	ours = streets.context()
 	if not ours.is_empty():
 		return ours
+	ours = rescue.context()
+	if not ours.is_empty():
+		return ours
 	if player.vehicle:
 		var fork := _fork_context()
 		if not fork.is_empty():
@@ -3444,6 +3467,8 @@ func _do_action() -> void:
 	if farm_side.action():
 		return
 	if streets.action():
+		return
+	if rescue.action():
 		return
 	if player.vehicle:
 		if not _fork_context().is_empty():
@@ -3903,6 +3928,7 @@ func _process(delta: float) -> void:
 	streets.draw(delta)
 	strangers.draw(delta)
 	races.draw(delta)
+	rescue.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -3944,14 +3970,15 @@ func _process(delta: float) -> void:
 		var fwd: Vector2 = v.forward
 		var ease := minf(1.0, dt * 10.0)
 		var rise := minf(1.0, dt * 12.0) if there else 1.0
-		var pitch := atan(sl.dot(fwd))
+		var pitch := atan(sl.dot(fwd)) + v.hoist * 0.2
 		var roll := atan(sl.dot(Vector2(-fwd.y, fwd.x)))
 		var slope_roll: float = lerpf(v.get_meta("slope_roll", 0.0), -roll, ease)
 		v.set_meta("slope_roll", slope_roll)
 		v.model.rotation.z = lerpf(v.model.rotation.z, pitch, ease)
 		v.model.rotation.x = slope_roll + v.roll
 		# Tonneau : la caisse pivote sur son bord qui touche le sol (puis sur son toit).
-		var lift := 0.0
+		# Remorquée : elle roule sur l'essieu resté au sol.
+		var lift := absf(v.hoist) * 0.2 * float(v.spec.length) * 0.3
 		var side := 0.0
 		if v.roll != 0.0:
 			var ze: float = signf(v.roll) * v.spec.width / 2.0
@@ -4075,6 +4102,7 @@ func _process(delta: float) -> void:
 	touch.action_label = ctx[0] if not ctx.is_empty() else ""
 	touch.driving = player.driven != null
 	_update_help(delta)
+	_radio_plate.refresh(delta, not (menu.is_open or shop.is_open or deals.is_open or city_map.visible))
 	_speedo.show_car(player.driven if not (menu.is_open or shop.is_open or deals.is_open) else null)
 	hud.begin_bubbles()
 	for n in npcs.npcs:
@@ -4172,7 +4200,7 @@ func _process(delta: float) -> void:
 	if _wealth >= 0 and wealth - _wealth >= 20 and player.vehicle == null:
 		effects.twinkle(player.pos2, _ground_at(player.pos2))
 	_wealth = wealth
-	city_audio.set_music("chase" if police.stars > 0 or races.running() else ("quiet" if _interior != null else "calm"), delta)
+	city_audio.set_music("chase" if police.stars > 0 or races.running() else ("quiet" if _interior != null else "calm") if not rescue.radio.on() else "radio", delta)
 	_auto_quality(delta)
 
 
@@ -4474,6 +4502,7 @@ func snapshot() -> Dictionary:
 		"street": {"good": streets.good.duplicate(), "recent": streets.recent.duplicate()},
 		"strangers": strangers.to_save(),
 		"races": races.to_save(),
+		"radio": rescue.radio.to_save(),
 	}
 
 
@@ -4530,6 +4559,7 @@ func _apply_save(s: Dictionary) -> void:
 	streets.recent = (s.get("street", {}).get("recent", []) as Array).duplicate()
 	strangers.from_save(s.get("strangers", {}))
 	races.from_save(s.get("races", {}))
+	rescue.radio.from_save(s.get("radio", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

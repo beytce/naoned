@@ -255,6 +255,57 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 				a.reach(side > 0.0, hub + Vector3(cos(ang) * 0.04, sin(ang) * 0.12, side * 0.06 + cos(ang) * 0.1), k, Vector3(-0.5, -0.2, side))
 			m.body.rotation.z -= (0.16 + 0.1 * sin(ang)) * k
 			m.head.rotation.z -= 0.06 * k
+		"hose":
+			# La lance à deux mains contre la hanche, bien campé ; la pression le repousse par saccades.
+			var kick := sin(time * 31.0) * 0.008 + sin(time * 17.0) * 0.006
+			a.reach(true, Vector3(0.2 + kick, 0.56, 0.17), k, Vector3(-0.7, 0.1, 1.0))
+			a.reach(false, Vector3(0.5 + kick, 0.68 + kick, 0.05), k, Vector3(-0.3, -0.8, -0.8))
+			m.body.rotation.z -= (0.2 + kick * 1.5) * k
+			m.body.rotation.y += (0.14 + 0.05 * sin(time * 1.3)) * k
+			m.head.rotation.y -= 0.12 * k
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, 0.5, k)
+				FigureTasks._turn(m.shin_l, -0.55, k)
+				FigureTasks._turn(m.leg_r, -0.42, k)
+				FigureTasks._turn(m.shin_r, -0.12, k)
+				m.body.position.y -= 0.05 * k
+		"hose_back":
+			# Derrière lui, il retient le tuyau, tout son poids en arrière.
+			var pull := sin(time * 13.0) * 0.008
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.36 + pull + side * 0.07, 0.36, 0.05 + side * 0.05), k, Vector3(-0.6, 0.0, side))
+			m.body.rotation.z += 0.08 * k
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, 0.46, k)
+				FigureTasks._turn(m.shin_l, -0.2, k)
+				FigureTasks._turn(m.leg_r, -0.1, k)
+				FigureTasks._turn(m.shin_r, -0.35, k)
+				m.body.position.y -= 0.04 * k
+		"care":
+			# À genoux près du blessé : une main au cou, puis les deux sur la poitrine, le regard qui va et vient.
+			f._squat(1.12 * k)
+			var press := smoothstep(0.2, 0.5, sin(time * 0.9))
+			var pump := maxf(0.0, sin(time * 9.0)) * 0.035 * press
+			a.reach(true, Vector3(0.46, 0.2 - pump, 0.05), k, Vector3(-0.3, 0.3, 1.0))
+			a.reach(false, Vector3(lerpf(0.4, 0.47, press), 0.21 - pump, lerpf(-0.24, 0.0, press)), k, Vector3(-0.3, 0.3, -1.0))
+			m.body.position.y -= pump * 0.5 * k
+			m.head.rotation.z -= 0.12 * k
+			m.head.rotation.y += sin(time * 0.55) * 0.22 * (1.0 - press) * k
+		"raise_up":
+			# Il soulève à deux : genoux pliés, bras tendus, puis il se redresse (turn : 0 au sol … 1 à hauteur de lit).
+			var high := smoothstep(0.0, 1.0, f.turn)
+			f._squat(lerpf(1.0, 0.1, high) * k)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.46, lerpf(0.16, 0.56, high), side * 0.17), k, Vector3(-0.4, -0.2, side))
+			m.body.rotation.z += 0.1 * sin(high * PI) * k
+		"film":
+			# Le téléphone à deux mains devant le visage ; il suit la scène et se décale pour mieux cadrer.
+			f.film(k)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.36, 0.94, side * 0.085), k, Vector3(-0.1, -0.9, side))
+			m.body.rotation.x += sin(time * 0.8) * 0.05 * k
+			m.body.rotation.y += sin(time * 0.5) * 0.08 * k
+			m.head.rotation.z -= 0.03 * k
 		"binoculars":
 			m.hold_prop("m_binoculars_0", k > 0.3)
 			for side: float in [1.0, -1.0]:

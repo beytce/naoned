@@ -58,6 +58,8 @@ var spikes: Array = []
 ## Hélicoptère : {} s'il n'y en a pas, sinon {pos: Vector2, vel: Vector2, alt, state: "chase"|"leave",
 ## sees, gun, angle}.
 var heli: Dictionary = {}
+## Pendant une course : le sens de la piste. Les voitures arrivent par derrière, jamais en face du peloton.
+var behind := Vector2.ZERO
 var _roadblock_timer := 0.0
 var _player_pos := Vector2.ZERO
 var _mask_noticed := -99.0
@@ -122,8 +124,14 @@ func is_unit(v: Vehicle) -> bool:
 
 # ————————————————————————— Crimes et témoins —————————————————————————
 
+## (kind, pos) : la rue réagit (étape 41 : badauds qui filment, caméras, radio).
+var on_crime := Callable()
+
+
 ## Le joueur commet un crime à pos. victim : la personne visée (elle peut aussi témoigner).
 func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
+	if on_crime.is_valid():
+		on_crime.call(kind, pos)
 	var def: Dictionary = RULES.CRIMES[kind]
 	var reach: float = def.range * sight
 	# Un policier voit la scène : c'est su tout de suite.
@@ -553,6 +561,8 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 		var p := a.lerp(b, rng.randf())
 		var d := p.distance_to(player.pos2)
 		if d < SPAWN_MIN or d > SPAWN_MAX or world.blocked(p, 1.2):
+			continue
+		if behind != Vector2.ZERO and (p - player.pos2).normalized().dot(behind) > -0.2:
 			continue
 		var free := true
 		for o in vehicles:

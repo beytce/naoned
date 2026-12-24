@@ -5,7 +5,7 @@ extends StrangerTale
 const CAR := "garrigue"
 const PAINT := "#c4a24a"
 const COUSIN := "#7f9a8a"
-const LIMIT := 58.0
+const LIMIT := 52.0
 const SLIDE := 1.1
 const TOP_KMH := 72
 ## Sa vieille Garrigue, préparée par ses soins.

@@ -16,6 +16,8 @@ const SMOKE_AT := 45.0
 const STALL_AT := 25.0
 ## Une voiture en panne brûle ce temps-là, puis explose (décision du porteur : feu puis explosion).
 const FIRE_TIME := 7.0
+## Une carcasse brûle encore tant de secondes après l'explosion, si personne ne l'éteint.
+const BLAZE := 80.0
 ## Ouverture d'une portière grande ouverte (radians), butée.
 const DOOR_OPEN := 1.1
 const DOOR_MAX := 1.3
@@ -91,6 +93,11 @@ var flat := [false, false, false, false]
 ## Feu : secondes depuis qu'il a pris (-1 : pas de feu). burnt : carcasse calcinée après l'explosion.
 var fire := -1.0
 var burnt := false
+## Carcasse qui brûle encore : 1 tout juste explosée … 0 éteinte (seule, ou sous la lance des pompiers).
+var blaze := 0.0
+## Remorquée (TowLink) : le bout levé, 1 le nez, -1 l'arrière, 0 posée.
+var towed := false
+var hoist := 0.0
 ## Pour l'affichage et le jeu, vidés par eux : chocs à cabosser (repère de la voiture, en mètres),
 ## pièces arrachées (« door_0 », « bumper_1 », « hood »), explosion qui vient d'avoir lieu.
 var dents: Array = []
@@ -548,7 +555,13 @@ func drive(delta: float, controls: Dictionary) -> void:
 		fire += delta
 		if fire >= FIRE_TIME:
 			burnt = true
+			blaze = 1.0
 			exploded = true
+	if blaze > 0.0:
+		blaze = maxf(0.0, blaze - delta / BLAZE)
+	if towed:
+		impact = 0.0
+		return
 	if on_rails and not wrecked:
 		impact = maxf(0.0, impact - delta * 3.0)
 		return

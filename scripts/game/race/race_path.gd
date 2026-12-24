@@ -58,7 +58,8 @@ static func between(net: StreetNet, a: String, b: String, tracks: bool) -> Array
 
 
 ## lead : des points avant le premier carrefour (duel : on part d'où l'on est).
-static func build(world: ZoneWorld, via: Array, looped: bool, tracks := false, lead := []) -> RacePath:
+## start : où tracer la ligne (sinon, la plus belle ligne droite du tour).
+static func build(world: ZoneWorld, via: Array, looped: bool, tracks := false, lead := [], start := Vector2.INF) -> RacePath:
 	var net := world.net
 	var r := RacePath.new()
 	r.loop = looped
@@ -96,7 +97,7 @@ static func build(world: ZoneWorld, via: Array, looped: bool, tracks := false, l
 		r.half[i] = wide[j]
 	r._bends()
 	if looped:
-		r._turn_to(r._best_line())
+		r._turn_to(r._best_line() if start == Vector2.INF else r.index_near(start))
 	else:
 		r.line = 15 if lead.is_empty() else 0
 	for m in marks:

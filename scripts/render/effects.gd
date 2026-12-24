@@ -424,6 +424,11 @@ func smoke_puff(p: Vector2, ground := 0.0, size := 2.5) -> void:
 	_cotton(Vector3(p.x, ground + size * 0.35, p.y), Color(0.86, 0.86, 0.9, 0.92), size, randf_range(2.2, 3.2), 0.35)
 
 
+## Vapeur d'eau : blanche, elle monte vite et se défait (le feu qu'on éteint).
+func steam(p: Vector2, height := 0.8) -> void:
+	_cotton(Vector3(p.x, height, p.y), Color(0.96, 0.97, 1.0, 0.8), randf_range(0.7, 1.3), randf_range(0.9, 1.5), 1.9)
+
+
 func _process(delta: float) -> void:
 	for e in _live.duplicate():
 		e.life -= delta

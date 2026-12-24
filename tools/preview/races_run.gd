@@ -69,7 +69,8 @@ func _race(id: String) -> void:
 	ok(p.driven == mine, "dans sa voiture")
 	if OS.get_environment("FULL") == "":
 		run.def.laps = 1
-	await run_it(run)
+	await run_it(run, 0.5, 100.0 if id != "nationale" else 300.0)
+	print("  · longueur %d m" % int(run.path.length()))
 	ok(g.races.run == null, "course rangée")
 	ok(p.dirty > 0 or run.place > 3, "prime : %d € (%de)" % [p.dirty, run.place])
 
@@ -129,6 +130,16 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 					var near: Array = g.vehicles.filter(func(o: Vehicle) -> bool: return o != v and o.pos2.distance_to(v.pos2) < 7.0).map(func(o: Vehicle) -> String: return "%s/%s à %.1f" % [o.label, o.kind, o.pos2.distance_to(v.pos2)])
 					print("  · choc %.1f s : %s %.0f → %.0f en (%.0f, %.0f) v %.1f k %d, près : %s" % [t, v.label, was, v.health, v.pos2.x, v.pos2.y, v.speed, run.path.index_near(v.pos2), near])
 				health[v] = v.health
+				if v == car and run.phase == "run" and absf(v.speed) < 0.5 and fmod(t, 2.0) < 1.0 / 60.0:
+					var space: PhysicsDirectSpaceState3D = g.get_world_3d().direct_space_state
+					var q := PhysicsShapeQueryParameters3D.new()
+					var box := BoxShape3D.new()
+					box.size = Vector3(6.5, 1.6, 6.5)
+					q.shape = box
+					q.transform = Transform3D(Basis(), car.global_position + Vector3(0, 0.9, 0))
+					q.collision_mask = 0xFFFFFFFF
+					print("  · touche : %s" % [space.intersect_shape(q, 12).map(func(h: Dictionary) -> String: return "%s/%s@%s" % [h.collider.name, h.collider.get_class(), h.collider.global_position])])
+					print("  · objets : %s, gens : %s" % [g.street.items.filter(func(o: Dictionary) -> bool: return (o.pos as Vector2).distance_to(v.pos2) < 6.0).map(func(o: Dictionary) -> String: return "%s %s" % [o.kind, o.pos]), g.npcs.npcs.filter(func(o: Npc) -> bool: return o.pos2.distance_to(v.pos2) < 6.0).map(func(o: Npc) -> String: return "%s %s état %d" % [o.label, o.pos2, o.state])])
 				if run.phase == "run" and absf(v.speed) < 0.5 and fmod(t, 2.0) < 1.0 / 60.0:
 					print("  · arrêté %.1f s : %s (%.1f, %.1f) cap %.0f %s devant : %s" % [t, v.label, v.pos2.x, v.pos2.y, rad_to_deg(v.heading), v.ai_controls, g.vehicles.filter(func(o: Vehicle) -> bool: return o != v and o.pos2.distance_to(v.pos2) < 8.0).map(func(o: Vehicle) -> String: return "%s (%.1f, %.1f) %.0f" % [o.label, o.pos2.x, o.pos2.y, rad_to_deg(o.heading)])])
 		if OS.get_environment("TRACE") != "" and fmod(t, 3.0) < 1.0 / 60.0:
@@ -161,7 +172,12 @@ func _rally() -> void:
 	ok(String(g._context()[1] if not g._context().is_empty() else "").begins_with("Rallye"), "« %s »" % [g._context()])
 	await press("action")
 	await tap("ui_accept")
-	for i in 3:
+	var first := int(OS.get_environment("STAGE"))
+	if first > 0:
+		g.races.reset()
+		await ticks(5)
+		g._debug_command(["race rally %d" % first])
+	for i in range(first, 3):
 		t = await until(func() -> bool: return g.races.run != null and g.races.run.phase in ["grid", "count"] and int(g.races.tour.get("stage", -1)) == i, 14.0)
 		ok(t >= 0.0, "spéciale %d" % (i + 1))
 		if t < 0.0:
@@ -231,6 +247,11 @@ func _vasco_2() -> void:
 	if t < 0.0:
 		return
 	var car: Vehicle = p.vehicle
+	var from := car.pos2
+	var cap := car.heading
+	# Un grand terrain vide, pour l'essai : le terre-plein du port.
+	car.place(Vector2(690, 196), 0.0)
+	await ticks(10)
 	# Une glissade : lancé, volant braqué, frein à main.
 	push(car.forward.x, car.forward.y)
 	await ticks(150)
@@ -247,7 +268,10 @@ func _vasco_2() -> void:
 			Input.action_press("handbrake")
 	Input.action_release("handbrake")
 	ok(tale.phase == "fast", "glissade validée en %.1f s" % t)
-	var home: Vector2 = StrangersSide.spot("vasco")
+	if tale.phase != "fast":
+		return
+	car.place(from, cap)
+	await ticks(4)
 	tale.car.sim.vel = car.forward * 33.0
 	push(car.forward.x, car.forward.y)
 	t = await until(func() -> bool: return tale.phase == "stop", 4.0)
@@ -273,4 +297,4 @@ func _vasco_3() -> void:
 	await run_it(run, 0.62, 100.0)
 	if run.place == 1:
 		await finish_talk()
-		ok(g.money_side.cars.list.size() == 1 and p.vehicle and p.vehicle.kind == "own", "la Garrigue est à lui : %s" % [g.money_side.cars.list])
+		ok(g.money_side.cars.list.size() == 1 and p.vehicle and p.vehicle.kind == "own", "la Garrigue est à lui : %s, %d voiture(s)" % [p.vehicle.kind if p.vehicle else "à pied", g.money_side.cars.list.size()])

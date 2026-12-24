@@ -22,13 +22,13 @@ static var pad_family := "xbox"
 const PAD_LABELS := {
 	"xbox": {"action": "Y", "jump": "A", "roll": "B", "driveby": "B", "handbrake": "X", "attack": "RT", "run": "L3", "horn": "L3",
 		"confirm": "A", "back": "B", "lb": "LB", "rb": "RB", "lt": "LT", "rt": "RT", "menu": "Start", "map": "View",
-		"phone": "croix haut", "mask": "croix bas"},
+		"phone": "croix haut", "mask": "croix bas", "radio": "croix droite"},
 	"playstation": {"action": "Triangle", "jump": "Croix", "roll": "Rond", "driveby": "Rond", "handbrake": "Carré", "attack": "R2", "run": "L3", "horn": "L3",
 		"confirm": "Croix", "back": "Rond", "lb": "L1", "rb": "R1", "lt": "L2", "rt": "R2", "menu": "Options", "map": "Pavé tactile",
-		"phone": "flèche haut", "mask": "flèche bas"},
+		"phone": "flèche haut", "mask": "flèche bas", "radio": "flèche droite"},
 	"nintendo": {"action": "X", "jump": "B", "roll": "A", "driveby": "A", "handbrake": "Y", "attack": "ZR", "run": "clic du stick gauche", "horn": "clic du stick gauche",
 		"confirm": "A", "back": "B", "lb": "L", "rb": "R", "lt": "ZL", "rt": "ZR", "menu": "+", "map": "−",
-		"phone": "flèche haut", "mask": "flèche bas"},
+		"phone": "flèche haut", "mask": "flèche bas", "radio": "flèche droite"},
 }
 
 
@@ -61,6 +61,8 @@ static func setup(family := "xbox") -> void:
 	_action("weapon_next", [KEY_TAB], [JOY_BUTTON_LEFT_SHOULDER], [])
 	# Croix vers la droite : ouvre tout de suite le bandeau des armes (étape 35).
 	_action("arms", [], [JOY_BUTTON_DPAD_RIGHT], [])
+	# Au volant, la même croix : station de radio suivante (étape 41).
+	_action("radio", [KEY_R], [JOY_BUTTON_DPAD_RIGHT], [])
 	_action("weapon_prev", [KEY_Q], [JOY_BUTTON_RIGHT_SHOULDER], [])
 	# Menus et carte : onglet ou zoom de gauche et de droite.
 	_action("page_left", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [])

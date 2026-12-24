@@ -655,6 +655,9 @@ func _update_body(n: Npc, delta: float) -> void:
 		n.vel2 *= exp(-6.0 * delta)
 	n.position += Vector3(n.vel2.x, 0, n.vel2.y) * delta
 	n.model.animate(0, delta, n.fall if n.model.role == "" else n.model.vital().floor_step(delta, true, INF, false), 0.0, false, n.tumble)
+	if n.has_meta("kept"):
+		# Une ambulance est en route : il l'attend (RescueSide lève l'attente).
+		n.dead_time = minf(n.dead_time, BODY_TIME)
 	if n.dead_time > BODY_TIME:
 		n.model.set_alpha(clampf(1.0 - (n.dead_time - BODY_TIME) / FADE_TIME, 0, 1))
 	if n.dead_time > BODY_TIME + FADE_TIME:
@@ -804,6 +807,8 @@ func back_to_patrol(n: Npc) -> void:
 func alarm(at: Vector2, radius: float, lines: Array) -> void:
 	for n in npcs:
 		if n.state == Npc.State.FIXED or n.police or n.has_meta("heist_guard"):
+			continue
+		if n.has_meta("filmer") and n.pos2.distance_to(at) > 6.5:
 			continue
 		if n.pos2.distance_to(at) < radius and not n.busy():
 			_flee(n, at, lines, 3.0)

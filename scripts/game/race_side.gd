@@ -79,23 +79,49 @@ func _prepare() -> void:
 		return
 	var id: String = _todo.pop_front()
 	var r: Dictionary = DATA.RACES[id]
-	var path := RacePath.build(g.world, r.via, true)
+	var path := RacePath.build(g.world, r.via, true, false, [], Vector2(r.line[0], r.line[1]) if r.has("line") else Vector2.INF)
 	if path == null:
 		push_warning("Course sans parcours : " + id)
 		return
 	var l := {"at": path.at(0), "dir": path.way(0), "right": path.right(0), "half": path.half_at(0), "length": path.length(), "desk": Vector2.INF}
-	# Le bureau : au bord de la route, un peu avant la ligne, du côté où il y a la place (au nord si possible).
-	var sides := [1.0, -1.0] if path.right(0).y < 0.0 else [-1.0, 1.0]
-	for s: float in sides:
-		for k in [-2, 0, 2, -4, 4, 6, -7, 8]:
-			var q: Vector2 = path.at(k) + path.right(k) * s * (path.half_at(k) + 1.7)
-			if l.desk == Vector2.INF and not g.world.blocked(q, 0.75) and not g.world.is_sea(q) and not g.world.blocked(q - path.right(k) * s * 1.1, 0.4):
+	# Le bureau : au bord de la route, près de la ligne, à la place la plus dégagée vue du sud.
+	var top := -INF
+	for s: float in [1.0, -1.0]:
+		for k in range(-14, 15):
+			var out: Vector2 = path.right(k) * s
+			var q: Vector2 = path.at(k) + out * (path.half_at(k) + 1.8)
+			var score := desk_score(g.world, q, out) - absf(k) * 0.12
+			if score > top:
+				top = score
 				l.desk = q
-				l.face = (-path.right(k) * s).angle()
+				l.face = (-out).angle()
 	if l.desk == Vector2.INF:
 		l.desk = path.at(-2) + path.right(-2) * (path.half_at(-2) + 1.4)
 		l.face = (-path.right(-2)).angle()
 	lines[id] = l
+
+
+## Une bonne place pour une table : du vide autour, rien devant du côté de la caméra (sud), ni store, ni parasol, ni réverbère.
+static func desk_score(w: ZoneWorld, q: Vector2, out: Vector2) -> float:
+	if w.is_sea(q) or w.blocked(q, 0.8) or w.blocked(q + out * 0.8, 0.45) or w.blocked(q - out * 1.2, 0.45) or w.blocked(q + out.orthogonal() * 1.5, 0.35):
+		return -100.0
+	var score := 1.5 if out.y < -0.5 else 0.0
+	for d: float in [2.0, 3.0, 4.0, 5.0]:
+		score += 0.0 if w.blocked(q + out * d, 0.4) else 0.7
+	for d: float in [1.6, 2.6, 4.0, 5.5]:
+		score -= 1.6 if w.blocked(q + Vector2(0, d), 0.4) else 0.0
+	for it: Dictionary in w.zone.props:
+		var to := Vector2(it.x, it.y) - q
+		if absf(to.x) < 2.6 and to.y > -1.4 and to.y < 4.2:
+			score -= 1.4
+	# Pas devant une porte ; et une course clandestine ne se donne pas rendez-vous sous les fenêtres du commissariat.
+	for it: Dictionary in w.interiors:
+		var d := q.distance_to(it.door_outside)
+		if d < 7.0:
+			score -= 7.0 - d
+		if String(it.def.get("id", "")) == "commissariat" and d < 45.0:
+			score -= 6.0
+	return score
 
 
 func _rally_desk() -> Dictionary:
@@ -345,7 +371,7 @@ func _line_up(id: String, v: Vehicle) -> void:
 	_board(v)
 	_race_id = id
 	_called = false
-	run = _new_run({"via": d.via, "loop": true, "laps": d.laps, "rivals": d.rivals, "level": d.level, "crowd": 14, "title": d.name})
+	run = _new_run({"via": d.via, "loop": true, "laps": d.laps, "rivals": d.rivals, "level": d.level, "crowd": 14, "title": d.name, "line": d.line})
 	run.on_end = _finished
 	if not run.setup(v):
 		run = null
@@ -616,6 +642,7 @@ func physics(delta: float) -> void:
 			r.physics(delta)
 			if run == r and tour.is_empty() and _race_id != "" and r.phase == "run":
 				_heat()
+				g.police.behind = r.path.way(r.me.k)
 	duel.physics(delta)
 
 

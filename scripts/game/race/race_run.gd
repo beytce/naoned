@@ -60,7 +60,7 @@ func say_big(text: String, color := Color("#f6ecd2"), seconds := 0.8) -> void:
 ## Vrai : tout est en place (la voiture du joueur est sur la grille). À appeler à l'écran noir.
 func setup(vehicle: Vehicle) -> bool:
 	car = vehicle
-	path = RacePath.build(g.world, def.via, def.get("loop", false), def.get("tracks", false), def.get("lead", []))
+	path = RacePath.build(g.world, def.via, def.get("loop", false), def.get("tracks", false), def.get("lead", []), Vector2(def.line[0], def.line[1]) if def.has("line") else Vector2.INF)
 	if path == null:
 		return false
 	if def.has("against"):
@@ -142,6 +142,8 @@ func _add_rival(id: String, slot: Array, i: int) -> void:
 	var r: Dictionary = DATA.RIVALS[id]
 	var v := host.side.car(r.car, r.color, slot[0], slot[1], r.name) as Vehicle
 	v.driver = (Npc.LOOKS.NAMED[r.name] as Dictionary).duplicate(true)
+	if r.has("tune"):
+		v.set_tune((r.tune as Dictionary).duplicate())
 	host.cars.append(v)
 	var pilot := path.pilot()
 	pilot.bold = true
@@ -762,5 +764,6 @@ func close(leave: Callable) -> void:
 	for v in _armor:
 		if is_instance_valid(v):
 			v.armor = _armor[v]
+	g.police.behind = Vector2.ZERO
 	g.traffic.closed = false
 	g.line.closed = false

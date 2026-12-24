@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 17
+const VERSION := 18
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
@@ -814,6 +814,12 @@ func _clear_the_way() -> void:
 				else rect_poly(box.position.x, box.position.y, box.size.x, box.size.y, 0.36))
 			if _on_the_way(poly, ways, grid):
 				return false
+			# Un quartier ne connaît pas les rues de son voisin : rien ne doit rester au milieu de la chaussée.
+			if p.get("court", false):
+				var c2 := Vector2(c.x, c.y)
+				var road := net.nearest(c2, func(st: Dictionary) -> bool: return StreetNet.is_road(st) or st.kind == "track")
+				if not road.is_empty() and float(road.d) < net.half_at(net.streets[road.street], road.s) + maxf(box.size.x, box.size.y) * 0.5 + 0.3:
+					return false
 		return true)
 	var walls := []
 	for w: Dictionary in zone.get("walls", []):

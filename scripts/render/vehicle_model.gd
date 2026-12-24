@@ -5,6 +5,8 @@ extends Node3D
 
 ## Pièces mobiles (portières, capot, pare-chocs) : charnières écrites par tools/blender/vehicles.py.
 const RIG_DATA := preload("res://assets/models/vehicles_rig.gd")
+## Véhicules de service (étape 41) : pompiers, ambulance, dépanneuse, fourgon blindé.
+const RIG_SERVICE := preload("res://assets/models/service_rig.gd")
 const VEHICLES := preload("res://data/vehicles.gd")
 const CAR_SHADER := preload("res://scripts/render/car.gdshader")
 const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
@@ -17,7 +19,12 @@ const KIND := {"paint": 1, "paint2": 1, "ribbed": 9, "trim": 2, "line": 2, "chro
 	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "tyre": 4, "hub": 11, "metal": 3, "plain": 2, "straw": 13, "gloss": 1, "paint3": 1, "sun": 3}
 const PART_COLORS := {"trim": "#2a2b30", "line": "#17171a", "chrome": "#e4e4e0", "rubber": "#232429", "interior": "#3c3734", "seat": "#a9845c", "canvas": "#3b3532",
 	"wood": "#a5753f", "light_front": "#f6f1da", "light_rear": "#c22a26", "light_turn": "#e88a2a", "plate": "#f4f1e8", "checker": "#f4f1e8", "rim": "#e9e4d8",
-	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "sign": "#fffaf0", "tyre": "#26272b", "hub": "#f1efe9", "metal": "#9aa0a4", "plain": "#2f3136", "straw": "#c99a5b", "gloss": "#1b1c21", "paint3": "#f0ebdf", "sun": "#e2b23a"}
+	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "siren_left": "#3f6fe0", "siren_amber": "#f0932b", "sign": "#fffaf0", "tyre": "#26272b", "hub": "#f1efe9", "metal": "#9aa0a4", "plain": "#2f3136", "straw": "#c99a5b", "gloss": "#1b1c21", "paint3": "#f0ebdf", "sun": "#e2b23a"}
+
+## Ce qui se dessine à part : la tôle, les vitres, les lampes des gyrophares, l'enseigne du taxi.
+const GROUPS := ["solid", "glass", "siren_red", "siren_left", "siren_blue", "siren_amber", "sign"]
+## Rampe lumineuse posée sur le toit.
+const BARS := {"police": "police_bar", "taxi": "taxi_sign", "pompiers": "rescue_bar", "ambulance": "rescue_bar", "depanneuse": "amber_bar"}
 
 ## Où envoyer une pièce arrachée (portière, pare-chocs…) : f(node, vitesse, taille), réglé par le jeu
 ## (elle devient un objet physique). Sans lui, la pièce disparaît.
@@ -262,7 +269,7 @@ func _init(color: Color, style := "citadine") -> void:
 		add_child(_smoke)
 		return
 	var model := model_of(style)
-	_rig = RIG_DATA.RIG.get(model, {})
+	_rig = rig_of(model)
 	# Le modèle est aux mesures de la vraie voiture : agrandi à la taille du jeu (data/vehicles.gd).
 	var s: float = spec.length / float(_rig.length)
 	scale = Vector3(s, s, spec.width / float(_rig.width))
@@ -273,10 +280,8 @@ func _init(color: Color, style := "citadine") -> void:
 		_crank.position = Vector3(_rig.crank[0], _rig.crank[1], 0)
 		body.add_child(_crank)
 		_model("crank_" + style, _crank, color)
-	if style == "police":
-		_model("police_bar", body, color, _vec(_rig.bar))
-	elif style == "taxi":
-		_model("taxi_sign", body, color, _vec(_rig.bar))
+	if BARS.has(style):
+		_model(BARS[style], body, color, _vec(_rig.bar))
 	elif style == "bus":
 		_bus_signs()
 	# Ombre de contact douce sous la caisse (rectangle arrondi), à la taille du modèle dessiné.
@@ -359,6 +364,10 @@ static func is_car(style: String) -> bool:
 
 
 ## Nom du modèle Blender d'un style (data/vehicles.gd).
+static func rig_of(model: String) -> Dictionary:
+	return RIG_DATA.RIG.get(model, RIG_SERVICE.RIG.get(model, {}))
+
+
 static func model_of(style: String) -> String:
 	return "car_" + (style if VEHICLES.STYLES.has(style) else "citadine")
 
@@ -380,7 +389,7 @@ func _engine() -> Vector3:
 ## lampes de police ou l'enseigne à part (elles clignotent).
 func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, owner := "-") -> Array[MeshInstance3D]:
 	var out: Array[MeshInstance3D] = []
-	for group: String in ["solid", "glass", "siren_red", "siren_blue", "sign"]:
+	for group: String in GROUPS:
 		var mesh := _merge(name, group, color)
 		if mesh == null:
 			continue
@@ -414,7 +423,7 @@ func _model(name: String, parent: Node3D, color: Color, pos := Vector3.ZERO, own
 
 
 static func _group_of(mat: String) -> String:
-	return mat if mat in ["glass", "siren_red", "siren_blue", "sign"] else "solid"
+	return mat if mat != "solid" and mat in GROUPS else "solid"
 
 
 static var ENGINE_PART := RegEx.create_from_string("^(forklift|tractor)_")
@@ -1149,10 +1158,17 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 		_smoke.color_ramp.set_color(1, Color(0.35, 0.34, 0.36, 0.0))
 		_smoke.emitting = true
 	if _fire:
-		_fire.emitting = v.burning or (v.burnt and v.fire < Vehicle.FIRE_TIME + 25.0)
+		_fire.emitting = v.burning or v.blaze > 0.03
 		if v.burnt:
-			v.fire += delta
-			_fire.amount = 10
+			# La carcasse entière flambe, puis les flammes baissent (seules, ou sous la lance).
+			if not _fire.has_meta("wreck"):
+				_fire.set_meta("wreck", true)
+				_fire.amount = 34
+				_fire.position = Vector3(0.1, 0.62, 0)
+				_fire.emission_box_extents = Vector3(float(v.spec.length) * 0.32, 0.12, float(v.spec.width) * 0.3)
+			_fire.scale_amount_min = lerpf(0.35, 1.0, v.blaze)
+			_fire.scale_amount_max = lerpf(0.6, 2.3, v.blaze)
+			_smoke.emitting = v.blaze > 0.03
 	if v.burnt and not _burnt_shown:
 		_burnt_shown = true
 		_repaint([1, 9, 10, 11, 3, 6, 7, 8, 12, 5], Color("#2a2826"), 0.9, 4)
@@ -1160,6 +1176,18 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 		for w in wheels:
 			w.scale *= Vector3(0.82, 0.82, 1.0)
 		body.position.y = -0.16
+
+
+## Le haut de la potence d'une dépanneuse (monde).
+func tow_point() -> Vector3:
+	if not _rig.has("boom"):
+		return global_position + Vector3.UP
+	return body.global_transform * _point(_rig.boom)
+
+
+## Un point du modèle (mètres du modèle → caisse étirée à sa taille).
+func _point(at: Array) -> Vector3:
+	return Vector3(at[0], at[1], at[2])
 
 
 func _hide_glass() -> void:

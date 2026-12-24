@@ -272,6 +272,22 @@ func _sort_walkers(npcs: Array[Npc]) -> void:
 ## Calcule les commandes de chaque habitant pour ce tour (rangées dans v.ai_controls).
 ## Renvoie les événements à montrer : [{kind: "honk"|"wreck", v}].
 const THINK_EVERY := 2
+## Les sirènes en route (police, pompiers, ambulance, ou le joueur au volant de l'un d'eux) : on se range.
+var sirens: Array[Vehicle] = []
+
+
+## Une sirène arrive derrière cette voiture (ou juste devant, en face).
+func _siren_near(v: Vehicle) -> bool:
+	for w in sirens:
+		if w == v:
+			continue
+		var to := v.pos2 - w.pos2
+		var ahead := to.dot(w.forward)
+		if ahead > -4.0 and ahead < 40.0 and absf(to.dot(w.right_side())) < 7.0:
+			return true
+	return false
+
+
 var _turn := 0
 
 
@@ -280,6 +296,10 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[
 	_vehicles = vehicles
 	_sort_walkers(npcs)
 	_turn += 1
+	sirens.clear()
+	for w in vehicles:
+		if w.siren and w.speed > 3.0:
+			sirens.append(w)
 	var i := 0
 	for d in drivers.duplicate():
 		var v: Vehicle = d.v
@@ -359,6 +379,15 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		target_v = minf(target_v, sqrt(2.0 * 1.6 * maxf(0.0, to - 0.25)))
 		if d.dwell:
 			target_v = 0.0
+
+	# Une sirène derrière : on se serre à droite et on la laisse passer.
+	if d.get("halt") == null and to_corner > 7.0 and not sirens.is_empty() and _siren_near(v):
+		pull = 1.25
+		target_v = minf(target_v, 2.2)
+		d.yielding = 0.6
+	elif float(d.get("yielding", 0.0)) > 0.0:
+		d.yielding -= delta
+		target_v = minf(target_v, 2.6)
 
 	# Bloqué derrière quelqu'un : on attend, on klaxonne si c'est le joueur, puis on contourne une voiture arrêtée.
 	d.honk_cd = maxf(0.0, d.honk_cd - delta)

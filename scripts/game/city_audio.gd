@@ -140,7 +140,7 @@ func set_music(mode: String, delta: float) -> void:
 		var want := 0.0
 		if id == "chase" and mode == "chase":
 			want = 1.0
-		elif id == "calm" and mode != "chase":
+		elif id == "calm" and not mode in ["chase", "radio"]:
 			want = 0.55 if mode == "quiet" else 1.0
 		m.level = move_toward(m.level, want, delta * (0.6 if want > m.level else 0.35))
 		(m.player as AudioStreamPlayer).volume_db = linear_to_db(maxf(m.level, 0.0001)) - (8.0 if id == "calm" else 5.0)

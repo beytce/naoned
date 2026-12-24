@@ -66,6 +66,30 @@ func siren(distance: float) -> void:
 		_siren.play()
 
 
+var _drones := {}
+
+
+## Un bruit qui dure (sirène de pompiers, feu, jet d'eau) : distance de sa source (INF : aucune), force tout près (dB), portée (m).
+func drone(id: String, distance: float, near_db: float, reach: float) -> void:
+	var d: AudioStreamPlayer = _drones.get(id)
+	if distance > reach:
+		if d and d.playing:
+			d.stop()
+		return
+	if d == null:
+		var s: AudioStreamWAV = (load(DIR + id + ".wav") as AudioStreamWAV).duplicate()
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = int(s.get_length() * s.mix_rate)
+		d = AudioStreamPlayer.new()
+		d.stream = s
+		d.bus = Settings.bus("Effets")
+		add_child(d)
+		_drones[id] = d
+	d.volume_db = lerpf(near_db, near_db - 26.0, clampf(distance / reach, 0.0, 1.0))
+	if not d.playing:
+		d.play()
+
+
 ## Hélicoptère (lot D) : distance horizontale (INF = aucun, on coupe).
 func rotor(distance: float) -> void:
 	if distance > 160.0:
