@@ -120,9 +120,14 @@ func _run() -> void:
 	ok(h.touch() == null and not g.hud.hands.visible, "Rond / Ctrl : on lâche tout")
 	await press("action")
 	ok(await work() and h.door_open(site, "gate"), "porte crochetée")
-	g._debug_command(["tpsite banque_carillon in"])
-	await ticks(10)
-	ok(g._interior == site.it and site.open == false, "dans la banque, la nuit")
+	Input.action_press("move_up")
+	for i in 240:
+		await physics_frame
+		if g.world.halls.at(p.pos2) >= 0:
+			break
+	Input.action_release("move_up")
+	await ticks(50)
+	ok(g._interior == site.it and site.open == false, "dans la banque, la nuit (%s)" % str(p.pos2 - site.origin))
 	p.pos2 = h.door_rect(site, "staff_door").get_center() + Vector2(0, 0.8)
 	await ticks(3)
 	calm()

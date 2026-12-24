@@ -509,6 +509,14 @@ static func heist_text(c: Dictionary) -> String:
 			secret += 1
 	if secret > 0:
 		lines.append("· %d protection%s inconnue%s" % [secret, "s" if secret > 1 else "", "s" if secret > 1 else ""])
+	var ideas := 0
+	for w: Array in c.get("ways", []):
+		if w[1]:
+			lines.append("→ " + String(w[0]))
+		else:
+			ideas += 1
+	if ideas > 0:
+		lines.append("→ %d idée%s à trouver sur place, le jour" % [ideas, "s" if ideas > 1 else ""])
 	for n: Array in c.need:
 		lines.append(("✓ " if n[1] else "✗ ") + String(n[0]))
 	return "\n".join(lines)

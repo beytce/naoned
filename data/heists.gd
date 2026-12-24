@@ -136,6 +136,11 @@ const WAYS := {
 	"code": "le code du coffre est dans l'ordinateur du directeur, qui va souvent au café",
 	"panel": "l'alarme se débranche dans le local technique",
 }
+## Les mêmes, en quelques mots, pour la fiche du coup.
+const WAYS_SHORT := {
+	"badge": "Un badge à prendre sur un employé", "uniform": "Une tenue de la maison au vestiaire", "sewer": "L'égout mène au local technique",
+	"code": "Le code du coffre est chez le directeur", "panel": "L'alarme se débranche au local technique",
+}
 ## Coups de pouce vendus par La Fouine, pour un coup donné : [nom, prix par niveau, ce que ça fait].
 const TIPS := {
 	"plan": ["Le plan", 60, "Toutes les protections, notées dans ton téléphone."],

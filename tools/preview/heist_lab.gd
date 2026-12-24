@@ -4,7 +4,7 @@ extends SceneTree
 ## avec un arrêt devant chaque serrure, en comptant la jauge « repéré » (au plus 80 %). Deux fois : courant allumé,
 ## puis courant coupé (il ne reste que les vigiles).
 ## godot --headless -s tools/preview/heist_lab.gd -- banque_quais,perle      (rien : tous les coups)
-const CELL := 0.6
+var CELL := 0.6
 const DT := 0.1
 
 var w: ZoneWorld
@@ -30,25 +30,36 @@ func _run() -> void:
 	h = Heists.new(w, people)
 	h.is_open = func(_x): return false
 	for id: String in (args[0].split(",") if not args.is_empty() else Heists.DATA.ORDER):
-		for m: float in [0.02, 0.4, 0.8]:
+		CELL = 0.8 if h.sites[id].it.def.has("hall") else 0.6
+		for m: float in ([0.5, 0.85] if CELL > 0.7 else [0.02, 0.4, 0.8]):
 			most = m
 			_try(h.sites[id], true)
 			_try(h.sites[id], false)
 	quit()
 
 
+## Portes ouvertes par le cambrioleur : le jeu les referme quand personne n'est dedans, pas ici.
+var opened := {}
+
+
 func _step(n: int) -> void:
 	for i in n:
 		h.update(1.0 / 60.0, who, null)
+	for key: String in opened:
+		if not h.door_open(opened[key], key):
+			h._set_door(opened[key], key, true)
 
 
 func _try(site: Dictionary, powered: bool) -> void:
+	opened.clear()
 	h._set_door(site, "staff_door", false)
 	h._set_door(site, "vault_door", false)
 	site.power_off = 0.0 if powered else 99999.0
-	who.pos2 = site.it.door_outside + Vector2(0, 3)
+	who.pos2 = (site.street as Vector2) + Vector2(0, 3)
 	_step(30)
 	var gate := h.door_rect(site, "gate").get_center() - Vector2(0, 1.0)
+	if site.it.def.has("hall"):
+		gate = w.halls.hall((site.it.inner as Rect2).get_center()).landing - Vector2(0, 1.6)
 	var legs := []
 	carried = 0.0
 	var staff := h.door_rect(site, "staff_door")
@@ -71,6 +82,7 @@ func _try(site: Dictionary, powered: bool) -> void:
 		line += " · %s %s" % [leg[0], "%.1f s" % t if t >= 0.0 else "IMPOSSIBLE"]
 		if leg[3] != "":
 			h._set_door(site, leg[3], true)
+			opened[leg[3]] = site
 		from = leg[1]
 	print("jauge %.2f  " % most, line)
 
@@ -90,7 +102,7 @@ func _walk(site: Dictionary, a: Vector2, b: Vector2, stay: float) -> float:
 	here.resize(cols * rows)
 	here.fill(2.0)
 	for i in cols * rows:
-		if free[i] and (at.call(i) as Vector2).distance_to(a) < 0.9:
+		if free[i] and (at.call(i) as Vector2).distance_to(a) < maxf(0.9, CELL * 1.4):
 			here[i] = carried
 	if not here.has(carried):
 		return -1.0

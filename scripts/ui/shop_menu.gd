@@ -307,6 +307,7 @@ func _fence_rows(player: Player) -> void:
 		"drill": "Perce la porte d'un coffre de banque. Bruyante, elle se coince parfois.",
 		"picks": "Ouvrent une serrure sans un bruit, si ta main est sûre.",
 		"cutter": "Découpe une vitrine, même blindée, sans la briser.",
+		"charge": "Fait sauter la porte d'un coffre en un instant. Toute la ville l'entend. Une seule fois.",
 		"scope": "Pour trouver la combinaison d'un coffre à l'oreille, en silence.",
 		"big_bag": "Contient bien plus de butin (%d € au lieu de %d €)." % [RULES.BIG_BAG_CAP, RULES.BAG_CAP]}
 	for id: String in RULES.TOOLS:

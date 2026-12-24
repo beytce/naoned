@@ -663,7 +663,7 @@ func card(id: String, player: Player) -> Dictionary:
 		"wait": float(cooldowns.get(id, 0.0)), "done": int(done.get(id, 0)), "tips": tips.get(id, []), "hours": site.it.def.get("hours", [])}
 	for f: String in facts(site):
 		out.facts.append([DATA.FACTS[f], knows(site, f)])
-	out.ways = ways(site).map(func(w: String) -> Array: return [DATA.WAYS[w], knows(site, w)])
+	out.ways = ways(site).map(func(w: String) -> Array: return [DATA.WAYS_SHORT[w], knows(site, w)])
 	var t: Array = player.tools
 	out.need.append(["crochets ou pied-de-biche", t.has("picks") or t.has("crowbar")])
 	if (site.cfg.safe as Array).size() > 1:
