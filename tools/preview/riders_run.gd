@@ -3,7 +3,7 @@ extends "res://tools/preview/places_run.gd"
 ## monter (casque), sauter, cabrer, tomber, prendre la moto d'un autre, l'eau. Affiche ✓ ou ✗.
 ## godot --headless --fixed-fps 30 --path . -s tools/preview/riders_run.gd -- [scènes]
 
-const RIDES := ["moto", "roue", "chute", "cavalier", "renverse", "garees", "jet", "depannage", "mal_garee", "gege"]
+const RIDES := ["moto", "roue", "chute", "cavalier", "renverse", "garees", "jet", "depannage", "mal_garee", "gege", "achat"]
 
 
 func _run() -> void:
@@ -471,3 +471,54 @@ func _gege() -> void:
 	ok(p.dirty > dirty and not is_instance_valid(stolen) and p.vehicle == truck and g.coups.tow.held == "", "Gégé la décroche et paie %d €, on garde la dépanneuse" % (p.dirty - dirty))
 	g._exit_vehicle()
 	await ticks(5)
+
+
+## Une moto à soi : la concession, la dalle de la carrosserie, la place du studio, la sauvegarde.
+func _achat() -> void:
+	var m: MoneyGame = g.money_side
+	g._debug_command(["tpin concession"])
+	await ticks(30)
+	p.money = 30000
+	p.dirty = 0
+	m._buy_car("rascasse")
+	var card := m.cars.out()
+	var v := m.vehicle_of(card)
+	ok(v != null and v.motorbike and p.money == 30000 - 9800, "Rascasse achetée, %d € en poche" % p.money)
+	if v == null:
+		return
+	ok(not g.world.blocked(v.pos2, 0.5) and v.pos2.distance_to(p.pos2) < 45.0, "elle attend à %.0f m" % v.pos2.distance_to(p.pos2))
+	await _beside(v)
+	ok(_word().contains("Rascasse"), "« %s »" % _word())
+	await press("action")
+	ok(await until(func() -> bool: return p.vehicle == v and not g.gestures.busy(), 3.0) >= 0.0, "en selle")
+	# La carrosserie : repeinte et préparée, il reste en selle.
+	v.place(m.bay.get_center(), -PI / 2.0)
+	v.glide.snap(v.pos2, v.heading)
+	g.camera.snap(v.pos2)
+	await ticks(20)
+	await press("action")
+	ok(g.deals.is_open, "menu de la carrosserie")
+	var rows: Array = g.deals._page.rows
+	ok(not rows.any(func(r: Dictionary) -> bool: return r.get("key") == "armor"), "pas de blindage pour une moto")
+	for r: Dictionary in rows:
+		if r.get("key") in ["paint", "engine"]:
+			r.run.call()
+	ok(p.vehicle != null and p.vehicle.motorbike and p.vehicle.kind == "own" and p.vehicle.tune.get("engine", 0) == 1, "repeinte et préparée, toujours en selle")
+	await ticks(10)
+	m.close()
+	v = p.vehicle
+	await ticks(60)
+	ok(v != null and absf(v.rotation.z) < 0.5 and p.vehicle == v, "elle tient debout")
+	# La place du studio.
+	g._debug_command(["home", "buy"])
+	await ticks(5)
+	v.place(g.home.bay().get_center(), 0.0)
+	v.glide.snap(v.pos2, v.heading)
+	g.camera.snap(v.pos2)
+	await ticks(20)
+	ok(_word() != "", "sur la place privée : « %s »" % _word())
+	g._exit_vehicle()
+	ok(await until(func() -> bool: return p.vehicle == null and not g.gestures.busy(), 4.0) >= 0.0, "descendu")
+	g._save()
+	var s: Dictionary = g.saves.load_game()
+	ok(s.fortune.cars.size() == 1 and s.fortune.cars[0].style == "rascasse" and s.fortune.cars[0].tune.engine == 1, "gardée dans la partie")

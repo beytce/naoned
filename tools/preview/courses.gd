@@ -20,6 +20,7 @@ func _all(ids: PackedStringArray, dir: String, zoom: float) -> void:
 		g.races.reset()
 		g._debug_command(["weather clear"])
 		p.money = 1000
+		print("scène ", id, " ", Time.get_ticks_msec())
 		await call("_c_" + id)
 		print("fini %s %d" % [id, n])
 	quit()
@@ -81,6 +82,8 @@ func skip(until: Callable, limit := 3000) -> void:
 	for i in limit:
 		if until.call():
 			break
+		if i % 600 == 599:
+			print("  … %d images d'attente (%d ms)" % [i + 1, Time.get_ticks_msec()])
 		_hold()
 		await process_frame
 
@@ -171,10 +174,21 @@ func _c_duel() -> void:
 			put(Vector2(arm.stop[0], arm.stop[1]) - dir * 3.0, dir.angle())
 			g._debug_command(["board citadine %.1f" % rad_to_deg(dir.angle())])
 			var i: int = g.world.signals.signals.find(s)
+			g.camera.snap(p.pos2)
+			g._decor.build_around(p.pos2)
+			await skip(func() -> bool: return false, 24)
 			await skip(func() -> bool: return g.races.duel._to_green(i, int(arm.group)) > 14.0, 2400)
+			for o: Vehicle in g.vehicles.duplicate():
+				if o != p.vehicle and not o is Boat and o.pos2.distance_to(p.pos2) < 60.0:
+					if o.kind == "parked":
+						g.parked.release(o)
+					g.traffic.release(o)
+					g._remove_vehicle(o)
 			var l: Array = g.races.duel._light()
 			if l.is_empty() or not g.races.duel.challenge(l):
+				print("  pas ici : ", s.id, " ", l.size(), " ", p.driven)
 				g._exit_vehicle()
+				await skip(func() -> bool: return p.vehicle == null, 90)
 				continue
 			_build(p.pos2)
 			await film(400, func() -> bool: return g.races.duel.state == "asks")
