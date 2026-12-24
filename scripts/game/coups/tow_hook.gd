@@ -178,7 +178,7 @@ func action() -> bool:
 		_face(torn.body)
 		p.vel2 = Vector2.ZERO
 		work = {"kind": "open", "t": 0.0, "need": DATA.ATM.drill if _tool() == "drill" else DATA.ATM.pry, "atm": torn, "at": p.pos2}
-		m.work = "drill" if _tool() == "drill" else "pry"
+		work.pose = "drill" if _tool() == "drill" else "pry"
 		return true
 	var v := _near_truck()
 	if held == "":
@@ -191,8 +191,7 @@ func action() -> bool:
 	if held == "car" and slack > 0.05:
 		_face(truck.pos2 - truck.forward * 1.5)
 		p.vel2 = Vector2.ZERO
-		work = {"kind": "winch", "at": p.pos2}
-		m.work = "crank"
+		work = {"kind": "winch", "at": p.pos2, "pose": "crank"}
 		return true
 	_face(_tail(truck))
 	m.begin("grab", _at(_tail(truck, 0.3), 0.8), _stow)
@@ -407,7 +406,6 @@ func _do_work(delta: float) -> void:
 			if link == null or not link.fine():
 				_quit()
 				return
-			m.work = "crank"
 			m.turn = fmod(m.turn + delta * 0.9, 1.0)
 			_groan -= delta
 			if _groan <= 0.0:
@@ -434,7 +432,6 @@ func _do_work(delta: float) -> void:
 
 func _quit() -> void:
 	work = {}
-	p.model.hands().work = ""
 
 
 func _open(a: Dictionary) -> void:

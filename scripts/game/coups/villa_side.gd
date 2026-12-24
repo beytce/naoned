@@ -569,7 +569,7 @@ func _choice() -> Dictionary:
 		return {"what": "painting", "v": v, "short": "Décrocher", "text": "Décrocher le tableau (dans les bras)", "at": frame}
 	var safe := at(v, v.s.safe)
 	if not v.safe and p.pos2.distance_to(safe) < 1.1:
-		var ear: bool = p.tools.has("stethoscope")
+		var ear: bool = p.tools.has("scope")
 		return {"what": "safe", "v": v, "short": "Coffre", "text": "Ouvrir le coffre à l'oreille" if ear else "Coffre : il faut un stéthoscope", "at": safe - Vector2(0, 0.9), "no": not ear}
 	return {}
 
@@ -635,13 +635,13 @@ func action() -> bool:
 			_begin(v, "pick", HeistTouch.pick(int(D.pins), float(D.green)), "pick")
 		"force":
 			work = {"v": v, "what": "force", "at": p.pos2, "t": 0.0, "need": float(D.crowbar)}
-			m.work = "pry"
+			work.pose = "pry"
 		"code":
 			_begin(v, "code", HeistTouch.code(), "tap")
-			m.work_at = _at3(c.at, 1.25)
+			work.pose_at = _at3(c.at, 1.25)
 		"safe":
 			_begin(v, "safe", HeistTouch.dial(int(D.dial), float(D.near_dial)), "listen")
-			m.work_at = _at3(c.at, 0.7)
+			work.pose_at = _at3(c.at, 0.7)
 		"take":
 			_take(v, int(c.i), c.at)
 		"painting":
@@ -658,11 +658,10 @@ func _at3(q: Vector2, up: float) -> Vector3:
 	return Vector3(q.x, g._ground_at(q) + up, q.y)
 
 
-func _begin(v: Dictionary, what: String, touch: HeistTouch, pose: String) -> void:
+func _begin(v: Dictionary, what: String, touch: HeistTouch, gesture: String) -> void:
 	hand = touch
 	hand.rng.randomize()
-	work = {"v": v, "what": what, "at": p.pos2, "t": 0.0, "need": 0.0}
-	p.model.hands().work = pose
+	work = {"v": v, "what": what, "at": p.pos2, "t": 0.0, "need": 0.0, "pose": gesture}
 
 
 func _take(v: Dictionary, i: int, q: Vector2) -> void:
@@ -757,7 +756,6 @@ func quit() -> void:
 		return
 	work = {}
 	hand = null
-	p.model.hands().work = ""
 
 
 func progress() -> Array:

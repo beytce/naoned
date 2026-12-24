@@ -40,7 +40,8 @@ const SIZES := {"hl_monitors_0": Vector2(3.6, 0.8), "hl_keys_0": Vector2(2.4, 0.
 	"pl_coats_0": Vector2(2.4, 0.6), "pl_bar_0": Vector2(4.2, 0.75), "pl_sofa_0": Vector2(2.9, 1.45), "pl_mural_0": Vector2(7.2, 0.2), "pl_booth_0": Vector2(3.2, 0.9),
 	"pl_speaker_0": Vector2(1.1, 0.84), "pl_shelves_0": Vector2(4.2, 0.34), "pl_table_0": Vector2(0.84, 0.84),
 	"gh_barback_0": Vector2(3.0, 0.45), "gh_pool_0": Vector2(7.0, 5.2), "gh_lounger_0": Vector2(0.9, 2.0), "cs_slot_0": Vector2(0.9, 0.75), "cs_stool_0": Vector2(0.48, 0.48), "cs_cage_0": Vector2(3.2, 0.8),
-	"cs_roulette_0": Vector2(3.2, 1.5), "cs_cards_0": Vector2(2.72, 1.7)}
+	"cs_roulette_0": Vector2(3.2, 1.5), "cs_cards_0": Vector2(2.72, 1.7),
+	"cv_basin_0": Vector2(9.0, 8.4), "cv_pillar_0": Vector2(2.0, 2.0), "cv_spikes_0": Vector2(1.3, 1.2), "cv_lantern_0": Vector2(0.5, 0.5), "cv_chest_0": Vector2(1.24, 0.8)}
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
@@ -156,6 +157,14 @@ func _drum(kit: MeshKit, it: Dictionary, t: Dictionary, gate: Vector2, wide: flo
 	var w := wide + 0.5
 	var deep := 2.05
 	var c := Vector2(gate.x, float(it.def.y) + float(it.def.h) + deep / 2.0 - 0.1)
+	if t.has("rock"):
+		# Une grotte n'a pas de tambour : un boyau de roche, noir au fond.
+		kit.box(c.x, FLOOR, c.y, w - 0.1, 0.02, deep, Color("#3b3226"), 0.0)
+		kit.box(c.x, 0.0, c.y + deep / 2.0, w, 2.1, 0.3, Color("#17141a"), 0.05)
+		for s: float in [-1.0, 1.0]:
+			PlantKit.place(kit, "cv_pillar_0", Vector3(c.x + s * (w / 2.0 + 0.55), FLOOR - 0.3, c.y - 0.1), s * 1.3, Vector3(0.75, 1.1, 1.15), t.rock)
+		kit.box(c.x, 1.98, c.y + 0.1, w + 0.6, 0.55, deep * 0.9, Color("#8d7d62"), 0.2)
+		return
 	var wood := Color(String(t.rail)).darkened(0.25)
 	kit.pattern = P.wood
 	kit.box(c.x, 0.0, c.y + deep / 2.0, w, 1.98, 0.16, wood, 0.03)
@@ -270,6 +279,15 @@ func _pan(it: Dictionary, t: Dictionary, side: String, y0: float, count: Array) 
 	var spans: Array[Vector2] = [Vector2(-L / 2.0, L / 2.0)]
 	if gap.x != INF:
 		spans = [Vector2(-L / 2.0, gap.x), Vector2(gap.y, L / 2.0)]
+	if t.has("rock"):
+		# La roche brute, pan par pan ; rien ne pend à ces murs-là.
+		for s in spans:
+			var n := maxi(1, roundi((s.y - s.x) / 2.6))
+			var w := (s.y - s.x) / n
+			for k in n:
+				PlantKit.place(kit, "cv_wall_%d" % ((k * 7 + count[0]) % 3 % 2), Vector3(s.x + (k + 0.5) * w, FLOOR - 0.02, 0.0), 0.0, Vector3(w / 2.6 * 1.04, H / 4.5, 1.0), float(t.rock) * (0.94 + 0.06 * (k % 3)))
+			count[0] += 1
+		return {"mesh": kit.build(), "ry": ry, "mid": mid, "out": out, "side": side, "len": L, "lamps": [] as Array[Vector3]}
 	var wall := Color(String(t.wall))
 	var trim := Color(String(t.rail))
 	var low: float = LOW if String(t.wains) != "" else 0.0
@@ -793,7 +811,20 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 	var long_x := inner.size.x >= inner.size.y
 	var n := clampi(roundi(maxf(inner.size.x, inner.size.y) / 4.5), 2, 4)
 	var great := r.has("street")
-	if great:
+	var own: Array = r.theme.get("lamps", [])
+	for q: Array in own:
+		# Des lampes posées une à une : [u, v, hauteur, couleur, portée, force] (la grotte : lanternes et reflets de l'eau).
+		var o := OmniLight3D.new()
+		o.light_color = Color(String(q[3]))
+		o.omni_range = float(q[4])
+		o.omni_attenuation = 1.2
+		o.light_specular = 0.25
+		o.position = Vector3(float(d.x) + float(q[0]), r.y + float(q[2]), float(d.y) + float(q[1]))
+		o.set_meta("power", float(q[5]))
+		lights.add_child(o)
+	if not own.is_empty():
+		n = 0
+	elif great:
 		# Une grande salle : un damier de lustres (le navigateur n'en éclaire que huit à la fois).
 		var nx := clampi(roundi(inner.size.x / 9.0), 2, 5 if modern else 4)
 		var ny := clampi(roundi(inner.size.y / 8.0), 2, 4 if modern else 2)
@@ -820,7 +851,7 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 		lights.add_child(o)
 	var key := SpotLight3D.new()
 	key.name = "Principale"
-	key.light_color = warm.lerp(Color("#fff2dc"), 0.45)
+	key.light_color = warm.lerp(Color("#fff2dc"), 0.45) if own.is_empty() else warm
 	var up := 12.0 if not great else inner.size.length() * 0.75
 	key.position = Vector3(c.x - up * 0.25, r.y + up, c.y + up * 0.17)
 	key.spot_range = up * 2.0
@@ -828,7 +859,7 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 	key.spot_attenuation = 0.4
 	key.spot_angle_attenuation = 0.3
 	key.light_specular = 0.35
-	key.set_meta("power", 2.4)
+	key.set_meta("power", float(r.theme.get("key", 2.4)))
 	key.shadow_blur = 1.6
 	key.shadow_bias = 0.04
 	key.shadow_caster_mask = 0xFFFFF & ~(SHELL_LAYER | DECOR_LAYER)

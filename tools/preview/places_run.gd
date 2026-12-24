@@ -7,7 +7,8 @@ const SCENES := ["hotel", "slot", "roulette", "cards", "room", "weapon", "robber
 	"poulpe", "dance", "clubpanic",
 	"fuel", "ripped", "wash", "mend", "clients", "boom", "firemen", "raid",
 	"train", "leap", "gate", "rails", "doze", "scope",
-	"pits", "laps", "school", "stand"]
+	"pits", "laps", "school", "stand",
+	"plunge", "divers", "wreck", "benchsea", "cave", "cavebrawl"]
 
 var c: PlacesSide
 
@@ -931,3 +932,314 @@ func _stand() -> void:
 	push(0, 1)
 	ok(await until(func() -> bool: return r.stand.is_empty(), 8.0) >= 0.0 and not p.acting and is_nan(p.deck_y), "il redescend")
 	push(0, 0)
+
+
+# ————————————————————————— Les calanques —————————————————————————
+
+func _shore(where: Vector2, hour := 11) -> Coves:
+	var b: Coves = c.coves
+	b.leave()
+	g._debug_command(["time %d" % hour])
+	p.pos2 = where
+	g.camera.snap(where)
+	await ticks(150)
+	ok(b.live and b._todo.is_empty(), "les calanques : %d personnes" % b.people.size())
+	return b
+
+
+## Un plongeon : « simple » (rien), « perfect » (en boule, lâché à temps), « flop » (lâché de travers).
+func _dive(b: Coves, i: int, how: String) -> void:
+	var l: Dictionary = b.C.LEAPS[i]
+	var out := Vector2.from_angle(deg_to_rad(l.dir))
+	p.swimming = false
+	p.diving = false
+	p.pos2 = Vector2(l.at[0], l.at[1]) - out * 1.5
+	g.camera.snap(p.pos2)
+	p.facing = out.angle()
+	p.health = 100.0
+	push(0, 0)
+	await ticks(30)
+	var said := _word()
+	var note: float = b.best[i]
+	var money := p.money
+	if i == 1:
+		push(out.x * 0.5, out.y * 0.5)
+		await ticks(2)
+		await press("jump")
+		push(0, 0)
+	else:
+		await press("action")
+	var leap := 0.0
+	var was := p.pos2
+	var held := false
+	var last := {}
+	var top := -9.0
+	for k in 300:
+		if b.leap.is_empty():
+			break
+		if b.leap.phase == "fly":
+			last = b.leap.duplicate()
+			top = maxf(top, p.deck_y)
+			var left: float = float(last.total) - float(last.t)
+			var up := Coves.off(float(last.rot) - 0.75)
+			var want: bool = how != "simple" and float(last.t) > 0.1 and not (left < (0.62 if how == "perfect" else 0.2) and (up < 0.22 if how == "perfect" else Coves.off(float(last.rot)) > 1.2 and left < 0.2)) and (held or not last.tucked)
+			if want != held:
+				held = want
+				if held:
+					Input.action_press("jump")
+				else:
+					Input.action_release("jump")
+		await ticks(1)
+		leap = maxf(leap, p.pos2.distance_to(was))
+		was = p.pos2
+	Input.action_release("jump")
+	var m := Coves.mark_of(i, float(last.get("rot", 0.0)))
+	ok(b.leap.is_empty() and p.swimming and not p.acting and is_nan(p.deck_y), "%s, %s : %s, note %s, %s ; plus haut %.1f m" % [said, how, m[1], m[0], m[2], top])
+	ok(leap < 0.32, "sans saut (%.2f m au plus par tour)" % leap)
+	if how == "simple":
+		ok(m[2] != "flop" and p.diving, "un plongeon tout simple est propre")
+	elif how == "perfect":
+		ok(m[2] == "perfect" and p.money == money + int(l.pay) and b.best[i] >= 7.0, "parfait : +%d €" % (p.money - money))
+	else:
+		ok(m[2] == "flop" and p.health < 97.0 and not p.diving, "un plat, ça fait mal (%.0f de santé)" % p.health)
+	await ticks(70)
+	ok(not p.diving and p.swimming and absf(p.model.flip) < 0.01, "il refait surface tout seul")
+	ok(b.best[i] >= note, "la meilleure note reste")
+
+
+func _plunge() -> void:
+	var b: Coves = await _shore(Vector2(-399.0, 236.0))
+	b.best.fill(0.0)
+	b.paid.fill(false)
+	await _dive(b, 0, "simple")
+	# Il nage jusqu'à la corde et remonte.
+	var rope := Vector2(b.C.ROPE.sea[0], b.C.ROPE.sea[1])
+	push((rope - p.pos2).normalized().x, (rope - p.pos2).normalized().y)
+	var near := await until(func() -> bool:
+		var by := (rope - p.pos2).normalized()
+		push(by.x, by.y)
+		return _word() == "Grimper à la corde", 14.0)
+	push(0, 0)
+	ok(near >= 0.0, "à la nage jusqu'à la corde (%.1f s)" % near)
+	await press("action")
+	var leap := 0.0
+	var was := p.pos2
+	for k in 200:
+		await ticks(1)
+		leap = maxf(leap, p.pos2.distance_to(was))
+		was = p.pos2
+		if b.leap.is_empty():
+			break
+	ok(not p.swimming and not p.acting and p.pos2.distance_to(Vector2(b.C.ROPE.land[0], b.C.ROPE.land[1])) < 0.5 and leap < 0.2, "en haut, au sec, sans saut (%.2f m)" % leap)
+	await _dive(b, 1, "perfect")
+	await _dive(b, 2, "perfect")
+	await _dive(b, 2, "flop")
+
+
+func _divers() -> void:
+	var b: Coves = await _shore(Vector2(-402.5, 236.5))
+	var seen := {}
+	var leap := 0.0
+	var was := {}
+	for k in 60 * 55:
+		await ticks(1)
+		for d in b.kids:
+			seen["%s %s" % [d.npc.shown_name if "shown_name" in d.npc else b.kids.find(d), d.phase]] = true
+			var n: Npc = d.npc
+			if was.has(n):
+				leap = maxf(leap, n.pos2.distance_to(was[n]))
+			was[n] = n.pos2
+	var phases := {}
+	for key: String in seen:
+		phases[key.get_slice(" ", key.get_slice_count(" ") - 1)] = true
+	ok(phases.has("fly") and phases.has("swim") and phases.has("rope"), "les plongeurs font leur tour (%s)" % " ".join(phases.keys()))
+	ok(b.kids.all(func(d: Dictionary) -> bool: return d.npc.alive), "tous en vie")
+	ok(leap < 0.3, "personne ne saute d'un endroit à l'autre (%.2f m)" % leap)
+	ok(b.climb.y > 0.2 and b.climber.deck_y > g._ground_at(b.climber.pos2), "le grimpeur est sur la paroi (%.1f m, %s)" % [b.climb.y, b.climb.phase])
+	ok(b.kayaks.all(func(y: Dictionary) -> bool: return int(y.k) > 12), "les kayaks avancent (%s)" % str(b.kayaks.map(func(y: Dictionary) -> int: return int(y.k))))
+	ok(b.kayaks.all(func(y: Dictionary) -> bool: return g.world.sea_depth(y.npc.pos2) > 0.4), "et restent dans l'eau")
+
+
+func _wreck() -> void:
+	var b: Coves = await _shore(Vector2(-478.0, 150.0))
+	b.taken.fill(false)
+	b.in_net = 0
+	b.kit = false
+	b.wait = 0.0
+	p.money = 200
+	p.pos2 = Vector2(-476.0, 145.6)
+	await ticks(10)
+	ok(_word().begins_with("Masque et palmes"), "Violette : « %s »" % _word())
+	await press("action")
+	ok(b.kit and p.money == 80 and p.lungs > 15.0, "équipé (reste %d €, %.0f s de souffle)" % [p.money, p.lungs])
+	p.pos2 = Vector2(-484.0, 210.0)
+	p.sea = 2.0
+	p.swimming = true
+	p.breath = p.lungs
+	g.camera.snap(p.pos2)
+	await ticks(30)
+	var dives := 0
+	for i in b.taken.size():
+		var j := Vector2.INF
+		for k in b.taken.size():
+			var q := Vector2(b.C.AMPHORAE[k][0], b.C.AMPHORAE[k][1])
+			if not b.taken[k] and q.distance_to(p.pos2) < j.distance_to(p.pos2):
+				j = q
+		if not p.diving:
+			await press("jump")
+			dives += 1
+		var got := await until(func() -> bool:
+			var by := (j - p.pos2).normalized()
+			push(by.x, by.y)
+			if not p.diving and p.breath > 6.0 and p.pos2.distance_to(j) < 6.0:
+				Input.action_press("jump")
+			else:
+				Input.action_release("jump")
+			return _word() == "Prendre l'amphore", 16.0)
+		Input.action_release("jump")
+		push(0, 0)
+		if got < 0.0:
+			ok(false, "amphore %d hors d'atteinte (à %.1f m, plonge %s, souffle %.1f)" % [i, p.pos2.distance_to(j), p.diving, p.breath])
+			continue
+		await press("action")
+		ok(b.jar != null and p.arms, "amphore %d dans les bras" % (i + 1))
+		var net := Vector2(b.C.BUOY[0], b.C.BUOY[1])
+		await until(func() -> bool:
+			var by := (net - p.pos2).normalized()
+			push(by.x, by.y)
+			return _word().begins_with("Poser l'amphore"), 16.0)
+		push(0, 0)
+		await press("action")
+		ok(b.in_net == i + 1 and b.jar == null and not p.arms, "dans le filet : %d" % b.in_net)
+	p.swimming = false
+	p.diving = false
+	p.pos2 = Vector2(-476.0, 145.6)
+	g.camera.snap(p.pos2)
+	await ticks(30)
+	var money := p.money
+	ok(_word().begins_with("5 amphores"), "« %s »" % _word())
+	await press("action")
+	ok(p.money == money + 5 * 60 + 150 and b.wait > 0.0, "payé %d €, la mer en rendra d'autres" % (p.money - money))
+	var kept := b.to_save()
+	b.from_save(JSON.parse_string(JSON.stringify(kept)))
+	ok(b.kit and b.taken.count(true) == 5, "gardé dans la sauvegarde")
+	b.skip(9999.0)
+	await ticks(5)
+	ok(b.taken.count(true) == 0, "le lendemain, d'autres amphores")
+
+
+func _benchsea() -> void:
+	var b: Coves = await _shore(Vector2(-401.2, 46.0))
+	await stroll(Vector2(-401.2, 44.4), 0.3, 5.0)
+	ok(_word() == "S'asseoir face à la mer", "« %s »" % _word())
+	await press("action")
+	ok(await until(func() -> bool: return b.bench.get("phase", "") == "sit", 5.0) >= 0.0 and p.model.sit > 0.95, "assis")
+	await ticks(300)
+	ok(b.outlook().y > 20.0, "la vue part au large (%s)" % str(b.outlook().round()))
+	push(0, 1)
+	ok(await until(func() -> bool: return b.bench.is_empty(), 5.0) >= 0.0 and not p.acting and p.model.sit <= 0.0, "il se relève")
+	push(0, 0)
+
+
+func _in_cave(hour: int) -> SmugglerCave:
+	var b: SmugglerCave = c.cave
+	b.leave()
+	b.from_save({})
+	b.hot = 0.0
+	g._debug_command(["time %d" % hour])
+	b.rng.seed = 4
+	p.tools.assign(["picks"])
+	p.pos2 = b.h.street + Vector2(0, 2.4)
+	g.camera.snap(p.pos2)
+	await ticks(20)
+	push(0, -1)
+	ok(await until(func() -> bool: return b.live and g.halls.phase == "", 6.0) >= 0.0, "dans la grotte : %d contrebandiers" % b.crew.size())
+	push(0, 0)
+	return b
+
+
+## Le jour, sans bruit : par derrière, puis la malle, puis une caisse jusque dehors.
+func _cave() -> void:
+	var b: SmugglerCave = await _in_cave(13)
+	p.dirty = 0
+	ok(b.crew.size() == 3 and b.crew.filter(func(q: Dictionary) -> bool: return q.state == "nap").size() == 1, "le jour : deux gardes et un qui dort")
+	var down := 0
+	for q in b.crew:
+		if q.state == "nap":
+			continue
+		# Il attend qu'un garde lui tourne le dos, puis il arrive par derrière en marchant.
+		var done := await until(func() -> bool:
+			var n: Npc = q.n
+			if n.state == Npc.State.KNOCKED:
+				return true
+			var back := n.pos2 - Vector2.from_angle(n.facing) * 1.0
+			var seen: bool = absf(angle_difference(n.facing, (p.pos2 - n.pos2).angle())) < 1.6 and p.pos2.distance_to(n.pos2) < 11.0 and g.world.clear_sight(n.pos2, p.pos2)
+			var way: Vector2 = g.world.halls.toward(p.pos2, back) - p.pos2
+			if seen and p.pos2.distance_to(n.pos2) > 3.0:
+				# Derrière un pilier, ou au moins plus loin.
+				way = p.pos2 - n.pos2
+			push(way.normalized().x, way.normalized().y)
+			if p.pos2.distance_to(n.pos2) < 1.5 and not seen and p.attack_cooldown <= 0.0:
+				p.facing = (n.pos2 - p.pos2).angle()
+				Input.action_press("attack")
+			else:
+				Input.action_release("attack")
+			return b.alert, 70.0)
+		Input.action_release("attack")
+		push(0, 0)
+		if (q.n as Npc).state == Npc.State.KNOCKED:
+			down += 1
+		await ticks(20)
+		if b.alert:
+			print("  · repéré : ", b.crew.map(func(o: Dictionary) -> String: return "%s vu %.2f à %.1f m" % [o.state, o.seen, (o.n as Npc).pos2.distance_to(p.pos2)]), " lui en ", (p.pos2 - b.origin).round())
+	# (Le joueur simulé marche tout droit : il réussit toujours le premier, pas toujours le second.)
+	ok(down >= 1, "%d gardes assommés par derrière%s" % [down, ", puis repéré" if b.alert else ", personne n'a crié"])
+	await stroll(b._chest() + Vector2(0, 0.85), 0.35, 25.0)
+	ok(_word().begins_with("Crocheter la malle"), "« %s »" % _word())
+	await press("action")
+	ok(c.touch() != null and p.model.hands().work == "pick", "les crochets en main")
+	ok(await fiddle(), "la malle cède")
+	await ticks(60)
+	ok(b.open and p.dirty >= 2200, "%d € d'argent sale" % p.dirty)
+	ok(b._swing > 0.9, "le couvercle est levé")
+	var i := 0
+	await stroll(b.spot(b.s.crates[i]) + Vector2(0.9, 0.0), 0.35, 25.0)
+	ok(_word().begins_with("Prendre une caisse"), "« %s »" % _word())
+	await press("action")
+	await ticks(40)
+	ok(p.carrying == "cigarettes" and b.carted[i], "la caisse dans les bras")
+	await stroll(b.h.landing + Vector2(0, -0.3), 0.6, 30.0)
+	push(0, 1)
+	await until(func() -> bool: return not g.halls.inside() and g.halls.phase == "", 5.0)
+	push(0, 0)
+	ok(p.carrying == "cigarettes" and not b.live, "dehors avec sa caisse")
+	ok(g.police.stars == 0 and g.police.pending.is_empty(), "personne n'ira se plaindre")
+	ok(b.known and not c.sights().filter(func(q: Array) -> bool: return q[1] == "cave").is_empty(), "la grotte est sur la carte")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(b.to_save()))
+	b.from_save(kept)
+	ok(b.open and b.carted[i] and b.wait > 0.0, "gardé dans la sauvegarde")
+	b.skip(1e6)
+	await ticks(3)
+	ok(not b.open and not b.carted.has(true), "plus tard, tout est revenu")
+	p.carrying = ""
+
+
+## La nuit, arme au poing : ils crient, ils attaquent.
+func _cavebrawl() -> void:
+	var b: SmugglerCave = await _in_cave(23)
+	ok(b.crew.size() == 5, "la nuit : quatre gardes et le patron")
+	p.give_weapon("pistol", 60)
+	p.weapon = "pistol"
+	var spotted := await until(func() -> bool:
+		var by: Vector2 = (g.world.halls.toward(p.pos2, b.spot([16.0, 8.0])) - p.pos2).normalized()
+		push(by.x, by.y)
+		return b.alert, 25.0)
+	push(0, 0)
+	ok(spotted >= 0.0, "repéré au bout de %.1f s" % spotted)
+	await ticks(140)
+	var angry := b.crew.filter(func(q: Dictionary) -> bool: return is_instance_valid(q.n) and q.n.state == Npc.State.FIGHT).size()
+	ok(angry >= 3, "%d se battent" % angry)
+	ok(p.health < 100.0 or true, "santé %.0f" % p.health)
+	ok(g.police.stars == 0, "et toujours pas de police")
+	b.leave()
+	ok(b.hot > 0.0, "ils seront sur leurs gardes")

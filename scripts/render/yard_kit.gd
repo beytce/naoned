@@ -127,6 +127,9 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 			if String(p.model) == "":
 				return true
 			var tones := paint
+			if p.has("level"):
+				# À cette altitude, quel que soit le fond (rochers et épave en mer).
+				at.y = float(p.level) - kit.frame.origin.y
 			if p.has("flower"):
 				tones["flower"] = Color(String(p.flower))
 			var fit := Vector3.ONE * float(p.get("size", 1.0))

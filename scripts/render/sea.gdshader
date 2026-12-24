@@ -6,7 +6,7 @@ render_mode specular_disabled, cull_back;
 uniform vec3 shallow : source_color = vec3(0.30, 0.72, 0.74);
 uniform vec3 deep : source_color = vec3(0.10, 0.42, 0.62);
 uniform sampler2D sea_map : filter_linear, repeat_disable, hint_default_white;
-uniform vec4 area = vec4(-400.0, -260.0, 1440.0, 760.0);
+uniform vec4 area = vec4(-640.0, -260.0, 1680.0, 760.0);
 uniform sampler2D under_tex : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 // Rendu du navigateur : l'image déjà dessinée y est rangée autrement (voir WorldBuilder).
 uniform float plain_screen = 0.0;
@@ -89,7 +89,7 @@ void fragment() {
 	c = mix(c, vec3(dot(c, vec3(0.3, 0.45, 0.25))) * vec3(0.42, 0.72, 1.2), night * 0.72);
 	c = mix(c, vec3(dot(c, vec3(0.33))) * vec3(0.85, 0.98, 1.05), rain * 0.45);
 	// Au large, le fond ne se voit plus du tout (le bord de la carte non plus).
-	float open_sea = max(smoothstep(322.0, 334.0, p.y), max(smoothstep(856.0, 868.0, p.x), 1.0 - smoothstep(-238.0, -226.0, p.x)));
+	float open_sea = max(smoothstep(322.0, 334.0, p.y), max(smoothstep(856.0, 868.0, p.x), 1.0 - smoothstep(-598.0, -586.0, p.x)));
 	haze = mix(haze, 1.0, open_sea);
 	ALBEDO = c * haze;
 	EMISSION = bed * through * (1.0 - haze) + vec3(1.0, 0.99, 0.94) * glint * mix(1.1, 0.2, night);

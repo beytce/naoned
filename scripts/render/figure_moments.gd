@@ -566,6 +566,102 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			m.body.position.y -= 0.03 * hit * k
 			m.head.rotation.z -= 0.2 * hit * k
 			m.body.rotation.x += 0.06 * sin(n * PI * 0.5) * k
+		"count":
+			# Il compte ses billets, penché : le pouce les fait glisser un à un, de temps en temps il recommence.
+			var flick := fposmod(time * 3.2, 1.0)
+			a.reach(true, Vector3(0.36, 0.7 - 0.05 * flick, lerpf(0.02, 0.16, flick)), k, Vector3(-0.4, -0.4, 1.0))
+			a.reach(false, Vector3(0.36, 0.68, -0.06), k, Vector3(-0.4, -0.4, -1.0))
+			m.body.rotation.z -= 0.12 * k
+			m.head.rotation.z -= (0.22 if fposmod(time, 9.0) < 7.4 else -0.05) * k
+			m.head.rotation.y += 0.05 * sin(time * 1.6) * k
+		"swan":
+			# Le plongeon : bras tendus au-delà de la tête, jambes serrées, le dos à peine creusé.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12, 1.5, side * 0.36), k, Vector3(0.0, 0.0, side))
+				FigureTasks._turn(m.leg_r if side > 0.0 else m.leg_l, -0.12, k)
+				FigureTasks._turn(m.shin_r if side > 0.0 else m.shin_l, -0.05, k)
+			m.body.rotation = m.body.rotation.lerp(Vector3(0, 0, 0.1), k)
+			m.head.rotation = m.head.rotation.lerp(Vector3(0, 0, 0.16), k)
+		"haul":
+			# Sous l'eau, une amphore poussée devant lui, à bout de bras.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.2, 1.24, side * 0.3), k, Vector3(0.0, -0.3, side))
+		"tuck":
+			# En boule : les genoux au menton, les mains aux tibias.
+			m.body.rotation = m.body.rotation.lerp(Vector3(0, 0, -0.55), k)
+			m.head.rotation = m.head.rotation.lerp(Vector3(0, 0, -0.35), k)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.36, 0.42, side * 0.2), k, Vector3(-0.3, 0.0, side))
+				FigureTasks._turn(m.leg_r if side > 0.0 else m.leg_l, 1.7, k)
+				FigureTasks._turn(m.shin_r if side > 0.0 else m.shin_l, -1.9, k)
+		"flop":
+			# Le plat : bras et jambes en étoile, qui battent l'air.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12 + 0.1 * sin(time * 19.0 + side), 1.02 + 0.14 * sin(time * 17.0 + side * 2.0), side * 0.56), k, Vector3(-0.2, 0.0, side))
+				FigureTasks._turn(m.leg_r if side > 0.0 else m.leg_l, 0.3 * sin(time * 15.0 + side * 1.6), k)
+			if m.life:
+				m.vital().feel("fear")
+		"paddle":
+			# La pagaie double : une pale plonge d'un côté, le buste tourne, puis l'autre. La pagaie suit ses mains.
+			var stroke := sin(time * 2.6)
+			var dig := cos(time * 2.6)
+			m.body.rotation.z -= (0.12 + 0.05 * absf(dig)) * k
+			m.body.rotation.y += 0.3 * dig * signf(stroke) * absf(stroke) * k
+			for side: float in [1.0, -1.0]:
+				var low := maxf(0.0, stroke * side)
+				a.reach(side > 0.0, Vector3(0.36 + 0.12 * dig * low, 0.72 - 0.16 * low + 0.12 * maxf(0.0, -stroke * side), side * 0.27), k, Vector3(-0.4, -0.6, side))
+			m.head.rotation.y -= 0.12 * dig * k
+		"cliff":
+			# La paroi : une prise après l'autre, tout près du rocher ; il cherche du pied, il pousse, il souffle.
+			var beat := time * 1.7
+			for side: float in [1.0, -1.0]:
+				var up := smoothstep(-0.6, 0.6, sin(beat + (0.0 if side > 0.0 else PI)))
+				a.reach(side > 0.0, Vector3(0.3, lerpf(0.86, 1.2, up), side * lerpf(0.42, 0.34, up)), k, Vector3(-0.2, -0.6, side))
+				FigureTasks._turn(m.leg_r if side > 0.0 else m.leg_l, lerpf(1.15, 0.35, up), k)
+				FigureTasks._turn(m.shin_r if side > 0.0 else m.shin_l, lerpf(-1.35, -0.5, up), k)
+			m.body.rotation.x += 0.1 * sin(beat) * k
+			m.head.rotation.z += 0.3 * k
+			m.head.rotation.y += 0.3 * sin(beat * 0.5) * k
+		"abseil":
+			# En rappel : assis dans le vide, les pieds contre la roche, une main haut sur la corde, l'autre à la hanche.
+			a.reach(true, Vector3(0.34, 1.12, 0.06), k, Vector3(-0.2, -0.5, 1.0))
+			a.reach(false, Vector3(0.02, 0.42, -0.3), k, Vector3(-0.7, 0.0, -1.0))
+			m.body.rotation.z += 0.34 * k
+			var spring := absf(sin(time * 1.6))
+			for leg: Node3D in [m.leg_l, m.leg_r]:
+				FigureTasks._turn(leg, 1.2, k)
+			for shin: Node3D in [m.shin_l, m.shin_r]:
+				FigureTasks._turn(shin, lerpf(-0.2, -0.8, spring), k)
+			m.head.rotation.z -= 0.3 * k
+		"belay":
+			# Il assure : les deux mains sur la corde, la tête en l'air, un pied en avant.
+			var haul := smoothstep(0.3, 0.9, sin(time * 1.7))
+			a.reach(true, Vector3(0.34, lerpf(0.86, 0.6, haul), 0.06), k, Vector3(-0.4, -0.5, 1.0))
+			a.reach(false, Vector3(0.24, lerpf(0.5, 0.42, haul), -0.12), k, Vector3(-0.5, -0.4, -1.0))
+			m.head.rotation.z += 0.42 * k
+			m.body.rotation.z += 0.08 * k
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, 0.3, k)
+				FigureTasks._turn(m.leg_r, -0.24, k)
+		"sunbathe":
+			# Sur le dos, les mains sous la nuque, un genou plié ; un pied bat la mesure.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(-0.06, 1.1, side * 0.34), k, Vector3(0.0, 0.1, side))
+			FigureTasks._turn(m.leg_l, 0.85, k)
+			FigureTasks._turn(m.shin_l, -1.35, k)
+			FigureTasks._turn(m.leg_r, 0.06 + 0.03 * sin(time * 3.4), k)
+			FigureTasks._turn(m.shin_r, -0.1, k)
+			m.body.position.y += 0.006 * sin(time * 1.2) * k
+			m.head.rotation.y += 0.12 * sin(time * 0.4) * k
+			if m.life:
+				m.vital().feel("asleep")
+		"netting":
+			# Assis, le filet sur les genoux : la navette passe, tire le fil, repasse.
+			var pull := 0.5 + 0.5 * sin(time * 2.2)
+			a.reach(true, Vector3(0.36, 0.58, 0.02).lerp(Vector3(0.24, 0.86, 0.4), smoothstep(0.35, 1.0, pull)), k, Vector3(-0.4, -0.4, 1.0))
+			a.reach(false, Vector3(0.36, 0.55, -0.12), k, Vector3(-0.4, -0.5, -1.0))
+			m.head.rotation.z -= 0.2 * k
+			m.head.rotation.y += 0.1 * sin(time * 1.1) * k
 		"dance":
 			var b := time * 7.4
 			for side: float in [1.0, -1.0]:

@@ -1524,7 +1524,7 @@ func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
 
 func _hurt_by(w: Dictionary, res: Dictionary) -> void:
 	for h in res.hits:
-		if h.npc and w.kind != "gun" and (heists.takedown(h.npc, player.pos2) or coups.villas.takedown(h.npc, player.pos2)):
+		if h.npc and w.kind != "gun" and (heists.takedown(h.npc, player.pos2) or coups.villas.takedown(h.npc, player.pos2) or places.cave.takedown(h.npc, player.pos2)):
 			# Garde assommé par derrière : il ne donne pas l'alerte.
 			sound.play("punch")
 			hud.toast("Garde assommé." if h.npc.has_meta("heist_guard") else "Assommé, sans un bruit.", 1.5)
@@ -1644,6 +1644,8 @@ func _jump_input() -> void:
 	if Controls.just("jump") and _busted < 0 and port.cab.is_empty():
 		if player.swimming:
 			player.toggle_dive()
+			return
+		if places.coves.jump():
 			return
 		var ground := not player.jumping
 		player.ask_jump()
@@ -2716,9 +2718,9 @@ func _look_ahead() -> void:
 			# La longue-vue du belvédère : la vue s'en va au-dessus de la ville.
 			camera.aim = places.focus() - player.pos2
 			camera.aim_far = places.rail.R.SCOPE.far
-	elif places.track.outlook() != Vector2.INF:
-		camera.aim = places.track.outlook()
-		camera.aim_far = 1.5
+	elif places.outlook() != Vector2.INF:
+		camera.aim = places.outlook()
+		camera.aim_far = places.outlook_far()
 	elif not places.rail.me.is_empty():
 		# À bord : tout le train dans l'image, et la campagne devant.
 		camera.aim = places.rail.outlook()
@@ -3370,6 +3372,8 @@ func _pass_time(seconds: float) -> void:
 				waits.erase(id)
 	chop.update(seconds)
 	money_side.skip(seconds)
+	places.skip(seconds)
+	coups.skip(seconds)
 	if not impound.is_empty():
 		impound.time = float(impound.time) - seconds
 		if impound.time <= 0.0:
@@ -4234,8 +4238,8 @@ func _process(delta: float) -> void:
 	if car and not player.riding:
 		hud.gauges.set_gauge("Coque" if car is Boat else "Voiture", car.health / 100.0, Color("#5cc3f2") if car.health >= Vehicle.SMOKE_AT else Color("#f08a3c"))
 	else:
-		if player.swimming and (player.diving or player.breath < Player.BREATH - 0.05):
-			hud.gauges.set_gauge("Souffle", player.breath / Player.BREATH, Color("#7fd8f0") if player.breath > 2.5 else Color("#f08a3c"))
+		if player.swimming and (player.diving or player.breath < player.lungs - 0.05):
+			hud.gauges.set_gauge("Souffle", player.breath / player.lungs, Color("#7fd8f0") if player.breath > 2.5 else Color("#f08a3c"))
 		else:
 			hud.gauges.gauge = {}
 	touch.weapon_label = WEAPONS[player.weapon].name

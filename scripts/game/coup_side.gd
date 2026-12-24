@@ -36,10 +36,22 @@ func working() -> bool:
 	return not tow.work.is_empty() or not convoy.work.is_empty() or villas.work.get("what", "") == "force"
 
 
+## Le temps passe d'un coup (sommeil) : on a changé les serrures, le distributeur est réparé.
+func skip(seconds: float) -> void:
+	for a in tow.atms:
+		if float(a.wait) > 0.0:
+			a.wait = maxf(0.02, float(a.wait) - seconds)
+	convoy.wait = maxf(0.0, convoy.wait - seconds)
+	for id: String in villas.list:
+		villas.list[id].wait = maxf(0.0, float(villas.list[id].wait) - seconds)
+
+
 ## Un geste fin (crochets, clavier, molette) a pris les mains du joueur.
 func touch() -> HeistTouch:
 	if villas.hand:
 		return villas.hand
+	if g.places and g.places.touch():
+		return g.places.touch()
 	# (La serrure et le code de la bastide passent par les mêmes mains.)
 	return g.strangers.tale.hand if g.strangers and g.strangers.tale and "hand" in g.strangers.tale else null
 
@@ -70,6 +82,14 @@ func quit() -> void:
 	villas.quit()
 
 
+## Ce que font ses mains pendant ce temps : [geste, où] ou [].
+func hands() -> Array:
+	for x: Object in _parts():
+		if (x.work as Dictionary).has("pose"):
+			return [x.work.pose, x.work.get("pose_at", Vector3.INF)]
+	return []
+
+
 func progress() -> Array:
 	for x: Object in _parts():
 		var q: Array = x.progress()
@@ -92,6 +112,8 @@ func status() -> String:
 func strike(from: Vector2, traces: Array) -> void:
 	convoy.strike(from, traces)
 	villas.strike(from, traces)
+	if g.places:
+		g.places.cave.blow(traces)
 
 
 func draw(delta: float) -> void:
@@ -184,7 +206,7 @@ func trial(what: String, arg: String) -> void:
 			var v: Dictionary = villas.list[id if villas.list.has(id) else "villa_cedres"]
 			if not VillaSide.night(g.clock.hour):
 				g._debug_command(["time 23"])
-			for q: String in ["picks", "stethoscope"]:
+			for q: String in ["picks", "scope"]:
 				if not p.tools.has(q):
 					p.tools.append(q)
 			var spot := arg.get_slice(" ", 1) if arg.contains(" ") else ""

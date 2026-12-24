@@ -10,6 +10,8 @@ var club: Nightclub
 var fuel: FuelStop
 var rail: Railway
 var track: Circuit
+var coves: Coves
+var cave: SmugglerCave
 var list: Array = []
 var _hooked := false
 
@@ -22,7 +24,9 @@ func _init(game: Node) -> void:
 	fuel = FuelStop.new(self)
 	rail = Railway.new(self)
 	track = Circuit.new(self)
-	list = [palace, club, fuel, rail, track]
+	coves = Coves.new(self)
+	cave = SmugglerCave.new(self)
+	list = [palace, club, fuel, rail, track, coves, cave]
 
 
 func mesh(model: String, paint := {}) -> Mesh:
@@ -38,6 +42,7 @@ func physics(delta: float) -> void:
 		_hooked = true
 		for x: GrandPlace in list:
 			x.hook()
+		g.police.lawless = func(at: Vector2) -> bool: return cave.live and g.world.halls.hall(at).get("id", "") == "grotte"
 	for x: GrandPlace in list:
 		x.t += delta
 		x.physics(delta)
@@ -70,6 +75,27 @@ func playing() -> Object:
 		if x.playing():
 			return x.playing()
 	return null
+
+
+## La vue s'en va regarder ailleurs, à pied (tribune, plongeoir, banc du belvédère) ; INF : non.
+func outlook() -> Vector2:
+	for x: GrandPlace in [track, coves]:
+		if x.outlook() != Vector2.INF:
+			return x.outlook()
+	return Vector2.INF
+
+
+func outlook_far() -> float:
+	return track.outlook_far() if track.outlook() != Vector2.INF else coves.outlook_far()
+
+
+func touch() -> HeistTouch:
+	return cave.hand
+
+
+func skip(seconds: float) -> void:
+	for x: GrandPlace in list:
+		x.skip(seconds)
 
 
 ## Où regarder pendant ce temps (Vector2.INF : rien de spécial).

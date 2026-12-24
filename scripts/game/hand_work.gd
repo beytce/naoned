@@ -168,6 +168,12 @@ func _working(h: FigureTasks, delta: float) -> void:
 		# L'histoire d'un inconnu lui occupe les mains (plateau, jumelles, serrure…).
 		h.work = g.strangers.tale.pose
 		h.work_at = g.strangers.tale.pose_at
+	elif g.coups and not (g.coups.hands() as Array).is_empty():
+		# Distributeur arraché, fourgon, villa : forcer, percer, écouter le coffre, tourner le treuil.
+		h.work = g.coups.hands()[0]
+		h.work_at = g.coups.hands()[1]
+		if g.coups.touch():
+			h.turn = g.coups.touch().value if g.coups.touch().kind == "dial" else g.coups.touch().progress
 	elif g.places and not (g.places.hands() as Array).is_empty():
 		# Une table de casino, la piste de danse…
 		h.work = g.places.hands()[0]

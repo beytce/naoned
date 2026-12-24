@@ -149,6 +149,25 @@ func playing() -> Object:
 	return null
 
 
+## Où part la vue (m, depuis le joueur ; INF : nulle part) et de combien elle recule.
+func outlook() -> Vector2:
+	return Vector2.INF
+
+
+func outlook_far() -> float:
+	return 1.3
+
+
+## Un geste de précision en cours (serrure…), ou nul.
+func touch() -> Object:
+	return null
+
+
+## Le temps passe d'un coup (sommeil).
+func skip(_seconds: float) -> void:
+	pass
+
+
 func sound_at(file: String, where: Vector2, db: float) -> void:
 	g.city_audio.play_at(file, where, db, p.pos2, 30.0)
 

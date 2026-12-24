@@ -209,6 +209,9 @@ var sea := 0.0
 var swimming := false
 var diving := false
 var breath := BREATH
+## Ce que le masque et les palmes changent (Coves) : souffle entier (s), vitesse à la nage (×).
+var lungs := BREATH
+var fins := 1.0
 ## Ce qui vient de se passer dans l'eau ("in", "out", "dive", "rise") : lu puis vidé par le jeu.
 var splash := ""
 
@@ -257,7 +260,7 @@ func _step_swim(delta: float) -> void:
 			diving = false
 			splash = "rise"
 	else:
-		breath = minf(BREATH, breath + delta * BREATH_BACK)
+		breath = minf(lungs, breath + delta * BREATH_BACK)
 
 
 var alive: bool:
@@ -560,7 +563,7 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		_step_hop(delta, jump_held)
 	var target := move * (RUN * burden() if run else WALK) * Gait.pace
 	if swimming:
-		target = move * (DIVE if diving else (SWIM_FAST if run else SWIM)) * burden()
+		target = move * (DIVE if diving else (SWIM_FAST if run else SWIM)) * burden() * fins
 	elif sea > 0.05 and not jumping:
 		# De l'eau jusqu'aux genoux : on avance moins vite.
 		target *= 1.0 - 0.5 * minf(1.0, sea / SWIM_FROM)

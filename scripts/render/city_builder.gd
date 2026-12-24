@@ -45,6 +45,9 @@ func _init(w: ZoneWorld) -> void:
 	net = w.net
 	terrain = w.terrain
 	_rng.seed = 7
+	for d: Dictionary in w.zone.get("districts", []):
+		if d.get("style", "") == "calanques":
+			_chalk = Rect2(d.x, d.y, d.w, d.h)
 	for l: Dictionary in w.zone.get("landuse", []):
 		var poly := PackedVector2Array()
 		for p in l.poly:
@@ -89,6 +92,13 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 			var sh := layer_at(p)
 			var top := hv + world.curb_at(p)
 			var kind := ""
+			# Dans les calanques : de la rocaille, des herbes sèches par touffes, presque pas de vert.
+			if _chalk.has_point(p):
+				if not sh.is_empty() or terrain.slope(p).length() > 0.5 or clump < 0.6 and roll >= 4 or net_near(p, 0.7):
+					continue
+				if not world.blocked(p, 0.5):
+					out.append([Vector3(p.x, top, p.y), "flower" if clump < 0.6 else "dry" if _dryness(block * 3.0) > 0.4 else "green"])
+				continue
 			if sh.is_empty():
 				# Sol nu : rien en ville (pierre, gravier…) ni sur les talus de roche.
 				if ground_kind(p) == 0 and terrain.slope(p).length() < 0.55:
@@ -196,7 +206,8 @@ func _build_shapes() -> void:
 				_add_shape(ribbon.call(k0, k1, StreetNet.SIDEWALK, true), "sidewalk", Color.TRANSPARENT, on)
 			elif st.kind == "track":
 				# Chemin de terre : deux ornières et l'herbe au milieu.
-				_add_shape(ribbon.call(k0, k1, half * -0.8), "verge")
+				if half > 1.4:
+					_add_shape(ribbon.call(k0, k1, half * -0.8), "verge")
 				_add_shape(ribbon.call(k0, k1, 0.0), "track")
 			elif st.kind == "circuit":
 				_add_shape(ribbon.call(k0, k1, 0.0), "raceway", Color.TRANSPARENT, on)
@@ -390,8 +401,27 @@ func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 	if curb < CURB:
 		# Garrigue : herbe rase, tantôt verte, tantôt dorée, terre claire sur les hauteurs.
 		var dry := _dryness(p)
+		if _chalk.has_point(p):
+			# Les calanques : calcaire à fleur de sol, herbe rase et dorée dans les creux.
+			var bare := clampf(_patches(p * 1.7) * 1.5 - 0.42 + slope_at(p, slope) * 0.9, 0.0, 1.0)
+			var edge := smoothstep(0.0, 26.0, _chalk.end.x - p.x)
+			var turf := Color("#6fa54e").lerp(Color("#b9b36a"), dry)
+			return [hv + curb, Color("#349850").lerp(Color("#79a54c"), dry).lerp(turf.lerp(Color("#e6d9b4"), bare * 0.92), edge), P.grass if bare < 0.62 else P.gravel]
 		return [hv + curb, Color("#349850").lerp(Color("#79a54c"), dry).lerp(Color("#b5ac6c"), clampf((hv - 16.0) / 30.0, 0.0, 0.5)), P.grass]
 	return [hv + curb, LAWN.lerp(DRY_LAWN, clampf(hv / 18.0, 0.0, 1.0) * 0.6), P.grass]
+
+
+## Les calanques : un sol à part (roche blanche, herbe sèche).
+var _chalk := Rect2()
+const CHALK := Color("#cfc4b0")
+
+
+func slope_at(p: Vector2, known: float) -> float:
+	return terrain.slope(p).length() if known < 0.0 else known
+
+
+func net_near(p: Vector2, margin: float) -> bool:
+	return net.clearance(p) < margin
 
 
 var _dry_noise: FastNoiseLite
@@ -1222,6 +1252,10 @@ func shores(r: Rect2) -> void:
 					continue
 				var land := terrain.height(p - into * 1.2)
 				if land < Terrain.WET:
+					continue
+				if _chalk.has_point(p) and land > 1.5:
+					# Une falaise, pas un quai : la roche nue derrière les rochers (Crags), sans joints ni bornes.
+					kit.box(p.x - into.x * 0.25, Terrain.FLOOR - 0.3, p.y - into.y * 0.25, len / steps + 0.3, land - 0.12 - (Terrain.FLOOR - 0.3), 0.9, CHALK, 0.0, -dir.angle())
 					continue
 				if kind == "quay":
 					var top := land + world.curb_at(p)

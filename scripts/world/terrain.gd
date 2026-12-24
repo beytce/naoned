@@ -53,6 +53,7 @@ func _init(relief: Dictionary, net: StreetNet, extra_flats: Array = []) -> void:
 			kinds.append(String(w.get("edges", {}).get(str(i), w.get("edge", "quay"))))
 		waters.append({"poly": poly, "kinds": kinds})
 	_hills(relief.get("hills", []))
+	_mesas(relief.get("mesas", []))
 	_roll(relief.get("rolling", []))
 	if net != null and not net.is_empty():
 		_level_streets(net)
@@ -67,6 +68,7 @@ func _init(relief: Dictionary, net: StreetNet, extra_flats: Array = []) -> void:
 		_carve_water()
 		for f: Dictionary in extra_flats:
 			_flatten(f)
+	_shoals(relief.get("shoals", []))
 	# Au 64e de mètre près : invisible, et la ville préparée à l'avance se compresse bien mieux.
 	for i in h.size():
 		h[i] = roundf(h[i] * 64.0) / 64.0
@@ -132,6 +134,76 @@ func _hills(hills: Array) -> void:
 				var id := j * cols + i
 				if v > h[id]:
 					h[id] = v
+
+
+## Le contour d'un plateau. « coast » : il suit la côte, à tant de mètres du bord (la falaise tombe dans l'eau).
+static func mesa_poly(m: Dictionary, seas: Array) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	for q: Array in m.poly:
+		poly.append(Vector2(q[0], q[1]))
+	if m.has("coast"):
+		for w: Dictionary in seas:
+			for grown: PackedVector2Array in Geometry2D.offset_polygon(w.poly, float(m.coast), Geometry2D.JOIN_ROUND):
+				if Geometry2D.is_polygon_clockwise(grown):
+					continue
+				var best := PackedVector2Array()
+				for piece: PackedVector2Array in Geometry2D.clip_polygons(poly, grown):
+					if RuralFill.area_of(piece) > RuralFill.area_of(best):
+						best = piece
+				if not best.is_empty():
+					poly = best
+	return poly
+
+
+## Hauts-fonds : l'eau y est claire. {poly, h : le fond, blend : raccord (m)} ; seul le fond de la mer remonte.
+func _shoals(list: Array) -> void:
+	for s: Dictionary in list:
+		var poly := PackedVector2Array()
+		for q: Array in s.poly:
+			poly.append(Vector2(q[0], q[1]))
+		var blend := float(s.get("blend", 10.0))
+		var box := Rect2(poly[0], Vector2.ZERO)
+		for q in poly:
+			box = box.expand(q)
+		box = box.grow(blend)
+		for j in range(maxi(0, floori((box.position.y - origin.y) / STEP)), mini(rows - 1, ceili((box.end.y - origin.y) / STEP)) + 1):
+			for i in range(maxi(0, floori((box.position.x - origin.x) / STEP)), mini(cols - 1, ceili((box.end.x - origin.x) / STEP)) + 1):
+				var id := _idx(i, j)
+				if h[id] >= float(s.h):
+					continue
+				var p := _pos(i, j)
+				var d := 0.0
+				if not Geometry2D.is_point_in_polygon(p, poly):
+					d = INF
+					for e in poly.size():
+						d = minf(d, Geometry2D.get_closest_point_to_segment(p, poly[e], poly[(e + 1) % poly.size()]).distance_to(p))
+				if d < blend:
+					h[id] = maxf(h[id], lerpf(float(s.h), h[id], smoothstep(0.0, blend, d)))
+
+
+## Plateaux à bord franc (étape 41, les calanques) : {poly, top (m), edge : largeur de la falaise (m)}.
+## Le plus haut l'emporte, comme pour les collines.
+func _mesas(mesas: Array) -> void:
+	for m: Dictionary in mesas:
+		var poly := mesa_poly(m, waters)
+		var box := Rect2(poly[0], Vector2.ZERO)
+		for q in poly:
+			box = box.expand(q)
+		var edge := float(m.get("edge", 3.0))
+		box = box.grow(edge)
+		var top := float(m.top)
+		for j in range(maxi(0, floori((box.position.y - origin.y) / STEP)), mini(rows - 1, ceili((box.end.y - origin.y) / STEP)) + 1):
+			for i in range(maxi(0, floori((box.position.x - origin.x) / STEP)), mini(cols - 1, ceili((box.end.x - origin.x) / STEP)) + 1):
+				var p := _pos(i, j)
+				var d := 0.0
+				if not Geometry2D.is_point_in_polygon(p, poly):
+					d = INF
+					for e in poly.size():
+						d = minf(d, Geometry2D.get_closest_point_to_segment(p, poly[e], poly[(e + 1) % poly.size()]).distance_to(p))
+					if d >= edge:
+						continue
+				var id := _idx(i, j)
+				h[id] = maxf(h[id], top * (1.0 - smoothstep(0.0, 1.0, d / edge)))
 
 
 ## Terrain vallonné de la campagne : {rect, amp (m), size (m), fade (m : s'efface vers le bord), seed}.

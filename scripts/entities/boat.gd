@@ -4,7 +4,7 @@ extends Vehicle
 ## dans le jeu qu'une voiture (on monte, on descend), mais il glisse sur l'eau, vire large et peut couler.
 
 ## Limites de la baie (m) : au-delà, on fait demi-tour.
-const BAY := Rect2(-330, 6, 1370, 474)
+const BAY := Rect2(-690, 6, 1730, 474)
 const SINK_TIME := 6.0
 
 ## Où il était amarré (il y revient quand personne ne regarde).

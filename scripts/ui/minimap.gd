@@ -441,6 +441,11 @@ func _sight(c: Vector2, kind: String) -> void:
 				for j in 4:
 					if (i + j) % 2 == 0:
 						draw_rect(Rect2(c + Vector2(-4.4 + i * 2.2, -4.4 + j * 2.2), Vector2(2.2, 2.2)), Color(C.INK, 0.95))
+		"cave":
+			draw_circle(c, 6.6, Color("#5c5248"))
+			draw_circle(c + Vector2(0, 1.4), 3.6, Color(C.INK, 0.95))
+			draw_rect(Rect2(c + Vector2(-3.6, 1.4), Vector2(7.2, 3.4)), Color(C.INK, 0.95))
+			draw_circle(c + Vector2(0, 1.0), 1.4, Color("#ffd9a0"))
 		"cove":
 			draw_circle(c, 6.6, Color("#38a7b8"))
 			for j in 2:

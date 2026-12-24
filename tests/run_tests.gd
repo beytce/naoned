@@ -202,7 +202,7 @@ func _test_zone() -> void:
 				seen[l] = true
 				todo.append(l)
 	# (Le village a ses propres rues, on y va par la route ; les chemins de terre des champs aussi.)
-	var town := w.nodes.keys().filter(func(id): return not String(id).begins_with("ch_") and not String(id).begins_with("pl_") and not String(id).begins_with("v_") and not String(id).begins_with("gr_"))
+	var town := w.nodes.keys().filter(func(id): return not String(id).begins_with("ch_") and not String(id).begins_with("pl_") and not String(id).begins_with("v_") and not String(id).begins_with("gr_") and not String(id).begins_with("cal_"))
 	check(town.all(func(id): return seen.has(id)), "tous les chemins de la ville sont reliés (%d/%d)" % [seen.size(), town.size()])
 	var inset := w.nodes.keys().filter(func(id): return String(id).begins_with("v_"))
 	seen = {inset[0]: true}
@@ -5947,6 +5947,67 @@ func _test_rescue() -> void:
 
 ## Étape 41, lot E : les grands lieux.
 ## Le circuit : on y tourne sans obstacle, tout est à sa place, et le chronomètre ne se laisse pas tromper.
+## Les Calanques de Candi : les plongeoirs, la corde, l'épave, la grotte.
+func _test_coves() -> void:
+	const C := preload("res://data/coves.gd")
+	var w := ZoneWorld.new(load("res://data/city.gd").MAP)
+	# Les plongeoirs : du plus bas au plus haut, il vole assez longtemps pour ses figures et tombe dans l'eau.
+	var last := 0.0
+	for i in C.LEAPS.size():
+		var at := Coves._v(C.LEAPS[i].at)
+		var dir := Vector2.from_angle(deg_to_rad(C.LEAPS[i].dir))
+		var y0 := w.relief_at(at) + 0.1
+		var time := Coves.flight(y0)
+		var hit := Coves.arc(at + dir * 1.2, dir, y0, time)
+		check(y0 > last + 1.5, "plongeoir %d : à %.1f m" % [i + 1, y0])
+		check(time > 0.7 and time < 2.6, "plongeoir %d : %.1f s de vol" % [i + 1, time])
+		check(w.is_sea(Vector2(hit.x, hit.z)) and w.relief_at(Vector2(hit.x, hit.z)) < -0.9, "plongeoir %d : on tombe dans l'eau" % (i + 1))
+		check(not w.is_sea(at), "plongeoir %d : la dalle est à terre" % (i + 1))
+		last = y0
+	# La note : droit = une bonne note, de travers = un plat ; plus de tours et plus haut = mieux.
+	check(Coves.mark_of(0, 0.0)[2] == "perfect" and float(Coves.mark_of(0, 0.0)[0]) > 5.0, "plongeon droit : bonne note")
+	check(Coves.mark_of(2, -TAU * 2.0)[0] > Coves.mark_of(2, -TAU)[0] and Coves.mark_of(2, -TAU)[0] > Coves.mark_of(2, 0.0)[0], "plus de tours, meilleure note")
+	check(Coves.mark_of(2, -TAU)[0] > Coves.mark_of(0, -TAU)[0], "plus haut, meilleure note")
+	check(Coves.mark_of(1, -PI / 2.0)[2] == "flop" and Coves.mark_of(1, -PI / 2.0)[0] == 0.0, "à plat ventre : zéro")
+	check(Coves.mark_of(2, -TAU * 2.0)[0] <= 10.0, "jamais plus de dix")
+	# Du plus haut, un double salto est possible en gardant le bouton, puis en le lâchant à temps.
+	var top: Vector2 = Coves._v(C.LEAPS[2].at)
+	var air := Coves.flight(w.relief_at(top) + 0.1)
+	var best := 0.0
+	for hold in range(10, 200):
+		var l := {"rot": 0.0, "tuck": 0.0, "tucked": false}
+		var k := 0.0
+		while k < air:
+			l.rot = Coves.spin(l, k < hold / 100.0, 1.0 / 60.0)
+			k += 1.0 / 60.0
+		best = maxf(best, float(Coves.mark_of(2, l.rot)[0]))
+	check(best > 8.0, "neuf mètres : %.1f au mieux" % best)
+	# La corde ramène en haut ; l'épave est au fond, à portée de souffle.
+	check(w.is_sea(Coves._v(C.ROPE.sea)) and not w.is_sea(Coves._v(C.ROPE.land)), "la corde part de l'eau et arrive au sec")
+	check(not w.blocked(Coves._v(C.ROPE.land), 0.3), "en haut de la corde, on tient debout")
+	for q: Array in C.AMPHORAE:
+		var a := Vector2(q[0], q[1])
+		check(w.is_sea(a) and w.relief_at(a) < -1.2 and a.distance_to(Coves._v(C.BUOY)) < 30.0, "amphore au fond, pas trop loin du filet")
+	check(C.AMPHORAE.size() * int(C.DIVER.pay) + int(C.DIVER.all) in range(300, 700), "la plongée rapporte, sans remplacer les casses")
+	for q: Array in [C.DIVER.at, C.PAPE.at, C.CLIMBER.belay]:
+		check(not w.is_sea(Coves._v(q)), "chacun à sa place, au sec")
+	# La grotte : la malle, les caisses et les rondes sont là où l'on peut marcher.
+	var h := w.halls.behind("grotte")
+	check(not h.is_empty(), "la grotte a sa salle")
+	if h.is_empty():
+		return
+	var plan: Dictionary = preload("res://data/grand.gd").HALLS.grotte
+	var origin := Vector2(h.it.def.x, h.it.def.y)
+	var start: Vector2 = h.landing
+	var goals: Array = [plan.spots.chest, plan.spots.chief, plan.spots.nap] + plan.spots.boss + plan.spots.crates
+	for legs: Array in plan.spots.rounds:
+		goals.append_array(legs)
+	for q: Array in goals:
+		var to := origin + Vector2(q[0], q[1])
+		var way := w.halls.path(start, to)
+		check(way.size() > 0 and way[-1].distance_to(to) < 1.7, "grotte : on arrive à %s" % str(q))
+
+
 func _test_circuit() -> void:
 	const C := preload("res://data/circuit.gd")
 	var w := ZoneWorld.new(ZONE)
@@ -6000,6 +6061,7 @@ const D_DESK := [533.0, -793.6]
 func _test_places() -> void:
 	_test_railway()
 	_test_circuit()
+	_test_coves()
 	const C := preload("res://data/casino.gd")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41

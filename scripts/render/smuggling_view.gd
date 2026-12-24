@@ -208,6 +208,9 @@ func update(player: Player, delta := 0.0) -> void:
 			_trips = _trips.filter(func(t: Dictionary) -> bool: return t.node != node)
 			node.queue_free()
 			_crates.erase(id)
+	if picked and gone.origin == Vector3.INF and _lift.origin != Vector3.INF:
+		gone = _lift
+	_lift = Transform3D(Basis(), Vector3.INF)
 	if player.carrying != _held_good:
 		if put:
 			_let_go(player, landed)
@@ -217,6 +220,14 @@ func update(player: Player, delta := 0.0) -> void:
 	_carry(player, delta)
 	_travel(delta)
 	_lamps()
+
+
+## Une caisse d'ailleurs (la grotte du Mérou) : d'où elle monte jusque dans ses bras.
+var _lift := Transform3D(Basis(), Vector3.INF)
+
+
+func lift_from(where: Transform3D) -> void:
+	_lift = where
 
 
 ## Où se tient la caisse, contre le ventre (repère du corps).

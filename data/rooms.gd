@@ -9,7 +9,16 @@ extends RefCounted
 ##   back : rayonnage adossé (rm_backshelf_…), island : rayonnages du milieu, cold : armoires froides ;
 ##   counter : modules du comptoir, le premier portant la caisse ; tops : ce qui est posé dessus ;
 ##   walls : ce qui pend aux murs, dans l'ordre, du mur du fond aux côtés ; light : couleur des lampes.
+##   rock : la salle est une grotte, ses murs sont de la roche brute (modèles cv_wall_*), de cette clarté.
 const THEMES := {
+	"cave": {
+		"floor": "sand", "tiles": ["#a99c84"], "wall": "#7d6f58", "wains": "", "rail": "#6e5a3e", "rock": 0.72,
+		"paint": "#8a5631", "rug": "#8f3b32", "tops": [], "walls": [], "light": "#9db4dc", "key": 1.5,
+		# Une pénombre bleue, une flaque de lumière chaude par lanterne, et l'eau qui éclaire la voûte.
+		"lamps": [[22.4, 1.6, 1.7, "#ffb35c", 8.0, 1.9], [11.4, 9.4, 1.7, "#ffb35c", 6.5, 1.7], [12.8, 18.8, 1.7, "#ffb35c", 7.0, 1.7], [24.2, 11.3, 1.7, "#ffb35c", 7.0, 1.7],
+			[6.6, 16.2, 1.7, "#ffb35c", 7.0, 1.7], [4.0, 4.6, 1.3, "#3fe6d2", 8.0, 1.8], [8.4, 5.8, 1.3, "#3fe6d2", 6.0, 1.1]],
+		"zones": [[21.4, 0.3, 30.7, 6.8, "planks", ["#8a6a44"]]],
+	},
 	"club": {
 		"floor": "parquet", "tiles": ["#3a3048"], "wall": "#3c2c52", "stripe": "#443260", "wains": "#241c30", "rail": "#2f8f92",
 		"paint": "#8f3f74", "tops": [], "walls": ["w_mirror_0", "w_picture_3", "w_mirror_0", "w_picture_2"], "light": "#b98cff",
@@ -116,6 +125,7 @@ const PLACES := {
 		"zones": [[25.3, 4.7, 39.7, 25.7, "chevron", ["#7d3a45"]], [25.3, 0.3, 39.7, 4.4, "tiles", ["#d9d2c2", "#a9b0ac"]], [0.3, 12.3, 11.0, 25.7, "chevron", ["#9a6237"]],
 			[0.3, 0.3, 11.0, 12.0, "tiles", ["#dff0ee", "#8fc7c9"]], [11.3, 0.3, 25.0, 9.3, "chevron", ["#c2935c"]]]},
 	"poulpe": {"theme": "club"},
+	"grotte": {"theme": "cave"},
 	"villa_cedres": {"theme": "villa"},
 	"villa_bellevue": {"theme": "villa", "floor": "marble", "tiles": ["#ece2cd", "#5b7f8c"], "wall": "#b9cdc8", "stripe": "#c6d8d3", "wains": "#efe6d2", "rail": "#2f5a78",
 		"paint": "#2f5a78", "rug": "#c9a45c", "sofa": "#2f5a78", "light": "#ffe2b8"},

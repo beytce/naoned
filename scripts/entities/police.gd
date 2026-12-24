@@ -139,7 +139,13 @@ var on_crime := Callable()
 
 
 ## Le joueur commet un crime à pos. victim : la personne visée (elle peut aussi témoigner).
+## Un endroit où personne n'ira se plaindre (grotte des contrebandiers) : (où) → vrai.
+var lawless := Callable()
+
+
 func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
+	if lawless.is_valid() and lawless.call(pos):
+		return
 	if on_crime.is_valid():
 		on_crime.call(kind, pos)
 	var def: Dictionary = RULES.CRIMES[kind]

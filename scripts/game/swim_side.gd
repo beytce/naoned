@@ -155,15 +155,21 @@ func _splash(force: float) -> void:
 
 ## Ce que fait le bouton d'action à la nage ([] : rien).
 func context() -> Array:
-	if g.player.diving:
-		return []
+	var ours: Array = g.places.coves.wet_context()
+	if not ours.is_empty() or g.player.diving:
+		return ours
 	if g.harbor_side.near_boat():
 		return g.harbor_side.context()
 	return ["Remonter", "Remonter à terre"] if g.world.landing(g.player.pos2) != Vector2.INF and g.player.sea > 1.2 else []
 
 
 func action() -> void:
-	if g.player.diving or not _climb.is_empty():
+	if not _climb.is_empty():
+		return
+	if not (g.places.coves.wet_context() as Array).is_empty():
+		g.places.coves.wet_action()
+		return
+	if g.player.diving:
 		return
 	if g.harbor_side.near_boat():
 		g.harbor_side.action()

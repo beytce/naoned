@@ -964,6 +964,8 @@ var rise := 0.0
 var lift := 0.0
 ## Dans l'eau (étape 35) : 1 à la nage, 2 sous l'eau ; on passe de l'un à l'autre en souplesse.
 var swim := 0.0
+## Rotation voulue autour du ventre (rad ; négatif : en avant) : plongeon, salto. Rien à voir avec une chute (tumble).
+var flip := 0.0
 var _air_k := 0.0
 ## Ressort d'écrasement : négatif = tassé (retombée), positif = étiré (envol).
 var _squash := 0.0
@@ -1188,6 +1190,12 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		arm_l.rotation.x = lerpf(arm_l.rotation.x, 0.9, fall)
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.1, fall)
 		shin_l.rotation.z = lerpf(shin_l.rotation.z, -0.6, fall)
+	if flip != 0.0:
+		# Un plongeon, un salto : il tourne autour de son ventre.
+		var mid := Vector2(0.0, 0.62)
+		var gap := mid - mid.rotated(flip)
+		pivot.rotation.z += flip
+		pivot.position += Vector3(gap.x, gap.y, 0)
 	if supple:
 		_airborne_pose(delta)
 	if roll > 0.0:

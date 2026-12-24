@@ -48,8 +48,8 @@ def spin(piece, a, at):
 FONT = None
 
 
-def letters(b, text, x, y, z, size, col, mat="lamp", depth=0.12, spread=1.0):
-	"""Des lettres en volume, dans la police du jeu, debout face au sud, centrées en x."""
+def letters(b, text, x, y, z, size, col, mat="lamp", depth=0.12, spread=1.0, lying=False):
+	"""Des lettres en volume, dans la police du jeu, debout face au sud (ou couchées au sol), centrées en x."""
 	global FONT
 	if FONT is None:
 		FONT = bpy.data.fonts.load(__file__.rsplit("/", 3)[0] + "/assets/fonts/Fredoka-SemiBold.ttf")
@@ -68,7 +68,7 @@ def letters(b, text, x, y, z, size, col, mat="lamp", depth=0.12, spread=1.0):
 	bm.from_mesh(me)
 	bpy.data.objects.remove(ob)
 	bpy.data.meshes.remove(me)
-	b.add(moved(bm, Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi / 2, 4, "X")), mat, solid(col))
+	b.add(moved(bm, Matrix.Translation((x, y, z)) @ Matrix.Rotation(0.0 if lying else math.pi / 2, 4, "X")), mat, solid(col))
 
 
 def bay(b, at, a, wide=1.5, tall=2.2, awning=None, balcony=False):

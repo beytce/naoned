@@ -16,7 +16,7 @@ const X0 := 4000.0
 const STEP := 200.0
 ## Rang de chaque salle (ne jamais en changer l'ordre : ajouter à la fin).
 const ORDER := ["banque_carillon", "banque_quais", "banque_biscuit", "banque_plage", "banque_mirabelle",
-	"villa_cedres", "villa_bellevue", "villa_lauriers", "bastide", "grand_hotel", "poulpe"]
+	"villa_cedres", "villa_bellevue", "villa_lauriers", "bastide", "grand_hotel", "poulpe", "grotte"]
 
 ## Profondeur du porche derrière la porte de la rue, et du palier derrière celle de la salle (m).
 const PORCH := 1.0

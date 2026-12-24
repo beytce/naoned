@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 22
+const VERSION := 23
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
@@ -180,6 +180,7 @@ func run() -> void:
 	_houses()
 	BlockFill.new(self).run()
 	RuralFill.new(self).run()
+	Crags.new(self).run()
 	_walkways()
 	_drop_lonely_nodes()
 	_walk_segments()

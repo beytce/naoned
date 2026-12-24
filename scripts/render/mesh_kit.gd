@@ -166,6 +166,8 @@ func is_empty() -> bool:
 
 
 func build() -> ArrayMesh:
+	if _verts.is_empty():
+		return ArrayMesh.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts

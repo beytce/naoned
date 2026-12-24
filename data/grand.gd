@@ -26,9 +26,48 @@ const SHELLS := {
 	# Le Poulpe : la boîte de nuit des docks, derrière l'entrepôt des Chapeaux-Melon.
 	"poulpe": {"district": "quais", "name": "Le Poulpe", "door": [149.0, 49.4], "w": 13.0, "h": 9.0, "door_at": 0.5,
 		"door_width": 1.8, "height": 4.8, "facade": "club", "plan": "poulpe", "color": "#54376b", "roof_color": "#2f8f92"},
+	# La grotte des contrebandiers, au pied de la falaise de la crique cachée (positions en mètres réels : « metres »).
+	"grotte": {"district": "calanques", "name": "Grotte du Mérou", "door": [-497.0, 134.4], "w": 5.0, "h": 3.4, "door_at": 0.5,
+		"door_width": 2.2, "height": 2.6, "facade": "cave", "free": true, "plan": "grotte", "color": "#d8c7a4", "roof_color": "#cfbd9b"},
 }
 
 const HALLS := {
+	# La grotte : la calanque souterraine et sa barque au nord-ouest, le coin du patron au nord-est, cinq piliers où se cacher,
+	# des piles de marchandises contre les parois.
+	"grotte": {
+		"w": 31.0, "h": 22.0, "door_at": 0.5, "door_width": 2.0, "height": 4.6,
+		"furniture": [
+			["prop", 1.0, 0.9, 10.4, 9.7, {"model": "cv_basin_0"}],
+			["prop", 12.6, 5.6, 14.6, 7.6, {"model": "cv_pillar_0"}], ["prop", 8.6, 12.2, 10.6, 14.2, {"model": "cv_pillar_0", "rot": 200.0}],
+			["prop", 19.4, 8.6, 21.4, 10.6, {"model": "cv_pillar_0", "rot": 20.0}], ["prop", 18.6, 14.8, 20.6, 16.8, {"model": "cv_pillar_0", "rot": 140.0}],
+			["prop", 25.2, 12.6, 27.2, 14.6, {"model": "cv_pillar_0", "rot": 250.0}],
+			# La marchandise.
+			["prop", 13.2, 1.0, 16.6, 1.9, {"model": "bs_crates_0"}], ["prop", 28.4, 8.6, 29.6, 10.2, {"model": "bs_barrel_0", "rot": 180.0}],
+			["prop", 1.2, 12.4, 2.1, 15.8, {"model": "bs_crates_0", "rot": 0.0}], ["prop", 28.7, 15.4, 29.6, 18.8, {"model": "bs_crates_0", "rot": 180.0}],
+			["prop", 22.6, 19.2, 26.0, 20.1, {"model": "bs_crates_0", "rot": 270.0}], ["prop", 3.6, 18.6, 5.1, 20.3, {"model": "bs_barrel_0"}],
+			# Le coin du Mérou : sa table, son coffre, sa lampe.
+			["prop", 23.8, 4.0, 26.2, 4.8, {"model": "hl_coffee_0"}], ["rug", 22.8, 1.6, 27.4, 5.6],
+			["prop", 28.0, 1.2, 29.24, 2.0, {"model": "cv_chest_0"}],
+			["prop", 22.2, 1.0, 22.7, 1.5, {"model": "cv_lantern_0"}], ["prop", 11.2, 9.0, 11.7, 9.5, {"model": "cv_lantern_0"}], ["prop", 12.6, 18.4, 13.1, 18.9, {"model": "cv_lantern_0"}],
+			["prop", 24.0, 10.9, 24.5, 11.4, {"model": "cv_lantern_0"}], ["prop", 6.4, 15.8, 6.9, 16.3, {"model": "cv_lantern_0"}],
+			["prop", 6.0, 10.5, 7.0, 11.4, {"model": "cv_spikes_0"}], ["prop", 17.0, 5.0, 18.0, 5.9, {"model": "cv_spikes_0"}], ["prop", 29.0, 12.2, 30.0, 13.1, {"model": "cv_spikes_0"}],
+			["prop", 9.6, 19.6, 10.6, 20.5, {"model": "cv_spikes_0"}], ["prop", 1.4, 10.6, 2.4, 11.5, {"model": "cv_spikes_0"}],
+		],
+		"spots": {
+			"chest": [28.62, 1.6], "chief": [25.0, 3.3], "nap": [27.6, 16.4],
+			# Le patron compte ses billets, puis va voir la barque : c'est le moment pour la malle.
+			"boss": [[25.0, 3.3, 15.0], [22.8, 7.4, 1.5], [17.4, 3.6, 0.3], [12.6, 4.3, 9.0], [18.4, 4.0, 0.3], [22.8, 7.4, 1.0]],
+			# Caisses que l'on peut emporter, posées au bord de l'eau, contre l'est et au sud-ouest : [u, v].
+			"crates": [[11.6, 3.2], [11.6, 4.3], [27.9, 11.2], [2.9, 13.4], [27.4, 18.4], [6.0, 18.6]],
+			# Rondes : [u, v, pause]. Le jour, les deux premières seulement.
+			"rounds": [
+				[[11.6, 5.4, 3.0], [11.8, 11.0, 0.5], [4.0, 12.0, 3.0], [6.2, 14.6, 0.5], [11.8, 11.2, 0.5]],
+				[[16.6, 12.4, 1.0], [23.0, 8.0, 3.0], [27.0, 7.4, 2.0], [23.4, 12.2, 0.5], [22.4, 17.4, 3.0]],
+				[[14.6, 9.6, 2.0], [17.6, 3.4, 3.0], [21.0, 6.6, 1.0], [17.0, 11.4, 0.5]],
+				[[4.6, 16.8, 3.0], [11.2, 16.6, 0.5], [16.4, 17.6, 2.0], [13.4, 13.6, 0.5]],
+			],
+		},
+	},
 	# Le Poulpe : le vestiaire en entrant, la piste au milieu, le DJ au fond, le bar à l'ouest, les banquettes autour.
 	"poulpe": {
 		"w": 30.0, "h": 22.0, "door_at": 0.5, "door_width": 1.8, "height": 4.6,

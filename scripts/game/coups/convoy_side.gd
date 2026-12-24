@@ -196,7 +196,7 @@ func action() -> bool:
 			m.begin("grab", _at(_back(v, 0.0), 1.2), func() -> void: _set_charge(v))
 		_:
 			work = {"kind": "drill" if c[0] == "Percer" else "keys", "t": 0.0, "need": D.drill if c[0] == "Percer" else D.keys, "at": p.pos2, "van": v, "hum": 0.0}
-			m.work = "drill" if c[0] == "Percer" else "pick"
+			work.pose = "drill" if c[0] == "Percer" else "pick"
 	return true
 
 
@@ -259,7 +259,6 @@ func _at_work(delta: float) -> void:
 func quit() -> void:
 	if not work.is_empty():
 		work = {}
-		p.model.hands().work = ""
 
 
 func _open(v: Vehicle, blown: bool) -> void:

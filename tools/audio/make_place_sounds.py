@@ -347,7 +347,90 @@ def denied():
 	return out
 
 
+def dive_in():
+	"""Un plongeon propre : l'eau se referme d'un coup, un « ploc » grave, des bulles."""
+	n = int(RATE * 1.1)
+	t = np.arange(n) / RATE
+	out = ms.lowpass_fast(rng.normal(0, 1, n), 2600) * np.exp(-t * 9) * np.minimum(1, t * 260) * 0.9
+	f = 190 - 120 * np.minimum(1, t * 7)
+	out += np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 13) * 1.1
+	for k in range(13):
+		m = int(RATE * 0.05)
+		u = np.arange(m) / RATE
+		f0 = rng.uniform(320, 900)
+		put(out, np.sin(2 * np.pi * (f0 * u + f0 * 4 * u * u)) * np.exp(-u * 70) * rng.uniform(0.1, 0.3), 0.18 + rng.uniform(0, 0.75))
+	return out
+
+
+def flop():
+	"""À plat : une claque sèche, puis toute l'eau qui retombe."""
+	n = int(RATE * 1.4)
+	t = np.arange(n) / RATE
+	out = rng.normal(0, 1, n) * np.exp(-t * 46) * 1.5
+	out += ms.lowpass_fast(rng.normal(0, 1, n), 1700) * np.exp(-t * 4.6) * np.minimum(1, t * 60) * 1.3
+	out += np.sin(2 * np.pi * 92 * t) * np.exp(-t * 20)
+	for k in range(26):
+		m = int(RATE * 0.03)
+		u = np.arange(m) / RATE
+		put(out, np.sin(2 * np.pi * rng.uniform(700, 2200) * u) * np.exp(-u * 130) * rng.uniform(0.05, 0.22), 0.3 + rng.uniform(0, 1.0))
+	return out
+
+
+def paddle():
+	"""Un coup de pagaie : la pale entre, tire, ressort en gouttant."""
+	n = int(RATE * 0.8)
+	t = np.arange(n) / RATE
+	body = ms.lowpass_fast(rng.normal(0, 1, n), 1500)
+	out = body * (np.exp(-((t - 0.12) / 0.07) ** 2) * 0.8 + np.exp(-((t - 0.34) / 0.12) ** 2) * 0.55)
+	for k in range(6):
+		m = int(RATE * 0.03)
+		u = np.arange(m) / RATE
+		put(out, np.sin(2 * np.pi * rng.uniform(900, 1900) * u) * np.exp(-u * 120) * 0.16, 0.5 + 0.04 * k + rng.uniform(0, 0.02))
+	return out
+
+
+def cave_drip():
+	"""Une goutte tombe dans la grotte : deux notes d'eau et leur écho."""
+	out = np.zeros(int(RATE * 1.9))
+	for k, (at, amp) in enumerate(((0.0, 1.0), (0.23, 0.34), (0.47, 0.17), (0.74, 0.08))):
+		m = int(RATE * 0.5)
+		u = np.arange(m) / RATE
+		tone = np.sin(2 * np.pi * (980 * u + 700 * u * u)) * np.exp(-u * 26) + 0.6 * np.sin(2 * np.pi * (1500 * u + 1300 * u * u)) * np.exp(-u * 44)
+		put(out, tone * amp * np.minimum(1, u * 900), at)
+	return out
+
+
+def cave_air():
+	"""Le souffle de la grotte : un grave qui respire, la mer très loin derrière (boucle)."""
+	sec = 8.0
+	n = int(RATE * sec)
+	t = np.arange(n) / RATE
+	k = int(RATE * 1.0)
+	low = ms.lowpass_fast(rng.normal(0, 1, n + k), 170)
+	low = low / (np.abs(low).max() + 1e-9)
+	fade = np.linspace(0, 1, k)
+	wave = low[:n].copy()
+	wave[:k] = low[:k] * fade + low[n:n + k] * (1 - fade)
+	wave *= 0.55 + 0.45 * np.sin(2 * np.pi * t * 2 / sec)
+	hum = 0.06 * np.sin(2 * np.pi * 61.5 * t) * (0.6 + 0.4 * np.sin(2 * np.pi * t / sec))
+	return wave + hum
+
+
+def huh():
+	"""« Hé ? » : deux voyelles sans mots, la seconde monte."""
+	out = np.zeros(int(RATE * 0.5))
+	for at, sec, f0, f1 in ((0.0, 0.13, 150, 138), (0.16, 0.24, 148, 232)):
+		m = int(RATE * sec)
+		u = np.arange(m) / RATE
+		f = np.linspace(f0, f1, m)
+		ph = 2 * np.pi * np.cumsum(f) / RATE
+		tone = sum(np.sin(ph * h) * a for h, a in ((1, 1.0), (2, 0.7), (3, 0.75), (4, 0.5), (5, 0.25), (6, 0.12)))
+		put(out, tone * np.minimum(1, u * 60) * np.minimum(1, (sec - u) * 24), at)
+	return ms.lowpass_fast(out, 2400)
+
+
 TABLE = {
+	"dive_in": (dive_in, 0.6), "flop": (flop, 0.75), "paddle": (paddle, 0.35), "cave_drip": (cave_drip, 0.35), "cave_air": (cave_air, 0.35), "huh": (huh, 0.45),
 	"denied": (denied, 0.45),
 	"clink": (clink, 0.4), "cloche_ting": (cloche_ting, 0.45), "tray_fall": (tray_fall, 0.6), "party_murmur": (party_murmur, 0.4),
 	"slot_spin": (slot_spin, 0.45), "slot_win": (slot_win, 0.55), "roulette": (roulette, 0.5), "chips": (chips, 0.4), "card": (card, 0.4),

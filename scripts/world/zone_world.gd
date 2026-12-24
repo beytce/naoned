@@ -1032,7 +1032,7 @@ func is_sea(p: Vector2) -> bool:
 	for d: Dictionary in districts_of(zone):
 		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
 			return terrain.is_wet(p)
-	return p.y > 300.0 or p.x > 850.0 or (p.x < -238.0 and p.y > 236.0)
+	return p.y > 300.0 or p.x > 850.0 or p.x < -430.0 or (p.x < -238.0 and p.y > 236.0)
 
 
 ## Profondeur de l'eau en un point (m) ; 0 ou moins : à sec.
@@ -1043,6 +1043,10 @@ func sea_depth(p: Vector2) -> float:
 
 
 ## Où sortir de l'eau près de p (INF : trop loin du bord). dir : la direction voulue d'abord.
+## (Pas en haut d'une falaise : CLIMB_OUT mètres au-dessus de l'eau, au plus.)
+const CLIMB_OUT := 2.3
+
+
 func landing(p: Vector2, dir := Vector2.ZERO, reach := 2.7) -> Vector2:
 	var first := dir.angle() if dir != Vector2.ZERO else 0.0
 	for k in 16:
@@ -1052,7 +1056,7 @@ func landing(p: Vector2, dir := Vector2.ZERO, reach := 2.7) -> Vector2:
 		var r := 0.8
 		while r <= reach:
 			var q := p + Vector2.from_angle(a) * r
-			if not is_sea(q) and terrain.height(q) > Terrain.WATER - 0.3 and not blocked(q, 0.38):
+			if not is_sea(q) and terrain.height(q) > Terrain.WATER - 0.3 and terrain.height(q) < Terrain.WATER + CLIMB_OUT and not blocked(q, 0.38):
 				return q
 			r += 0.35
 	return Vector2.INF

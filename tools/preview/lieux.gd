@@ -167,3 +167,129 @@ func _s_coupe() -> void:
 			push(1, 0)
 		await shoot(1)
 	push(0, 0)
+
+
+# ————————————————————————— Les calanques —————————————————————————
+
+func _cove(at: Vector2, facing: float, hour := 15.0, settle := 150) -> Coves:
+	g._debug_command(["time %.1f" % hour])
+	g._debug_command(["weather clear"])
+	await _there(at, facing, settle)
+	return g.places.coves
+
+
+## Neuf mètres, deux tours, tout droit dans l'eau.
+func _s_plongeoir() -> void:
+	var b: Coves = await _cove(Vector2(-432.0, 260.2), PI / 2.0)
+	await shoot(10)
+	await _to(Vector2(-432.0, 263.9), 0.3)
+	await shoot(24)
+	await press("action")
+	var done := false
+	for k in 90:
+		if not b.leap.is_empty() and b.leap.phase == "fly":
+			var left: float = float(b.leap.total) - float(b.leap.t)
+			var hold: bool = float(b.leap.t) > 0.1 and not done
+			if left < 0.62 and Coves.off(float(b.leap.rot) - 0.75) < 0.25:
+				done = true
+				hold = false
+			if hold:
+				Input.action_press("jump")
+			else:
+				Input.action_release("jump")
+		await shoot(1)
+	Input.action_release("jump")
+	await shoot(50)
+
+
+func _s_plongeurs() -> void:
+	await _cove(Vector2(-401.6, 236.4), -0.6)
+	await shoot(560)
+
+
+func _s_corde() -> void:
+	var b: Coves = await _cove(Vector2(-388.4, 231.0), PI)
+	p.sea = 2.0
+	p.swimming = true
+	await shoot(20)
+	await _to(Vector2(-391.4, 228.4), 0.5)
+	await press("action")
+	await until(func() -> bool: return b.leap.is_empty(), 90)
+	await shoot(40)
+
+
+func _s_epave() -> void:
+	var b: Coves = await _cove(Vector2(-484.0, 212.4), 2.2, 14.0)
+	b.kit = true
+	p.sea = 2.0
+	p.swimming = true
+	p.breath = 20.0
+	await shoot(24)
+	await press("jump")
+	await _to(Vector2(-485.8, 213.8), 0.7)
+	await press("action")
+	await shoot(20)
+	await _to(Vector2(-479.6, 224.6), 0.8)
+	await press("action")
+	await shoot(60)
+
+
+func _s_crique() -> void:
+	await _cove(Vector2(-479.0, 151.0), -PI / 2.0, 11.0)
+	await shoot(24)
+	await _to(Vector2(-476.2, 146.2), 0.4)
+	await shoot(60)
+	await _to(Vector2(-492.0, 141.0), 0.6)
+	await shoot(90)
+
+
+func _s_cabanon() -> void:
+	await _cove(Vector2(-372.0, 156.0), PI, 10.0)
+	await shoot(24)
+	await _to(Vector2(-383.6, 154.4), 0.6)
+	await shoot(110)
+
+
+## La nuit : derrière un pilier, un garde passe ; par derrière, puis la malle.
+func _s_grotte() -> void:
+	g._debug_command(["time 13"])
+	var b: SmugglerCave = g.places.cave
+	b.rng.seed = 4
+	p.tools.append("picks")
+	await _there(b.h.street + Vector2(0, 2.6), -PI / 2.0, 90)
+	await shoot(20)
+	push(0, -1)
+	await until(func() -> bool: return b.live and g.halls.phase == "", 160)
+	push(0, 0)
+	await shoot(40)
+	for q in b.crew:
+		if q.state == "nap":
+			continue
+		for k in 900:
+			var m: Npc = q.n
+			if m.state == Npc.State.KNOCKED or b.alert:
+				break
+			var back := m.pos2 - Vector2.from_angle(m.facing) * 1.0
+			var seen: bool = absf(angle_difference(m.facing, (p.pos2 - m.pos2).angle())) < 1.6 and p.pos2.distance_to(m.pos2) < 11.0 and g.world.clear_sight(m.pos2, p.pos2)
+			var way: Vector2 = (p.pos2 - m.pos2) if seen and p.pos2.distance_to(m.pos2) > 3.0 else g.world.halls.toward(p.pos2, back) - p.pos2
+			push(way.normalized().x, way.normalized().y)
+			if p.pos2.distance_to(m.pos2) < 1.5 and not seen and p.attack_cooldown <= 0.0:
+				p.facing = (m.pos2 - p.pos2).angle()
+				Input.action_press("attack")
+			else:
+				Input.action_release("attack")
+			await shoot(1)
+		Input.action_release("attack")
+		push(0, 0)
+	await _to(b._chest() + Vector2(0, 0.85), 0.35)
+	await press("action")
+	for k in 200:
+		if b.hand == null:
+			break
+		if b.hand.in_zone() and k % 4 == 0:
+			Input.action_press("action")
+		elif k % 4 == 2:
+			Input.action_release("action")
+		await shoot(1)
+	Input.action_release("action")
+	await shoot(80)

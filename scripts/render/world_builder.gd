@@ -1178,6 +1178,7 @@ func _water_material() -> ShaderMaterial:
 		_water_mat.set_shader_parameter("plain_screen", 1.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 0.0)
 		if chart:
 			_water_mat.set_shader_parameter("sea_map", chart)
+			_water_mat.set_shader_parameter("area", Vector4(SeaMap.AREA.position.x, SeaMap.AREA.position.y, SeaMap.AREA.size.x, SeaMap.AREA.size.y))
 		glow_materials.append(_water_mat)
 	return _water_mat
 
@@ -1185,8 +1186,8 @@ func _water_material() -> ShaderMaterial:
 ## La mer des quartiers en relief : un seul plan au niveau de l'eau ; la terre le recouvre.
 ## Le large (étape 22) : une seule nappe d'eau pour les quartiers et la mer autour, là où les bateaux
 ## vont ; sous elle, un fond de la couleur de celui des quartiers.
-const SEA := Rect2(-560, -1460, 1900, 2240)
-const SEA_BED := [Rect2(-560, 336, 1900, 444), Rect2(870, -1460, 470, 1796), Rect2(-560, -1460, 320, 1796), Rect2(-560, -1460, 1900, 164)]
+const SEA := Rect2(-820, -1460, 2160, 2240)
+const SEA_BED := [Rect2(-820, 336, 2160, 444), Rect2(870, -1460, 470, 1796), Rect2(-820, -1460, 580, 1796), Rect2(-820, -1460, 2160, 164)]
 
 
 func _open_sea() -> void:
@@ -2255,6 +2256,8 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 			fk.box(mid.x + sx * (d.w / 2.0 + 0.02), d.height + 0.1, mid.y, 0.26, 0.3, d.h + 0.3, Color("#2f9aa0"), 0.05)
 		PlantKit.place(fk, "ac_0", Vector3(mid.x + 3.6, d.height + 0.1, mid.y - 1.4), 0.0, Vector3.ONE * 1.6)
 		return
+	if d.get("facade", "") == "cave":
+		return
 	if d.get("facade", "") == "service":
 		_service_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
 		return
@@ -2365,7 +2368,10 @@ func _club_front(fk: MeshKit, d: Dictionary, wall_color: Color, slab: Callable, 
 func _neon(fade: Node3D, d: Dictionary) -> void:
 	var nk := MeshKit.new()
 	var door := Vector2(d.x + d.w * float(d.door.at), d.y + d.h)
-	if d.facade == "club":
+	if d.facade == "cave":
+		# (La bouche de la grotte : tout est dans le modèle.)
+		PlantKit.place(nk, "cv_cave_0", Vector3(door.x, CURB, door.y - 0.6), 0.0)
+	elif d.facade == "club":
 		PlantKit.place(nk, "pl_front_0", Vector3(door.x, CURB, door.y), 0.0)
 		PlantKit.place(nk, "pl_octopus_0", Vector3(d.x + d.w / 2.0, d.height + 0.1, d.y + d.h / 2.0 + 0.6), 0.0)
 	elif d.facade == "relais":
@@ -2656,7 +2662,7 @@ func _interior(it: Dictionary) -> Dictionary:
 		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
-	if d.get("facade", "") in ["club", "porch", "relais"]:
+	if d.get("facade", "") in ["club", "porch", "relais", "cave"]:
 		_neon(fade, d)
 	if d.get("shell", false):
 		_shell_walls(it, fade, fade_mat.call(wall_color))

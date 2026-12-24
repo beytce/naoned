@@ -4,7 +4,7 @@ extends RefCounted
 ## distance au bord. L'affichage de la mer s'en sert (écume le long du rivage, eau claire puis foncée).
 
 const FILE := "res://data/generated/sea.res"
-const AREA := Rect2(-400, -260, 1440, 760)
+const AREA := Rect2(-640, -260, 1680, 760)
 ## Valeurs hautes de l'image : profondeur (m) et distance au bord (m).
 const DEEP := 3.0
 const WIDE := 16.0
@@ -26,6 +26,16 @@ static func bake(z: Dictionary) -> Image:
 					d = Terrain.WATER - t.height(p)
 					break
 			depth[j * w + i] = d
+	# L'eau limpide (relief.clear : [x, y, rayon, profondeur vue]) : on y voit le fond, si loin qu'il soit.
+	for c: Array in z.get("relief", {}).get("clear", []):
+		var mid := Vector2(c[0], c[1])
+		var r: float = c[2]
+		for j in range(maxi(0, int(mid.y - r - AREA.position.y)), mini(h, int(mid.y + r - AREA.position.y))):
+			for i in range(maxi(0, int(mid.x - r - AREA.position.x)), mini(w, int(mid.x + r - AREA.position.x))):
+				var k := j * w + i
+				var far := (AREA.position + Vector2(i + 0.5, j + 0.5)).distance_to(mid) / r
+				if depth[k] > float(c[3]):
+					depth[k] = lerpf(float(c[3]), depth[k], smoothstep(0.55, 1.0, far))
 	# Distance au bord : amorcée au ras de l'eau par la pente du fond, puis propagée en deux passes.
 	var dist := PackedFloat32Array()
 	dist.resize(w * h)

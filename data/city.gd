@@ -21,6 +21,7 @@ const DISTRICTS := [
 	preload("res://data/zones/village.gd"),
 	preload("res://data/zones/campagne.gd"),
 	preload("res://data/zones/plaine.gd"),
+	preload("res://data/zones/calanques.gd"),
 ]
 
 ## Échelle : les quartiers sont dessinés au tiers (une unité des fichiers = 3 m). À l'assemblage,
@@ -44,7 +45,7 @@ const TRADES := preload("res://data/trades.gd")
 ## La ligne de bus (étape 22) : sa boucle traverse tous les quartiers.
 const BUS := preload("res://data/bus.gd")
 ## Parties du relief mises bout à bout.
-const RELIEF := ["hills", "water", "flats", "rolling"]
+const RELIEF := ["hills", "mesas", "shoals", "water", "flats", "rolling", "clear", "bare"]
 
 ## La ville complète, préparée la première fois qu'on la demande.
 static var MAP: Dictionary:

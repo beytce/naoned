@@ -775,6 +775,10 @@ func _down_now() -> void:
 
 
 ## Assis : la vue s'ouvre sur la piste et suit les voitures.
+func outlook_far() -> float:
+	return 1.5
+
+
 func outlook() -> Vector2:
 	if stand.get("phase", "") != "sit":
 		return Vector2.INF
