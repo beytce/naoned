@@ -5,6 +5,8 @@ extends SceneTree
 
 const RIG := VehicleModel.RIG_DATA.RIG
 const VEHICLES := preload("res://data/vehicles.gd")
+## Cabine plus basse que le reste de la caisse : [son toit, où elle commence en x] (m).
+const CAB := {"pompiers": [2.56, 0.9], "ambulance": [2.24, -9.0], "blinde": [2.29, 0.86]}
 
 
 func _initialize() -> void:
@@ -32,6 +34,10 @@ static func measure(m: VehicleModel) -> Array:
 	var roof := float(m._rig.get("roof", 0.0))
 	if roof <= 0.0 or not m._boat.is_empty():
 		return []
+	var back := -INF
+	if CAB.has(m._style):
+		roof = CAB[m._style][0]
+		back = CAB[m._style][1]
 	# Le haut de la caisse, au-dessus de la ceinture : vitres et toit, sans rétroviseurs ni rampe.
 	var pts := PackedVector3Array()
 	var inv := m.body.global_transform.affine_inverse()
@@ -42,7 +48,7 @@ static func measure(m: VehicleModel) -> Array:
 		for si in mi.mesh.get_surface_count():
 			for v: Vector3 in mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
 				var q := t * v
-				if q.y > roof - 0.36 and q.y < roof + 0.01:
+				if q.y > roof - 0.36 and q.y < roof + 0.01 and q.x > back:
 					pts.append(q)
 	var dirs := [Vector3.UP]
 	for up: float in [12.0, 34.0, 56.0, 76.0]:

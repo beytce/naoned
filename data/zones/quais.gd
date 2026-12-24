@@ -206,7 +206,7 @@ const ZONE := {
 			{"name": "devant l'entrepôt des Chapeaux-Melon", "x": 143.2, "y": 24},
 			{"name": "au bout du môle, sous le phare", "x": 122, "y": 101},
 			{"name": "au pied du fort", "x": 89.6, "y": 96.6},
-			{"name": "derrière les conteneurs", "x": 149, "y": 91.3},
+			{"name": "derrière les conteneurs", "x": 149, "y": 76},
 			{"name": "devant la poissonnerie", "x": 96.5, "y": 33.2},
 		],
 	},

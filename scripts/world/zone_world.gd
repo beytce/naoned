@@ -708,10 +708,14 @@ func interior_at(p: Vector2) -> Variant:
 ## Où se posent les pieds à l'écran : le plancher d'une boutique est une petite marche au-dessus du trottoir (sans
 ## elle, les semelles s'enfonçaient de dix centimètres). Les hangars sont de plain-pied.
 const SILL := 0.13
+## Le plancher des grandes salles, posées sur un sol tout plat.
+const SILL_HALL := 0.26
 
 func sill_at(p: Vector2) -> float:
 	var room = interior_at(p)
-	return SILL if room != null and not room.def.has("hangar") else 0.0
+	if room == null or room.def.has("hangar"):
+		return 0.0
+	return SILL_HALL if halls and halls.at(p) >= 0 else SILL
 
 
 func feet_at(p: Vector2) -> float:

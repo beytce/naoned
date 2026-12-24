@@ -126,6 +126,8 @@ const GROUPS := [
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Gestes du quotidien : bateaux, meubles, grues, traces", "daily"],
 	["Imprévus de la rue et inconnus", "strangers"],
+	["Coups : dépanneuse, fourgon, villas, bastide", "coups"],
+	["Secours, caméras de rue, radio", "rescue"],
 	["Courses et rallye", "races"],
 	["Le studio", "home"],
 	["Coiffeur, visage et tenues", "salon_and_face"],
@@ -213,6 +215,8 @@ func _test_zone() -> void:
 	for v in ZONE.vehicles:
 		check(not w.blocked(Vector2(v.x, v.y), 0.9), "véhicule %s garé dans un endroit libre" % v.id)
 	for it: Dictionary in w.interiors:
+		if it.def.get("shell", false):
+			continue  # une façade : on n'y entre pas, on passe dans la grande salle (groupe « halls »)
 		var door: Vector2 = it.door_outside
 		var inner: Rect2 = it.inner
 		var side: String = it.def.door.side
@@ -237,6 +241,8 @@ func _test_zone() -> void:
 		check(not w.clear_path(door, deeper, 0.95), "la voiture ne passe pas la porte : %s" % it.def.name)
 		if is_home:
 			w.set_door(String(it.def.id) + ":home_door", false)
+			continue
+		if not it.def.has("keeper"):
 			continue
 		var k: Dictionary = it.def.keeper
 		check(inner.has_point(Vector2(k.x, k.y)), "le marchand est dans sa boutique : %s" % it.def.name)
@@ -1195,7 +1201,7 @@ func _test_port_look() -> void:
 
 func _test_minimap() -> void:
 	var places := Minimap.places_of(ZONE)
-	check(places.size() == ZONE.interiors.size() + 3 + preload("res://data/bus.gd").STOPS.size(), "la carte signale commerces, garage, dispensaire, commissariat, arrêts de bus")
+	check(places.size() == ZONE.interiors.filter(func(i: Dictionary) -> bool: return not i.has("facade")).size() + 3 + preload("res://data/bus.gd").STOPS.size(), "la carte signale commerces, garage, dispensaire, commissariat, arrêts de bus")
 	var m := Minimap.new(ZONE)
 	m.set_state({"player": Vector2(40, 40), "heading": 0.0})
 	check(m._to_map(Vector2(40, 40)).is_equal_approx(m.size / 2.0), "le joueur est au centre de la carte")
@@ -2250,6 +2256,8 @@ func _test_daily() -> void:
 	# Dans une boutique, les semelles sont sur le plancher : ni dessous, ni au-dessus. Les hangars sont de plain-pied.
 	var sunk := []
 	for it: Dictionary in w.interiors:
+		if it.def.get("shell", false):
+			continue
 		var mid := (it.inner as Rect2).get_center()
 		var boards: float = w.base_at(it.door_outside) + (HeistView.FLOOR if not it.def.has("hangar") else 0.15)
 		var gap := w.feet_at(mid) + 0.05 - boards
@@ -2298,7 +2306,7 @@ func _test_hand_work() -> void:
 	for id: String in G.TASK:
 		var a: Array = G.TASK[id]
 		check(a.size() == 3 and FigureTasks.length_of(id) > 0.1, "%s a son élan, son action et son retour" % id)
-		if not id in ["radio", "peek", "stretch", "admire", "halt"]:
+		if not id in ["radio", "peek", "stretch", "admire", "halt"] + G.SCENE:
 			check(a[0] <= 0.2 and FigureTasks.length_of(id) <= 0.75, "%s reste bref (%.2f s)" % [id, FigureTasks.length_of(id)])
 	var m := CharacterModel.new(Player.LOOK)
 	m.supple = true
@@ -4197,7 +4205,7 @@ func _test_shop_life() -> void:
 	root.add_child(npcs)
 	var sl := npcs.shop_life
 	var tellers := {}
-	for it: Dictionary in w.interiors.filter(func(i): return String(i.def.id).begins_with("banque")):
+	for it: Dictionary in w.interiors.filter(func(i): return String(i.def.id).begins_with("banque") and not i.def.get("shell", false)):
 		var k := npcs.keeper_of(it)
 		tellers[k] = true
 		check(k != null and k.pos2.distance_to(Vector2(it.def.keeper.x, it.def.keeper.y)) < 0.1, "chaque agence a son guichetier : %s" % it.def.id)
@@ -4275,7 +4283,7 @@ func _test_shop_life() -> void:
 	var heist_ids: Array = w.interiors.filter(func(i): return i.def.has("heist")).map(func(i): return i.def.id)
 	var doors := ShopDoors.new(w, heist_ids)
 	var hangars: int = w.interiors.filter(func(i): return i.def.has("hangar")).size()
-	check(doors.doors.size() == w.interiors.size() - heist_ids.size() - hangars, "une porte par boutique (%d)" % doors.doors.size())
+	check(doors.doors.size() == w.interiors.filter(func(i): return not heist_ids.has(i.def.id)).size() - hangars, "une porte par boutique (%d)" % doors.doors.size())
 	var d: Dictionary = doors.doors.filter(func(x): return x.it.def.id == "nougat")[0]
 	check(not (d.it.inner as Rect2).has_point(d.gap) and d.gap.distance_to(d.it.door_outside) < 1.5, "la porte est dans le mur de façade")
 	var half: float = float(d.width) / 2.0
@@ -4814,7 +4822,7 @@ func _test_smuggling() -> void:
 	var sm := Smuggling.new(w, npcs, police)
 	sm.rng.seed = 3
 	var none: Array[Vehicle] = []
-	check(CB.GOODS.keys() == ["cigarettes", "alcohol", "fakes", "guns"], "quatre marchandises")
+	check(CB.GOODS.keys().filter(func(k: String) -> bool: return CB.GOODS[k].weight > 0) == ["cigarettes", "alcohol", "fakes", "guns"], "quatre marchandises")
 	check(CB.GOODS.guns.value > CB.GOODS.cigarettes.value, "les armes valent plus que les cigarettes")
 
 	# De nuit, trois conteneurs marqués ; il faut un pied-de-biche.
@@ -5795,3 +5803,142 @@ func _test_races() -> void:
 		check(ResourceLoader.exists("res://assets/sounds/%s.wav" % id), "son %s" % id)
 	for id: String in ["rc_cone_0", "rc_tyres_0", "rc_bale_0", "rc_arch_0", "rc_board_l", "rc_board_r", "rc_totem_0", "rc_stand_0", "m_checker_0", "m_flag_0", "m_cup_0"]:
 		check(PlantKit.has(id), "%s est modelé" % id)
+
+
+## On peut aller à pied de from à to dans la salle (portes comptées ouvertes), à moins de near mètres.
+func _reaches(w: ZoneWorld, from: Vector2, to: Vector2, near := 1.3) -> bool:
+	var line := w.halls.path(from, to)
+	return line.size() > 1 and line[line.size() - 2].distance_to(to) < near
+
+
+## Étape 41, lot D : distributeurs, fourgon blindé, villas, réception de la bastide.
+func _test_coups() -> void:
+	const C := preload("res://data/coups.gd")
+	const GALA := preload("res://data/gala.gd")
+	const HEISTS := preload("res://data/heists.gd")
+	const GRAND := preload("res://data/grand.gd")
+	const RULES_ := preload("res://data/rules.gd")
+	var w := ZoneWorld.new(ZONE)
+	var shops := w.interiors.map(func(it: Dictionary) -> String: return it.def.id)
+	for id: String in C.ATMS:
+		check(shops.has(C.ATMS[id]), "distributeur %s : sa boutique existe" % id)
+	for crime: String in [C.ATM.crime, C.CONVOY.crime, C.VILLA.crime, GALA.CRIME]:
+		check(RULES_.CRIMES.has(crime), "le délit « %s » est connu de la police" % crime)
+	var last := -1.0
+	for stop: Array in C.CONVOY.round:
+		check(shops.has(stop[0]) and stop[1] > last, "le fourgon passe à %s à %.1f h" % stop)
+		last = stop[1]
+	# Les villas : tout ce qui se vole, se fouille ou se tape est à portée de pas depuis la porte.
+	for id: String in C.VILLAS:
+		var h := w.halls.behind(id)
+		check(not h.is_empty(), "%s : une façade et une salle" % id)
+		if h.is_empty():
+			continue
+		var o := Vector2(h.it.def.x, h.it.def.y)
+		var sp: Dictionary = h.it.def.spots
+		for what: String in ["keypad", "phone", "water", "safe"]:
+			check(_reaches(w, h.entry, o + Vector2(sp[what][0], sp[what][1])), "%s : on atteint « %s »" % [id, what])
+		var far := []
+		for l: Array in sp.loot:
+			if not _reaches(w, h.entry, o + Vector2(l[1], l[2]), 1.5):
+				far.append(l[0])
+		check(far.is_empty(), "%s : tout le butin est à portée : %s" % [id, far])
+		check(sp.loot.size() >= 6, "%s : %d objets de valeur" % [id, sp.loot.size()])
+	# Le boîtier à code : le voyant dit quelle touche est bonne ; en les essayant toutes, on finit par ouvrir.
+	for known in [false, true]:
+		var t := HeistTouch.code(known)
+		t.rng.seed = 5
+		var tries := 0
+		var open := false
+		for i in 900:
+			var press := i % 10 == 5
+			if t.step(1.0 / 30.0, 1.0 if i % 10 < 2 and t.tried.has(t.sel) else 0.0, press, press).has("done"):
+				open = true
+				break
+			tries += 1 if press else 0
+		check(open and tries <= 40, "code %s : ouvert en %d essais" % ["connu" if known else "à deviner", tries + 1])
+	# La bastide.
+	var h := w.halls.behind("bastide")
+	check(h.has("back") and h.back.has("landing"), "bastide : une porte de service")
+	var s: Dictionary = h.it.def.spots
+	var o := Vector2(h.it.def.x, h.it.def.y)
+	check(w.halls.at(h.back.street) == -1 and (h.back.street as Vector2).distance_to(h.street) > 8.0, "elle donne ailleurs que la grande porte")
+	check(not w.blocked(h.back.landing, Player.RADIUS), "palier des cuisines libre")
+	for what: String in ["pass", "chef", "desk", "study_door", "cellar_door", "plinth"]:
+		check(_reaches(w, h.back.landing + Vector2(0, -2), o + Vector2(s[what][0], s[what][1])), "bastide : on atteint « %s » depuis les cuisines" % what)
+	var bad := []
+	for list: String in ["host", "guests", "cash"]:
+		for q: Array in s[list]:
+			if not _reaches(w, h.back.landing + Vector2(0, -2), o + Vector2(q[0], q[1])):
+				bad.append("%s %s" % [list, q])
+	for route: Array in [s.guard_a, s.guard_b] + s.waiters:
+		for q: Array in route:
+			if w.blocked(o + Vector2(q[0], q[1]), 0.3):
+				bad.append("ronde %s" % [q])
+	check(bad.is_empty(), "bastide : personne dans un meuble %s" % [bad])
+	# Entre deux passages, le couloir reste assez longtemps sans regard devant la cave et le bureau.
+	for spot: String in ["study_door", "cellar_door"]:
+		var here := Vector2(s[spot][0], s[spot][1])
+		var free := 0.0
+		var best := 0.0
+		var walkers := [s.guard_a, s.guard_b].map(func(r: Array) -> Dictionary: return {"r": r, "at": Vector2(r[0][0], r[0][1]), "leg": 0, "stay": float(r[0][2]), "way": 0.0})
+		for i in 3000:
+			var seen := false
+			for g: Dictionary in walkers:
+				if g.stay > 0.0:
+					g.stay -= 1.0 / 30.0
+				else:
+					var goal := Vector2(g.r[g.leg][0], g.r[g.leg][1])
+					if (g.at as Vector2).distance_to(goal) < 0.3:
+						g.stay = float(g.r[g.leg][2])
+						g.leg = (int(g.leg) + 1) % (g.r as Array).size()
+					else:
+						g.way = (goal - (g.at as Vector2)).angle()
+						g.at = (g.at as Vector2).move_toward(goal, 1.9 / 30.0)
+				var rel: Vector2 = here - (g.at as Vector2)
+				seen = seen or rel.length() < GALA.SIGHT and (absf(angle_difference(g.way, rel.angle())) < StrangerTale.HALF or rel.length() < 1.7)
+			free = 0.0 if seen else free + 1.0 / 30.0
+			best = maxf(best, free)
+		check(best > 6.0, "bastide, %s : %.0f s sans regard" % [spot, best])
+	for q: Array in GALA.LOOKOUTS:
+		check(not w.blocked(Vector2(q[0], q[1]), 0.4) and Vector2(q[0], q[1]).distance_to(h.street) < 60.0, "un point de vue sur la bastide")
+	check(GALA.EXCUSES.filter(func(e: Array) -> bool: return e[1]).size() == 1, "une seule bonne excuse")
+	var top := 0
+	for id: String in HEISTS.SITES:
+		top = maxi(top, int(HEISTS.SITES[id].level))
+	check(top == 5 and int(StrangersSide.DATA.WHO.seraphin.chapters[2].pay[0]) >= 42000, "le grand coup paie au moins autant que la plus grosse banque")
+
+
+## Étape 41, lot C : secours, caméras de rue, radio.
+func _test_rescue() -> void:
+	const R := preload("res://data/rescue.gd")
+	const RADIO := preload("res://data/radio.gd")
+	const V := preload("res://data/vehicles.gd")
+	var w := ZoneWorld.new(ZONE)
+	for id: String in R.UNITS:
+		var u: Dictionary = R.UNITS[id]
+		var spec: Dictionary = V.spec(u.style)
+		check(not spec.is_empty() and spec.length > 4.0, "%s : son véhicule existe" % u.label)
+		check(R.LOOKS[id].size() >= 1 and not (u.names as Array).is_empty(), "%s : son équipage" % u.label)
+		for l: Dictionary in R.LOOKS[id]:
+			for k in ["skin", "shirt", "pants", "hair", "outfit"]:
+				check(l.has(k), "%s : %s" % [u.label, k])
+	for s: Dictionary in RADIO.STATIONS:
+		check(ResourceLoader.exists("res://assets/sounds/radio_%s.ogg" % s.id), "%s : sa musique" % s.name)
+		check(RADIO.CHAT.has(s.id) and (RADIO.CHAT[s.id] as Array).size() >= 3, "%s : son animateur parle" % s.name)
+	for style: String in RADIO.TUNED:
+		check(RADIO.STATIONS.any(func(s: Dictionary) -> bool: return s.id == RADIO.TUNED[style]), "%s : réglée sur une vraie station" % style)
+	for list: Array in RADIO.NEWS.values():
+		for l: String in list:
+			check(l.length() < 110, "une brève tient sur la plaque (%d)" % l.length())
+	# Les gens arrivent par une rue : partout en ville, une chaussée à moins de ROAD_REACH.
+	var far := 0
+	var all := 0
+	for id: String in w.nodes:
+		var at: Vector2 = w.nodes[id].pos
+		if at.y < -230.0 or w.is_sea(at):
+			continue
+		all += 1
+		var near: Dictionary = w.net.nearest(at)
+		far += 1 if near.is_empty() or float(near.d) > R.ROAD_REACH else 0
+	check(all > 100 and far < all * 0.03, "les secours approchent presque partout (%d coins trop loin sur %d)" % [far, all])
