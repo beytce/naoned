@@ -180,24 +180,25 @@ func _floor() -> float:
 
 ## Où est la figurine et comment elle est tournée, selon le moment.
 func _in_bed() -> void:
-	var m := p.model
-	var s := _stage
+	var goes := (_edge() - _from).angle() if _way > 0 else (_from - _edge()).angle()
+	bed_pose(p.model, _bed, _edge(), _from, _stage, _floor(), goes)
+
+
+## Du bord du lit (s = 0 : debout, à from) jusqu'à couché (3). goes : cap pendant qu'il marche vers le lit.
+static func bed_pose(m: CharacterModel, _bed: Rect2, edge: Vector2, _from: Vector2, s: float, floor_y: float, goes: float) -> void:
 	var size := m.scale.x
-	var floor_y := _floor()
-	var edge := _edge()
 	var seat := Vector2(_bed.end.x - 0.12, edge.y)
 	# Couché : les pieds vers le bas du lit, la tête sur l'oreiller.
 	# (Le sommet du crâne s'arrête devant la tête de lit.)
 	var feet := Vector2(_bed.get_center().x + 0.12, minf(_bed.position.y + 0.34 + CharacterModel.HEAD_TOP * size, _bed.end.y - 0.02))
 	var at := _from
 	var y := floor_y
-	var turn := p.facing
+	var turn := goes
 	m.sit = 0.0
 	if s < 1.0:
 		var u := smoothstep(0.0, 1.0, s)
 		var round_it := Vector2(edge.x + 0.1, maxf(_from.y, edge.y))
 		at = _from.lerp(round_it, u).lerp(round_it.lerp(edge, u), u)
-		var goes := (edge - _from).angle() if _way > 0 else (_from - edge).angle()
 		turn = lerp_angle(goes, 0.0, smoothstep(0.6, 1.0, s))
 		m.global_transform = Transform3D(Basis(Vector3.UP, -turn).scaled_local(Vector3.ONE * size), Vector3(at.x, y, at.y))
 		return

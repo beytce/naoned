@@ -1149,7 +1149,7 @@ func _sync_damage(v: Vehicle, delta: float) -> void:
 		body.rotation.z = (0.06 if v.wrecked else 0.0) - tilt.x * 0.02 + _susp.x
 		body.rotation.x = tilt.y * 0.025 + _susp.y
 	# Feu sous le capot, puis carcasse calcinée.
-	if v.burning and _fire == null:
+	if (v.burning or v.blaze > 0.03) and _fire == null:
 		_fire = _make_fire()
 		_fire.position = _engine()
 		add_child(_fire)

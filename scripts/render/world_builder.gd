@@ -2221,6 +2221,9 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 	var t_door: float = float(d.door.at) * length
 	var dw: float = d.door.width
 	var frame := shop_color.darkened(0.25)
+	if d.get("facade", "") == "villa":
+		_villa_front(fk, d, wall_color, shop_color, slab, at, length, t_door)
+		return
 	if d.get("home", false):
 		# Le studio (étape 19) : une façade d'habitation, pas de vitrine. Fenêtres à volets, porte en bois.
 		for t in [t_door - 2.6, t_door + 2.6]:
@@ -2276,6 +2279,38 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 		var e: Vector2 = at.call(t, 1.22)
 		fk.box(e.x, CURB + 2.3, e.y, sw if horizontal else 0.04, 0.24, 0.04 if horizontal else sw, col, 0.0)
 		fk.sphere(e.x, CURB + 2.3, e.y, sw * 0.5, col, 0.45, 10)
+	_upper_floor(fk, d, wall_color)
+
+
+## Une villa (étape 41) : perron à colonnes et balcon au-dessus de la porte, fenêtres à volets, étage, plaque de laiton.
+func _villa_front(fk: MeshKit, d: Dictionary, wall_color: Color, trim: Color, slab: Callable, at: Callable, length: float, t_door: float) -> void:
+	var stone := Color("#e9dcc2")
+	var dw: float = d.door.width
+	var paint := {"shutter": trim}
+	slab.call(length / 2.0, 0.04, CURB, length, 0.5, 0.12, stone.darkened(0.12), 0.03)
+	var n := maxi(1, floori((length - 1.0) / 2.5))
+	for k in n:
+		var t := 0.5 + (length - 1.0) * (k + 0.5) / n
+		if absf(t - t_door) < dw / 2.0 + 1.35:
+			continue
+		var q: Vector2 = at.call(t, 0.0)
+		PlantKit.place(fk, "window_0", Vector3(q.x, CURB + 0.85, q.y), 0.0, Vector3.ONE, 1.0, paint)
+		PlantKit.place(fk, "shutters_0", Vector3(q.x, CURB + 0.85, q.y), 0.0, Vector3.ONE, 1.0, paint)
+	# Le perron : deux colonnes, une dalle, la balustrade du balcon.
+	for sx: float in [-1.0, 1.0]:
+		slab.call(t_door + sx * (dw / 2.0 + 0.08), 0.05, CURB, 0.16, 2.4, 0.14, stone, 0.03)
+		var c: Vector2 = at.call(t_door + sx * 1.35, 0.72)
+		fk.box(c.x, CURB, c.y, 0.42, 0.28, 0.42, stone.darkened(0.08), 0.04)
+		fk.cylinder(c.x, CURB + 0.28, c.y, 0.15, 0.13, 2.35, stone)
+		fk.box(c.x, CURB + 2.6, c.y, 0.4, 0.14, 0.4, stone, 0.04)
+	slab.call(t_door, 0.05, CURB + 2.3, dw + 0.32, 0.18, 0.16, stone, 0.03)
+	slab.call(t_door, 0.52, CURB + 2.72, 3.4, 0.2, 1.05, stone, 0.05)
+	for k in 9:
+		var b: Vector2 = at.call(t_door - 1.5 + 0.375 * k, 0.95)
+		fk.cylinder(b.x, CURB + 2.92, b.y, 0.055, 0.055, 0.5, stone.lightened(0.1))
+	slab.call(t_door, 0.95, CURB + 3.4, 3.3, 0.1, 0.16, stone, 0.03)
+	# Plaque de laiton et lanternes.
+	slab.call(t_door + dw / 2.0 + 0.42, 0.06, CURB + 1.35, 0.42, 0.26, 0.05, Color("#c79a45"), 0.02)
 	_upper_floor(fk, d, wall_color)
 
 

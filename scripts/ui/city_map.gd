@@ -70,7 +70,7 @@ func _ready() -> void:
 	_legend = Label.new()
 	_legend.add_theme_font_size_override("font_size", 13)
 	_legend.add_theme_color_override("font_color", C.INK)
-	_legend.text = "A  armurerie\n€  commerce\n★  commerce à toi\nV  concession\nR  carrosserie\nB  banque\n◆  bijouterie\nM  ton studio\nH  mairie\nG  garage\n+  dispensaire\nP  commissariat\nD  docks\n⚓  bateau\n7  arrêt de bus\n!  contact\n?  imprévu\n✦  inconnu\n⚑  course\n▶  toi"
+	_legend.text = "A  armurerie\n€  commerce\n★  commerce à toi\nV  concession\nR  carrosserie\nB  banque\n◆  bijouterie\nM  ton studio\nH  mairie\nG  garage\n+  dispensaire\nP  commissariat\nD  docks\n⚓  bateau\n7  arrêt de bus\n!  contact\n?  imprévu\n✦  inconnu\n⚑  course\n▪  distributeur\n⌂  villa (la nuit)\n▶  toi"
 	leg.add_child(_legend)
 	add_child(leg)
 	var hint := Hud.pill(Color(C.INK, 0.85), 14)

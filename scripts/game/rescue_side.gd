@@ -50,6 +50,7 @@ func physics(delta: float) -> void:
 			units.erase(kind)
 			_free(u)
 			u.clean()
+	_works()
 	crowd.step_all(delta)
 	cams.physics(delta)
 	radio.physics(delta)
@@ -115,6 +116,16 @@ func _look_around(dt: float) -> void:
 		var u: RescueUnit = units[kind]
 		if u.phase in ["out", "work"]:
 			crowd.watch("crew" + kind, u.target, 5.0, 1.5)
+
+
+## Là où une équipe travaille, la circulation attend au lieu de doubler.
+func _works() -> void:
+	var out: Array[Vector2] = []
+	for kind: String in units:
+		var u: RescueUnit = units[kind]
+		if kind != "convoy" and is_instance_valid(u.v) and (u.phase != "leave" or u.v.pos2.distance_to(u.target) < 22.0):
+			out.append(u.target)
+	g.traffic.works = out
 
 
 func _waiting() -> int:

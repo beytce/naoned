@@ -84,6 +84,11 @@ static func hull_distance(v: Vehicle, p: Vector2) -> float:
 	return Vector2(maxf(0.0, absf(q.x) - v.spec.length / 2.0), maxf(0.0, absf(q.y) - v.spec.width / 2.0)).length()
 
 
+## « la caisse de cigarettes », « le tableau ».
+static func thing(good: String) -> String:
+	return String(DATA.GOODS[good].get("thing", "la caisse " + String(DATA.GOODS[good].of)))
+
+
 func _near_crate(p: Vector2) -> Dictionary:
 	var best := {}
 	var bd := 1.5
@@ -128,11 +133,11 @@ func choice(player: Player, vehicles: Array[Vehicle]) -> Dictionary:
 	if player.carrying != "":
 		var v := _near_hold(p, vehicles, true)
 		if v:
-			return {"what": "load", "v": v, "label": "Charger", "text": "Charger la caisse dans %s (%d/%d)" % [v.label, v.cargo.size() + 1, int(DATA.ROOM[v.style])]}
-		return {"what": "drop", "label": "Poser", "text": "Poser la caisse %s" % DATA.GOODS[player.carrying].of}
+			return {"what": "load", "v": v, "label": "Charger", "text": "Charger %s dans %s (%d/%d)" % [thing(player.carrying), v.label, v.cargo.size() + 1, int(DATA.ROOM[v.style])]}
+		return {"what": "drop", "label": "Poser", "text": "Poser %s" % thing(player.carrying)}
 	var c := _near_crate(p)
 	if not c.is_empty():
-		return {"what": "take", "crate": c, "label": "Prendre", "text": "Prendre la caisse %s" % DATA.GOODS[c.good].of}
+		return {"what": "take", "crate": c, "label": "Prendre", "text": "Prendre %s" % thing(c.good)}
 	for b in boxes:
 		if b.state == "shut" and b.pos.distance_to(p) < 1.9:
 			return {"what": "force", "box": b, "label": "Forcer", "text": "Forcer le conteneur au pied-de-biche" if player.tools.has("crowbar") else "Conteneur cadenassé (il faut un pied-de-biche)"}

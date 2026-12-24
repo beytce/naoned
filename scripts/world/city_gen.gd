@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 19
+const VERSION := 20
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).

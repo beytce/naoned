@@ -8,7 +8,7 @@ const CREAM := Color("#fff4dc")
 const GOOD := Color("#6fc27c")
 const HOT := Color("#e0503f")
 const GOLD := Color("#f2c95a")
-const TITLES := {"pick": "Serrure", "dial": "Molette du coffre", "drill": "Perceuse", "cut": "Coupe-verre"}
+const TITLES := {"pick": "Serrure", "dial": "Molette du coffre", "drill": "Perceuse", "cut": "Coupe-verre", "code": "Clavier de l'alarme"}
 
 var hand: HeistTouch
 var _t := 0.0
@@ -37,7 +37,7 @@ func show_hand(h: HeistTouch, action: String, back: String) -> void:
 	if h == null:
 		return
 	help = String({"pick": "%s quand l'aiguille est dans le vert", "dial": "Stick : tourner · %s quand ça vibre fort",
-		"drill": "Tiens %s : garde l'aiguille dans le vert", "cut": "Tiens %s : garde l'aiguille dans le vert"}[h.kind]) % action + " · %s : lâcher" % back
+		"drill": "Tiens %s : garde l'aiguille dans le vert", "cut": "Tiens %s : garde l'aiguille dans le vert", "code": "Stick : choisir · %s : appuyer (quatre touches usées, un seul ordre)"}[h.kind]) % action + " · %s : lâcher" % back
 	queue_redraw()
 
 
@@ -69,13 +69,27 @@ func _draw() -> void:
 	draw_style_box(box, Rect2(Vector2.ZERO, size))
 	_text(Vector2(16, 24), TITLES[hand.kind], 15, CREAM, false)
 	# Goupilles ou chiffres trouvés ; avancement pour la perceuse et le verre.
-	if hand.kind in ["pick", "dial"]:
+	if hand.kind in ["pick", "dial", "code"]:
 		for i in hand.steps:
 			draw_circle(Vector2(size.x - 20 - (hand.steps - 1 - i) * 17, 19), 5.5, GOLD if i < hand.step_at else Color(CREAM, 0.25))
 	else:
 		_text(Vector2(size.x - 34, 24), "%d %%" % int(hand.progress * 100.0), 15, GOLD)
 	var bar := Rect2(18, 46, size.x - 36, 22)
 	match hand.kind:
+		"code":
+			for i in 4:
+				var found := hand.order.slice(0, hand.step_at).has(i)
+				var key := Rect2(size.x / 2.0 - 118 + i * 60, 38, 50, 44)
+				var cap := StyleBoxFlat.new()
+				cap.set_corner_radius_all(9)
+				cap.bg_color = GOOD if found else (HOT.darkened(0.25) if hand.tried.has(i) else CREAM)
+				if i == hand.sel and not found:
+					cap.border_color = GOLD
+					cap.set_border_width_all(4)
+				draw_style_box(cap, key)
+				_text(key.get_center() + Vector2(0, 8), str(hand.digits[i]), 22, INK if not hand.tried.has(i) or found else CREAM)
+				if found:
+					_text(Vector2(key.get_center().x, key.end.y - 3), "%d" % (hand.order.find(i) + 1), 10, INK)
 		"dial":
 			# La molette : des crans qui défilent, et l'écho sous le stéthoscope (il ne dit pas de quel côté chercher).
 			draw_rect(bar, Color(CREAM, 0.12))

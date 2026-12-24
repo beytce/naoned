@@ -39,6 +39,7 @@ const LISTS := ["terroirs", "woods_at", "ground", "roads", "buildings", "interio
 ## Banques et bijouteries à casser (étape 17), ajoutées aux boutiques de leur quartier.
 const BANKS := preload("res://data/banks.gd")
 const HOME := preload("res://data/home.gd")
+const GRAND := preload("res://data/grand.gd")
 const TRADES := preload("res://data/trades.gd")
 ## La ligne de bus (étape 22) : sa boucle traverse tous les quartiers.
 const BUS := preload("res://data/bus.gd")
@@ -97,7 +98,7 @@ static func build(generate := true) -> Dictionary:
 	var width := 0.0
 	var height := 0.0
 	for src: Dictionary in zones:
-		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id)) + TRADES.interiors_for(String(src.id))
+		src.interiors = src.get("interiors", []) + BANKS.interiors_for(String(src.id)) + GRAND.interiors_for(String(src.id)) + HOME.interiors_for(String(src.id)) + TRADES.interiors_for(String(src.id))
 		# La campagne est écrite en mètres réels (« metres ») ; la ville, au tiers.
 		var z: Dictionary = src if src.get("metres", false) else to_real(src, old_streets)
 		for key in LISTS:

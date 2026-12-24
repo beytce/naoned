@@ -114,7 +114,7 @@ static func parse(text: String) -> Dictionary:
 
 ## Nouveaux coups (étape 41) : distributeurs arrachés (secondes avant le suivant), fourgon, gains.
 static func _coups(raw) -> Dictionary:
-	var out := {"atm": {}, "convoy": {"wait": 0.0, "known": false}, "gains": {}}
+	var out := {"atm": {}, "convoy": {"wait": 0.0, "known": false}, "villas": {}, "gains": {}}
 	if not raw is Dictionary:
 		return out
 	for key in ["atm", "gains"]:
@@ -125,6 +125,14 @@ static func _coups(raw) -> Dictionary:
 	if raw.get("convoy") is Dictionary:
 		var w = raw.convoy.get("wait", 0.0)
 		out.convoy = {"wait": clampf(float(w), 0.0, 6000.0) if w is float or w is int else 0.0, "known": raw.convoy.get("known") == true}
+	if raw.get("villas") is Dictionary:
+		for id in raw.villas:
+			var v = raw.villas[id]
+			if id is String and v is Dictionary:
+				var w = v.get("wait", 0.0)
+				var gain = v.get("gain", 0)
+				out.villas[id] = {"wait": clampf(float(w), 0.0, 9000.0) if w is float or w is int else 0.0, "known": v.get("known") == true,
+					"gain": clampi(int(gain), 0, 99999999) if gain is float or gain is int else 0}
 	return out
 
 

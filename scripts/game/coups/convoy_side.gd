@@ -41,6 +41,14 @@ func stop_of(id: String) -> Dictionary:
 	return {"id": id, "door": out + Vector2(0, 0.5), "entry": out - Vector2(0, 1.3), "name": String(h.it.def.name)}
 
 
+## La porte de sa prochaine étape (demain matin s'il a fini sa tournée).
+func next_stop() -> Vector2:
+	for r: Array in D.round:
+		if g.clock.hour < float(r[1]) + float(D.window):
+			return stop_of(r[0]).get("door", Vector2.INF)
+	return stop_of(D.round[0][0]).get("door", Vector2.INF)
+
+
 ## [banque, suivante] de l'heure qu'il est, ou [].
 func due(hour: float) -> Array:
 	for i in D.round.size():

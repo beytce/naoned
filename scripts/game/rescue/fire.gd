@@ -17,11 +17,11 @@ var _valve := 0.0
 
 
 func _nose_man() -> Npc:
-	return crew[1].npc
+	return crew[1].npc if is_instance_valid(crew[1].npc) else null
 
 
 func _valve_man() -> Npc:
-	return crew[0].npc
+	return crew[0].npc if is_instance_valid(crew[0].npc) else null
 
 
 func _reel() -> Vector2:

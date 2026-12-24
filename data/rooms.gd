@@ -70,6 +70,11 @@ const THEMES := {
 		"paint": "#7a2f2f", "rug": "#7a2a2c", "runner": "", "tops": ["t_vase_0", "t_papers_0"],
 		"walls": ["w_picture_2", "w_pilaster_0", "w_picture_0", "w_pilaster_0", "w_clock_0", "w_bookcase_0", "w_board_0"], "light": "#ffd69c",
 	},
+	"villa": {
+		"floor": "chevron", "tiles": ["#a9774a"], "wall": "#d9b98e", "stripe": "#d2af80", "wains": "#6a3f26", "rail": "#c79a45",
+		"paint": "#8a3f34", "rug": "#8a3f34", "sofa": "#3f6b55", "tops": [],
+		"walls": ["w_picture_2", "w_picture_0", "w_shelf_2", "w_mirror_0", "w_picture_1", "w_clock_0", "w_picture_3", "w_bookcase_0"], "light": "#ffcf94",
+	},
 	"home": {
 		"floor": "parquet", "tiles": ["#a47546"], "wall": "#d8b588", "wains": "", "rail": "#efe2c6",
 		"paint": "#a8553a", "rug": "#8a3f34", "tops": [],
@@ -100,6 +105,10 @@ const PLACES := {
 	"coquillage": {"theme": "jewel", "wall": "#b8887a", "stripe": "#b07f71", "paint": "#3f7f8a"},
 	"banque_mirabelle": {"theme": "bank_grand", "crest": true},
 	"studio": {"theme": "home"},
+	"villa_cedres": {"theme": "villa"},
+	"villa_bellevue": {"theme": "villa", "floor": "marble", "tiles": ["#ece2cd", "#5b7f8c"], "wall": "#b9cdc8", "stripe": "#c6d8d3", "wains": "#efe6d2", "rail": "#2f5a78",
+		"paint": "#2f5a78", "rug": "#c9a45c", "sofa": "#2f5a78", "light": "#ffe2b8"},
+	"villa_lauriers": {"theme": "villa", "tiles": ["#94623a"], "wall": "#9db08a", "stripe": "#a8ba96", "wains": "#efe2c6", "rail": "#c79a45", "paint": "#a33f63", "rug": "#a33f63", "sofa": "#a33f63"},
 }
 
 ## Demi-largeur au mur (m) des objets, et ce qu'ils demandent : « foot » touche le sol, « high » pend à hauteur

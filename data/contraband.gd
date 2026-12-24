@@ -7,6 +7,8 @@ const GOODS := {
 	"cigarettes": {"name": "cigarettes", "of": "de cigarettes", "value": 80, "crime": "contraband_1", "weight": 4, "job": 280},
 	"alcohol": {"name": "alcool", "of": "d'alcool", "value": 130, "crime": "contraband_1", "weight": 3, "job": 400},
 	"fakes": {"name": "contrefaçon", "of": "de contrefaçon", "value": 210, "crime": "contraband_2", "weight": 2, "job": 600},
+	# Étape 41 : le tableau décroché dans une villa (weight 0 : jamais dans un conteneur du port).
+	"art": {"name": "tableaux", "of": "du tableau", "thing": "le tableau", "value": 1900, "crime": "villa", "weight": 0, "job": 0},
 	"guns": {"name": "armes", "of": "d'armes", "value": 450, "crime": "contraband_3", "weight": 1, "job": 1000},
 }
 

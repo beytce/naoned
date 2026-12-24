@@ -157,10 +157,13 @@ func _lamps(now: bool) -> void:
 	if i < 0:
 		return
 	var id := String(halls.list[i].id)
+	var villa: float = g.coups.villas.lamps() if g.coups else -1.0
 	var site: Dictionary = g.heists.sites.get(id, {})
 	var to := 1.0
 	if not site.is_empty() and not site.open:
 		to = 0.12 if site.power_off > 0.0 else 0.38
+	elif villa >= 0.0:
+		to = villa
 	for r in g._decor.rooms.rooms:
 		if String(r.it.def.id) == id and r.has("street"):
 			r.dim_to = to

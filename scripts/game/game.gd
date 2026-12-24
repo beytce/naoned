@@ -412,6 +412,10 @@ func _ready() -> void:
 		waypoint = heists.sites[id].street
 		_route_t = 0.0
 		hud.toast("Repère posé : %s" % heists.sites[id].it.def.name, 2.5))
+	phone.guide_coup.connect(func(at: Vector2, title: String):
+		waypoint = at
+		_route_t = 0.0
+		hud.toast("Repère posé : %s" % title, 2.5))
 	phone.abandon.connect(func():
 		_mission_events(missions.fail("Mission abandonnée.")))
 	missions.resolve = _resolve_place
@@ -598,7 +602,7 @@ func _debug_command(args: Array) -> void:
 			# tombe), « tow » (épave froide), « film » (quelqu'un filme le joueur), « radio 2 » (station), « off ».
 			rescue.trial(parts[1], parts[2] if parts.size() > 2 else "")
 		"coup":
-			coups.trial(parts[1], parts[2] if parts.size() > 2 else "")
+			coups.trial(parts[1], " ".join(parts.slice(2)))
 		"race":
 			# Commande d'essai : « race port » (la course), « race port desk » (y aller), « race rally », « race duel », « race off ».
 			if parts[1] == "off":
@@ -1053,9 +1057,9 @@ func _physics(delta: float) -> void:
 		_arrested(delta)
 	elif not player.alive:
 		_knocked_out(delta)
-	elif heists.touch():
+	elif heists.touch() or coups.touch():
 		# Un geste de casse est en cours : le bouton d'action est dans ses mains ; Rond lâche tout.
-		if Controls.just("roll") or player.stun_time > 0:
+		if heists.touch() and (Controls.just("roll") or player.stun_time > 0):
 			heists.cancel()
 	elif Controls.just("action") and player.stun_time <= 0 and not gestures.busy() and not days.busy():
 		_do_action()
@@ -1064,7 +1068,7 @@ func _physics(delta: float) -> void:
 			_open_map()
 		elif Controls.just("phone") and not days.busy():
 			days.phone(_open_phone)
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not player.arms and not swim_side.wet() and not heists.touch() and not player.acting:
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not player.arms and not swim_side.wet() and not heists.touch() and not coups.touch() and not player.acting:
 		_weapons_input(delta)
 		if Controls.just("mask"):
 			_toggle_mask()
@@ -1109,7 +1113,7 @@ func _physics(delta: float) -> void:
 	jobs.rider = player.vehicle
 	harbor_side.physics(delta)
 	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
-	if heists.touch() or player.acting or races.holding():
+	if heists.touch() or coups.touch() or player.acting or races.holding():
 		move = Vector2.ZERO
 	move = halls.steer(move, delta)
 	street.before_vehicles(vehicles, delta)
@@ -1508,10 +1512,10 @@ func _strike_lands(id: String, w: Dictionary, res: Dictionary) -> void:
 
 func _hurt_by(w: Dictionary, res: Dictionary) -> void:
 	for h in res.hits:
-		if h.npc and w.kind != "gun" and heists.takedown(h.npc, player.pos2):
+		if h.npc and w.kind != "gun" and (heists.takedown(h.npc, player.pos2) or coups.villas.takedown(h.npc, player.pos2)):
 			# Garde assommé par derrière : il ne donne pas l'alerte.
 			sound.play("punch")
-			hud.toast("Garde assommé.", 1.5)
+			hud.toast("Garde assommé." if h.npc.has_meta("heist_guard") else "Assommé, sans un bruit.", 1.5)
 			continue
 		if h.npc:
 			var dmg: float = h.damage
@@ -1899,7 +1903,7 @@ func _elbow_room(n: Npc) -> Vector2:
 
 func _live(delta: float) -> void:
 	var life := player.model.vital()
-	life.calm = police.stars == 0 and _brawl <= 0.0 and _lock == null and robbery.active.is_empty() and not heists.touch() and _busted < 0.0
+	life.calm = police.stars == 0 and _brawl <= 0.0 and _lock == null and robbery.active.is_empty() and not heists.touch() and not coups.touch() and _busted < 0.0
 	life.wounded = clampf((Gestures.DATA.WOUNDED - player.health / RULES.PLAYER_HEALTH) * 8.0, 0.0, 1.0) if player.alive else 0.0
 	_gaze_t += delta
 	if not is_instance_valid(_gaze):
@@ -2185,7 +2189,7 @@ func _heist_status() -> String:
 
 ## Le geste en cours au-dessus du joueur (avec ses vibrations), et la fiche du coup quand on s'approche.
 func _heist_screen() -> void:
-	var hand := heists.touch()
+	var hand := heists.touch() if heists.touch() else coups.touch()
 	hud.hands.show_hand(hand, Controls.pad("action") if Controls.last_device == "gamepad" else "E", Controls.pad("roll") if Controls.last_device == "gamepad" else "Ctrl")
 	if hand:
 		var at := camera.unproject_position(Vector3(player.glide.pos.x, _ground_at(player.pos2) + 2.4, player.glide.pos.y))
@@ -2760,6 +2764,7 @@ func _update_minimap() -> void:
 		"rescue": rescue.marks(),
 		"convoy": coups.convoy.marks(),
 		"atms": coups.tow.marks(),
+		"villas": coups.villas.marks(),
 		"rivals": races.rivals(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
@@ -2923,7 +2928,8 @@ func _open_phone(tab := 0) -> void:
 	if not missions.active.is_empty():
 		m = {"title": missions.title_of(missions.active.id), "text": missions.objective_text()}
 	phone.open({"messages": msgs, "contacts": contacts, "rep": reps, "mission": m, "money": money_side.phone_data(),
-		"heists": Heists.DATA.ORDER.map(func(id: String): return heists.card(id, player))}, tab)
+		"heists": Heists.DATA.ORDER.map(func(id: String): return heists.card(id, player)),
+		"coups": coups.board()}, tab)
 
 
 func _phone_call(id: String) -> void:

@@ -27,6 +27,10 @@ var bold := false
 var _dodge := 0.0
 var _stuck := 0.0
 var _back := 0.0
+## Coincé plusieurs fois de suite : il recule plus loin, puis passe largement du côté libre.
+var _tries := 0
+var _wide := 0.0
+var _free_side := 1.0
 var _yield := 0.0
 
 
@@ -147,6 +151,12 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 			brake = maxf(brake, s * 0.8 if bold else 4.0)
 	else:
 		_dodge = move_toward(_dodge, 0.0, delta * 1.6)
+	if _wide > 0.0:
+		_wide -= delta
+		_dodge = move_toward(_dodge, _free_side * 2.6, delta * 8.0)
+		brake = maxf(brake, 3.5)
+	elif s > 5.0:
+		_tries = 0
 	# Personne n'avance plus : le plus hardi force le passage.
 	if bold and _yield > 1.4:
 		brake = maxf(brake, 4.0)
@@ -172,7 +182,17 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 		return {"throttle": -0.8, "steer": -signf(turn) if absf(turn) > 0.1 else 0.6, "handbrake": false}
 	if _stuck > 1.4:
 		_stuck = 0.0
-		_back = 1.1
+		_tries += 1
+		_back = minf(0.7 + 0.4 * _tries, 2.4)
+		if _tries >= 2:
+			# Ce qui le touche presque : on passera de l'autre côté.
+			var near := 7.5
+			for o: Dictionary in others:
+				var rel: Vector2 = o.pos - v.pos2
+				if rel.length() < near and rel.dot(fwd) > 0.0 and not o.get("soft", false):
+					near = rel.length()
+					_free_side = -signf(rel.dot(Vector2(-fwd.y, fwd.x))) if absf(rel.dot(Vector2(-fwd.y, fwd.x))) > 0.1 else 1.0
+			_wide = _back + 3.0
 	return {"throttle": clampf((want - v.speed) * 0.7, -1.0, 1.0), "steer": clampf(turn * 2.4, -1.0, 1.0), "handbrake": want < 0.4 and s < 1.0}
 
 

@@ -355,7 +355,7 @@ static func shop_dress(kit: MeshKit, d: Dictionary, fit: Dictionary, light: Call
 	var put := func(model: String, t: float, y: float, o: float, colors := {}, k := 1.0) -> void:
 		var q: Vector2 = mid + along * t + out * o
 		PlantKit.place(kit, model, Vector3(q.x, y, q.y), face_viewer(ry) if model.begins_with("emblem_") else ry, Vector3.ONE * k, 1.0, colors, true)
-	var home: bool = d.get("home", false)
+	var home: bool = d.get("home", false) or d.has("facade")
 	if witness(mid):
 		# L'entrée se voit de loin : seuil de pierre claire, paillasson.
 		var t_door := (float(d.door.at) - 0.5) * length

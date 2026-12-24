@@ -159,3 +159,112 @@ func _s_fourgon() -> void:
 		await press("action")
 		await shoot(16)
 	await shoot(20)
+
+
+## Marche dans une salle en contournant les meubles.
+func _steal_to(to: Vector2, close := 0.4, limit := 260, soft := 0.42) -> void:
+	for i in limit:
+		if p.pos2.distance_to(to) < close:
+			break
+		var way: Vector2 = (g.world.halls.toward(p.pos2, to) - p.pos2).normalized() * soft
+		push(way.x, way.y)
+		await shoot(1)
+	push(0, 0)
+	await shoot(3)
+
+
+func _fiddle(limit := 400) -> void:
+	for t in limit:
+		var hand: HeistTouch = g.coups.touch()
+		if hand == null:
+			break
+		match hand.kind:
+			"pick", "dial":
+				var turn := clampf((hand.goal - hand.value) * 10.0, -0.7, 0.7) if hand.kind == "dial" else 0.0
+				push(turn if absf(turn) > 0.05 else 0.0, 0)
+				if hand.in_zone() and t % 4 == 0:
+					Input.action_press("action")
+				elif t % 4 == 2:
+					Input.action_release("action")
+			"code":
+				var k := t % 30
+				push(1.0 if k < 2 and hand.tried.has(hand.sel) else 0.0, 0)
+				if k == 8:
+					Input.action_press("action")
+				elif k == 10:
+					Input.action_release("action")
+		await shoot(1)
+	Input.action_release("action")
+	push(0, 0)
+	await shoot(10)
+
+
+## La Villa des Cèdres, une nuit : la serrure, le code, la chambre, le tableau.
+func _s_villa() -> void:
+	var c: CoupSide = g.coups
+	g._debug_command(["time 23"])
+	c.trial("villa", "villa_cedres")
+	var v: Dictionary = c.villas.list.villa_cedres
+	p.pos2 = v.h.street + Vector2(-2.6, 3.0)
+	g.camera.snap(p.pos2)
+	g._decor.build_around(p.pos2)
+	for i in 60:
+		await process_frame
+	n = 0
+	await shoot(8)
+	await _to(v.h.street + Vector2(-2.6, 0.8))
+	await press("action")
+	await shoot(26)
+	if not v.open:
+		await _to(v.h.street + Vector2(0, 0.5))
+		await press("action")
+		await _fiddle()
+	push(0, -1)
+	await until(func() -> bool: return g.halls.inside() and g.halls.phase == "", 120)
+	push(0, 0)
+	await _steal_to(c.villas.at(v, v.s.keypad) + Vector2(0, 0.6), 0.35, 200, 1.0)
+	await press("action")
+	await _fiddle()
+	v.thirst = 7.0
+	await _steal_to(c.villas.at(v, [4.1, 3.0]), 0.5, 420)
+	await _to(c.villas.at(v, [4.1, 1.7]), 0.4, 40)
+	await press("action")
+	await shoot(30)
+	# Quelqu'un se lève : il se cache derrière la cloison du bureau.
+	await _steal_to(c.villas.at(v, [13.0, 1.7]), 0.45, 420)
+	await shoot(40)
+	await press("action")
+	await shoot(30)
+	await press("action")
+	await shoot(40)
+	await _steal_to(v.h.landing + Vector2(0, 0.6), 0.5, 420)
+	push(0, 1)
+	await until(func() -> bool: return not g.halls.inside() and g.halls.phase == "", 120)
+	await shoot(20)
+	push(0, 0)
+
+
+## On fait trop de bruit chez les Laurier.
+func _s_reveil() -> void:
+	var c: CoupSide = g.coups
+	g._debug_command(["time 23"])
+	c.trial("villa", "villa_lauriers")
+	var v: Dictionary = c.villas.list.villa_lauriers
+	v.open = true
+	c.villas._bolt(v, false)
+	p.pos2 = v.h.landing
+	c.trial("villa", "villa_lauriers in")
+	for i in 60:
+		await process_frame
+	v.alarm = -1.0
+	v.armed = false
+	v.noise = 0.4
+	n = 0
+	await shoot(10)
+	await press("sprint")
+	await _steal_to(c.villas.at(v, [18.0, 8.5]), 0.6, 120, 1.0)
+	await press("sprint")
+	await _steal_to(c.villas.at(v, [10.0, 8.5]), 0.6, 120, 1.0)
+	await press("sprint")
+	await _steal_to(c.villas.at(v, [16.0, 8.5]), 0.6, 120, 1.0)
+	await shoot(240)

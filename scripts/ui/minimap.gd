@@ -37,6 +37,9 @@ func _init(z: Dictionary) -> void:
 static func places_of(z: Dictionary) -> Array:
 	var out := []
 	for it in z.get("interiors", []):
+		if it.has("facade"):
+			# Une maison habitée (villa) : rien à y acheter, son repère vient quand on la connaît.
+			continue
 		var letter := "A" if it.get("shop", "") == "weapons" else "€"
 		var color := Color("#b9a4f0") if letter == "A" else Color("#8fd6c9")
 		# Étape 17 : banques (B) et bijouteries (◆), en or.
@@ -297,6 +300,17 @@ func _draw() -> void:
 	# Le fourgon blindé, quand on connaît sa tournée ; les distributeurs du coin.
 	for r: Vector2 in state.get("convoy", []):
 		_badge(_pt(r), "€", Color("#c9d5a0"), 7.5 + sin(_t * 4.0) * 0.8)
+	for r: Vector2 in state.get("atms", []) if not afar else []:
+		var c := _pt(r)
+		draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), Color(C.INK, 0.9))
+		draw_rect(Rect2(c - Vector2(3.6, 3.6), Vector2(7.2, 7.2)), Color("#5fb58a"))
+		draw_rect(Rect2(c - Vector2(2.2, 2.0), Vector2(4.4, 1.8)), Color("#dff3e6"))
+	for r: Vector2 in state.get("villas", []):
+		# Une petite maison sous la lune.
+		var c := _pt(r)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-7.5, 0.5), c + Vector2(0, -7.5), c + Vector2(7.5, 0.5), c + Vector2(5.5, 0.5), c + Vector2(5.5, 6.5), c + Vector2(-5.5, 6.5), c + Vector2(-5.5, 0.5)]), Color(C.INK, 0.9))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-4.8, -0.6), c + Vector2(0, -5.6), c + Vector2(4.8, -0.6), c + Vector2(4.0, 5.0), c + Vector2(-4.0, 5.0)]), Color("#d9b4e6"))
+		draw_rect(Rect2(c + Vector2(-1.2, 1.4), Vector2(2.4, 3.6)), Color(C.INK, 0.85))
 	# Une rencontre qui attend (étape 41).
 	if state.get("ask", Vector2.INF) != Vector2.INF:
 		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)

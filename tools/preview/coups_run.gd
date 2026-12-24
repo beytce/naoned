@@ -3,7 +3,7 @@ extends "res://tools/preview/encounters_run.gd"
 ## arraché, le fourgon blindé (le sac arraché, puis le fourgon arrêté et vidé). Affiche ✓ ou ✗.
 ## godot --headless --fixed-fps 30 --path . -s tools/preview/coups_run.gd -- [scènes]
 
-const SCENES := ["hook", "atm", "bag", "van", "charge"]
+const SCENES := ["hook", "atm", "bag", "van", "charge", "villa", "wake", "butler", "alarm", "thirst"]
 
 var c: CoupSide
 
@@ -84,6 +84,9 @@ func _hook() -> void:
 	await _gas(truck, truck.forward, 3.0)
 	ok(other.pos2.distance_to(from) > 8.0 and other.pos2.distance_to(truck.pos2) < 9.0, "elle suit le camion (%.0f m, à %.1f m derrière)" % [other.pos2.distance_to(from), other.pos2.distance_to(truck.pos2)])
 	print("  · vitesse ", truck.speed)
+	truck.speed = 0.0
+	if truck.sim:
+		truck.sim.vel = Vector2.ZERO
 	g._exit_vehicle()
 	await ticks(60)
 	await walk(func() -> Vector2: return truck.pos2 - truck.forward * 3.4 + truck.forward.orthogonal() * 1.5, 0.6, 8.0)
@@ -279,3 +282,233 @@ func _charge() -> void:
 	var t := await until(func() -> bool: return v.get_meta("open", false), 6.0)
 	ok(t >= 0.0 and p.health > 90.0, "les portes sautent, il n'a rien (santé %d)" % int(p.health))
 	g._remove_vehicle(v)
+
+
+# ————————————————————————— Les villas —————————————————————————
+
+## Marche dans la salle en contournant les meubles, sur la pointe des pieds (soft) ou non.
+func stroll(to: Vector2, close := 0.4, limit := 25.0, soft := false, run := false) -> float:
+	var t := 0.0
+	if run:
+		await press("sprint")
+	while t < limit:
+		if p.pos2.distance_to(to) < close:
+			break
+		var way: Vector2 = (g.world.halls.toward(p.pos2, to) - p.pos2).normalized()
+		way *= 0.42 if soft else (1.0 if run or p.pos2.distance_to(to) > 1.0 else 0.6)
+		push(way.x, way.y)
+		await ticks(1)
+		t += 1.0 / Engine.physics_ticks_per_second
+	push(0, 0)
+	await ticks(6)
+	return t if t < limit else -1.0
+
+
+## Joue le geste en cours comme une vraie personne : dans le vert, au bon cran, ou en essayant les touches.
+func fiddle(limit := 40.0) -> bool:
+	var t := 0
+	while c.touch() and t < limit * Engine.physics_ticks_per_second:
+		var hand := c.touch()
+		match hand.kind:
+			"pick", "dial":
+				var turn := clampf((hand.goal - hand.value) * 14.0, -1.0, 1.0) if hand.kind == "dial" else 0.0
+				push(turn if absf(turn) > 0.05 else 0.0, 0)
+				if hand.in_zone() and t % 4 == 0:
+					Input.action_press("action")
+				elif t % 4 == 2:
+					Input.action_release("action")
+			"code":
+				# Il essaie les touches l'une après l'autre.
+				var k := t % 46
+				push(1.0 if k < 3 and hand.tried.has(hand.sel) else 0.0, 0)
+				if k == 12:
+					Input.action_press("action")
+				elif k == 15:
+					Input.action_release("action")
+		await ticks(1)
+		t += 1
+	Input.action_release("action")
+	push(0, 0)
+	await ticks(4)
+	return c.touch() == null
+
+
+func _villa_door(id: String) -> Dictionary:
+	c.villas.reset()
+	for q: String in list_ids():
+		c.villas.list[q].wait = 0.0
+	c.trial("villa", id)
+	await ticks(12)
+	fresh()
+	return c.villas.list[id]
+
+
+func list_ids() -> Array:
+	return c.villas.list.keys()
+
+
+func _into(v: Dictionary) -> bool:
+	push(0, -1)
+	var t := await until(func() -> bool: return g.halls.inside(), 5.0)
+	await until(func() -> bool: return g.halls.phase == "", 2.0)
+	push(0, 0)
+	return t >= 0.0
+
+
+func _villa() -> void:
+	var v: Dictionary = await _villa_door("villa_cedres")
+	ok(_word().begins_with("Crocheter"), "la nuit, à la porte : « %s »" % _word())
+	await press("action")
+	ok(await fiddle() and v.open, "serrure ouverte sans bruit")
+	ok(await _into(v), "il pousse la porte et il est dedans")
+	ok(v.alarm > 10.0 and v.people.size() == 2, "l'alarme compte (%.0f s), deux dormeurs" % v.alarm)
+	await stroll(c.villas.at(v, v.s.keypad) + Vector2(0, 0.6), 0.35, 8.0)
+	ok(_word().begins_with("Taper le code"), "au clavier : « %s »" % _word())
+	await press("action")
+	ok(await fiddle(16.0) and v.alarm < 0.0 and not v.called, "code trouvé, alarme coupée")
+	v.thirst = -1.0
+	var most := 0.0
+	var spots: Array = v.s.loot
+	for i in spots.size():
+		var q: Vector2 = c.villas.at(v, [spots[i][1], spots[i][2]])
+		var near: Vector2 = g.world.halls.clear_of(q) if g.world.halls.has_method("clear_of") else q
+		var t := await stroll(near, 0.45, 40.0, true)
+		for k in 20:
+			if p.pos2.distance_to(q) < 1.25 or t < 0.0:
+				break
+			push((q - p.pos2).normalized().x * 0.4, (q - p.pos2).normalized().y * 0.4)
+			await ticks(4)
+		push(0, 0)
+		var word := _word()
+		await press("action")
+		await until(func() -> bool: return v.taken[i], 2.0)
+		most = maxf(most, v.noise)
+		ok(v.taken[i], "%s (%.0f s, bruit %.2f)%s" % [spots[i][0], t, v.noise, "" if v.taken[i] else " — à %s, « %s »" % [p.pos2 - v.origin, word]])
+	ok(not v.called and v.people.all(func(q: Dictionary) -> bool: return q.state in ["sleep", "rise", "thirst", "drink", "back", "bed"]), "personne ne se doute de rien (bruit au plus %.2f) : %s" % [most, v.people.map(func(q: Dictionary) -> String: return q.state)])
+	await stroll(c.villas.at(v, v.s.safe) + Vector2(0, 0.1), 0.35, 30.0, true)
+	ok(_word().begins_with("Ouvrir le coffre"), "« %s »" % _word())
+	await press("action")
+	ok(await fiddle(60.0) and v.safe, "coffre ouvert à l'oreille")
+	await ticks(40)
+	await stroll(c.villas.at(v, v.s.painting) + Vector2(0, 1.0), 0.35, 20.0, true)
+	ok(_word().begins_with("Décrocher"), "« %s »" % _word())
+	await press("action")
+	await ticks(40)
+	ok(p.carrying == "art" and v.painting, "le tableau dans les bras")
+	print("  · butin %d €, bruit %.2f" % [v.bag, v.noise])
+	await stroll(v.h.landing + Vector2(0, 0.5), 0.5, 30.0, true)
+	push(0, 1)
+	await until(func() -> bool: return not g.halls.inside(), 5.0)
+	await until(func() -> bool: return g.halls.phase == "", 2.0)
+	push(0, 0)
+	ok(not g.halls.inside() and g.police.stars == 0, "dehors, personne n'a rien vu (%d étoile·s)" % g.police.stars)
+	var van: Vehicle = g.streets.car("camionnette", "#f3dca2", p.pos2 + Vector2(2.0, 5.0), 0.0, "la camionnette")
+	van.kind = "extra"
+	await walk(func() -> Vector2: return van.pos2 - van.forward * 3.0, 0.5, 8.0)
+	await ticks(4)
+	ok(_word().begins_with("Charger le tableau"), "« %s »" % _word())
+	await press("action")
+	await ticks(50)
+	ok(p.carrying == "" and van.cargo.size() == 1, "le tableau est dans la camionnette")
+	p.pos2 += Vector2(0, 90)
+	await ticks(10)
+	ok(v.wait > 0.0 and int(c.gains.get("villa", 0)) > 1500, "le compte est fait : %d € ; la villa se referme" % int(c.gains.get("villa", 0)))
+	var s := c.to_save()
+	c.from_save(JSON.parse_string(JSON.stringify(s)))
+	ok(c.villas.list.villa_cedres.wait > 100.0, "sauvegardé")
+	g._remove_vehicle(van)
+
+
+## On court partout : ils se réveillent, cherchent, téléphonent.
+func _wake() -> void:
+	var v: Dictionary = await _villa_door("villa_lauriers")
+	await press("action")
+	await fiddle()
+	await _into(v)
+	v.alarm = -1.0
+	v.armed = false
+	var t := 0.0
+	await stroll(c.villas.at(v, [21.0, 8.5]), 0.5, 10.0, false, true)
+	while t < 14.0 and v.people.all(func(q: Dictionary) -> bool: return q.state == "sleep"):
+		await stroll(c.villas.at(v, [6.0 if fmod(t, 2.0) < 1.0 else 20.0, 8.5]), 0.6, 4.0, false, true)
+		t += 1.0
+	ok(v.people.any(func(q: Dictionary) -> bool: return q.state != "sleep"), "courir les réveille (bruit %.2f)" % v.noise)
+	var seen := await until(func() -> bool: return v.people.any(func(q: Dictionary) -> bool: return q.state in ["caught", "phone", "call"]), 20.0)
+	ok(seen >= 0.0, "ils le trouvent en %.1f s : %s" % [seen, v.people.map(func(q: Dictionary) -> String: return q.state)])
+	var rung := await until(func() -> bool: return v.called, 20.0)
+	ok(rung > 2.0, "ils appellent la police (%.1f s pour les en empêcher ou filer)" % rung)
+	await ticks(30)
+	ok(g.police.stars >= 2, "%d étoiles" % g.police.stars)
+	print("  · ", v.people.map(func(q: Dictionary) -> String: return q.state), " lampes ", c.villas.lamps())
+
+
+## Honorin fait sa ronde avec sa lampe.
+func _butler() -> void:
+	var v: Dictionary = await _villa_door("villa_bellevue")
+	await press("action")
+	await fiddle()
+	await _into(v)
+	v.alarm = -1.0
+	v.armed = false
+	p.pos2 = c.villas.at(v, [1.4, 3.0])
+	var b: Dictionary = v.people.filter(func(q: Dictionary) -> bool: return q.role == "butler")[0]
+	var legs := {}
+	var t := 0.0
+	while t < 90.0 and legs.size() < v.s.round.size():
+		await ticks(6)
+		t += 6.0 / Engine.physics_ticks_per_second
+		legs[b.leg] = true
+		if b.state != "round":
+			break
+	ok(legs.size() == v.s.round.size(), "il fait tout le tour en %.0f s (%d étapes sur %d, %s)" % [t, legs.size(), v.s.round.size(), b.state])
+	# Assommé par derrière, il ne donne pas l'alerte.
+	b.state = "round"
+	b.stay = 3.0
+	var n: Npc = b.n
+	p.pos2 = n.pos2 - Vector2.from_angle(n.facing) * 1.1
+	p.facing = n.facing
+	await ticks(2)
+	await press("attack")
+	await ticks(40)
+	print("  · majordome : %s, %s" % [b.state, n.state])
+	ok(b.state == "out" or n.state == Npc.State.KNOCKED, "assommé d'un coup par derrière")
+
+
+## Le code n'est pas trouvé à temps.
+func _alarm() -> void:
+	var v: Dictionary = await _villa_door("villa_cedres")
+	p.tools.erase("picks")
+	if not p.tools.has("crowbar"):
+		p.tools.append("crowbar")
+	await ticks(3)
+	ok(_word().contains("pied-de-biche"), "« %s »" % _word())
+	await press("action")
+	var t := await until(func() -> bool: return v.open, 6.0)
+	ok(t > 1.0, "porte forcée en %.1f s, bruit %.2f" % [t, v.noise])
+	await _into(v)
+	var r := await until(func() -> bool: return v.ringing > 0.0, 20.0)
+	ok(r > 8.0 and v.called, "l'alarme sonne au bout de %.0f s et prévient la police" % r)
+	await ticks(90)
+	ok(g.police.stars >= 2 and v.people.any(func(q: Dictionary) -> bool: return q.state != "sleep"), "%d étoiles, la maison est debout : %s" % [g.police.stars, v.people.map(func(q: Dictionary) -> String: return q.state)])
+
+
+## Quelqu'un se lève pour boire, traverse la maison et retourne se coucher sans rien voir.
+func _thirst() -> void:
+	var v: Dictionary = await _villa_door("villa_cedres")
+	await press("action")
+	await fiddle()
+	await _into(v)
+	v.alarm = -1.0
+	v.armed = false
+	v.thirst = 0.5
+	p.pos2 = c.villas.at(v, [1.2, 17.0])
+	var seen := {}
+	var t := 0.0
+	while t < 60.0:
+		await ticks(6)
+		t += 6.0 / Engine.physics_ticks_per_second
+		for q: Dictionary in v.people:
+			seen[q.state] = true
+		if seen.has("bed") and v.people.all(func(q: Dictionary) -> bool: return q.state == "sleep"):
+			break
+	ok(seen.has("thirst") and seen.has("drink") and seen.has("back") and seen.has("bed") and not seen.has("caught"), "il boit et se recouche en %.0f s (%s)" % [t, ", ".join(seen.keys())])

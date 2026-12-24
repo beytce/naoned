@@ -139,6 +139,9 @@ const PLACES := {
 	"laverie": {"wall": "#a9c4bf", "color": "#2f6480", "emblem": "bubbles"},
 	"concession": {"wall": "#f3e0ba", "color": "#c5443a", "emblem": "key"},
 	"atelier": {"wall": "#e6c088", "color": "#7a4f9a", "emblem": "paintpot"},
+	"villa_cedres": {"wall": "#ead2a4", "color": "#7a4634", "emblem": ""},
+	"villa_bellevue": {"wall": "#f1e4cc", "color": "#2f5a78", "emblem": ""},
+	"villa_lauriers": {"wall": "#e8bfa0", "color": "#5d7a3c", "emblem": ""},
 	"studio": {"wall": "#d99a5c", "color": "#7a4634", "emblem": ""},
 }
 

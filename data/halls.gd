@@ -9,12 +9,14 @@ extends RefCounted
 ## Positions en mètres depuis le coin nord-ouest de la salle, porte toujours au sud.
 
 const BANKS := preload("res://data/banks.gd")
+const GRAND := preload("res://data/grand.gd")
 
 ## Les salles sont rangées en ligne, à STEP mètres l'une de l'autre, loin à l'est de tout.
 const X0 := 4000.0
 const STEP := 200.0
 ## Rang de chaque salle (ne jamais en changer l'ordre : ajouter à la fin).
-const ORDER := ["banque_carillon", "banque_quais", "banque_biscuit", "banque_plage", "banque_mirabelle"]
+const ORDER := ["banque_carillon", "banque_quais", "banque_biscuit", "banque_plage", "banque_mirabelle",
+	"villa_cedres", "villa_bellevue", "villa_lauriers"]
 
 ## Profondeur du porche derrière la porte de la rue, et du palier derrière celle de la salle (m).
 const PORCH := 1.0
@@ -38,7 +40,7 @@ static func build(shells: Array) -> Array:
 
 static func make(shell: Dictionary) -> Dictionary:
 	var at := corner(String(shell.hall))
-	return BANKS.hall(shell, at)
+	return GRAND.hall(shell, at) if GRAND.SHELLS.has(String(shell.hall)) else BANKS.hall(shell, at)
 
 
 ## Meubles d'un plan [[sorte, u0, v0, u1, v1, extra ?]…] → boutique ; mirror : la largeur, si le plan est retourné.
@@ -55,5 +57,7 @@ static func furniture(list: Array, at: Vector2, mirror := 0.0) -> Array:
 			one.merge(f[5])
 			if mirror > 0.0 and one.has("rot"):
 				one.rot = fposmod(180.0 - float(one.rot), 360.0)
+			if mirror > 0.0 and one.has("face"):
+				one.face = [-float(one.face[0]), one.face[1]]
 		out.append(one)
 	return out

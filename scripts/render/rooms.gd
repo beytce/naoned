@@ -31,7 +31,10 @@ const GESTURES := preload("res://data/gestures.gd")
 ## Taille des meubles des grandes salles (m, largeur × profondeur) : tools/blender/halls.py.
 const SIZES := {"hl_monitors_0": Vector2(3.6, 0.8), "hl_keys_0": Vector2(2.4, 0.5), "hl_pipes_0": Vector2(2.0, 0.7), "hl_cabinet_0": Vector2(2.4, 0.5),
 	"hl_coffee_0": Vector2(2.0, 0.8), "hl_column_0": Vector2(0.8, 0.8), "hl_armchairs_0": Vector2(1.7, 0.85), "hl_rope_0": Vector2(2.85, 0.25),
-	"hl_atm_0": Vector2(1.0, 0.8), "hl_generator_0": Vector2(2.4, 1.2), "hl_statue_0": Vector2(1.6, 1.6)}
+	"hl_atm_0": Vector2(1.0, 0.8), "hl_generator_0": Vector2(2.4, 1.2), "hl_statue_0": Vector2(1.6, 1.6),
+	"vl_nightstand_0": Vector2(0.5, 0.44), "vl_dresser_0": Vector2(1.3, 0.54), "vl_cabinet_0": Vector2(1.4, 0.48), "vl_bath_0": Vector2(1.7, 0.94),
+	"vl_fireplace_0": Vector2(1.9, 0.7), "vl_piano_0": Vector2(1.55, 2.4), "vl_dining_0": Vector2(2.35, 2.3), "vl_island_0": Vector2(2.24, 0.98),
+	"bs_barrel_0": Vector2(1.46, 1.66), "bs_buffet_0": Vector2(3.04, 0.94), "bs_rack_0": Vector2(2.05, 0.4), "bs_crates_0": Vector2(1.7, 0.7)}
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
@@ -325,6 +328,11 @@ func _hang(kit: MeshKit, it: Dictionary, t: Dictionary, mid: Vector2, along: Vec
 			if (k[2] or foot) and x + half > k[0] and x - half < k[1]:
 				return false
 		return true
+	for q: Array in it.def.get("spots", {}).get("bare", []):
+		# Place gardée pour un objet de la salle (le tableau à décrocher…).
+		if into == Vector2(0, 1) and gap.x == INF:
+			var x := (Vector2(float(it.def.x) + float(q[0]), 0) - mid).dot(along)
+			taken.append([x - float(q[1]), x + float(q[1]), true])
 	if t.get("crest", false) and into == Vector2(0, 1) and gap.x == INF:
 		put.call("w_crest_0", 0.0, FLOOR, {"paint": Color(String(t.paint))})
 		taken.append([-0.7, 0.7, true])
@@ -518,6 +526,8 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 				# Meubles à leur taille (studio, coiffeur), tournés comme le plan l'indique.
 				var colors: Dictionary = {"bed": {"paint": Color("#4f7480")}, "sofa": {"paint": Color("#a8603c")},
 					"barber_chair": {"paint": Color("#8a2f38")}}.get(f.kind, {})
+				if f.kind == "sofa" and t.has("sofa"):
+					colors = {"paint": Color(String(t.sofa))}
 				if f.kind == "barber_chair":
 					# Il tourne sur son pied.
 					movers.append(["chair_%d" % movers.size(), "barber_chair_0", Transform3D(Basis(Vector3.UP, PI / 2.0 - _face(f).angle()), Vector3(c.x, FLOOR, c.y)), colors, 1.0])

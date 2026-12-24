@@ -274,6 +274,9 @@ func _sort_walkers(npcs: Array[Npc]) -> void:
 const THINK_EVERY := 2
 ## Les sirènes en route (police, pompiers, ambulance, ou le joueur au volant de l'un d'eux) : on se range.
 var sirens: Array[Vehicle] = []
+## Endroits où une équipe de secours travaille (RescueSide) : on attend derrière, on ne double pas.
+var works: Array[Vector2] = []
+const WORKS := 18.0
 
 
 ## Une sirène arrive derrière cette voiture (ou juste devant, en face).
@@ -398,7 +401,7 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 			v.say(LINES.horn[rng.randi() % LINES.horn.size()], 1.6)
 			events.append({"kind": "honk", "v": v})
 		var blocker: Vehicle = obs.vehicle
-		if blocker and d.overtake == null and d.wait > 3.5 and absf(blocker.speed) < 0.3 and blocker.driver.is_empty():
+		if blocker and d.overtake == null and d.wait > 3.5 and absf(blocker.speed) < 0.3 and blocker.driver.is_empty() and not _at_works(blocker.pos2):
 			if _oncoming_clear(d, s, vehicles):
 				d.overtake = blocker
 				# Trop près pour braquer : on recule d'abord un peu, tout droit.
@@ -415,6 +418,10 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 			var ahead_b := lanes.ahead(lane, s, lanes.project(lane, (b as Vehicle).pos2).s)
 			if ahead_b > lanes.length(lane) / 2.0 and lanes.length(lane) - ahead_b > maxf(7.0, 2.4 + (float(v.spec.length) + float((b as Vehicle).spec.length)) / 2.0):
 				d.overtake = null
+	if d.overtake != null and _at_works(v.pos2) and absf(v.speed) < 3.0:
+		# Il doublait quand les secours sont arrivés : il recule et reprend sa file.
+		d.overtake = null
+		d.backup = 1.8
 	var want_offset := -5.0 if d.overtake != null else pull
 	# Un bus ne se déporte qu'en roulant (il est long).
 	var drift := minf(2.5, absf(v.speed) * 0.22) if d.has("halt") and d.overtake == null else 2.5
@@ -651,6 +658,13 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 
 
 ## Personne en face sur la voie d'en face, assez loin pour doubler.
+func _at_works(p: Vector2) -> bool:
+	for q in works:
+		if q.distance_to(p) < WORKS:
+			return true
+	return false
+
+
 func _oncoming_clear(d: Dictionary, s: float, vehicles: Array[Vehicle]) -> bool:
 	var v: Vehicle = d.v
 	for o in vehicles:

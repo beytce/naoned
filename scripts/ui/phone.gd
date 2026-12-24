@@ -10,6 +10,7 @@ signal abandon
 signal call_car(id: String)
 signal guide(id: String)
 signal guide_heist(id: String)
+signal guide_coup(at: Vector2, name: String)
 signal closed
 
 const C := preload("res://scripts/render/palette.gd")
@@ -159,6 +160,10 @@ func _build() -> void:
 			_body.add_child(MenuKit.note("Du plus facile au plus dur. Visite de jour, sans arme ni masque, pour repérer les protections. Choisis un coup : le chemin s'affiche."))
 			for c: Dictionary in _data.get("heists", []):
 				_line(Hud.heist_text(c), guide_heist.emit.bind(c.id), focus)
+				(focus[-1] as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_body.add_child(MenuKit.title("Coups de rue", 15))
+			for c: Dictionary in _data.get("coups", []):
+				_line("%s\n%s" % [c.name, c.text], guide_coup.emit.bind(c.at, c.name), focus)
 				(focus[-1] as Button).alignment = HORIZONTAL_ALIGNMENT_LEFT
 	MenuKit.chain(focus)
 	if not focus.is_empty():

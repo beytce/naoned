@@ -86,6 +86,17 @@ func _until_done(kind: String, limit: float) -> Dictionary:
 			was = u.v.pos2
 		if u.phase in ["drive", "leave"] and fmod(t, 4.0) < 1.0 / 60.0:
 			print("  · %.0f s en route %s v %.1f reste %.0f ; %s" % [t, Vector2i(u.v.pos2), u.v.speed, u.pilot.left(), str(u.v.ai_controls).left(60)])
+			var hits := []
+			for i in u.v.get_slide_collision_count():
+				var o := u.v.get_slide_collision(i).get_collider()
+				hits.append("%s %s" % [o, (o.pos2 - u.v.pos2) if "pos2" in o else ""])
+			var near := []
+			for o: Vehicle in g.vehicles:
+				if o != u.v and o.pos2.distance_to(u.v.pos2) < 13.0:
+					near.append("%s %s cap %.1f v %.1f %s" % [o.id, Vector2i((o.pos2 - u.v.pos2).round()), o.heading, o.speed, "IA" if not o.driver.is_empty() else "vide"])
+			print("  · autour (cap %.1f dodge %.1f large %.1f) : " % [u.v.heading, u.pilot._dodge, u.pilot._wide], near)
+			if not hits.is_empty():
+				print("  · contact ", hits, " cap %.2f joueur %s" % [u.v.heading, p.pos2 - u.v.pos2])
 		var now := u.phase + ("/" + String(u.get_meta("step")) if u.phase == "work" and u.has_meta("step") else "")
 		if now != last:
 			last = now
@@ -122,9 +133,11 @@ func _burning() -> void:
 	while t < 40.0 and is_instance_valid(v) and v.burning:
 		await ticks(1)
 		t += 1.0 / 60.0
-		if rs.units.has("fire") and String((rs.units.fire as RescueUnit).phase) != "work":
+		if rs.units.has("fire") and String(rs.units.fire.get_meta("step", "")) != "spray":
 			v.fire = minf(v.fire, 2.0)
-	ok(is_instance_valid(v) and not v.burnt and v.fire < 0.0, "prise à temps, la voiture n'explose pas (%.0f s)" % t)
+		if fmod(t, 2.0) < 1.0 / 60.0:
+			print("  · %.0f s feu %.1f, camion : %s" % [t, v.fire, "%s %s à %.0f m" % [rs.units.fire.phase, rs.units.fire.get_meta("step", ""), rs.units.fire.v.pos2.distance_to(v.pos2)] if rs.units.has("fire") else "aucun"])
+	ok(is_instance_valid(v) and not v.burnt and v.fire < 0.0, "prise à temps, la voiture n'explose pas (%.0f s) %s" % [t, [v.burnt, v.fire] if is_instance_valid(v) else "disparue"])
 
 
 func _medic() -> void:

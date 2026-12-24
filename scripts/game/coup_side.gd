@@ -9,6 +9,7 @@ var g: Node
 var p: Player
 var tow: TowHook
 var convoy: ConvoySide
+var villas: VillaSide
 ## Ce que chaque sorte de coup a rapporté en tout.
 var gains := {}
 
@@ -18,10 +19,11 @@ func _init(game: Node) -> void:
 	p = game.player
 	tow = TowHook.new(game)
 	convoy = ConvoySide.new(game)
+	villas = VillaSide.new(game)
 
 
 func _parts() -> Array:
-	return [tow, convoy]
+	return [tow, convoy, villas]
 
 
 func physics(delta: float) -> void:
@@ -31,7 +33,12 @@ func physics(delta: float) -> void:
 
 ## Un travail en cours (forcer, treuiller, percer…) occupe le bouton d'action : un nouvel appui l'arrête.
 func working() -> bool:
-	return not tow.work.is_empty() or not convoy.work.is_empty()
+	return not tow.work.is_empty() or not convoy.work.is_empty() or villas.work.get("what", "") == "force"
+
+
+## Un geste fin (crochets, clavier, molette) a pris les mains du joueur.
+func touch() -> HeistTouch:
+	return villas.hand
 
 
 func context() -> Array:
@@ -57,6 +64,7 @@ func action() -> bool:
 func quit() -> void:
 	tow._quit()
 	convoy.quit()
+	villas.quit()
 
 
 func progress() -> Array:
@@ -80,6 +88,7 @@ func status() -> String:
 
 func strike(from: Vector2, traces: Array) -> void:
 	convoy.strike(from, traces)
+	villas.strike(from, traces)
 
 
 func draw(delta: float) -> void:
@@ -91,18 +100,52 @@ func won(kind: String, amount: int) -> void:
 	gains[kind] = int(gains.get(kind, 0)) + amount
 
 
+## Ce que le téléphone sait des coups de rue : {name, text, at}. Choisir pose le repère.
+func board() -> Array:
+	var out := []
+	var here := g.world.halls.street(p.pos2) as Vector2
+	var near := {}
+	for a: Dictionary in tow.atms:
+		if a.state == "up" and (near.is_empty() or here.distance_to(a.pos) < here.distance_to(near.pos)):
+			near = a
+	var hook := "Une dépanneuse, son crochet, de l'élan. Il en reste %d en ville." % tow.atms.filter(func(a: Dictionary) -> bool: return a.state == "up").size()
+	if not near.is_empty():
+		out.append({"name": "Le distributeur", "text": hook, "at": near.pos})
+	for v: Vehicle in g.vehicles:
+		if v.style == "depanneuse" and v.driver.is_empty() and not v.wrecked and v.kind == "zone":
+			out.append({"name": "Une dépanneuse", "text": "Elle attend dans sa cour, clés sous le pare-soleil.", "at": v.pos2})
+	if convoy.known:
+		var stops: Array = DATA.CONVOY.round.map(func(r: Array) -> String: return "%s %s" % ["%d h %02d" % [floori(float(r[1])), roundi(fposmod(float(r[1]), 1.0) * 60.0)], DISTRICT[r[0]]])
+		out.append({"name": "Le fourgon blindé", "text": ("Sa tournée : " + ", ".join(stops)) if convoy.wait <= 0.0 else "Pas de tournée avant demain.", "at": convoy.next_stop()})
+	else:
+		out.append({"name": "Le fourgon blindé", "text": "Il relève la recette des banques en journée. À repérer.", "at": g.heists.sites["banque_carillon"].street})
+	for id: String in villas.list:
+		var v: Dictionary = villas.list[id]
+		out.append({"name": v.name, "text": "Verrous neufs : attends quelques jours." if v.wait > 0.0 else VILLA_TEXT[id], "at": v.h.street})
+	return out
+
+
+const DISTRICT := {"banque_quais": "aux Quais", "banque_carillon": "au Carillon", "banque_plage": "à la Plage", "banque_biscuit": "à la Zone Biscuit", "banque_mirabelle": "aux Hauts-Pralines"}
+const VILLA_TEXT := {
+	"villa_cedres": "La nuit. Un vieux couple qui dort bien, une alarme à code.",
+	"villa_bellevue": "La nuit. Madame dort, son majordome fait des rondes.",
+	"villa_lauriers": "La nuit. Ils ont le sommeil léger : pas un bruit.",
+}
+
+
 func reset() -> void:
 	for x: Object in _parts():
 		x.reset()
 
 
 func to_save() -> Dictionary:
-	return {"atm": tow.to_save(), "convoy": convoy.to_save(), "gains": gains.duplicate()}
+	return {"atm": tow.to_save(), "convoy": convoy.to_save(), "villas": villas.to_save(), "gains": gains.duplicate()}
 
 
 func from_save(s: Dictionary) -> void:
 	tow.from_save(s.get("atm", {}))
 	convoy.from_save(s.get("convoy", {}))
+	villas.from_save(s.get("villas", {}))
 	gains = (s.get("gains", {}) as Dictionary).duplicate()
 
 
@@ -132,5 +175,22 @@ func trial(what: String, arg: String) -> void:
 			p.pos2 = g.world.free_spot(b.door + Vector2(6.0, 3.0))
 			g.camera.snap(p.pos2)
 			convoy.start(id, "")
+		"villa":
+			# « coup villa villa_cedres [in|keypad|bed|painting|safe] » : devant la porte, ou dedans, la nuit.
+			var id := arg.get_slice(" ", 0) if arg != "" else "villa_cedres"
+			var v: Dictionary = villas.list[id if villas.list.has(id) else "villa_cedres"]
+			if not VillaSide.night(g.clock.hour):
+				g._debug_command(["time 23"])
+			for q: String in ["picks", "stethoscope"]:
+				if not p.tools.has(q):
+					p.tools.append(q)
+			var spot := arg.get_slice(" ", 1) if arg.contains(" ") else ""
+			if spot == "":
+				p.pos2 = v.h.street + Vector2(0, 0.6)
+				g.camera.snap(p.pos2)
+				return
+			p.pos2 = {"in": v.h.landing - Vector2(0, 1.2), "keypad": villas.at(v, v.s.keypad) + Vector2(0, 0.7), "bed": villas.at(v, [(v.s.beds[0] as Array)[2] + 1.4, 3.4]),
+				"painting": villas.at(v, v.s.painting) + Vector2(0, 1.2), "safe": villas.at(v, v.s.safe) + Vector2(0, 0.2)}.get(spot, v.h.landing)
+			g.halls.settle(v.h, true)
 		"off":
 			reset()

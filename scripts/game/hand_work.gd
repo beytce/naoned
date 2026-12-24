@@ -538,9 +538,10 @@ func _customer(n: Npc) -> void:
 ## Un agent : il sort de sa voiture par la portière, parle à la radio quand il voit ou perd le suspect.
 func _officer(n: Npc, delta: float) -> void:
 	if n.has_meta("out_of"):
-		var v: Vehicle = n.get_meta("out_of")
+		var car: Variant = n.get_meta("out_of")
 		n.remove_meta("out_of")
-		if is_instance_valid(v):
+		if is_instance_valid(car):
+			var v: Vehicle = car
 			n.model.hands().begin("emerge")
 			# Il vient de naître : ses pieds sont au sol tout de suite.
 			n.model.position.y = n.ground(g.world) + 0.05

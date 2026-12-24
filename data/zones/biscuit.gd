@@ -145,6 +145,8 @@ const ZONE := {
 	# La camionnette de livraison de la biscuiterie, garée dans la cour.
 	"vehicles": [
 		{"id": "biscuit_van", "name": "la camionnette de la biscuiterie", "x": 33.5, "y": -45.8, "heading": 0, "color": "#f3dca2", "style": "camionnette"},
+		# Étape 41 : la dépanneuse de la carrosserie.
+		{"id": "depanneuse_biscuit", "name": "la dépanneuse", "on": "fours", "at": 0.3, "offset": 3.0, "color": "#b9543f", "style": "depanneuse"},
 	],
 
 	# Des utilitaires et des pick-up : c'est un quartier qui travaille.

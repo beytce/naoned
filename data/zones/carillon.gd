@@ -293,6 +293,8 @@ const ZONE := {
 	"vehicles": [
 		{"id": "bulle", "name": "la Bulle", "on": "impasse", "at": 0.35, "offset": -2.4, "color": "#c9a640"},
 		{"id": "menthe", "name": "la voiture", "on": "impasse", "at": 0.35, "offset": 2.4, "reverse": true, "color": "#6f9a8a"},
+		# Étape 41 : la dépanneuse de Gégé, clés sous le pare-soleil.
+		{"id": "depanneuse", "name": "la dépanneuse", "on": "impasse", "at": 0.78, "offset": -2.4, "color": "#4f8a7a", "style": "depanneuse"},
 	],
 
 	# Circulation : des boucles de carrefours ; on roule à droite, dans les deux sens.

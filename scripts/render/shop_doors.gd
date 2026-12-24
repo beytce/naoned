@@ -42,7 +42,7 @@ func _init(w: ZoneWorld, skip: Array) -> void:
 		if skip.has(def.id) or not def.has("door") or def.has("hangar"):
 			continue
 		var out := ShopLife.outward(def)
-		var home: bool = def.get("home", false)
+		var home: bool = def.get("home", false) or def.get("wood_door", false)
 		var bell := String(def.get("shop", "")) not in ["impound"] and not home
 		doors.append({"home": home, "it": it, "gap": ShopLife.door_gap(it), "out": out, "width": float(def.door.width),
 			"group": null, "leaves": [], "open": 0.0, "bell": bell, "was_open": false})
