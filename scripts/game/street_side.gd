@@ -135,6 +135,8 @@ func _run(delta: float) -> void:
 		s.update(delta)
 	if scene != s:
 		return
+	for n in s.people:
+		s.aside(n, delta)
 	var d := s.mark().distance_to(p.pos2)
 	var far: float = DATA.LOST_ENGAGED if s.engaged and not s.over else DATA.LOST
 	if s.over and s.pt > 5.0 and not _on_screen(s) or d > far or not p.alive or g._busted >= 0 or (not s.engaged and s.t > DATA.PATIENCE and not _on_screen(s)):

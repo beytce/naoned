@@ -272,7 +272,7 @@ const ZONE := {
 		# ——— La bastide : allée de cyprès, terrasse.
 		{"type": "fountain", "x": -178, "y": -848, "size": 1.6},
 		{"type": "tree", "x": -194, "y": -852, "species": "tree_plane", "size": 1.3},
-		{"type": "tree", "x": -160, "y": -852, "species": "tree_plane", "size": 1.3},
+		{"type": "tree", "x": -147, "y": -848, "species": "tree_plane", "size": 1.3},
 		{"type": "borie", "x": -120, "y": -876, "rot": 40},
 		# ——— Le Domaine de la Figue : tonneaux et charrette.
 		{"type": "wine_barrels", "x": -87, "y": -485, "rot": 0},

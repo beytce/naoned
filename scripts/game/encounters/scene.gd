@@ -7,6 +7,9 @@ extends RefCounted
 const DATA := preload("res://data/encounters.gd")
 const LOOKS := preload("res://data/looks.gd")
 
+## Écart à l'écran où l'on voit bien deux personnes côte à côte (m).
+const SHOW := 1.05
+
 var side: Object
 var g: Node
 var p: Player
@@ -119,6 +122,27 @@ func hold(n: Npc) -> void:
 	if n != null and is_instance_valid(n) and n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.STARTLED, Npc.State.TALK, Npc.State.CHAT]:
 		n.state = Npc.State.WORK
 		n.chat_with = null
+
+
+## La caméra regarde depuis le sud : quelqu'un d'arrêté juste devant le héros le cacherait. Il fait un pas de côté (quand
+## ses mains sont libres et que le héros ne marche pas).
+func aside(n: Npc, delta: float) -> void:
+	if not calm(n) or n.state != Npc.State.WORK or p.vehicle != null or p.vel2.length() > 0.7:
+		return
+	var off := n.pos2 - p.pos2
+	if off.y < 0.15 or off.y > 1.9 or absf(off.x) > SHOW or n.model.hands().work != "" or n.model.hands().busy():
+		n.remove_meta("shift")
+		return
+	if n.vel2.length() > 0.5 and not n.has_meta("shift"):
+		return
+	var side_way: float = n.get_meta("shift", 0.0)
+	if side_way == 0.0:
+		side_way = signf(off.x) if absf(off.x) > 0.12 else 1.0
+		if g.world.blocked(p.pos2 + Vector2(side_way * (SHOW + 0.1), off.y), 0.32):
+			side_way = -side_way
+		n.set_meta("shift", side_way)
+	n.vel2 = Vector2(side_way * 1.5, 0.0)
+	n.step_move(delta)
 
 
 func still(n: Npc, delta: float) -> void:

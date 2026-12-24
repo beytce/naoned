@@ -167,16 +167,18 @@ func _run(delta: float) -> void:
 	s.pt += delta
 	if s.host == null or not is_instance_valid(s.host):
 		s.host = people.get(s.who)
-	for n in s.people.duplicate():
-		if not is_instance_valid(n):
-			s.people.erase(n)
-			continue
+	s.people.assign(s.people.filter(func(n) -> bool: return is_instance_valid(n)))
+	for n in s.people:
 		s.hold(n)
 	if not s.over:
 		if not p.alive or g._busted >= 0:
 			s.lose("Tu n'étais plus en état de continuer.")
 		else:
 			s.update(delta)
+	if tale == s:
+		for n in s.people:
+			s.aside(n, delta)
+		s.aside(s.host, delta)
 	if tale != s or not s.over:
 		return
 	var good := s.won

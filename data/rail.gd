@@ -47,8 +47,8 @@ const RIDERS := {"day": [5, 8], "night": [1, 3]}
 ## Passages à niveau : la barrière tombe quand le train est à moins de near mètres ; posée à back mètres du rail.
 const GATE := {"near": 62.0, "back": 3.7, "ring": 1.3, "fall": 1.7}
 
-const CHIEF := "Firmin"
-const DRIVER := "Mado"
+const CHIEF := "Anatole"
+const DRIVER := "Huguette"
 const CHIEF_LOOK := {"head": "b", "skin": "#d9a27c", "shirt": "#2a5560", "pants": "#22343d", "hair": "#d9d4c8", "hair_style": "customs", "cap": "#d8553f", "band": "#f2e6c9", "outfit": "uniform", "tie": "#7a2f2a",
 	"eyes": "set", "brows": "setbushy", "mouth": "setsmile", "beard": "moustache", "body": "b", "shoes": "#1d1e26", "scale": 1.02}
 const DRIVER_LOOK := {"head": "f", "skin": "#b87a52", "shirt": "#e9dcc2", "pants": "#35566f", "hair": "#4a2c1c", "hair_style": "beret", "cap": "#2b2f3a", "eyes": "set", "brows": "setsoft", "mouth": "setsmile", "lips": "#a8554b",
