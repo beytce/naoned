@@ -66,6 +66,7 @@ func setup(vehicle: Vehicle) -> bool:
 	if def.has("against"):
 		return _from_here()
 	_clear_road()
+	_clear_folk()
 	var grid := _grid(def.get("rivals", []).size() + 1)
 	me = path.pilot()
 	_slot = grid[-1]
@@ -179,6 +180,48 @@ func _clear_road() -> void:
 			g._remove_vehicle(v)
 
 
+## Et les passants restent sur les trottoirs : aucun ne traverse la piste tant que la course dure.
+func _clear_folk() -> void:
+	var near := {}
+	for i in path.size():
+		var c := Vector2i((path.points[i] / 12.0).floor())
+		if not near.has(c):
+			near[c] = []
+		near[c].append(i)
+	var on_track := func(q: Vector2) -> bool:
+		var c := Vector2i((q / 12.0).floor())
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				for i: int in near.get(c + Vector2i(x, y), []):
+					if path.points[i].distance_to(q) < path.half_at(i) - 0.4:
+						return true
+		return false
+	var nodes: Dictionary = g.world.nodes
+	for id: String in nodes:
+		var a: Vector2 = nodes[id].pos
+		var cell := Vector2i((a / 12.0).floor())
+		if not [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].any(func(o: Vector2i) -> bool: return near.has(cell + o)):
+			continue
+		for l: String in nodes[id].links:
+			var b: Vector2 = nodes[l].pos
+			for k in range(1, 6):
+				if on_track.call(a.lerp(b, k / 6.0)):
+					g.npcs.barred[id + "|" + l] = true
+					g.npcs.barred[l + "|" + id] = true
+					break
+	# (Écran noir : ceux qui étaient en train de traverser sont déjà de l'autre côté.)
+	for n: Npc in g.npcs.npcs:
+		if n.state in [Npc.State.FIXED, Npc.State.KNOCKED, Npc.State.DEAD] or not g.npcs.barred.has(n.prev + "|" + n.target):
+			continue
+		if on_track.call(n.pos2):
+			n.pos2 = nodes[n.target].pos
+		elif n.pos2.distance_to(nodes[n.prev].pos) < n.pos2.distance_to(nodes[n.target].pos):
+			# (Pas encore engagé : il renonce.)
+			var back := n.prev
+			n.prev = n.target
+			n.target = back
+
+
 func _on_path(q: Vector2, r: float) -> bool:
 	for i in range(0, path.size(), 4):
 		if path.points[i].distance_squared_to(q) < r * r:
@@ -275,18 +318,18 @@ func _raise_arch(k: int, text: String) -> void:
 		l.position = Vector3(0.7 * s, 4.7, 0)
 		l.rotation.y = PI / 2.0 * s
 		arch.add_child(l)
-	# Le même mot, couché sur le dessus : c'est de là qu'on regarde.
-	var top := Label3D.new()
-	top.text = text
-	top.font_size = 120
-	top.pixel_size = 0.0078
-	top.outline_size = 0
-	top.modulate = Color("#f6ecd2")
-	top.position = Vector3(0, 5.4, 0)
 	var way := path.way(k)
-	# Lisible du sud : le haut des lettres vers le nord.
-	top.rotation = Vector3(-PI / 2.0, 0, -PI / 2.0 if way.y < 0.0 or absf(way.y) < 0.2 and way.x > 0.0 else PI / 2.0)
-	arch.add_child(top)
+	if absf(way.x) > 0.75:
+		# Rue d'est en ouest : l'arche se voit de profil, le mot est couché sur le dessus, le haut des lettres vers le nord.
+		var top := Label3D.new()
+		top.text = text
+		top.font_size = 120
+		top.pixel_size = 0.0078
+		top.outline_size = 0
+		top.modulate = Color("#f6ecd2")
+		top.position = Vector3(0, 5.4, 0)
+		top.rotation = Vector3(-PI / 2.0, 0, -PI / 2.0 if way.y < 0.0 or absf(way.y) < 0.2 and way.x > 0.0 else PI / 2.0)
+		arch.add_child(top)
 	g.add_child(arch)
 	var c := path.at(k)
 	arch.position = Vector3(c.x, g._ground_at(c), c.y)
@@ -771,5 +814,6 @@ func close(leave: Callable) -> void:
 		if is_instance_valid(v):
 			v.armor = _armor[v]
 	g.police.behind = Vector2.ZERO
+	g.npcs.barred.clear()
 	g.traffic.closed = false
 	g.line.closed = false

@@ -377,6 +377,8 @@ func _leave_seat(n: Npc) -> void:
 ## Une scène se joue là (imprévu, inconnu qui parle) : les passants font demi-tour au lieu de la traverser.
 var stage := Vector2.INF
 const STAGE_ROOM := 3.4
+## Pendant une course : les liaisons « a|b » qui traversent la piste. Personne ne s'y engage.
+var barred := {}
 
 
 func _give_room(n: Npc) -> void:
@@ -872,6 +874,12 @@ func _node_near(p: Vector2, min_d: float, max_d: float) -> Dictionary:
 	return {} if found.is_empty() else found[randi() % found.size()]
 
 
+## Vers où partir d'un point de chemin, au hasard ; jamais à travers une course.
+func _way_from(node: Dictionary) -> String:
+	var ways: Array = node.links if barred.is_empty() else node.links.filter(func(l: String) -> bool: return not barred.has(node.id + "|" + l))
+	return ways[randi() % ways.size()] if not ways.is_empty() else String(node.id)
+
+
 ## Pose un passant sur un point de chemin, en marche vers un voisin.
 func _move_to(n: Npc, node: Dictionary) -> void:
 	_leave_seat(n)
@@ -880,7 +888,7 @@ func _move_to(n: Npc, node: Dictionary) -> void:
 	n.chat_with = null
 	n.pos2 = node.pos + Vector2(randf() - 0.5, randf() - 0.5)
 	n.prev = node.id
-	n.target = node.links[randi() % node.links.size()]
+	n.target = _way_from(node)
 	n.state = Npc.State.WALK
 	n.timer = 0.0
 	n.vel2 = Vector2.ZERO
@@ -902,7 +910,7 @@ func gather(player_pos: Vector2) -> void:
 				return
 			var next: String = node.links[randi() % node.links.size()]
 			var q: Vector2 = (node.pos as Vector2).lerp(world.nodes[next].pos, randf()) + Vector2(randf() - 0.5, randf() - 0.5)
-			if world.blocked(q, 0.3) or Array(there).any(func(o: Vector2) -> bool: return o.distance_squared_to(q) < 7.0):
+			if barred.has(node.id + "|" + next) or world.blocked(q, 0.3) or Array(there).any(func(o: Vector2) -> bool: return o.distance_squared_to(q) < 7.0):
 				continue
 			_move_to(n, node)
 			n.pos2 = q
@@ -1079,7 +1087,7 @@ func _replenish(player_pos: Vector2) -> void:
 		if node.is_empty():
 			return
 		_next_extra += 1
-		var n := Npc.new(_next_extra, node.pos, node.links[randi() % node.links.size()])
+		var n := Npc.new(_next_extra, node.pos, _way_from(node))
 		n.prev = node.id
 		npcs.append(n)
 		add_child(n)
@@ -1185,6 +1193,14 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 					options = inside if not inside.is_empty() else t.links.filter(func(l): return turf.has_point(world.nodes[l].pos))
 				n.prev = t.id
 				var pool: Array = options if not options.is_empty() else t.links
+				if not barred.is_empty():
+					# La rue est à la course : il reste de son côté, et regarde si c'est le seul chemin.
+					pool = t.links.filter(func(l: String) -> bool: return not barred.has(t.id + "|" + l))
+					if pool.is_empty():
+						n.prev = ""
+						n.state = Npc.State.IDLE
+						n.timer = 3.0 + n.rng.randf() * 3.0
+						return
 				n.target = pool[n.rng.randi() % pool.size()]
 				if _idler(n) and n.rng.randf() < SIT_SHARE:
 					# Une pause sur un banc tout proche.

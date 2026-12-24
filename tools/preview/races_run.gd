@@ -85,6 +85,7 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 	var worst := {}
 	var hits := 0
 	var down := {}
+	var walkers := {}
 	var far := 0.0
 	var backs := 0
 	var asked := 0.0
@@ -122,6 +123,10 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 			for n: Npc in g.npcs.npcs:
 				if n.state == Npc.State.KNOCKED and n.pos2.distance_to(p.pos2) < 60.0:
 					down[n] = true
+				if n.state == Npc.State.WALK and n.pos2.distance_to(p.pos2) < 25.0 and not walkers.has(n):
+					var k: int = run.path.index_near(n.pos2)
+					if n.pos2.distance_to(run.path.at(k)) < run.path.half_at(k) - 0.8:
+						walkers[n] = [n.pos2.round(), n.prev, n.target, g.npcs.barred.has(n.prev + "|" + n.target), snappedf(run.time, 0.1)]
 		if OS.get_environment("TRACE") != "":
 			for v: Vehicle in [car] + run.rivals.map(func(e: Dictionary) -> Vehicle: return e.v):
 				if not is_instance_valid(v):
@@ -149,6 +154,7 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 		t += 1.0 / 60.0
 	push(0, 0)
 	ok(run.phase == "done" and not run.result.get("out", false), "arrivée : %s" % [run.result])
+	ok(walkers.size() == 0, "personne ne traverse la piste %s" % [walkers.values().slice(0, 4)])
 	print("  · le joueur sort au plus de %.1f m, remis en piste %d fois, %d renversé(s)" % [far, backs, down.size()])
 	# On laisse finir les autres.
 	var extra := 0.0

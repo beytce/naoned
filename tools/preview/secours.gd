@@ -101,6 +101,10 @@ func _soon(kind: String, metres: float) -> void:
 
 func _s_fire() -> void:
 	var v := await _car()
+	# (Entre l'incendie et l'endroit où le camion s'arrête : on voit les deux.)
+	var c := g.world.free_spot(v.pos2 + Vector2(-6.0, 5.0)) as Vector2
+	put(c, (v.pos2 - c).angle())
+	g.camera.snap(p.pos2)
 	v.health = 0.0
 	v.burnt = true
 	v.blaze = 1.0
