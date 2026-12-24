@@ -4062,7 +4062,7 @@ func _process(delta: float) -> void:
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
 		n.nudge = n.nudge.lerp(_elbow_room(n), 1.0 - exp(-14.0 * delta))
 		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
-		n.model.rotation.y = -n.glide.yaw
+		n.model.basis = Basis(Vector3.UP, -n.glide.yaw).scaled(Vector3.ONE * n.model.size)
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
 	hands.crowd(delta)

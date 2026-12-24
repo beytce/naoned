@@ -601,6 +601,7 @@ func _slide() -> void:
 
 ## La figurine à l'écran : là où il est, tournée vers où il regarde (sans retard ajouté).
 func show_facing() -> void:
-	model.rotation.y = -glide.yaw
+	# (Un geste peut l'avoir incliné ou rapetissé, assis au volant : il repart toujours debout, à sa taille.)
+	model.basis = Basis(Vector3.UP, -glide.yaw).scaled(Vector3.ONE * model.size)
 	model.position.x = glide.pos.x - position.x
 	model.position.z = glide.pos.y - position.z

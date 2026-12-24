@@ -978,6 +978,11 @@ func _dark(seconds: float, move: Callable) -> void:
 	var ride := not me.is_empty()
 	leave_people()
 	move.call()
+	# (Les barrières devant lui sont déjà baissées quand l'image revient.)
+	_barriers(0.0)
+	for i in _gates.size():
+		_gates[i].ring = 99.0 if rails.gates[i].closed else 0.0
+		_gates[i].drop = 1.0 if rails.gates[i].closed else 0.0
 	g._skip(maxf(0.0, seconds))
 	if ride:
 		g._decor.build_around(p.pos2)

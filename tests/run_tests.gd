@@ -2143,6 +2143,10 @@ func _test_gestures() -> void:
 	p.weapon = "fists"
 	p.step_reload(0.02, false)
 	check(p.reload_t < 0.0, "changer d'arme aussi")
+	# Assis au volant il est plus petit et incliné : en descendant, il reprend sa taille et se tient droit.
+	p.model.basis = Basis(Vector3.RIGHT, 0.4).scaled(Vector3.ONE * 0.96)
+	p.show_facing()
+	check(p.model.scale.is_equal_approx(Vector3.ONE * CharacterModel.SCALE) and p.model.basis.y.normalized().is_equal_approx(Vector3.UP), "descendu de voiture, il a sa vraie taille")
 	p.queue_free()
 	# L'arme sort d'un geste et se range à sa place.
 	var m := CharacterModel.new(Npc.random_look(RandomNumberGenerator.new()))

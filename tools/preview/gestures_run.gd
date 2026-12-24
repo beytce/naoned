@@ -220,6 +220,7 @@ func _monter(road: Vector2) -> void:
 			await ticks(20)
 			ok(v.doors.all(func(d: Dictionary) -> bool: return d.angle < 0.05), "portières refermées derrière lui")
 			ok(not g.world.blocked(p.pos2, 0.2) and p.pos2.distance_to(v.pos2) < 3.2, "debout à côté")
+			ok(p.model.scale.is_equal_approx(Vector3.ONE * p.model.size), "à sa taille (%.2f)" % p.model.scale.x)
 			if v.kind == "parked":
 				g.parked.release(v)
 			g._remove_vehicle(v)
@@ -277,6 +278,7 @@ func _jack(road: Vector2) -> void:
 	ok(victim.extra and victim.state == Npc.State.KNOCKED, "le conducteur est tiré dehors")
 	var tj: float = await until(func() -> bool: return p.vehicle == j and not g.gestures.busy())
 	ok(tj > 0.3 and tj < 1.4 and j.driver.is_empty(), "puis il prend sa place (%.2f s)" % tj)
+	ok(not is_instance_valid(victim) or victim.model.scale.is_equal_approx(Vector3.ONE * victim.model.size), "le conducteur tiré dehors garde sa taille")
 	ok(jumped < STEP, "sans saut (%.2f m au plus)" % jumped)
 	g._exit_vehicle()
 	g._remove_vehicle(j)

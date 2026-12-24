@@ -351,7 +351,8 @@ func _init(look: Dictionary, xray := false) -> void:
 	_build = build
 	body.scale = Vector3(build, 1, build)
 	head.scale = Vector3(1.0 / build, 1, 1.0 / build) * HEAD_SIZE
-	scale = Vector3.ONE * look.get("scale", 1.0) * SCALE
+	size = float(look.get("scale", 1.0)) * SCALE
+	scale = Vector3.ONE * size
 	# Ombre de contact douce sous la figurine (posée au sol, ne suit pas le corps qui tombe).
 	shadow = BlobShadow.make(Vector2(0.62, 0.56) * build, 0.45)
 	add_child(shadow)
@@ -1086,6 +1087,8 @@ var _air_k := 0.0
 var _squash := 0.0
 var _squash_v := 0.0
 var _build := 1.0
+## Sa taille debout. (Assis dans une voiture, la figurine est plus petite : en descendant, elle revient à celle-ci.)
+var size := SCALE
 ## Hors de l'écran : inutile de bouger bras et jambes (étape 34).
 var unseen := false
 var _joints: Array[Node3D] = []
