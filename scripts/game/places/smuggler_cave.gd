@@ -356,6 +356,7 @@ func takedown(n: Npc, from: Vector2) -> bool:
 	for q in crew:
 		if is_same(q.n, n) and q.state in ["round", "huh", "search", "nap"] and (q.state == "nap" or absf(angle_difference(n.facing, (from - n.pos2).angle())) > 1.75):
 			n.state = Npc.State.KNOCKED
+			n.struck = "drop"
 			n.timer = 100.0
 			n.vel2 = (n.pos2 - from).normalized() * 1.5
 			n.say("Glub…", 1.2, true)

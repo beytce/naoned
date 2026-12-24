@@ -1040,6 +1040,8 @@ var _still := false
 ## Fin du tour : chacun retient d'où il vient et où il est, l'écran dessine l'entre-deux (Glide).
 func _glide_step() -> void:
 	Glide.tick += 1
+	Ragdoll.world = world
+	Ragdoll.cars = vehicles
 	player.glide.step(player.pos2, player.facing)
 	for v in vehicles:
 		v.glide.step(v.pos2, v.heading)
@@ -1503,6 +1505,14 @@ func _attack() -> void:
 var _blows: Array[Dictionary] = []
 
 
+## Un corps heurte le sol : bruit sourd et poussière, selon la force de la chute.
+func _thud(at: Vector2, speed: float) -> void:
+	var k := clampf((speed - 2.0) / 7.0, 0.0, 1.0)
+	city_audio.play_at("body_fall", at, lerpf(-15.0, -5.0, k), player.pos2, 32.0)
+	if world.interior_at(at) == null:
+		effects.dust(at, _ground_at(at))
+
+
 func _land_blows(delta: float) -> void:
 	for b in _blows.duplicate():
 		b.t -= delta
@@ -1545,6 +1555,7 @@ func _hurt_by(w: Dictionary, res: Dictionary) -> void:
 				effects.star(h.point, _ground_at(h.point))
 				_impact(0.09, 0.3)
 				Controls.rumble(0.5, 0.9, 0.18)
+			h.npc.struck = {"gun": "bullet", "stun": "taser", "melee": player.weapon if player.weapon in ["bat", "wrench"] else "fist"}.get(w.kind, "fist")
 			npcs.hurt(h.npc, dmg, player.pos2, knock, w.get("stun", 0.0))
 		elif h.vehicle:
 			(h.vehicle as Vehicle).shot(h.damage, h.point, true)
@@ -1787,6 +1798,7 @@ func _thrown_off() -> void:
 		car.push = way * 0.1
 		car.push_spin = 2.4 if randf() < 0.5 else -2.4
 		city_audio.play("metal_tear", -8.0)
+	player.struck = "throw"
 	Flight.launch(player, dir * strength * 0.7, 2.5 + strength * 0.2, strength * 1.2)
 	player.facing = (-dir).angle()
 	player.stun_time = maxf(player.stun_time, 1.4)
@@ -1811,6 +1823,7 @@ func _run_over_player() -> void:
 				continue
 			var speed := absf(v.speed)
 			var nrm := d.normalized() if d.length() > 0.01 else v.left_side()
+			player.struck = "car"
 			Flight.launch(player, nrm * speed * 0.4 + v.forward * signf(v.speed) * speed * 0.6, clampf((speed - 4.0) * 0.55, 1.0, 8.0), speed)
 			player.facing = (v.pos2 - player.pos2).angle()
 			player.stun_time = 1.6
@@ -2032,6 +2045,7 @@ func blow_up(at: Vector2, by_player: bool, v: Vehicle = null) -> void:
 	if d < radius and player.alive:
 		player.hurt(RULES.EXPLOSION_DAMAGE * (1.0 - d / radius))
 		var k := 1.0 - d / radius
+		player.struck = "blast"
 		Flight.launch(player, (player.pos2 - at).normalized() * 9.0 * k, 6.0 * k, 8.0 * k)
 		player.stun_time = maxf(player.stun_time, 1.2 * (1.0 - d / radius))
 		player.stunned_by = "fall"
@@ -2041,6 +2055,7 @@ func blow_up(at: Vector2, by_player: bool, v: Vehicle = null) -> void:
 			continue
 		var dn := n.pos2.distance_to(at)
 		if dn < radius:
+			n.struck = "blast"
 			npcs.hurt(n, RULES.EXPLOSION_DAMAGE * 1.2 * (1.0 - dn / radius), at, true, 0.0, by_player)
 			npcs.knock_flight(n, (n.pos2 - at).normalized() * 10.0 * (1.0 - dn / radius), 8.0 * (1.0 - dn / radius))
 	for o in vehicles:
@@ -4021,7 +4036,7 @@ func _process(delta: float) -> void:
 	else:
 		var under := swim_side.feet(_ground_at(player.pos2) + 0.05)
 		_floor_y = lerpf(_floor_y, under, minf(1.0, delta * (8.0 if player.swimming else 20.0))) if player.air <= 0.0 else under
-	_hop_y = lerpf(player.hop_before, player.hop, Glide.part) + lerpf(player.air_before, player.air, Glide.part)
+	_hop_y = lerpf(player.hop_before, player.hop, Glide.part) + (lerpf(player.air_before, player.air, Glide.part) if player.doll == null else 0.0)
 	player.model.position.y = _floor_y + _hop_y
 	player.model.lift = maxf(0.0, _hop_y - player.under)
 	player.model.airborne = player.jumping
@@ -4038,9 +4053,30 @@ func _process(delta: float) -> void:
 		var flying := player.air > 0.0 or absf(player.tumble) > 0.01
 		var down := not player.alive or flying or (player.stun_time > 0 and _busted < 0)
 		var was_lying := _lying
-		_lying = player.model.vital().floor_step(delta, down, INF if not player.alive or flying else player.stun_time, Controls.move().length() > 0.3)
-		if _lying >= 1.0 and was_lying < 1.0 and not flying:
+		var life := player.model.vital()
+		if down and not player.swimming and (player.doll == null and _lying <= 0.0 or player.doll != null and player.doll.rising) and (not player.alive or player.stun_time > Ragdoll.DATA.LEAST or flying):
+			# Il tombe pour de vrai (Ragdoll), avec l'élan que le jeu vient de lui donner.
+			var how := player.struck if player.struck != "" else ("taser" if player.stunned_by == "taser" and player.stun_time > 0.0 else "throw" if flying else "fist")
+			player.doll = life.collapse(Vector3(player.vel2.x, maxf(0.0, player.vy), player.vel2.y), how, Vector3.ZERO, _floor_y, not player.alive)
+			player.doll.level = player.deck_y + 0.05 if not is_nan(player.deck_y) else NAN
+			player.struck = ""
+		_lying = life.floor_step(delta, down, INF if not player.alive or flying else player.stun_time, Controls.move().length() > 0.3)
+		if not is_nan(life.new_heading):
+			# Il se relève dans le sens où il est couché.
+			player.facing = life.new_heading
+			life.new_heading = NAN
+			player.glide.snap(player.glide.pos, player.facing)
+			player.show_facing()
+		if player.doll and (life.doll() != player.doll or player.swimming or player.vehicle != null):
+			player.doll = null
+			if life.doll():
+				life.tumbling.doll = null
+				player.model.press(Vector3(NAN, 0, 0))
+		if player.doll == null and _lying >= 1.0 and was_lying < 1.0 and not flying:
 			sound.play("body_fall", -9.0, 0.08)
+		if player.doll and player.doll.thud > 0.0:
+			_thud(player.pos2, player.doll.thud)
+			player.doll.thud = 0.0
 		player.model.roll = 1.0 - player.roll_time / Player.ROLL_TIME if player.roll_time > 0.0 else 0.0
 		if _debug_roll >= 0.0:
 			player.model.roll = _debug_roll
@@ -4050,6 +4086,9 @@ func _process(delta: float) -> void:
 		player.model.position += Vector3(hands.stand.x, 0, hands.stand.y)
 		days.place()
 		player.model.animate(maxf(maxf(player.speed(), hands.stride), pace), delta, _lying, 0.0, false, player.tumble)
+	for t: Array in npcs.thuds:
+		_thud(t[0], t[1])
+	npcs.thuds.clear()
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:
@@ -4064,6 +4103,9 @@ func _process(delta: float) -> void:
 		n.nudge = n.nudge.lerp(_elbow_room(n), 1.0 - exp(-14.0 * delta))
 		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
 		n.model.basis = Basis(Vector3.UP, -n.glide.yaw).scaled(Vector3.ONE * n.model.size)
+		if n.doll and n.model.life and n.model.life.doll():
+			n.model.position.y -= n.air
+			n.model.life.tumbling.show(Glide.part)
 		if n.police:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
 	hands.crowd(delta)

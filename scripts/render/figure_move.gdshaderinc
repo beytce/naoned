@@ -2,7 +2,8 @@
 // matière (figure.gdshader) et par la silhouette vue à travers les murs, pour que l'une recouvre exactement l'autre.
 
 // Bas du vêtement et mèches qui traînent (étape 39) : xyz décalage (m, repère du monde), w : 1 cheveux, 2 buste ;
-// w = 3 : visage, xy = où vont les yeux ; w = 4 : pans du foulard, xyz = souffle (repère de la pièce).
+// w = 3 : visage, xy = où vont les yeux ; w = 4 : pans du foulard, xyz = souffle (repère de la pièce) ;
+// w = 5 : à terre, le sol sous lui (hauteur = x + y * X + z * Z, monde) : tissu, mèches et joues s'y écrasent.
 // Dans le navigateur, le moteur ne donne une valeur propre qu'à 256 objets : les pièces au repos s'en passent (STILL).
 #ifdef STILL
 const vec4 sway = vec4(0.0);
@@ -23,7 +24,15 @@ void move_figure(inout vec3 at, inout vec3 nor, float along, float kind_of, floa
 		float shut = smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.09, 0.16, t));
 		at.y = mix(at.y, -0.03 + (at.y + 0.03) * 0.1, shut);
 	}
-	if (sway.w > 3.5) {
+	if (sway.w > 4.5) {
+		vec4 on = model * vec4(at, 1.0);
+		float under = sway.x + sway.y * on.x + sway.z * on.z + 0.012 - on.y;
+		if (under > 0.0) {
+			// (Une trace d'épaisseur, sinon tout ce qui est écrasé se dessinerait dans le même plan.)
+			on.y += under - 0.01 * exp(-under * 6.0);
+			at = (inverse(model) * on).xyz;
+		}
+	} else if (sway.w > 3.5) {
 		// Pan de tissu accroché à son origine : il se couche dans le vent, de plus en plus vers le bout, et ondule.
 		float far = pow(clamp(along, 0.0, 1.0), 0.7);
 		float force = min(1.0, length(sway.xz));

@@ -259,6 +259,7 @@ func takedown(n: Npc, from: Vector2) -> bool:
 	for q: Dictionary in list[n.get_meta("villa")].people:
 		if q.n == n and q.state in ["round", "search", "thirst", "drink", "back"] and absf(angle_difference(n.facing, (from - n.pos2).angle())) > 1.9:
 			n.state = Npc.State.KNOCKED
+			n.struck = "drop"
 			n.timer = 90.0
 			n.vel2 = (n.pos2 - from).normalized() * 1.5
 			n.say("Ugh…", 1.2, true)

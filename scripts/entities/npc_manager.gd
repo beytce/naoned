@@ -552,6 +552,8 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 	for n: Npc in npcs.duplicate():
 		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
 			shop_life.release(n)
+		if n.doll or n.state == Npc.State.KNOCKED or n.state == Npc.State.DEAD:
+			_collapse(n, delta)
 		if n.state == Npc.State.DEAD:
 			_update_body(n, delta)
 			continue
@@ -635,6 +637,42 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 	return events
 
 
+## Il tombe sous nos yeux : son corps obéit à la physique (Ragdoll) et le personnage suit son bassin. Hors de l'écran, ou
+## pour un simple faux pas, il tombe comme avant.
+func _collapse(n: Npc, delta: float) -> void:
+	var life := n.model.life
+	if n.doll and (life == null or life.doll() != n.doll):
+		# Debout.
+		n.doll = null
+	var down := n.state == Npc.State.KNOCKED or n.state == Npc.State.DEAD
+	if n.doll and not n.seen and not down:
+		# Relevé hors de l'écran.
+		life.tumbling.doll = null
+		n.model.press(Vector3(NAN, 0, 0))
+		life.lying = 0.0
+		life.rising = false
+		n.doll = null
+	if n.doll == null or n.doll.rising and down and n.timer > FALLS.LEAST:
+		if not down or not n.seen or not n.visible or n.model.role == "" or not n.model.is_inside_tree() or n.has_meta("no_fall"):
+			return
+		if n.state == Npc.State.KNOCKED and n.timer < FALLS.LEAST or life and life.lying > 0.5 and n.doll == null:
+			return
+		if npcs.reduce(func(sum: int, o: Npc) -> int: return sum + (1 if o.doll and o.doll.awake else 0), 0) >= FALLS.MOST:
+			return
+		n.doll = n.model.vital().collapse(Vector3(n.vel2.x, maxf(0.0, n.vy), n.vel2.y), n.struck if n.struck != "" else "fist", Vector3.ZERO, n.ground(world) + 0.05, n.state == Npc.State.DEAD)
+		n.doll.level = n.deck_y
+	n.doll.limp = n.state == Npc.State.DEAD
+	n.doll.step(delta)
+	if n.doll.thud > 0.0:
+		thuds.append([n.pos2, n.doll.thud])
+		n.doll.thud = 0.0
+
+
+const FALLS := preload("res://data/falls.gd")
+## Corps qui viennent de heurter le sol : [où, à quelle vitesse] (le jeu en fait un bruit et de la poussière).
+var thuds := []
+
+
 ## Les habitants refaits (« role ») plient les genoux, tombent, puis se relèvent d'une main (FigureLife) ; debout pile
 ## quand ils reprennent la main. Les autres basculent d'un bloc, comme avant.
 func _floored(n: Npc, delta: float) -> float:
@@ -642,7 +680,14 @@ func _floored(n: Npc, delta: float) -> float:
 		return n.fall
 	var life := n.model.vital()
 	life.calm = not n.busy()
-	return life.floor_step(delta, n.state == Npc.State.KNOCKED, INF if n.air > 0.0 or absf(n.tumble) > 0.01 else n.timer, n.busy())
+	var k := life.floor_step(delta, n.state == Npc.State.KNOCKED, INF if n.air > 0.0 or absf(n.tumble) > 0.01 else n.timer, n.busy())
+	if not is_nan(life.new_heading):
+		# À plat ventre ou sur le dos, il se relève dans le sens où il est couché.
+		n.facing = life.new_heading
+		life.new_heading = NAN
+		n.glide.snap(n.pos2, n.facing)
+		n.model.basis = Basis(Vector3.UP, -n.facing).scaled(Vector3.ONE * n.model.size)
+	return k
 
 
 ## Un témoin qui appelle la police porte son téléphone à l'oreille ; bousculé, il le lâche.
@@ -671,6 +716,8 @@ func _update_body(n: Npc, delta: float) -> void:
 		n.vel2 *= exp(-0.4 * delta)
 	else:
 		n.vel2 *= exp(-6.0 * delta)
+	if n.doll:
+		n.vel2 = n.doll.lead(n.pos2, delta)
 	n.position += Vector3(n.vel2.x, 0, n.vel2.y) * delta
 	n.model.animate(0, delta, n.fall if n.model.role == "" else n.model.vital().floor_step(delta, true, INF, false), 0.0, false, n.tumble)
 	if n.has_meta("kept"):
@@ -1279,6 +1326,8 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		elif n.state == Npc.State.STARTLED:
 			n.facing = rotate_toward(n.facing, (n.threat - n.pos2).angle(), 10.0 * delta)
 	var from := n.pos2
+	if n.doll:
+		n.vel2 = n.doll.lead(n.pos2, delta)
 	var hit := n.step_move(delta)
 	if n.state == Npc.State.WALK:
 		_untangle(n, n.pos2.distance_to(from) < speed * delta * 0.25 and speed > 0.0, delta)
@@ -1325,8 +1374,10 @@ func _contacts(n: Npc, player: Player) -> void:
 			if d.length() >= m:
 				continue
 			var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
-			n.pos2 = n.pos2 + nrm * (m - d.length())
+			if n.doll == null or not n.doll.awake:
+				n.pos2 = n.pos2 + nrm * (m - d.length())
 			if n.state != Npc.State.KNOCKED and speed > 3:
+				n.struck = "car"
 				var push := clampf(speed * 0.8, 4, 14)
 				var fling := nrm * push * 0.5 + v.forward * signf(v.speed) * push * 0.7
 				var by_player := v == player.driven
@@ -1356,6 +1407,7 @@ func _contacts(n: Npc, player: Player) -> void:
 		n.threat = player.pos2
 		n.provoked = n.provoked or n.bump_count >= 2
 		n.state = Npc.State.KNOCKED
+		n.struck = "bump"
 		n.timer = 1.3
 		n.vel2 = nrm * 2.5 + player.vel2 * 0.3
 		n.facing = (-nrm).angle()

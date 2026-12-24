@@ -729,6 +729,26 @@ func _move_piece(piece: MeshInstance3D, v: Vector4) -> void:
 	piece.set_instance_shader_parameter("sway", v)
 
 
+## À terre : le sol (hauteur = x + y * X + z * Z dans le monde), où s'écrasent tissu, mèches et joues ; NAN : relevé.
+var _pressed := false
+
+
+func press(ground: Vector3) -> void:
+	var on := not is_nan(ground.x)
+	if not on and not _pressed:
+		return
+	_pressed = on
+	for mi: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if mi == tails or mi.material_override != _mat_plain and mi.material_override != _plain_still and mi.material_override != _mat_xray:
+			continue
+		if on:
+			if _plain_still and mi.material_override == _plain_still:
+				mi.material_override = _mat_plain
+			mi.set_instance_shader_parameter("sway", Vector4(ground.x, ground.y, ground.z, 5.0))
+		else:
+			_move_piece(mi, Vector4.ZERO)
+
+
 ## Dans une voiture fermée : les parois de l'habitacle (repère de la tête). Coiffure et chapeau s'y tassent.
 var _walls := PackedVector4Array()
 var _tucked: ShaderMaterial
@@ -1106,6 +1126,10 @@ func _drift(delta: float) -> void:
 	var at := global_position
 	var vel := (at - _was_at) / delta if _was_at != Vector3.INF else Vector3.ZERO
 	_was_at = at
+	if _pressed:
+		if tails:
+			vital().scarf(delta, vel)
+		return
 	if vel.length() > 25.0:
 		# Déplacé d'un coup (retour près du joueur) : rien ne vole.
 		vel = Vector3.ZERO
@@ -1469,6 +1493,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 			or swim > 0.01 or life != null and life.lying > 0.0 or fall > 0.1 or absf(flip) > 0.01 or absf(pivot.rotation.z) > 0.6)
 	if acts:
 		acts.lay()
+	if life and life.doll():
+		life.tumbling.show(Glide.part)
 	if _prop and _prop.visible:
 		# Ce qu'il tient reste d'aplomb, quoi que fasse son bras.
 		var hung := (arm_l.basis * fore_l.basis if _prop.get_parent() == fore_l else arm_r.basis * fore_r.basis).orthonormalized()

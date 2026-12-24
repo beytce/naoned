@@ -553,6 +553,39 @@ const RISE := [
 	[1.0, Vector2(0.0, 0.324), 0.0, Vector2(0.0, 0.0), Vector2(0.0, 0.0), 0.0, 0.1]]
 
 
+## Relevé depuis le ventre : il pousse sur ses mains, ramène un genou, se redresse.
+const RISE_PRONE := [
+	[0.0, Vector2(-0.12, 0.165), -1.3, Vector2(-0.43, 0.05), Vector2(-0.42, 0.05), 0.0, 0.2],
+	[0.34, Vector2(-0.2, 0.2), -0.85, Vector2(-0.43, 0.03), Vector2(-0.41, 0.03), 0.12, 0.16],
+	[0.68, Vector2(-0.09, 0.19), -0.55, Vector2(0.07, 0.0), Vector2(-0.31, 0.02), 0.1, 0.12],
+	[1.0, Vector2(0.0, 0.324), 0.0, Vector2(0.0, 0.0), Vector2(0.0, 0.0), 0.0, 0.1]]
+
+## Sa chute physique (Ragdoll), quand il tombe sous nos yeux ; et le cap qu'il prend en se relevant (NAN : rien).
+var tumbling: FigureFall
+var new_heading := NAN
+
+
+## Il tombe pour de vrai. push : élan reçu (m/s, monde) ; how : ce qui l'a frappé (data/falls.gd) ; ground : hauteur du sol.
+func collapse(push: Vector3, how: String, carry: Vector3, ground: float, dead: bool) -> Ragdoll:
+	if tumbling == null:
+		tumbling = FigureFall.new(m)
+	rising = false
+	if lying <= 0.0:
+		lying = 0.01
+	_cut()
+	return tumbling.begin(push, how, carry, ground, dead)
+
+
+func doll() -> Ragdoll:
+	return tumbling.doll if tumbling else null
+
+
+func _start_rising() -> void:
+	rising = true
+	if doll():
+		new_heading = doll().get_up()
+
+
 ## Où il en est : à appeler à chaque image, avant animate. down : au sol (assommé, projeté, K.-O.) ;
 ## left : temps qu'il lui reste à terre (s) ; fast : quelqu'un l'attend ou il court déjà. Renvoie 0 … 1.
 func floor_step(delta: float, down: bool, left: float, fast: bool) -> float:
@@ -562,14 +595,14 @@ func floor_step(delta: float, down: bool, left: float, fast: bool) -> float:
 	var up := 1.0
 	if down:
 		up = 0.0 if left > DATA.GET_UP or not rising and lying < 1.0 else 1.0 - left / DATA.GET_UP
-		if lying >= 1.0 and left <= DATA.GET_UP:
-			rising = true
+		if lying >= 1.0 and left <= DATA.GET_UP and not rising:
+			_start_rising()
 	elif lying > 0.0 and not rising:
 		if lying < 1.0:
 			# Relâché avant d'avoir touché terre : on finit la chute, puis on se relève.
 			up = 0.0
 		else:
-			rising = true
+			_start_rising()
 	var goal := 1.0 - up
 	var was := lying
 	if goal > lying:
@@ -581,8 +614,13 @@ func floor_step(delta: float, down: bool, left: float, fast: bool) -> float:
 		var rate := maxf(1.0 / DATA.GET_UP, lying / maxf(left, 0.12)) if down else 1.0 / (DATA.GET_UP_FAST if fast else DATA.GET_UP)
 		lying = move_toward(lying, goal, delta * rate)
 	_fell = _fell or lying >= 1.0
+	if rising and doll():
+		doll().rise = 1.0 - lying
 	if was > 0.0 and lying <= 0.0:
 		rising = false
+		if tumbling:
+			tumbling.doll = null
+			m.press(Vector3(NAN, 0, 0))
 		if _fell and calm and (not down or left < 0.06):
 			begin("dust")
 		_fell = false
@@ -606,7 +644,16 @@ func _from_ground(p: Vector3) -> Vector3:
 
 func _lie() -> void:
 	var u := 1.0 - lying if rising else lying
-	var p := _key(RISE if rising else DROP, u)
+	var fallen := doll()
+	var prone := rising and fallen != null and fallen.prone
+	var p := _key((RISE_PRONE if prone else RISE) if rising else DROP, u)
+	# Relevé d'une vraie chute : ses pieds sont déjà à leur place, c'est lui qui vient au-dessus.
+	var ahead := Vector2.ZERO
+	if rising and fallen:
+		ahead.x = fallen.shift() / m.size * (1.0 - smoothstep(0.0, 1.0, u))
+		p[1] += ahead
+		p[3] += ahead
+		p[4] += ahead
 	# La pose laisse la place à la posture debout.
 	var k := 1.0 - smoothstep(0.78, 1.0, u) if rising else smoothstep(0.0, 0.25, u)
 	var torso: float = p[2]
@@ -632,11 +679,15 @@ func _lie() -> void:
 	m.arm_r.rotation = m.arm_r.rotation.lerp(Vector3(lerpf(-0.9, -1.1, flat), 0, lerpf(1.3, 0.45, flat)), k)
 	m.fore_l.rotation = m.fore_l.rotation.lerp(Vector3(0, 0, 0.35), k)
 	m.fore_r.rotation = m.fore_r.rotation.lerp(Vector3(0, 0, 0.35), k)
-	if rising:
+	if prone:
+		var on := (1.0 - smoothstep(0.42, 0.72, u)) * k
+		a.reach(true, _from_ground(Vector3(0.12 + ahead.x, 0.0, 0.2)), on)
+		a.reach(false, _from_ground(Vector3(0.13 + ahead.x, 0.0, -0.2)), on)
+	elif rising:
 		var push := (1.0 - flat) * k
-		var hand := Vector3(-0.5, 0.0, 0.3).lerp(Vector3(0.1, 0.02, 0.24), smoothstep(0.36, 0.62, u))
+		var hand := Vector3(-0.5, 0.0, 0.3).lerp(Vector3(0.1, 0.02, 0.24), smoothstep(0.36, 0.62, u)) + Vector3(ahead.x, 0, 0)
 		a.reach(true, _from_ground(hand), push)
-		a.reach(false, _from_ground(Vector3(0.08, 0.2, -0.13)), push * smoothstep(0.3, 0.6, u))
+		a.reach(false, _from_ground(Vector3(0.08 + ahead.x, 0.2, -0.13)), push * smoothstep(0.3, 0.6, u))
 
 
 # ————————————————————————— Foulard —————————————————————————

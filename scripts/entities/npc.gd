@@ -32,6 +32,9 @@ var say_cooldown := 0.0
 var threat := Vector2.ZERO
 ## 0 = debout, 1 = à terre (animation de chute).
 var fall := 0.0
+## Son corps qui tombe (Ragdoll), et ce qui l'a frappé en dernier (data/falls.gd).
+var doll: Ragdoll
+var struck := ""
 ## Bousculé : il titube (secondes restantes).
 var stagger := 0.0
 ## Projeté (voir Flight) : hauteur, vitesse verticale, rotation.

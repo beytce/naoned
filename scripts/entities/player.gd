@@ -64,6 +64,9 @@ var down_time := -1.0
 var stun_time := 0.0
 ## Ce qui a mis le joueur à terre : "taser", ou "fall" (renversé, éjecté, soufflé).
 var stunned_by := "taser"
+## Son corps qui tombe (Ragdoll), et ce qui l'a frappé en dernier (data/falls.gd).
+var doll: Ragdoll
+var struck := ""
 ## Projeté (voir Flight) : hauteur, vitesse verticale, rotation.
 var air := 0.0
 var vy := 0.0
@@ -581,6 +584,8 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 	elif not alive or stun_time > 0:
 		# À terre : on glisse et on s'arrête.
 		vel2 *= exp(-5.0 * delta)
+		if doll and vel2.length() < 0.05:
+			vel2 = Vector2.ZERO
 	else:
 		# Départ, arrêt et virages arrondis mais vite faits (un dixième de seconde) : rien ne claque, rien ne traîne.
 		if swimming:
@@ -589,6 +594,10 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 			vel2 = Gait.velocity(vel2, target, jumping, delta)
 		if move.length() > 0.1:
 			facing = Gait.heading(facing, move.angle(), 0.4 if swimming else 1.0, delta)
+	if doll:
+		# Le corps qui tombe mène : le joueur est là où est son bassin.
+		doll.step(delta)
+		vel2 = doll.lead(pos2, delta)
 	_slide()
 
 

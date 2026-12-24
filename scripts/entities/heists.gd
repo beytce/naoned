@@ -847,6 +847,7 @@ func takedown(n: Npc, from: Vector2) -> bool:
 	if absf(angle_difference(n.facing, (from - n.pos2).angle())) < 1.9:
 		return false
 	n.state = Npc.State.KNOCKED
+	n.struck = "drop"
 	n.timer = 90.0
 	n.vel2 = (n.pos2 - from).normalized() * 1.5
 	n.say("Ugh…", 1.2, true)

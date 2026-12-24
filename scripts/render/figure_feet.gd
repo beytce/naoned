@@ -167,10 +167,12 @@ func _put(i: int, world: Transform3D, trunk: Transform3D, lift: float) -> void:
 	var pole := (back.basis * toes).normalized()
 	m._limb(leg, shin, CharacterModel.THIGH, -SOLE.y, back * local, pole, -1.0)
 	# (Pas de cheville : le tibia penché, la pointe ou le talon passerait sous le sol.)
-	var foot := trunk * leg.transform * shin.transform
-	var low := 0.0
-	for p: Vector3 in [FigureLife.SOLE[0], FigureLife.SOLE[2], FigureLife.SOLE[4]]:
-		low = minf(low, (foot * p).y)
-	if low < -0.004:
+	for go in 2:
+		var foot := trunk * leg.transform * shin.transform
+		var low := 0.0
+		for p: Vector3 in FigureLife.SOLE:
+			low = minf(low, (foot * p).y)
+		if low > -0.004:
+			return
 		local.y -= low
 		m._limb(leg, shin, CharacterModel.THIGH, -SOLE.y, back * local, pole, -1.0)
