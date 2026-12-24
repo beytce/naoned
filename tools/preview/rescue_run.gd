@@ -51,11 +51,16 @@ func _car_near(from: Vector2, style := "citadine", gap := 8.0) -> Vehicle:
 			at_ = q
 			break
 	var v: Vehicle = g._add_vehicle({"id": "essai%d" % g.vehicles.size(), "kind": "extra", "style": style, "color": "#b6452c", "name": "la voiture", "x": at_.x, "y": at_.y, "heading": rad_to_deg(dir.angle())})
-	for a in 24:
-		var c := at_ + Vector2.from_angle(a * TAU / 24.0) * gap
-		if not g.world.blocked(c, 0.5) and g.world.clear_path(c, at_, 0.1) and not g.world.net.on_street(c, 0.5):
+	# Le joueur sur le trottoir d'à côté ; à défaut, sur la chaussée.
+	var stood := false
+	for a in 72:
+		var c := at_ + Vector2.from_angle(a * TAU / 24.0) * (gap + 3.0 * (int(a / 24.0) % 2))
+		if not g.world.blocked(c, 0.5) and g.world.clear_path(c, at_, 0.1) and (a >= 48 or not g.world.net.on_street(c, 0.5)):
 			p.pos2 = c
+			stood = true
 			break
+	if not stood:
+		ok(false, "une place pour le joueur près de la voiture")
 	p.facing = (at_ - p.pos2).angle()
 	g.camera.snap(p.pos2)
 	await ticks(4)

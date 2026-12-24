@@ -19,6 +19,8 @@ func _run() -> void:
 	root.add_child(game)
 	for i in 60:
 		await process_frame
+	# (Le banc n'écrit pas dans la partie en cours.)
+	game.saves = SaveManager.new("user://perf_lab.json")
 	if args.size() > 1:
 		game._debug_command(["time " + args[1]])
 	# On mène le jeu à la main : un tour, une image, en boucle ; chacun chronométré.
