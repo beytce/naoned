@@ -94,6 +94,8 @@ func walk(to: Callable, close := 1.0, limit := 12.0, run := false) -> float:
 	var t := 0.0
 	var path: Array = []
 	var next := 0.0
+	var was := p.pos2
+	var dodge := 0.0
 	var s := StreetScene.new()
 	s.g = g
 	while t < limit:
@@ -110,6 +112,13 @@ func walk(to: Callable, close := 1.0, limit := 12.0, run := false) -> float:
 		if not path.is_empty() and p.pos2.distance_to(path[0]) < 0.8:
 			path.pop_front()
 		var d: Vector2 = ((q if path.is_empty() else path[0]) - p.pos2).normalized()
+		# Il bute contre quelque chose : un pas vers la rue, comme un joueur.
+		if fmod(t, 0.5) < 1.0 / 60.0:
+			dodge = 0.5 if t > 0.6 and p.pos2.distance_to(was) < 0.35 and dodge <= 0.0 else dodge
+			was = p.pos2
+		if dodge > 0.0:
+			dodge -= 1.0 / 60.0
+			d = (d * 0.35 + Vector2(0, 1)).normalized()
 		push(d.x, d.y)
 		if run and not Controls.running() and t > 0.1:
 			await press("sprint")
@@ -172,7 +181,7 @@ func _tourist() -> void:
 	fresh()
 	await walk(func() -> Vector2: return s.place.at, 2.0, 12.0)
 	var t := await until(func() -> bool: return s.over, 6.0)
-	ok(t >= 0.0 and s.won, "arrivés (elle est à %.1f m)" % s.her.pos2.distance_to(p.pos2))
+	ok(t >= 0.0 and s.won, "arrivés (elle est à %.1f m, le but à %.1f, lui %s, elle %s, but %s)" % [s.her.pos2.distance_to(p.pos2), p.pos2.distance_to(s.place.at), p.pos2, s.her.pos2, s.place.at])
 	await ticks(60)
 	ok(p.money == 120, "+%d €" % (p.money - 100))
 
