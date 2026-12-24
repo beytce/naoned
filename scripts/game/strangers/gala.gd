@@ -290,6 +290,8 @@ func physics(delta: float) -> void:
 	_the_host(delta)
 	_staff(delta)
 	_guards(delta)
+	if mood != "panic":
+		_staff_eyes(delta)
 	_service(delta)
 
 
@@ -522,7 +524,10 @@ func _guards(delta: float) -> void:
 		if p.weapon != "fists" and see:
 			raise(n.pos2)
 			return
-		var need := lerpf(DATA.NOTICE[1], DATA.NOTICE[0], clampf(off / DATA.SIGHT, 0.0, 1.0))
+		# La main dans le sac (une serrure, le coffre) : plus question de le renvoyer gentiment au salon.
+		var red: bool = see and tale.forcing()
+		wrong = wrong or red
+		var need := lerpf(DATA.NOTICE[1], DATA.NOTICE[0], clampf(off / DATA.SIGHT, 0.0, 1.0)) * (0.55 if red else 1.0)
 		var was: float = d.eye
 		d.eye = clampf(was + (delta / need if see and wrong else -delta * 0.7), 0.0, 1.0)
 		if was < 0.35 and float(d.eye) >= 0.35:
@@ -543,8 +548,42 @@ func _guards(delta: float) -> void:
 				d.leg = int(d.leg) + 1
 		if float(d.eye) >= 1.0:
 			d.eye = 0.0
-			_seen(n, where)
+			if red:
+				_red_handed(n, SAY.red)
+			else:
+				_seen(n, where)
 			return
+
+
+## Pris sur le fait : il sursaute, crie, et toute la maison le sait.
+func _red_handed(n: Npc, lines: Array) -> void:
+	g.npcs.fright.spot(n)
+	n.vel2 = Vector2.ZERO
+	n.facing = (p.pos2 - n.pos2).angle()
+	n.model.hands().begin("startle")
+	n.model.vital().feel("fear" if n in [chef] or waiters.any(func(d: Dictionary) -> bool: return d.n == n) else "angry")
+	g.sound.play("whistle", -10.0)
+	raise(n.pos2)
+	n.bubble_time = 0.0
+	n.say(lines[rng.randi() % lines.size()], 2.6, true)
+
+
+## Le chef et les serveurs aussi ont des yeux : quelqu'un qui force une serrure devant eux, ils appellent les gardes.
+func _staff_eyes(delta: float) -> void:
+	var seen_by: Npc = null
+	if tale.forcing() and p.alive:
+		for n: Npc in [chef] + waiters.map(func(d: Dictionary) -> Npc: return d.n):
+			if is_instance_valid(n) and tale.calm(n) and n.pos2.distance_to(p.pos2) < 7.0 and absf(angle_difference(n.facing, (p.pos2 - n.pos2).angle())) < 1.3 and g.world.clear_sight(n.pos2, p.pos2):
+				seen_by = n
+				tale.face(n, p.pos2, delta, 5.0)
+				break
+	_stare = _stare + delta if seen_by else maxf(0.0, _stare - delta)
+	if _stare > 0.9:
+		_stare = 0.0
+		_red_handed(seen_by, SAY.staff)
+
+
+var _stare := 0.0
 
 
 func _seen(n: Npc, where: String) -> void:
@@ -651,6 +690,8 @@ func _panic(delta: float) -> void:
 				if n.pos2.y > gate.y - 0.75:
 					n.set_meta("gone", true)
 					n.pos2 = gate + Vector2(0, 0.6)
+					n.collision_layer = 0
+					n.collision_mask = 0
 					g.npcs.set_present(n, false)
 			else:
 				walk(n, gate + Vector2(0, -2.2), 5.0, delta, 0.3)
@@ -659,7 +700,7 @@ func _panic(delta: float) -> void:
 			tale.hold(n)
 			n.model.sit = 0.0
 			tale.still(n, delta)
-			n.model.hands().work = "cower"
+			_scared(n, was)
 	for d: Dictionary in waiters:
 		var n: Npc = d.n
 		if is_instance_valid(n) and n.alive and n.state != Npc.State.KNOCKED:
@@ -668,7 +709,19 @@ func _panic(delta: float) -> void:
 				g.sound.play("tray_fall", -10.0)
 			tale.hold(n)
 			tale.still(n, delta)
-			n.model.hands().work = "cower"
+			_scared(n, was)
+
+
+## Il sursaute, crie, puis se fait tout petit.
+func _scared(n: Npc, was: float) -> void:
+	var late := 0.1 + 0.13 * (n.id_number() % 5)
+	if was <= late and panic_t > late:
+		n.model.hands().work = ""
+		n.model.hands().begin("startle")
+		n.model.vital().feel("fear")
+		g.npcs.fright.cries.append([n.pos2, "cry_high" if n.look.get("fem", false) or n.look.has("lips") else "cry_low"])
+	elif panic_t > late + 0.55:
+		n.model.hands().work = "scream" if panic_t < late + 1.7 else "cower"
 
 
 # ————————————————————————— À l'écran —————————————————————————

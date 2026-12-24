@@ -2245,7 +2245,12 @@ func _heist_event(e: Dictionary) -> void:
 			if halls.inside():
 				# Ils savent qu'il est dans la banque : on l'y cherche.
 				police.last_known = world.halls.hall(player.pos2).entry
-			sound.honk()
+			if halls.inside() or world.interior_at(player.pos2) != null:
+				halls.ring(player.pos2)
+				if e.has("site") and heists.sites[e.site].open and halls.inside() and String(e.get("text", "")) != "La charge a tout réveillé !":
+					city_audio.play_at("crowd_cry", player.pos2, -9.0, player.pos2, 50.0)
+			else:
+				halls.ring(e.pos)
 			var guards := String(e.get("gang", ""))
 			if guards != "":
 				npcs.gang_alert(guards, e.pos, player.pos2)
@@ -2639,6 +2644,36 @@ func _job_event(e: Dictionary) -> void:
 			hud.toast(e.reason, 3.0)
 
 
+## « ! » rouge qui bondit au-dessus de quelqu'un qui vient de nous repérer.
+var _spots: Array[Label3D] = []
+
+
+func _spot_marks() -> void:
+	var who: Array = npcs.fright.spotters.keys()
+	while _spots.size() < who.size():
+		var l := Label3D.new()
+		l.text = "!"
+		l.font_size = 170
+		l.pixel_size = 0.011
+		l.outline_size = 30
+		l.modulate = Color("#ff5a45")
+		l.outline_modulate = Color("#fff4dc")
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		add_child(l)
+		_spots.append(l)
+	for i in _spots.size():
+		var l := _spots[i]
+		l.visible = i < who.size() and is_instance_valid(who[i])
+		if not l.visible:
+			continue
+		var n: Npc = who[i]
+		var left: float = npcs.fright.spotters[n]
+		var t: float = Fright.DATA.MARK - left
+		l.scale = Vector3.ONE * (1.0 + 0.7 * exp(-t * 9.0) * cos(t * 26.0)) * clampf(left * 5.0, 0.0, 1.0)
+		l.position = n.position + Vector3(0, 3.0 + 0.35 * exp(-t * 7.0), 0)
+
+
 ## Repères du boulot : « ! » au-dessus des contacts libres, flèche qui flotte sur le but.
 var _ask_mark: Label3D
 
@@ -2682,6 +2717,7 @@ func _job_markers() -> void:
 	_ask_mark.visible = ask != Vector2.INF
 	if _ask_mark.visible:
 		_ask_mark.position = Vector3(ask.x, _ground_at(ask) + 3.0 + sin(_time * 4.0) * 0.12, ask.y)
+	_spot_marks()
 	if _job_arrow == null:
 		_job_arrow = MeshInstance3D.new()
 		var cone := CylinderMesh.new()
@@ -4133,6 +4169,9 @@ func _process(delta: float) -> void:
 	for t: Array in npcs.thuds:
 		_thud(t[0], t[1])
 	npcs.thuds.clear()
+	for c: Array in npcs.fright.cries:
+		city_audio.play_at(c[1], c[0], -5.0, player.pos2, 34.0)
+	npcs.fright.cries.clear()
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	for n in npcs.npcs:

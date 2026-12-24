@@ -125,6 +125,41 @@ func _open_cell(g: AStarGrid2D, p: Vector2) -> Vector2i:
 	return best
 
 
+## Où se cacher dans la salle : loin du danger, hors de sa vue si possible, sans passer devant lui (from : rien de mieux).
+func shelter(from: Vector2, danger: Vector2, reach := 15.0) -> Vector2:
+	var h := hall(from)
+	if h.is_empty() or not h.has("rect"):
+		return from
+	var g := _grid(h)
+	var now := from.distance_to(danger)
+	var picks := []
+	for x in range(1, g.region.size.x - 1, 2):
+		for y in range(1, g.region.size.y - 4, 2):
+			if g.is_point_solid(Vector2i(x, y)):
+				continue
+			var q := g.offset + Vector2(x, y) * CELL
+			var far := q.distance_to(from)
+			if far > reach or q.distance_to(danger) < minf(now, 5.0):
+				continue
+			# Contre un mur ou un meuble plutôt qu'au milieu de la pièce.
+			var by := int(g.is_point_solid(Vector2i(x - 1, y))) + int(g.is_point_solid(Vector2i(x + 1, y))) + int(g.is_point_solid(Vector2i(x, y - 1))) + int(g.is_point_solid(Vector2i(x, y + 1)))
+			picks.append([minf(q.distance_to(danger), 14.0) - far * 0.45 + minf(by, 2) * 1.2, q])
+	picks.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var best := from
+	var bs := -INF
+	for k in mini(12, picks.size()):
+		var q: Vector2 = picks[k][1]
+		var s: float = picks[k][0] + (0.0 if world.clear_sight(danger, q) else 5.0)
+		if s <= bs:
+			continue
+		var line := path(from, q)
+		if line.is_empty() or Array(line).any(func(w: Vector2) -> bool: return w.distance_to(danger) < minf(now * 0.8, 2.4)):
+			continue
+		bs = s
+		best = q
+	return best
+
+
 ## Vers où marcher tout de suite pour aller de a à b : le point du chemin le plus loin que l'on voie tout droit.
 func toward(a: Vector2, b: Vector2) -> Vector2:
 	if world.clear_path(a, b, 0.3):

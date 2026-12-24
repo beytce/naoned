@@ -4,6 +4,8 @@ extends StreetScene
 var victim: Npc
 var thugs: Array[Npc] = []
 var _word := 2.0
+## La victime laisse cette place à la bagarre (m).
+const AWAY := 3.4
 
 
 func setup() -> bool:
@@ -58,10 +60,7 @@ func update(delta: float) -> void:
 				finish(false)
 		"fight":
 			_brace()
-			if calm(victim):
-				victim.model.hands().work = "cower"
-				still(victim, delta)
-				face(victim, p.pos2, delta)
+			_out_of_the_way(delta)
 			var left := thugs.filter(func(n: Npc) -> bool: return is_instance_valid(n) and n.alive and n.state == Npc.State.FIGHT)
 			for n in thugs:
 				# Un seul debout : il perd courage. Relevé, il s'enfuit.
@@ -85,6 +84,29 @@ func update(delta: float) -> void:
 				still(victim, delta)
 			if pt > 30.0:
 				finish(true)
+
+
+## Il laisse la place aux coups : quelques pas en arrière, puis il se fait tout petit.
+func _out_of_the_way(delta: float) -> void:
+	if not calm(victim):
+		return
+	var off := Vector2.ZERO
+	var near := INF
+	for where: Vector2 in thugs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.alive).map(func(n: Npc) -> Vector2: return n.pos2) + [p.pos2]:
+		var d := victim.pos2 - where
+		near = minf(near, d.length())
+		off += d.normalized() / maxf(0.4, d.length())
+	if near < AWAY and off.length() > 0.01 and not (near > AWAY * 0.7 and victim.model.hands().work == "cower"):
+		var to := victim.pos2 + off.normalized() * 2.0
+		if not g.world.blocked(to, 0.35):
+			victim.model.hands().work = ""
+			victim.model.hands().haste = 1.0
+			step(victim, to, 3.4, delta, 0.2)
+			return
+	victim.model.hands().haste = 0.0
+	victim.model.hands().work = "cower"
+	still(victim, delta)
+	face(victim, p.pos2, delta)
 
 
 ## Les coups l'effraient, mais il reste là, dos au mur : c'est de lui qu'il s'agit.

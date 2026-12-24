@@ -434,6 +434,11 @@ func touch() -> HeistTouch:
 	return hand
 
 
+## Est-il en train de forcer une porte ou un coffre (à ne pas faire devant quelqu'un) ?
+func forcing() -> bool:
+	return hand != null and _work != "keys"
+
+
 func _jobs(delta: float) -> void:
 	for k: String in _swing:
 		var open: bool = study_open if k == "staff_door" else gate_open

@@ -79,6 +79,9 @@ var world: ZoneWorld
 ## Tirage des visages (gangs).
 var world_rng := RandomNumberGenerator.new()
 var npcs: Array[Npc] = []
+## Qui se tient où autour du joueur, dans une bagarre.
+var ring: MeleeRing
+var fright: Fright
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
 ## Coups du joueur sur des membres de gang (étape 20.8, réputation) : [{gang, killed}], vidé par le jeu.
@@ -183,6 +186,8 @@ func _init(w: ZoneWorld) -> void:
 		add_child(who)
 	_market_vendors()
 	shop_life = ShopLife.new(world, self)
+	ring = MeleeRing.new(world)
+	fright = Fright.new(world, self)
 
 
 ## Les marchands du marché : un derrière chaque étal, le matin et l'après-midi.
@@ -549,6 +554,8 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 	for v in vehicles:
 		if absf(v.speed) >= 2.0:
 			_rolling.append(v)
+	ring.update(delta, npcs, player)
+	fright.update(delta)
 	for n: Npc in npcs.duplicate():
 		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
 			shop_life.release(n)
@@ -634,6 +641,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
 		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else String(n.get_meta("mood", ""))))
 		n.model.animate(speed, delta, _floored(n, delta), wave, n.has_meta("hands_up") and n.state == Npc.State.WORK, tilt)
+		n.model.shuffle = false
 	return events
 
 
@@ -773,7 +781,7 @@ func _fight(n: Npc, delta: float, player: Player, events: Array) -> void:
 					player.stunned_by = "taser"
 				events.append({"npc": n, "kind": "zap", "from": n.pos2, "to": at, "hit": hit})
 				return
-	if player.vehicle == null and d < 1.05 and n.punch_cooldown <= 0:
+	if player.vehicle == null and d < MeleeRing.RING.reach and n.punch_cooldown <= 0 and ring.turn(n) and n.air <= 0.0:
 		n.punch_cooldown = RULES.NPC_PUNCH_COOLDOWN
 		n.model.attack("melee")
 		events.append({"npc": n, "kind": "punch", "damage": RULES.NPC_PUNCH * float(RULES.GANG_MELEE.get(arm, 1.0))})
@@ -1289,6 +1297,7 @@ func _start_chat(n: Npc) -> bool:
 
 
 func _move(n: Npc, delta: float, player: Player) -> void:
+	n.model.shuffle = false
 	var want := Vector2.ZERO
 	var speed := 0.0
 	if n.state == Npc.State.FIGHT:
@@ -1301,6 +1310,19 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 				speed = 3.8 if to.length() > 9.0 else (-1.6 if to.length() < 4.0 else 0.0)
 			"taser":
 				speed = 3.6 if to.length() > 4.5 else 0.0
+			_:
+				# Au corps à corps, chacun sa place autour du joueur : il s'y rend en courant, puis y tourne à petits pas.
+				var there := ring.place(n, player)
+				if there != Vector2.INF and n.air <= 0.0 and n.doll == null:
+					var go := there - n.pos2
+					if go.length() > MeleeRing.RING.run_from:
+						want = go.normalized()
+					else:
+						n.model.shuffle = true
+						n.facing = rotate_toward(n.facing, to.angle(), 12.0 * delta)
+						n.vel2 = n.vel2.lerp((go * 6.0).limit_length(MeleeRing.RING.shuffle), 1.0 - exp(-12.0 * delta))
+						n.step_move(delta)
+						return
 		n.facing = rotate_toward(n.facing, want.angle(), 12.0 * delta)
 	elif n.state == Npc.State.WALK:
 		var t: Dictionary = world.nodes.get(n.target, {})

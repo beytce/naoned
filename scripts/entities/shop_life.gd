@@ -17,6 +17,8 @@ const GRID := 0.35
 const WALK := 1.15
 const RUN := 4.0
 ## Temps passé à payer (s) et attente entre deux arrivées (s).
+## Combien de temps un marchand reste caché derrière son comptoir.
+const SCARED := 45.0
 const PAY := Vector2(3.0, 5.5)
 const ARRIVE := Vector2(4.0, 10.0)
 ## Le marchand se promène jusqu'à STROLL m de sa place.
@@ -210,7 +212,14 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 		var open: bool = keeper.visible and keeper.alive and keeper.state == Npc.State.FIXED
 		var near: bool = player_pos.distance_to(shop.it.door_outside) < NEAR
 		var robbed: bool = keeper.has_meta("hands_up")
-		_stroll(shop, delta, player_pos, robbed)
+		shop.scared = maxf(0.0, float(shop.get("scared", 0.0)) - delta)
+		if shop.scared > 0.0 and not robbed:
+			# Il est caché derrière son comptoir ; plus personne n'entre.
+			open = false
+		elif keeper.has_meta("fright") and not robbed:
+			npcs.fright.calm(keeper)
+		if not keeper.has_meta("fright"):
+			_stroll(shop, delta, player_pos, robbed)
 		if shop.path.is_empty():
 			continue
 		if not shop.active and near and open:
@@ -225,7 +234,11 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 			continue
 		if robbed or not open:
 			for n: Npc in shop.queue:
-				leave(n, robbed)
+				if robbed and n.get_meta("shopper").stage != "out":
+					# Une arme sort : il sursaute, crie peut-être, puis file.
+					npcs.fright.start(n, "alarm", player_pos, Vector2.INF, false, leave.bind(n, true))
+				elif not n.has_meta("fright"):
+					leave(n, shop.scared > 0.0)
 		shop.wait -= delta
 		if open and not robbed and near and shop.wait <= 0.0:
 			shop.wait = lerpf(ARRIVE.x, ARRIVE.y, rng.randf()) / maxf(crowd, 0.3)
@@ -235,6 +248,19 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 				if start.distance_to(player_pos) > 9.0:
 					_add(shop, 0.0)
 		_walk_queue(shop, delta, player_pos)
+
+
+## Une alarme, une explosion : les clients sursautent puis se sauvent, le marchand plonge derrière son comptoir.
+func scare(it: Dictionary, why: String, at: Vector2) -> void:
+	for shop in shops:
+		if not is_same(shop.it, it):
+			continue
+		var keeper: Npc = shop.keeper
+		if keeper.visible and keeper.alive and not keeper.has_meta("hands_up"):
+			shop.scared = SCARED
+			npcs.fright.start(keeper, why, at, Vector2.INF, true)
+		for n: Npc in shop.queue:
+			npcs.fright.start(n, why, at, Vector2.INF, false, leave.bind(n, true))
 
 
 ## Places de la file qui tiennent dans la boutique (sans déborder sur le seuil).
@@ -303,6 +329,9 @@ func _walk_queue(shop: Dictionary, delta: float, player_pos: Vector2) -> void:
 	var keeper: Npc = shop.keeper
 	var place := 0
 	for n: Npc in shop.queue.duplicate():
+		if n.has_meta("fright") or n.state == Npc.State.KNOCKED:
+			place += 1
+			continue
 		var v: Dictionary = n.get_meta("shopper")
 		var before := n.pos2
 		if v.stage == "out":
@@ -347,6 +376,10 @@ func _walk_queue(shop: Dictionary, delta: float, player_pos: Vector2) -> void:
 
 ## Sorti de la boutique : il repart dans la rue comme un passant (ajouté, il s'effacera plus loin).
 func _to_street(shop: Dictionary, n: Npc) -> void:
+	if world.halls.at(shop.it.door_outside) >= 0:
+		# La porte d'une grande salle : il a disparu derrière.
+		_dismiss(shop, n)
+		return
 	var run: bool = n.get_meta("shopper").run
 	release(n)
 	var node := world.nearest_node(n.pos2, true)

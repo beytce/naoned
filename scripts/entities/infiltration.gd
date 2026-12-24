@@ -38,7 +38,7 @@ static func grand(site: Dictionary) -> bool:
 
 ## Ce qu'un casse a de plus dans une grande salle.
 static func fresh() -> Dictionary:
-	return {"staff": [], "watcher": null, "unlocked": {}, "held": {}, "cams_off": false, "mute": false, "code": false, "hatch": false,
+	return {"staff": [], "public": [], "watcher": null, "unlocked": {}, "held": {}, "cams_off": false, "mute": false, "code": false, "hatch": false,
 		"asked": -1.0, "siege": 0.0, "warned": false, "charge": -1.0, "beeps": 0}
 
 
@@ -74,6 +74,18 @@ func hire(site: Dictionary) -> void:
 			h.npcs.npcs.append(n)
 			h.npcs.add_child(n)
 			site.staff.append(n)
+		for d: Dictionary in site.h.public:
+			h._next_id += 1
+			var n := Npc.new(h._next_id, site.origin + Heists._v(d.at), "", "Client")
+			n.set_meta("heist_guard", site.id)
+			n.set_meta("visitor", d)
+			n.set_meta("leg", 0)
+			n.look.phone = d.act == "phone"
+			n.facing = deg_to_rad(float(d.face))
+			n.state = Npc.State.WALK
+			h.npcs.npcs.append(n)
+			h.npcs.add_child(n)
+			site.public.append(n)
 	if int(site.level) >= 2:
 		var w := h._guard(site, point(site, "monitors"), 270.0, false)
 		w.set_meta("watcher", true)
@@ -83,17 +95,19 @@ func hire(site: Dictionary) -> void:
 
 
 func dismiss(site: Dictionary) -> void:
-	for n in site.staff:
+	for n in site.staff + site.public:
 		if is_instance_valid(n):
 			h.npcs.npcs.erase(n)
 			(n as Npc).queue_free()
 	site.staff = []
+	site.public = []
 	site.watcher = null
 
 
 func reset(site: Dictionary) -> void:
 	var clean := fresh()
 	clean.staff = site.staff
+	clean.public = site.public
 	clean.watcher = site.watcher
 	site.merge(clean, true)
 
@@ -117,7 +131,10 @@ func update(site: Dictionary, delta: float, player: Player, here: bool, events: 
 	for n in site.staff:
 		if is_instance_valid(n) and n.alive:
 			_clerk(site, n, delta, player, here, events)
-	if _up(site.director) and site.open and site.director_t < 0.0 and not site.alarm:
+	for n in site.public:
+		if _up(n):
+			_visitor(site, n, delta, player, here)
+	if _up(site.director) and site.open and site.director_t < 0.0 and not site.alarm and not (site.director as Npc).has_meta("fright"):
 		_boss(site, delta, player)
 	# Tenus en respect trop longtemps : l'un d'eux trouve le bouton sous le comptoir.
 	if site.open and not site.alarm and not site.mute and here and player.weapon != "fists" and site.staff.any(func(n) -> bool: return _up(n) and (n as Npc).has_meta("cowed")):
@@ -154,7 +171,54 @@ func ask_out(site: Dictionary, by: String, player: Player, events: Array) -> boo
 	return true
 
 
+## Une alarme ou une explosion : tout le monde sursaute. Le public se rue dehors, les employés courent se cacher, le
+## guichetier plonge derrière son comptoir, le directeur sous son bureau, les gardes accourent. (NpcManager.fright)
+func panic(site: Dictionary, why: String, at: Vector2) -> void:
+	if not site.open or not h.world.halls.together(at, site.origin + Vector2(1, 1)):
+		return
+	var fright := h.npcs.fright
+	var door: Vector2 = h.world.halls.hall(at).get("landing", Vector2.INF)
+	if why == "blast":
+		fright.thrown(site.staff + site.public + site.guards + [site.director], at)
+	for n in site.public:
+		fright.start(n, why, at, door)
+	for n in site.staff:
+		fright.start(n, why, at)
+	if _up(site.director) and site.director_t < 0.0:
+		fright.start(site.director, why, at, Vector2.INF, true)
+	h.npcs.shop_life.scare(site.it, why, at)
+
+
+## Un client de la banque : il attend, retire de l'argent, regarde son téléphone. Sous la menace, il ne bouge plus.
+func _visitor(site: Dictionary, n: Npc, delta: float, player: Player, here: bool) -> void:
+	if n.has_meta("fright"):
+		return
+	var hands := n.model.hands()
+	n.state = Npc.State.WALK
+	if n.provoked or here and player.alive and player.weapon != "fists" and n.pos2.distance_to(player.pos2) < DATA.AWE and h._sees(n, player.pos2, DATA.AWE):
+		if not n.has_meta("cowed"):
+			n.say(n.pick_line(LINES.cower), 2.0, true)
+		n.set_meta("cowed", h._time)
+		n.provoked = false
+	if n.has_meta("cowed"):
+		n.vel2 = Vector2.ZERO
+		n.set_meta("mood", "fear")
+		hands.work = "cower"
+		if h._time - float(n.get_meta("cowed")) > DATA.COWED:
+			n.remove_meta("cowed")
+			n.remove_meta("mood")
+			hands.work = ""
+		return
+	var d: Dictionary = n.get_meta("visitor")
+	if d.has("path"):
+		_route(site, n, d.path, delta, 1.3)
+	else:
+		hands.work = "type" if _settle(n, site.origin + Heists._v(d.at), deg_to_rad(float(d.face)), delta) and d.act == "type" else ""
+
+
 func _clerk(site: Dictionary, n: Npc, delta: float, player: Player, here: bool, events: Array) -> void:
+	if n.has_meta("fright"):
+		return
 	var hands := n.model.hands()
 	if n.state == Npc.State.KNOCKED:
 		hands.work = ""
@@ -255,7 +319,7 @@ func _boss(site: Dictionary, delta: float, _player: Player) -> void:
 func _eyes(site: Dictionary, n: Npc, delta: float, player: Player, here: bool, events: Array) -> void:
 	if site.alarm or not site.open:
 		return
-	for o in site.guards + site.staff:
+	for o in site.guards + site.staff + site.public:
 		if o != n and is_instance_valid(o) and (o as Npc).state == Npc.State.KNOCKED and h._sees(n, (o as Npc).pos2, 6.0, 1.2):
 			n.set_meta("found", float(n.get_meta("found", 0.0)) + delta)
 			if float(n.get_meta("found")) > 1.2:
@@ -487,10 +551,13 @@ func _charge(site: Dictionary, delta: float, player: Player, here: bool, events:
 	site.blown = true
 	h._set_door(site, "vault_door", true)
 	h.version += 1
-	events.append({"kind": "blast", "pos": at + Vector2(0, 0.8)})
+	events.append({"kind": "blast", "pos": at + Vector2(0, 0.8), "open": site.open})
 	if here and player.pos2.distance_to(at) < DATA.BLAST:
 		player.hurt(lerpf(70.0, 15.0, player.pos2.distance_to(at) / DATA.BLAST))
 		player.stun_time = maxf(player.stun_time, 1.1)
 		player.vel2 = (player.pos2 - at).normalized() * 6.0
 	h._noise(site, at)
+	panic(site, "blast", at + Vector2(0, 0.8))
+	for g in site.guards:
+		h.jolt(g, "blast", at)
 	h._alarm(site, player, events, "La charge a tout réveillé !")

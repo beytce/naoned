@@ -32,6 +32,23 @@ func _all(ids: PackedStringArray, dir: String, zoom: float) -> void:
 	quit()
 
 
+## DRY=1 en --headless : la scène sans image, avec ce que fait chacun autour du joueur (pour la régler en une minute).
+func shoot(frames: int) -> void:
+	if not dry:
+		await super(frames)
+		return
+	for i in frames:
+		await process_frame
+		if n % 30 == 0:
+			var line := []
+			for q: Npc in g.npcs.npcs:
+				if q.visible and q.alive and g.world.halls.at(p.pos2) >= 0 and g.world.halls.together(q.pos2, p.pos2) and q.pos2.distance_to(p.pos2) < 16.0:
+					var f: Dictionary = g.npcs.fright._of.get(q, {})
+					line.append("%s (%.0f %.0f) %s%s%s" % [q.person_name, q.pos2.x - p.pos2.x, q.pos2.y - p.pos2.y, Npc.State.keys()[q.state], " " + q.model.hands().work if q.model.hands().work != "" else "", " " + f.phase if not f.is_empty() else ""])
+			print("%.1f s  héros %s œuvre %s vu par %s %.2f | %s" % [n / 60.0, p.pos2, g.heists.work.get("what", "") if g.get("heists") else "", site.get("seen_by", ""), site.get("heat", 0.0), " ; ".join(line)])
+		n += 1
+
+
 func _bank(id: String, hour: float, at := Vector2.INF) -> void:
 	site = h.sites[id]
 	hall = g.world.halls.behind(id)
@@ -110,25 +127,40 @@ func _s_egouts() -> void:
 func _s_charge() -> void:
 	await _bank(Bank, 12.0, h.sites[Bank].origin + Vector2(15.0, 7.9))
 	p.tools = ["charge"]
-	p.weapons = ["fists", "pistol"]
-	p.ammo["pistol"] = 60
-	p.weapon = "pistol"
-	p.model.set_weapon("pistol")
-	for q: Npc in site.guards:
-		q.state = Npc.State.KNOCKED
-		q.timer = 999.0
+	# En tenue de la maison, caméras coupées : personne ne se doute de rien.
+	g.halls.dress_up("bank", site)
+	site.cams_off = true
+	p.health = 900.0
 	h._open_staff(site)
 	await _settle(8)
 	await shoot(10)
 	await press("action")
-	await shoot(58)
-	await stroll(site.origin + Vector2(20.4, 7.7), 0.4)
-	p.facing = PI
-	await until(func() -> bool: return h.door_open(site, "vault_door"), 160)
-	await shoot(70)
+	await until(func() -> bool: return h.work.is_empty(), 400)
+	await stroll(site.origin + Vector2(19.6, 10.4), 0.4)
+	await until(func() -> bool: return h.door_open(site, "vault_door"), 400)
+	await shoot(150)
+	# Il va voir la salle : le public court dehors, les gardes arrivent.
+	await stroll(site.origin + Vector2(15.0, 10.4), 0.5)
+	await shoot(120)
 	await stroll(site.loot[1].pos + Vector2(0, 0.7), 0.4)
 	await press("action")
 	await shoot(40)
+
+
+## Pris en train de crocheter la porte du personnel, sous les yeux du garde.
+func _s_pris() -> void:
+	await _bank("banque_biscuit", 11.0, h.sites["banque_biscuit"].origin + Vector2(18.0, 18.4))
+	p.tools = ["picks"]
+	p.health = 900.0
+	await _settle(8)
+	await shoot(20)
+	await stroll(h.door_rect(site, "staff_door").get_center() + Vector2(0, 0.95), 0.3)
+	await press("action")
+	await shoot(90)
+	# Repéré : il lâche tout et file vers la sortie.
+	await press("roll")
+	await stroll(site.origin + Vector2(15.0, 20.2), 0.5, 200)
+	await shoot(120)
 
 
 func _s_centrale() -> void:

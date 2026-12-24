@@ -17,21 +17,21 @@ const ORDER := ["fists", "wrench", "bat", "knife", "pepper", "taser", "smoke", "
 const WEAPONS := {
 	"fists": {
 		"name": "Poings", "kind": "melee", "price": 0,
-		"damage": 9, "range": 1.1, "arc": 55, "cooldown": 0.45, "knock": false, "combo": true,
+		"damage": 9, "range": 1.85, "arc": 55, "cooldown": 0.45, "knock": false, "combo": true,
 	},
 	"wrench": {
 		"name": "Clé à molette", "kind": "melee", "price": 30, "short": "Clé",
-		"damage": 18, "range": 1.4, "arc": 55, "cooldown": 0.6, "knock": false, "combo": true,
+		"damage": 18, "range": 1.9, "arc": 55, "cooldown": 0.6, "knock": false, "combo": true,
 		"about": "Lourde et pas chère. Trois coups de suite, il tombe.",
 	},
 	"bat": {
 		"name": "Batte", "kind": "melee", "price": 40,
-		"damage": 26, "range": 1.7, "arc": 60, "cooldown": 0.8, "knock": true,
+		"damage": 26, "range": 2.0, "arc": 60, "cooldown": 0.8, "knock": true,
 		"about": "Lente, mais elle fait tomber.",
 	},
 	"knife": {
 		"name": "Couteau", "kind": "melee", "price": 60,
-		"damage": 30, "range": 1.25, "arc": 45, "cooldown": 0.5, "knock": false,
+		"damage": 30, "range": 1.85, "arc": 45, "cooldown": 0.5, "knock": false,
 		"about": "Rapide, à bout portant.",
 	},
 	"taser": {

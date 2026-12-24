@@ -60,6 +60,9 @@ const VILLA := {
 	# Il se lève (s), cherche (s), téléphone (s) ; portée de sa vue (m).
 	"up": 2.4, "search": 9.0, "call": 4.5, "sight": 10.0,
 	"thirst": [35.0, 70.0], "safe": [1300, 2300], "dial": 2, "near_dial": 5.0,
+	# La peur, quand on tombe nez à nez avec un intrus : sursaut (s), cri (s, au plus court et au plus long), fuite (m/s) ;
+	# à moins de « near » m il recule, les mains devant lui, à « back » m/s. « leap » : réveillé par un cri, il est debout en… s.
+	"jolt": 0.42, "scream": [0.8, 1.5], "flee": 5.2, "near": 3.2, "back": 1.35, "leap": 1.1,
 }
 const VILLA_SAY := {
 	"stir": ["Mmh… c'est toi, chéri ?", "Hein… le chat…", "Mmmh…"],
@@ -71,4 +74,7 @@ const VILLA_SAY := {
 	"brave": ["Tu vas voir, petit voyou !", "J'ai fait la guerre, moi !"],
 	"day": ["« On n'a besoin de rien, merci ! »", "« Monsieur se repose. »", "« C'est pour quoi ? … Non merci. »"],
 	"cower": ["Prenez tout, mais partez !", "Ne nous faites pas de mal !"],
+	"scream": ["AAAH !", "AU SECOURS !", "Qui êtes-vous ?!", "Il y a quelqu'un dans la maison !"],
+	"ward": ["N'approchez pas !", "Prenez ce que vous voulez !", "Je vous en prie…", "Pitié !"],
+	"flee": ["À l'aide !", "Le téléphone, vite !", "Ne me touchez pas !"],
 }

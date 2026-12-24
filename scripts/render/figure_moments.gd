@@ -8,6 +8,16 @@ extends RefCounted
 ## Le plateau du serveur, dans le repère du corps : on le pose là, bien à plat (Gala).
 const TRAY := Vector3(0.36, 0.6, 0.3)
 
+## Les deux mains sur la tête : bras courts et grosse tête, elles se posent sur les côtés.
+static func _on_the_head(f: FigureTasks, k: float, shake: float) -> void:
+	var a := f.m.gestures()
+	for side: float in [1.0, -1.0]:
+		var arm := f.m.arm_r if side > 0.0 else f.m.arm_l
+		arm.scale = Vector3.ONE * lerpf(1.0, 1.3, k)
+		a.reach(side > 0.0, Vector3(0.14, 1.0 + 0.008 * shake, side * 0.4), k, Vector3(0.6, -0.4, side))
+	a._punched = true
+
+
 ## Gestes d'une traite (durées : TASK dans data/gestures.gd). u : avancement de l'action.
 static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 	var m := f.m
@@ -313,12 +323,38 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			if m.life:
 				m.vital().feel("angry")
 		"cower":
-			# Recroquevillé, les mains devant le visage.
-			f._squat(0.3 * k)
+			# Accroupi, tout petit, les mains sur la tête ; il tremble et risque un œil de temps en temps.
+			var peep := smoothstep(0.75, 1.0, sin(time * 0.9 + f.phase))
+			var shake := sin(time * 27.0 + f.phase * 3.0)
+			f._squat(lerpf(0.72, 0.6, peep) * k)
+			m.body.rotation.y += 0.02 * shake * k
+			m.head.rotation.z += lerpf(-0.12, 0.16, peep) * k
+			m.head.rotation.x += 0.02 * shake * k
+			_on_the_head(f, k, shake)
+		"duck":
+			# À terre : à genoux, plié sur lui-même, la tête dans les bras.
+			var shake := sin(time * 30.0 + f.phase * 3.0)
+			f._squat(1.0 * k)
+			m.body.rotation.z -= 0.34 * k
+			m.body.rotation.y += 0.018 * shake * k
+			m.head.rotation.z -= 0.2 * k
+			_on_the_head(f, k, shake)
+		"scream":
+			# Figé, les mains aux joues, il crie en reculant le buste.
+			var shake := sin(time * 34.0)
+			m.body.rotation.z += 0.16 * k
+			m.body.position.y += 0.02 * k
+			m.head.rotation.z += (0.16 + 0.03 * shake) * k
 			for side: float in [1.0, -1.0]:
-				a.reach(side > 0.0, Vector3(0.3, 0.88 + sin(time * 22.0) * 0.01, side * 0.14), k, Vector3(-0.2, -0.7, side))
-			m.body.rotation.z += 0.08 * k
-			m.body.rotation.y += 0.02 * sin(time * 26.0) * k
+				a.reach(side > 0.0, Vector3(0.2, 0.9 + 0.008 * shake, side * 0.33), k, Vector3(0.1, -0.9, side))
+		"ward":
+			# Il recule, les deux mains devant lui : « non, non ».
+			var no := sin(time * 11.0 + f.phase)
+			m.body.rotation.z += 0.2 * k
+			m.head.rotation.z -= 0.06 * k
+			m.head.rotation.y += 0.12 * sin(time * 8.0) * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.42 + 0.03 * no * side, 0.76 + 0.02 * no, side * 0.2), k, Vector3(-0.3, -0.8, side))
 		"crank":
 			# Une manivelle à deux mains : tout le buste suit le tour.
 			var ang := f.turn * TAU

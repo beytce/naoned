@@ -72,7 +72,7 @@ func to(where: Callable, near := 1.4, limit := 200, run := false) -> void:
 			path.pop_front()
 		var d: Vector2 = ((q if path.is_empty() else path[0]) - p.pos2).normalized()
 		push(d.x, d.y)
-		if run and i % 40 == 2:
+		if run and i % 10 == 2 and p.vel2.length() < Player.WALK * 1.15:
 			await press("sprint")
 		await shoot(1)
 	push(0, 0)
@@ -153,7 +153,7 @@ func _g_racket(s: StreetScene) -> void:
 				near = n_
 		if near == null:
 			break
-		await to(func() -> Vector2: return near.pos2 if is_instance_valid(near) else p.pos2, 1.1, 30)
+		await to(func() -> Vector2: return near.pos2 if is_instance_valid(near) else p.pos2, 1.8, 30)
 		p.facing = (near.pos2 - p.pos2).angle()
 		await press("attack")
 		await shoot(9)

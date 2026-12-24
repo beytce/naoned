@@ -26,6 +26,8 @@ var _queue: Array = []
 var work := ""
 var work_at := Vector3.INF
 var turn := 0.0
+## Chacun tremble à son rythme.
+var phase := randf() * TAU
 var _work_k := 0.0
 var _work_was := ""
 

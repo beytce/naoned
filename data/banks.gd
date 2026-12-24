@@ -85,7 +85,7 @@ const SHELLS := {
 ## Les salles, porte en bas, en mètres : u vers l'est, v vers le sud. Meubles : [sorte, u0, v0, u1, v1, {réglages}].
 ##   way : chemins de service {hatch : le bas de l'échelle des égouts} ; lockers : où prendre une tenue d'employé ;
 ##   monitors : les écrans du poste de sécurité ; computer : l'ordinateur du directeur ; vault : la salle du coffre.
-##   staff : employés de jour {at, face, act, path : [[u, v, secondes, cap]…], badge}.
+##   staff : employés de jour {at, face, act, path : [[u, v, secondes, cap]…], badge} ; public : les clients du hall, pareil.
 const HALLS := {
 	"agency": {
 		"w": 30.0, "h": 22.0, "door_at": 0.5, "door_width": 2.0, "height": 4.4,
@@ -127,6 +127,8 @@ const HALLS := {
 			{"at": [25.3, 12.6], "face": 180, "act": "", "badge": true, "path": [[25.3, 12.6, 9.0, 180], [26.3, 14.6, 1.0, 90], [24.6, 18.4, 7.0, 0],
 				[26.3, 14.6, 0.5, 270], [23.2, 10.4, 0.0, 270], [15.0, 10.2, 8.0, 90], [23.2, 10.4, 0.0, 90]]},
 		],
+		"public": [{"at": [1.95, 14.8], "face": 180, "act": "type"}, {"at": [18.2, 16.7], "face": 270, "act": ""}, {"at": [27.3, 20.2], "face": 250, "act": "phone"},
+			{"at": [12.4, 18.8], "face": 0, "act": "", "path": [[12.4, 18.8, 6.0, 300], [19.8, 18.6, 7.0, 230]]}],
 		"boss": [[3.3, 10.55, 26.0, 90], [25.0, 11.9, 14.0, 180]],
 		"loot": [["cash", 11.8, 1.8], ["cash", 13.9, 1.8], ["cash", 16.1, 1.8], ["gold", 18.2, 1.8]],
 		"till": [250, 500],
@@ -180,6 +182,9 @@ const HALLS := {
 			{"at": [40.6, 13.2], "face": 0, "act": "", "badge": true, "path": [[40.6, 13.2, 9.0, 0], [30.0, 12.0, 0.0, 180], [39.2, 21.3, 1.0, 90],
 				[37.4, 25.6, 8.0, 180], [39.2, 21.3, 0.5, 270], [29.4, 17.0, 7.0, 180], [30.0, 12.0, 0.0, 270]]},
 		],
+		"public": [{"at": [1.95, 28.2], "face": 180, "act": "type"}, {"at": [42.05, 28.2], "face": 0, "act": "type"}, {"at": [17.4, 23.6], "face": 270, "act": ""},
+			{"at": [26.8, 23.6], "face": 270, "act": ""}, {"at": [5.2, 24.6], "face": 60, "act": "phone"},
+			{"at": [11.0, 26.0], "face": 0, "act": "", "path": [[11.0, 26.0, 6.0, 300], [33.2, 26.6, 8.0, 230]]}],
 		"boss": [[4.8, 9.95, 26.0, 90], [40.8, 12.0, 14.0, 90]],
 		"loot": [["cash", 17.4, 1.9], ["cash", 19.4, 1.9], ["cash", 21.4, 1.9], ["cash", 23.4, 1.9], ["cash", 25.4, 1.9], ["cash", 27.0, 1.9],
 			["gold", 18.4, 4.2], ["gold", 22.0, 4.2], ["gold", 25.6, 4.2]],
@@ -303,19 +308,20 @@ static func hall(s: Dictionary, at: Vector2) -> Dictionary:
 	furniture.append({"kind": "exit", "x": at.x + w * float(plan.door_at) - dw / 2.0, "y": at.y + float(plan.h) - 0.3, "w": dw, "h": 0.3})
 	var vault: Array = plan.vault
 	var staff := []
-	for one: Dictionary in plan.staff:
+	var public := []
+	for one: Dictionary in plan.staff + plan.public:
 		var o := one.duplicate(true)
 		o.at = local.call(one.at)
 		o.face = cap.call(float(one.face))
 		if one.has("path"):
 			o.path = (one.path as Array).map(func(q): return local.call([q[0], q[1]]) + [q[2], cap.call(float(q[3]))])
-		staff.append(o)
+		(staff if one in plan.staff else public).append(o)
 	var heist := {
 		"kind": "bank", "size": "central" if big else "agency", "crime": "bank_heist_big" if big else "bank_heist", "mirror": flip,
 		"director": local.call(plan.director), "director_facing": 90.0,
 		"vault_room": [w - float(vault[2]), vault[1], w - float(vault[0]), vault[3]] if turned else vault,
 		"lockers": local.call(plan.lockers), "monitors": local.call(plan.monitors), "computer": local.call(plan.computer), "hatch": local.call(plan.hatch), "panel": local.call(plan.panel),
-		"staff": staff, "boss": (plan.boss as Array).map(func(q): return local.call([q[0], q[1]]) + [q[2], cap.call(float(q[3]))]),
+		"staff": staff, "public": public, "boss": (plan.boss as Array).map(func(q): return local.call([q[0], q[1]]) + [q[2], cap.call(float(q[3]))]),
 		"loot": plan.loot.map(func(l): return [l[0]] + local.call([l[1], l[2]])),
 		# Dehors, sur le trottoir (positions dans la ville).
 		"fuse_at": [float(s.x) + float(s.fuse[0]), float(s.y) + float(s.fuse[1])],

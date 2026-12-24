@@ -83,6 +83,11 @@ const BOB_UP := 0.014
 ## Un bagarreur lève les poings quand l'autre est à cette distance (m) ; à l'écran ils se tiennent au moins à SPACE l'un de
 ## l'autre (grosses têtes : sinon les poings n'auraient pas la place de partir).
 const NEAR := 4.5
-const SPACE := 2.05
+## LE CERCLE (MeleeRing, logique) — distances vraies autour du joueur (m) : d'où il frappe, où il recule après, où les
+## autres attendent ; front : combien au contact ; step_in : il s'avance quand son prochain coup est si proche (s) ;
+## reach : portée de son poing. Angles (rad) entre deux adversaires, écart toléré avec le côté, vitesses (rad/s).
+const RING := {"hit": 1.68, "wait": 2.1, "back": 3.5, "front": 2, "step_in": 0.42, "reach": 1.85,
+	"apart": 1.9, "apart_back": 0.8, "off_side": 0.45, "drift": 0.85, "spread": 1.6, "shuffle": 1.9, "run_from": 1.3}
+const SPACE := 1.85
 ## Un bras s'étire au plus d'autant : bras courts, grosse tête.
 const STRETCH := 1.55

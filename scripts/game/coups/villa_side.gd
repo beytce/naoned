@@ -352,6 +352,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 		n.model.hands().work = ""
 		n.timer = maxf(n.timer, 20.0)
 		q.lie = 0.0 if q.state != "sleep" else q.lie
+		n.remove_meta("mood")
 		if q.state != "out":
 			q.state = "out"
 			v.noise = minf(1.0, float(v.noise) + 0.3)
@@ -365,7 +366,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			n.provoked = false
 		if n.state != Npc.State.WORK:
 			n.state = Npc.State.WORK
-	if q.state not in ["sleep", "rise", "caught", "phone", "call", "cower", "fight", "bed"] and _sees(q, v):
+	if q.state not in ["sleep", "rise", "caught", "scream", "phone", "call", "hide", "cower", "fight", "bed"] and _sees(q, v):
 		_caught(v, q)
 	match String(q.state):
 		"sleep":
@@ -380,14 +381,31 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			if n.provoked:
 				_rouse(v, p.pos2)
 		"rise":
-			q.lie = clampf(3.0 - 3.0 * float(q.t) / float(D.up), 0.0, 3.0)
+			# Réveillé par un cri, il se dresse d'un coup ; sinon il se lève à moitié endormi.
+			var leap: bool = q.get("alert", false)
+			q.lie = clampf(3.0 - 3.0 * float(q.t) / float(D.leap if leap else D.up), 0.0, 3.0)
 			if q.t > 0.0:
-				n.model.hands().work = ""
+				n.model.hands().work = "scream" if leap and float(q.lie) < 2.0 and float(q.lie) > 0.4 else ""
+				if leap and not q.get("yelled", false):
+					q.yelled = true
+					_cry(n)
+					n.say(SAY.wake[rng.randi() % SAY.wake.size()], 2.0, true)
 			if q.lie <= 0.0:
 				n.pos2 = _edge(q.bed) + Vector2(0.15, 0.2)
 				n.glide.snap(n.pos2, 0.0)
+				n.model.hands().work = ""
 				if q.get("next", "") == "thirst" and v.ringing <= 0.0 and float(v.noise) < 1.0:
 					_go(q, "thirst")
+				elif leap:
+					# Il a compris : il voit l'intrus et hurle, ou il file se cacher.
+					n.facing = (p.pos2 - n.pos2).angle()
+					if _sees(q, v):
+						_caught(v, q)
+					elif q.brave:
+						q.goal = p.pos2
+						_go(q, "search")
+					else:
+						_run_off(v, q)
 				else:
 					_go(q, "call" if v.ringing > 0.0 or v.called and not q.brave else "search")
 				q.next = ""
@@ -414,6 +432,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			if _walk(n, _edge(q.bed), 2.6, delta):
 				_go(q, "bed")
 		"bed":
+			n.remove_meta("mood")
 			q.lie = clampf(3.0 * float(q.t) / float(D.up), 0.0, 3.0)
 			if q.lie >= 3.0:
 				n.pos2 = (q.bed as Rect2).get_center()
@@ -423,7 +442,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 		"caught":
 			_still(n, delta)
 			_face(n, p.pos2, delta)
-			if q.t > 0.9:
+			if q.t > float(D.jolt):
 				if q.brave and p.weapon in ["fists", "bat", "wrench", "knife"]:
 					n.say(SAY.brave[rng.randi() % SAY.brave.size()], 2.4, true)
 					n.set_meta("arm", "bat")
@@ -431,22 +450,40 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 					n.provoked = true
 					n.state = Npc.State.FIGHT
 					_go(q, "fight")
-				elif p.weapon != "fists" and n.pos2.distance_to(p.pos2) < 9.0:
-					_go(q, "cower")
-					n.say(SAY.cower[rng.randi() % SAY.cower.size()], 2.6, true)
 				else:
-					_go(q, "phone")
+					_go(q, "scream")
+					q.yell = rng.randf_range(D.scream[0], D.scream[1])
+					n.say(SAY.scream[rng.randi() % SAY.scream.size()], 2.0, true)
+		"scream":
+			# Figé, les mains sur les joues ; si l'intrus avance, il recule.
+			_face(n, p.pos2, delta)
+			if n.pos2.distance_to(p.pos2) < float(D.near):
+				_back_off(n, delta)
+			else:
+				_still(n, delta)
+				n.model.hands().work = "scream"
+			if q.t > float(q.yell):
+				_run_off(v, q)
 		"phone":
 			# Il court au téléphone.
-			if _walk(n, at(v, v.s.phone) + Vector2(0.7, 0.4) * float(v.people.find(q)), 5.6, delta) or q.t > 7.0:
+			n.model.hands().haste = 1.0
+			if _walk(n, at(v, v.s.phone) + Vector2(0.7, 0.4) * float(v.people.find(q)), float(D.flee), delta) or q.t > 7.0:
+				n.model.hands().haste = 0.0
 				_go(q, "call")
 				if v.called:
-					_go(q, "cower")
+					_run_off(v, q)
 				else:
 					n.say(SAY.call[rng.randi() % SAY.call.size()], 3.0, true)
+		"hide":
+			# Il se sauve au fond de la maison et n'en bouge plus.
+			n.model.hands().haste = 1.0
+			if _walk(n, q.goal, float(D.flee), delta) or q.t > 7.0:
+				n.model.hands().haste = 0.0
+				_go(q, "cower")
 		"call":
 			_still(n, delta)
-			if p.weapon != "fists" and n.pos2.distance_to(p.pos2) < 5.0 and g.world.clear_sight(n.pos2, p.pos2):
+			_face(n, p.pos2, delta)
+			if n.pos2.distance_to(p.pos2) < (5.0 if p.weapon != "fists" else 1.9) and g.world.clear_sight(n.pos2, p.pos2):
 				_go(q, "cower")
 				n.say(SAY.cower[rng.randi() % SAY.cower.size()], 2.6, true)
 			elif q.t > float(D.call):
@@ -455,8 +492,17 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 				_call_police(v)
 				_go(q, "cower")
 		"cower":
-			n.vel2 = Vector2.ZERO
-			n.model.hands().work = "cower"
+			# Tout petit dans son coin ; si l'intrus s'approche, il recule, les mains devant lui.
+			if n.pos2.distance_to(p.pos2) < float(D.near) and g.world.clear_sight(n.pos2, p.pos2):
+				_face(n, p.pos2, delta)
+				_back_off(n, delta)
+				q.beg = float(q.get("beg", 0.6)) - delta
+				if q.beg <= 0.0:
+					q.beg = rng.randf_range(2.6, 4.5)
+					n.say(SAY.ward[rng.randi() % SAY.ward.size()], 2.0, true)
+			else:
+				n.vel2 = Vector2.ZERO
+				n.model.hands().work = "cower"
 		"fight":
 			if n.state != Npc.State.FIGHT:
 				_go(q, "call")
@@ -470,18 +516,59 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 		n.set_meta("calling", true)
 
 
+## Le cri qui lui échappe.
+func _cry(n: Npc) -> void:
+	g.npcs.fright.cries.append([n.pos2, "cry_high" if n.look.get("fem", false) or n.look.has("lips") else "cry_low"])
+
+
+## Il recule à petits pas sans quitter l'intrus des yeux, jusqu'au mur.
+func _back_off(n: Npc, delta: float) -> void:
+	n.model.hands().work = "ward"
+	n.model.hands().haste = 0.0
+	n.model.shuffle = true
+	var away := (n.pos2 - p.pos2).normalized()
+	n.vel2 = n.vel2.lerp(away * float(D.back), 1.0 - exp(-8.0 * delta))
+	n.step_move(delta)
+
+
+## Où court-il ? Au téléphone si l'intrus n'est pas sur le chemin et que personne n'a encore appelé ; sinon se cacher.
+func _run_off(v: Dictionary, q: Dictionary) -> void:
+	var n: Npc = q.n
+	n.model.hands().work = ""
+	n.set_meta("mood", "fear")
+	var phone := at(v, v.s.phone)
+	var line: PackedVector2Array = g.world.halls.path(n.pos2, phone)
+	var free := not line.is_empty() and phone.distance_to(p.pos2) > 3.0 and p.weapon == "fists"
+	for w in line:
+		if w.distance_to(p.pos2) < 1.8:
+			free = false
+	var busy: bool = v.people.any(func(o: Dictionary) -> bool: return not is_same(o, q) and o.state in ["phone", "call"])
+	if free and not v.called and not busy:
+		_go(q, "phone")
+	else:
+		q.goal = g.world.halls.shelter(n.pos2, p.pos2)
+		_go(q, "hide")
+	if rng.randf() < 0.6:
+		n.say(SAY.flee[rng.randi() % SAY.flee.size()], 1.8, true)
+
+
 func _caught(v: Dictionary, q: Dictionary) -> void:
 	var n: Npc = q.n
 	n.say(SAY.see[rng.randi() % SAY.see.size()], 2.4, true)
-	n.model.vital().feel("fear")
+	n.set_meta("mood", "angry" if q.brave else "fear")
+	g.npcs.fright.spot(n)
+	_cry(n)
 	n.model.hands().work = ""
 	n.model.hands().begin("startle")
 	g.sound.play("wake_up", -4.0)
 	_go(q, "caught")
 	for o: Dictionary in v.people:
 		if not is_same(o, q) and o.state == "sleep":
+			# Son cri réveille toute la maison.
 			o.goal = p.pos2
+			o.alert = true
 			_go(o, "rise")
+			o.t = -0.35
 
 
 ## Voit-il le joueur ? Devant lui, sans mur entre eux ; de tout près, dans n'importe quel sens.

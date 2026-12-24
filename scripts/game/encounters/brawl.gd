@@ -6,6 +6,8 @@ var b: Npc
 var _word := 0.0
 var _turn := false
 var _punch := 0.0
+## Le coup parti : qui le prend, dans combien de temps.
+var _lands := {}
 
 
 func setup() -> bool:
@@ -26,7 +28,10 @@ func update(delta: float) -> void:
 				_one_down()
 				return
 			for e: Array in [[a, b], [b, a]]:
-				still(e[0], delta)
+				if phase == "words":
+					still(e[0], delta)
+				else:
+					_spar(e[0], e[1], delta)
 				face(e[0], e[1].pos2, delta)
 				e[0].model.hands().work = "argue" if phase == "words" else ""
 			_word -= delta
@@ -39,17 +44,23 @@ func update(delta: float) -> void:
 				g.npcs._gather_round(at, 11.0)
 			if phase == "blows":
 				_punch -= delta
-				if _punch < 0.0:
-					_punch = 0.95
-					_turn = not _turn
+				if _punch < 0.0 and pt < 10.4:
+					_punch = rng.randf_range(0.75, 1.25)
+					_turn = not _turn if rng.randf() < 0.75 else _turn
 					var h := a if _turn else b
 					var v := b if _turn else a
-					h.model.hands().begin("shove")
-					v.stagger = 0.5
-					v.vel2 = (v.pos2 - h.pos2).normalized() * 1.6
-					g.sound.play("punch", -14.0 - at.distance_to(p.pos2) * 0.4, 0.1)
+					h.model.gestures().strike("fists", false, h.pos2.distance_to(v.pos2))
+					_lands = {"by": h, "on": v, "t": FigureActs.lands_after("fists")}
+				if not _lands.is_empty():
+					_lands.t = float(_lands.t) - delta
+					if _lands.t <= 0.0:
+						_struck(_lands.by, _lands.on)
+						_lands = {}
 				if pt > 11.0:
 					# L'un des deux va au tapis.
+					a.model.gestures().strike("fists", true, a.pos2.distance_to(b.pos2))
+					b.struck = "upper"
+					g.sound.play("punch", -9.0 - at.distance_to(p.pos2) * 0.4)
 					g.npcs.hurt(b, 20.0, a.pos2, true, 0.0, false)
 					g.npcs.knock_flight(b, (b.pos2 - a.pos2).normalized() * 3.0, 1.0)
 					say(a, "Voilà. La place est à moi.", 3.0)
@@ -64,6 +75,27 @@ func update(delta: float) -> void:
 				say(b, line("brawl", "calm"), 3.0)
 				reward(a, DATA.PAY.brawl, line("brawl", "thanks"))
 				finish(true)
+
+
+## En garde, à distance de bras : chacun son côté, à petits pas.
+func _spar(n: Npc, other: Npc, delta: float) -> void:
+	var way := (n.pos2 - other.pos2).normalized()
+	var mid := (n.pos2 + other.pos2) * 0.5
+	var to := mid.lerp(at, 0.5) + way.rotated(delta * 0.5) * MeleeRing.RING.hit * 0.52
+	n.model.shuffle = true
+	n.vel2 = n.vel2.lerp(((to - n.pos2) * 6.0).limit_length(1.9), 1.0 - exp(-12.0 * delta))
+	n.step_move(delta)
+	n.model.gestures().fists().ready = 0.4
+
+
+func _struck(h: Npc, v: Npc) -> void:
+	if not calm(h) or not calm(v):
+		return
+	var move: Dictionary = FigureBrawl.DATA.MOVES.get(h.model.gestures().fists().move, {})
+	v.model.vital().hit(v.pos2 - h.pos2, 0.5, move.get("where", ""), move.get("side", 0.0))
+	v.vel2 += (v.pos2 - h.pos2).normalized() * 2.2
+	g.sound.play("punch", -12.0 - at.distance_to(p.pos2) * 0.4, 0.12)
+	g.effects.star(v.pos2, g._ground_at(v.pos2))
 
 
 ## Le joueur (ou un autre) a tranché à sa façon.

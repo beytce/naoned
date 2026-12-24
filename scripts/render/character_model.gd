@@ -1094,6 +1094,8 @@ static func _bend(to: Vector2, l1: float, l2: float, limb: Node3D = null) -> Vec
 ## Les passants s'en passent : on ne le voit pas de loin, et ils sont nombreux.
 var supple := false
 var _pace := 0.0
+## Il se déplace à petits pas sans se tourner (bagarre).
+var shuffle := false
 var _slow_pace := 0.0
 var _yaw_was := 0.0
 var _spin := 0.0
@@ -1264,6 +1266,9 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	_time += delta
 	if unseen:
 		return
+	if shuffle:
+		# De côté ou à reculons, en garde : des petits pas (FigureFeet), pas la marche.
+		speed = 0.0
 	if supple and delta > 0.0:
 		_pace = lerpf(_pace, speed, 1.0 - exp(-30.0 * delta))
 		speed = _pace
@@ -1489,6 +1494,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if alive:
 		if feet == null:
 			feet = FigureFeet.new(self)
+		feet.quick = feet.quick or shuffle
 		feet.hold(delta, speed, driving or riding or scooting or not astride.is_empty() or sit > 0.01 or airborne or _air_k > 0.0 or lift > 0.03 or roll > 0.0 \
 			or swim > 0.01 or life != null and life.lying > 0.0 or fall > 0.1 or absf(flip) > 0.01 or absf(pivot.rotation.z) > 0.6)
 	if acts:

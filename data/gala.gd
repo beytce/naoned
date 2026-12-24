@@ -48,6 +48,8 @@ const SAY := {
 	"spill": ["Oh !", "Mes chaussures !", "Bravo…"],
 	"shoo": ["Hé, le serveur ! Le salon, c'est par là.", "Ici, c'est privé. Retourne à ton plateau."],
 	"last": "Encore un pas dans ce couloir et je te sors.",
+	"red": ["Hé ! Écarte-toi de cette porte !", "Il force la serrure ! Alerte !"],
+	"staff": ["Mais… qu'est-ce que vous faites ?! Gardes !", "Il crochète la cave ! À l'aide !"],
 	"halt": ["Halte ! Qu'est-ce que tu fais là ?", "Au voleur ! Fermez les portes !"],
 	"cloche": "Une minute. Qu'est-ce qu'il y a, sous cette cloche ?",
 	"panic": ["Au voleur !", "Appelez la police !", "Mon manteau !", "Pas la prune !", "Au secours !"],

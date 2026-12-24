@@ -19,6 +19,7 @@ extends RefCounted
 
 const RULES := preload("res://data/rules.gd")
 const BANKS := preload("res://data/banks.gd")
+const FRIGHT := preload("res://data/fright.gd")
 const DATA := preload("res://data/heists.gd")
 const LINES := {
 	"alert": ["Plus un geste !", "Lâche ton arme !", "Braquage ! Alerte !", "Halte ! Les mains en l'air !"],
@@ -409,7 +410,30 @@ func _alarm(site: Dictionary, player: Player, events: Array, text := "") -> void
 			g.state = Npc.State.CHASE
 			g.provoked = true
 			g.set_meta("last_seen", _time)
+			# On leur crie où il est : ils y courent, même s'ils ne l'ont pas vu eux-mêmes.
+			if world.halls.together(g.pos2, player.pos2):
+				g.set_meta("last_at", player.pos2)
+			jolt(g, "alarm", player.pos2)
+	spy.panic(site, "alarm", player.pos2)
 	version += 1
+
+
+## Il sursaute, crie, puis y va (_fight). why : « blast » (il se couvre d'abord) ou « alarm » (il vient de nous voir).
+func jolt(g: Variant, why: String, at: Vector2) -> void:
+	if not Fright.able(g) or g.has_meta("jolt"):
+		return
+	var n: Npc = g
+	n.set_meta("jolt", FRIGHT.GUARD[why])
+	n.set_meta("jolt_why", why)
+	n.vel2 = Vector2.ZERO
+	n.facing = (at - n.pos2).angle() if at.distance_to(n.pos2) > 0.3 else n.facing
+	n.model.hands().work = "duck" if why == "blast" else ""
+	if why == "alarm":
+		n.model.hands().begin("startle")
+		if world.halls.together(n.pos2, at) and world.clear_sight(n.pos2, at):
+			npcs.fright.spot(n)
+			if n.bubble_text == "":
+				n.say(n.pick_line(FRIGHT.LINES.guard_alarm), 2.0, true)
 
 
 ## Le braquage du guichet a déclenché l'alarme silencieuse (Robbery) : les gardes s'en mêlent.
@@ -527,7 +551,7 @@ func _spotted(site: Dictionary, by: String, near: float, time: float, delta: flo
 	if site.heat >= 1.0:
 		if spy.ask_out(site, by, player, events):
 			return
-		_alarm(site, player, events, {"cam": "Une caméra t'a filmé : l'alarme sonne !", "desk": "Le directeur a appuyé sur l'alarme !", "keeper": "On t'a vu faire : l'alarme sonne !", "staff": "Un employé t'a vu : il donne l'alarme !", "vault": "On a vu le coffre ouvert : l'alarme sonne !"}.get(by, "Le vigile t'a vu : il donne l'alarme !"))
+		_alarm(site, player, events, {"cam": "Une caméra t'a filmé : l'alarme sonne !", "desk": "Le directeur a appuyé sur l'alarme !", "keeper": "On t'a vu faire : l'alarme sonne !", "staff": "Un employé t'a vu : il donne l'alarme !", "public": "Un client t'a vu forcer la porte : il crie !", "vault": "On a vu le coffre ouvert : l'alarme sonne !"}.get(by, "Le vigile t'a vu : il donne l'alarme !"))
 
 
 ## De jour, celui qui tient le comptoir voit qu'on trafique ses serrures ou ses vitrines.
@@ -535,8 +559,19 @@ func _witness(site: Dictionary, delta: float, player: Player, here: bool, events
 	if not here or not site.open or site.alarm or work.is_empty() or work.what == "code" or work.get("calm", false):
 		return
 	var k := npcs.keeper_of(site.it)
-	if k and k.alive and k.visible and not k.has_meta("hands_up") and _sees(k, player.pos2, 9.0):
+	# (Au guichet d'une grande banque, il regarde le hall : il n'a pas d'yeux dans le dos.)
+	if k and k.alive and k.visible and not k.has_meta("hands_up") and _sees(k, player.pos2, 9.0, 1.5 if Infiltration.grand(site) else PI):
 		_spotted(site, "keeper", 0.0, 1.1, delta, player, events)
+		return
+	# Un client ou un employé tourné vers la porte qu'il force : il n'en croit pas ses yeux, puis il crie.
+	for n in site.staff + site.public:
+		if Fright.able(n) and not n.has_meta("cowed") and not (n.has_meta("visitor") and n.get_meta("visitor").act == "phone") and _sees(n, player.pos2, 7.0, 1.1):
+			n.vel2 = Vector2.ZERO
+			n.facing = rotate_toward(n.facing, (player.pos2 - n.pos2).angle(), 4.0 * delta)
+			_spotted(site, "public" if n.has_meta("visitor") else "staff", 0.0, 2.2, delta, player, events)
+			if site.alarm:
+				npcs.fright.spot(n)
+			return
 
 
 ## Derrière la porte de service ou dans le coffre : personne n'a rien à y faire, même de jour.
@@ -689,7 +724,8 @@ func _guards(site: Dictionary, delta: float, player: Player, here: bool, events:
 			g.state = Npc.State.CHASE if site.alarm or g.provoked else Npc.State.WALK
 		g.punch_cooldown = maxf(0.0, g.punch_cooldown - delta)
 		if g.state == Npc.State.CHASE:
-			g.model.hands().work = ""
+			if not g.has_meta("jolt"):
+				g.model.hands().work = ""
 			_fight(site, g, delta, player, events)
 		elif g.has_meta("watcher"):
 			spy.watcher(site, g, delta, player, here, events)
@@ -727,8 +763,16 @@ func _sees(g: Npc, target: Vector2, reach: float, half_angle := PI) -> bool:
 ## Garde de jour à son poste : il remarque une arme sortie ou un masque dans la banque.
 func _watch(site: Dictionary, g: Npc, delta: float, player: Player, here: bool, events: Array) -> void:
 	var post: Vector2 = g.get_meta("post")
+	if site.alarm and here and player.alive and player.vehicle == null and _sees(g, player.pos2, RULES.MASK_NOTICE, 1.4):
+		# Revenu à son poste, il le revoit : c'est reparti.
+		g.state = Npc.State.CHASE
+		g.provoked = true
+		g.set_meta("last_seen", _time)
+		g.set_meta("last_at", player.pos2)
+		jolt(g, "alarm", player.pos2)
+		return
 	if g.pos2.distance_to(post) > 0.4:
-		_walk(g, post, 1.6, delta)
+		_walk(g, _via(g, post), 1.6, delta)
 	else:
 		g.vel2 = Vector2.ZERO
 		g.facing = rotate_toward(g.facing, float(g.get_meta("post_facing")), 3.0 * delta)
@@ -807,12 +851,30 @@ func _patrol(site: Dictionary, g: Npc, delta: float, player: Player, events: Arr
 func _fight(site: Dictionary, g: Npc, delta: float, player: Player, events: Array) -> void:
 	var car := player.vehicle
 	var target := car.pos2 if car else player.pos2
+	if g.has_meta("jolt"):
+		g.set_meta("jolt", float(g.get_meta("jolt")) - delta)
+		g.set_meta("last_seen", _time)
+		g.vel2 = Vector2.ZERO
+		if g.get_meta("jolt") > 0.0:
+			return
+		g.model.hands().work = ""
+		if g.get_meta("jolt_why") == "blast":
+			g.say(g.pick_line(FRIGHT.LINES.guard_blast), 2.2, true)
+			# Il court vers la fumée.
+			if site.noise.has("pos"):
+				g.set_meta("last_at", site.noise.pos)
+		g.remove_meta("jolt")
 	var d := g.pos2.distance_to(target)
 	var sees := player.alive and d < 30.0 and world.halls.together(g.pos2, target) and world.clear_sight(g.pos2, target)
 	if sees:
 		g.set_meta("last_seen", _time)
 	var post: Vector2 = g.get_meta("post")
-	if _time - float(g.get_meta("last_seen", _time)) > 12.0 or not player.alive:
+	var inside := world.halls.at(g.pos2) >= 0 and world.halls.together(g.pos2, target)
+	if inside and site.alarm and not sees and _time > float(g.get_meta("hunt", 0.0)):
+		# « Il est par là ! » : la fouille se resserre.
+		g.set_meta("hunt", _time + FRIGHT.HUNT)
+		g.set_meta("last_at", target + Vector2.from_angle(rng.randf() * TAU) * FRIGHT.HUNT_NEAR)
+	if _time - float(g.get_meta("last_seen", _time)) > (FRIGHT.CALM if inside else 12.0) or not player.alive:
 		g.state = Npc.State.WALK
 		g.provoked = false
 		g.say(g.pick_line(LINES.calm), 2.0)
@@ -842,7 +904,7 @@ func _fight(site: Dictionary, g: Npc, delta: float, player: Player, events: Arra
 
 ## Coup par derrière sur un garde qui ne se doute de rien : il est assommé, sans donner l'alerte.
 func takedown(n: Npc, from: Vector2) -> bool:
-	if not n.has_meta("heist_guard") or n.state != Npc.State.WALK:
+	if not n.has_meta("heist_guard") or n.state != Npc.State.WALK or n.has_meta("visitor"):
 		return false
 	if absf(angle_difference(n.facing, (from - n.pos2).angle())) < 1.9:
 		return false
@@ -923,7 +985,8 @@ func _director(site: Dictionary, delta: float, player: Player, here: bool, event
 	var dir: Npc = site.director
 	if dir == null or not is_instance_valid(dir):
 		return
-	npcs.set_present(dir, site.open)
+	if not dir.has_meta("fright"):
+		npcs.set_present(dir, site.open)
 	if site.director_t < 0.0:
 		# On entre dans son bureau sans y être invité : il hésite, puis appuie sur l'alarme.
 		if here and site.open and player.alive and off_limits(site, player.pos2) and dir.visible and not dir.has_meta("hands_up") and _sees(dir, player.pos2, 7.0, 1.2) \

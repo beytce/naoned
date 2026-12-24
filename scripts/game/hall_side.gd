@@ -209,7 +209,26 @@ func settle(h: Dictionary, inward: bool) -> void:
 
 
 ## À chaque tour, après la marche.
+## La cloche d'alarme d'une banque ou d'une bijouterie : elle sonne RING secondes.
+const RING := 16.0
+var _ring := 0.0
+var _bell := 0.0
+var _ring_at := Vector2.ZERO
+
+
+func ring(at: Vector2) -> void:
+	_ring = RING
+	_bell = 0.0
+	_ring_at = at
+
+
 func physics(delta: float) -> void:
+	if _ring > 0.0:
+		_ring -= delta
+		_bell -= delta
+		if _bell <= 0.0:
+			_bell = 1.9
+			g.city_audio.play_at("alarm_bell", _ring_at, -7.0 if _ring > RING * 0.5 else -12.0, g.player.pos2, 60.0)
 	_officers(delta)
 	if g._tick % 10 == 0 and inside():
 		_lamps(false)
@@ -283,6 +302,8 @@ func event(e: Dictionary) -> bool:
 			g.sound.play("boom", 0.0)
 			g._impact(0.09, 1.0)
 			Controls.rumble(0.9, 1.0, 0.5)
+			if e.get("open", false):
+				g.city_audio.play_at("crowd_cry", e.pos, -3.0, g.player.pos2, 50.0)
 			for k in 5:
 				g.effects.smoke_puff((e.pos as Vector2) + Vector2(randf_range(-1.6, 1.6), randf_range(-0.6, 1.8)), y)
 		_:
@@ -332,6 +353,7 @@ func forget() -> void:
 
 
 func reset() -> void:
+	_ring = 0.0
 	phase = ""
 	trip = {}
 	_sink = 0.0
