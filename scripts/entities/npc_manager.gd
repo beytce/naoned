@@ -869,7 +869,7 @@ func _node_near(p: Vector2, min_d: float, max_d: float) -> Dictionary:
 			for id: String in world._node_cells.get(Vector2i(x, y), []):
 				var node: Dictionary = world.nodes[id]
 				var d: float = node.pos.distance_to(p)
-				if d >= min_d and d <= max_d and not node.links.is_empty() and not (min_d >= SPAWN_AWAY and ViewFrame.shows(node.pos)):
+				if d >= min_d and d <= max_d and not node.links.is_empty() and not barred.has(node.id) and not (min_d >= SPAWN_AWAY and ViewFrame.shows(node.pos)):
 					found.append(node)
 	return {} if found.is_empty() else found[randi() % found.size()]
 

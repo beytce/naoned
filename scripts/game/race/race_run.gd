@@ -200,6 +200,9 @@ func _clear_folk() -> void:
 	for id: String in nodes:
 		var a: Vector2 = nodes[id].pos
 		var cell := Vector2i((a / 12.0).floor())
+		if on_track.call(a):
+			# (Un carrefour de chemins en pleine piste : personne n'y attend ni n'y arrive.)
+			g.npcs.barred[id] = true
 		if not [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN].any(func(o: Vector2i) -> bool: return near.has(cell + o)):
 			continue
 		for l: String in nodes[id].links:
@@ -211,15 +214,37 @@ func _clear_folk() -> void:
 					break
 	# (Écran noir : ceux qui étaient en train de traverser sont déjà de l'autre côté.)
 	for n: Npc in g.npcs.npcs:
-		if n.state in [Npc.State.FIXED, Npc.State.KNOCKED, Npc.State.DEAD] or not g.npcs.barred.has(n.prev + "|" + n.target):
+		if n.state in [Npc.State.FIXED, Npc.State.KNOCKED, Npc.State.DEAD] or not nodes.has(n.target):
 			continue
-		if on_track.call(n.pos2):
-			n.pos2 = nodes[n.target].pos
+		if on_track.call(n.pos2) or g.npcs.barred.has(n.target):
+			var aside := _way_off(n.target)
+			if aside != "":
+				n.pos2 = nodes[aside].pos
+				n.prev = aside
+				n.target = g.npcs._way_from(nodes[aside])
+		elif not g.npcs.barred.has(n.prev + "|" + n.target):
+			continue
 		elif n.pos2.distance_to(nodes[n.prev].pos) < n.pos2.distance_to(nodes[n.target].pos):
 			# (Pas encore engagé : il renonce.)
 			var back := n.prev
 			n.prev = n.target
 			n.target = back
+
+
+## Le point de chemin le plus proche hors de la piste, en suivant les chemins ("" : aucun à trente pas).
+func _way_off(from: String) -> String:
+	var nodes: Dictionary = g.world.nodes
+	var todo: Array[String] = [from]
+	var seen := {from: true}
+	while not todo.is_empty() and seen.size() < 60:
+		var id: String = todo.pop_front()
+		if not g.npcs.barred.has(id):
+			return id
+		for l: String in nodes[id].links:
+			if not seen.has(l):
+				seen[l] = true
+				todo.append(l)
+	return ""
 
 
 func _on_path(q: Vector2, r: float) -> bool:

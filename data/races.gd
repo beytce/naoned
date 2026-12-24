@@ -93,7 +93,7 @@ const OFF := 7.0
 const OFF_WAIT := 1.6
 
 ## Où l'on s'inscrit : à côté de la ligne de départ ; pour le rallye, chez Vasco.
-const DESK := {"vasco_desk": [359.0, -299.0]}
+const DESK := {"vasco_desk": [362.6, -298.6]}
 const STARTER := {"name": "Zaza", "say": ["Belle nuit pour rouler, non ?", "Les freins, c'est au bout de la rue. Façon de parler."]}
 const CHIEF := {"name": "Raoul Chrono", "say": ["Le chrono ne ment pas. Les pilotes, si.", "Un tour propre vaut mieux que trois tours dans l'herbe.", "La grande roue, là-haut ? Elle vient du tracteur de mon grand-père."]}
 const CLERK := {"name": "Commissaire Bidon", "say": ["Le casque est conseillé. Les freins aussi.", "Trois spéciales. Une seule carte. Ne la perdez pas."]}
