@@ -33,6 +33,8 @@ var won := false
 ## Vers où montrer le chemin (mini-carte et flèche) : INF, rien.
 var goal := Vector2.INF
 var _ways := {}
+## Qui contourne un véhicule, et par où (past_cars).
+var _turns := {}
 
 
 ## Installe la scène autour de at ; faux : impossible ici.
@@ -199,8 +201,18 @@ func travel(n: Npc, to: Vector2, speed: float, delta: float, close := 1.2) -> bo
 		path.clear()
 	while not path.is_empty() and (n.pos2.distance_to(path[0]) < 1.0 or path.size() > 1 and g.world.clear_path(n.pos2, path[1], 0.4) and n.pos2.distance_to(path[1]) < 8.0):
 		path.pop_front()
-	step(n, to if path.is_empty() else path[0], speed, delta, 0.3)
+	step(n, past_cars(n, to if path.is_empty() else path[0], delta), speed, delta, 0.3)
 	return false
+
+
+## Où poser le pied pour contourner les véhicules arrêtés (recalculé cinq fois par seconde).
+func past_cars(n: Npc, to: Vector2, delta: float) -> Vector2:
+	var w: Dictionary = _turns.get(n, {})
+	if w.is_empty() or w.t <= 0.0 or (w.to as Vector2).distance_to(to) > 1.0 or w.by != w.to and n.pos2.distance_to(w.by) < 0.35:
+		w = {"t": 0.2, "to": to, "by": Detour.next(g.world, g.vehicles, n.pos2, to)}
+		_turns[n] = w
+	w.t -= delta
+	return to if w.by == w.to else w.by
 
 
 ## Suivre quelqu'un à quelques pas, sans le coller.

@@ -315,7 +315,7 @@ func _owner(delta: float, truck: Vehicle) -> void:
 		return
 	var me := p.pos2
 	var gap := 1.7 if p.vehicle == null else 2.6
-	if absf(truck.speed) < 1.0 and client.pos2.distance_to(me) < gap + 0.8:
+	if absf(truck.speed) < 1.0 and client.pos2.distance_to(me) < gap + (0.8 if p.vehicle else 0.45):
 		still(client, delta)
 		face(client, me, delta)
 		if client.model.hands().quiet() and client.model.hands().work == "":

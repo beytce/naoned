@@ -896,6 +896,31 @@ func _test_police() -> void:
 			busted = e.kind == "busted"
 		stunned = stunned or player.stun_time > 0
 	check(stunned, "les agents utilisent le taser")
+
+	# En pleine campagne, retrouver son chemin ne doit pas coûter plus cher que tout le reste du jeu (le jeu tombait à
+	# quelques images par seconde pendant une poursuite dans les champs).
+	var net := police.roads
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 12
+	var same := true
+	for i in 60:
+		var q := Vector2(dice.randf_range(-600, 1000), dice.randf_range(-1290, 330))
+		var least := INF
+		for e: Array in net.edges:
+			least = minf(least, q.distance_to(Geometry2D.get_closest_point_to_segment(q, net.nodes[e[0]].pos, net.nodes[e[1]].pos)))
+		same = same and absf(least - float(net.project(q).d)) < 0.01
+	check(same, "la route la plus proche est bien la plus proche, même loin de tout")
+	var walker: Npc = police.officers()[0]
+	var spent := 0
+	for i in 40:
+		walker.pos2 = Vector2(dice.randf_range(-300, 900), dice.randf_range(-1200, -400))
+		walker.remove_meta("wp_t")
+		var t0 := Time.get_ticks_usec()
+		police._toward(walker, walker.pos2 + Vector2.from_angle(dice.randf() * TAU) * 300.0)
+		net.route(walker.pos2, walker.pos2 + Vector2(280, 60))
+		spent += Time.get_ticks_usec() - t0
+	check(spent < 400000, "une poursuite à travers champs reste légère (%.1f ms par recherche de chemin)" % (spent / 40000.0))
+	print("  chemin en campagne : %.2f ms" % (spent / 40000.0))
 	scene.queue_free()
 
 	# Sauvegarde : une voiture de police volée le reste.
@@ -5781,6 +5806,33 @@ func _test_strangers() -> void:
 			check(not c.intro.is_empty() and not c.outro.is_empty() and int(c.pay[0]) > 0, "%s, « %s » : il parle et il remercie" % [who.name, c.title])
 			for line: String in c.intro + c.outro + c.get("poor", []):
 				check(line.length() < 190, "%s : une réplique tient dans la boîte (%d)" % [who.name, line.length()])
+	# Un camion et une voiture attelés en travers : on les contourne, on ne court pas sur place contre la tôle.
+	var bed := Vector2(54.0, -57.0)
+	var truck := Vehicle.new({"id": "t1", "kind": "extra", "style": "depanneuse", "x": bed.x - 1.2, "y": bed.y - 2.5, "heading": -119, "color": "#ffffff"})
+	var towed := Vehicle.new({"id": "t2", "kind": "extra", "style": "citadine", "x": bed.x + 1.5, "y": bed.y + 2.5, "heading": -119, "color": "#ffffff"})
+	root.add_child(truck)
+	root.add_child(towed)
+	var pair: Array[Vehicle] = [truck, towed]
+	var foot := Vector2(53.05, -56.18)
+	var goal := Vector2(55.55, -57.38)
+	var clean := true
+	var steps := 0
+	while foot.distance_to(goal) > 0.3 and steps < 120:
+		foot += (Detour.next(w, pair, foot, goal) - foot).limit_length(0.2)
+		clean = clean and not Detour._barred(pair, foot, foot)
+		steps += 1
+	check(foot.distance_to(goal) <= 0.3 and clean, "on contourne deux véhicules attelés sans les traverser (%d pas)" % steps)
+	check(Detour.next(w, pair, bed + Vector2(6, 0), bed + Vector2(6, 3)) == bed + Vector2(6, 3), "rien en travers : tout droit")
+	# Les secours pressés ne renversent personne : à côté de quelqu'un, ils ne forcent et ne reculent qu'au pas.
+	var pilot := RoutePilot.new()
+	pilot.set_path([truck.pos2, truck.pos2 + truck.forward * 30.0])
+	pilot.bold = true
+	pilot._back = 1.0
+	truck.speed = -3.5
+	var behind := [{"pos": truck.pos2 - truck.forward * 4.0, "r": 0.5, "vel": Vector2.ZERO, "soft": true}]
+	check(float(pilot.think(0.016, truck, behind).throttle) > 0.0 and float(pilot.think(0.016, truck, []).throttle) < 0.0, "les secours ne reculent pas sur quelqu'un")
+	truck.queue_free()
+	towed.queue_free()
 	# Rien au milieu d'une rue, d'un quartier à l'autre (une voiture lancée s'y écrasait).
 	var stuck := []
 	for i in w.net.streets.size():

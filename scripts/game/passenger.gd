@@ -18,6 +18,9 @@ var t := 0.0
 var seat := 1
 var _around: Array[Vector2] = []
 var _stuck := 0.0
+var _look := 0.0
+var _turn := Vector2.ZERO
+var _turned := Vector2.INF
 
 
 func _init(game: Node) -> void:
@@ -94,12 +97,19 @@ func step(delta: float) -> void:
 		"walk":
 			var goal: Vector2 = _around[0] if _around.size() > 1 else spot(car, seat)
 			var to := goal - npc.pos2
+			# Une autre voiture en travers (la dépanneuse attelée, un bouchon) : on la contourne aussi.
+			_look -= delta
+			if _look <= 0.0:
+				_look = 0.2
+				_turn = Detour.next(g.world, g.vehicles, npc.pos2, goal)
+				_turned = goal
+			var go_to := (_turn if _turned == goal else goal) - npc.pos2
 			if absf(car.speed) > 2.5:
 				# Il repart sans lui : il attend.
 				npc.vel2 = npc.vel2.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
 				_around = _way(npc.pos2)
 			else:
-				npc.vel2 = npc.vel2.lerp(to.normalized() * 3.4, 1.0 - exp(-8.0 * delta))
+				npc.vel2 = npc.vel2.lerp(go_to.normalized() * 3.4, 1.0 - exp(-8.0 * delta))
 			if npc.vel2.length() > 0.2:
 				npc.facing = rotate_toward(npc.facing, npc.vel2.angle(), 9.0 * delta)
 			var was := npc.pos2

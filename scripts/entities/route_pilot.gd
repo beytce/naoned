@@ -111,6 +111,10 @@ func advance(p: Vector2) -> void:
 			break
 
 
+## Au pas : en dessous de cette allure, on pousse les gens sans les renverser.
+const STROLL := 2.2
+
+
 ## others : ce qui peut gêner, [{pos, r, vel}] ; seulement ce qui est proche.
 func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	if path.size() < 4 or arrived:
@@ -128,9 +132,12 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	var block: Dictionary = {}
 	var fwd := v.forward
 	var half: float = float(v.spec.width) / 2.0
+	# Quelqu'un à pied tout contre : on ne force plus qu'au pas, personne n'est renversé par les secours.
+	var walker := false
 	for o: Dictionary in others:
 		var rel: Vector2 = o.pos - v.pos2
 		var ahead := rel.dot(fwd)
+		walker = walker or bool(o.get("soft", false)) and absf(ahead) < float(v.spec.length) / 2.0 + 3.5 and absf(rel.dot(Vector2(-fwd.y, fwd.x))) < half + 1.6
 		if ahead < 0.5 or ahead > 6.0 + s * 1.5:
 			continue
 		var lat := rel.dot(Vector2(-fwd.y, fwd.x))
@@ -154,12 +161,12 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	if _wide > 0.0:
 		_wide -= delta
 		_dodge = move_toward(_dodge, _free_side * 2.6, delta * 8.0)
-		brake = maxf(brake, 3.5)
+		brake = maxf(brake, STROLL if walker else 3.5)
 	elif s > 5.0:
 		_tries = 0
 	# Personne n'avance plus : le plus hardi force le passage.
 	if bold and _yield > 1.4:
-		brake = maxf(brake, 4.0)
+		brake = maxf(brake, STROLL if walker else 4.0)
 	_yield = _yield + delta if brake < 1.0 or (bold and _yield > 1.4 and s < 1.5) else maxf(0.0, _yield - delta)
 	var goal := _at(look) + right * (side + _dodge)
 	var turn := angle_difference(v.heading, (goal - v.pos2).angle())
@@ -179,7 +186,7 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	_stuck = _stuck + delta if s < 0.5 and want > 2.0 else maxf(0.0, _stuck - delta * 2.0)
 	if _back > 0.0:
 		_back -= delta
-		return {"throttle": -0.8, "steer": -signf(turn) if absf(turn) > 0.1 else 0.6, "handbrake": false}
+		return {"throttle": -0.8 if not walker or v.speed > -STROLL else 0.2, "steer": -signf(turn) if absf(turn) > 0.1 else 0.6, "handbrake": false}
 	if _stuck > 1.4:
 		_stuck = 0.0
 		_tries += 1

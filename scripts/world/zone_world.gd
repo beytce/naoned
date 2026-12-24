@@ -1064,14 +1064,18 @@ func landing(p: Vector2, dir := Vector2.ZERO, reach := 2.7) -> Vector2:
 
 ## Point de chemin le plus proche, de préférence atteignable en ligne droite.
 func nearest_node(p: Vector2, must_be_visible := false) -> Dictionary:
-	# D'abord les cases autour ; s'il n'y a rien, tous les points.
+	# D'abord les cases autour, puis de plus en plus loin (dans les champs) ; s'il n'y a rien, tous les points.
 	var near := []
 	var cx := floori(p.x / CELL)
 	var cy := floori(p.y / CELL)
-	for x in range(cx - 2, cx + 3):
-		for y in range(cy - 2, cy + 3):
-			for id: String in _node_cells.get(Vector2i(x, y), []):
-				near.append(nodes[id])
+	for r: int in [2, 5, 12, 28]:
+		near.clear()
+		for x in range(cx - r, cx + r + 1):
+			for y in range(cy - r, cy + r + 1):
+				for id: String in _node_cells.get(Vector2i(x, y), []):
+					near.append(nodes[id])
+		if near.size() >= 3:
+			break
 	var sorted: Array = near if near.size() >= 3 else nodes.values()
 	sorted.sort_custom(func(a, b): return a.pos.distance_squared_to(p) < b.pos.distance_squared_to(p))
 	if must_be_visible:

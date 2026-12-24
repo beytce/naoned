@@ -125,16 +125,58 @@ func _link(a: String, b: String) -> void:
 
 
 ## Point le plus proche sur le réseau : {point, a, b} (segment a-b).
+## On cherche par cases, de plus en plus loin : en pleine campagne, tout parcourir coûtait plus cher que le reste du jeu.
 func project(p: Vector2) -> Dictionary:
+	if _boxed != edges.size():
+		_box_edges()
 	var best := {"point": Vector2.ZERO, "a": "", "b": "", "d": INF}
-	for e in edges:
-		var pa: Vector2 = nodes[e[0]].pos
-		var pb: Vector2 = nodes[e[1]].pos
-		var q := Geometry2D.get_closest_point_to_segment(p, pa, pb)
-		var d := q.distance_to(p)
-		if d < best.d:
-			best = {"point": q, "a": e[0], "b": e[1], "d": d}
+	var c := Vector2i((p / BOX).floor())
+	var ring := 0
+	# (Une case de plus que la meilleure distance trouvée : rien de plus près ne peut rester.)
+	while ring <= RINGS and best.d > (ring - 1) * BOX:
+		for x in range(c.x - ring, c.x + ring + 1):
+			var edge := x == c.x - ring or x == c.x + ring
+			for y in range(c.y - ring, c.y + ring + 1, 1 if edge or ring == 0 else 2 * ring):
+				for i: int in _boxes.get(Vector2i(x, y), []):
+					_closer(p, edges[i], best)
+		ring += 1
+	# Rien dans les environs (au large) : tout le réseau.
+	if best.d > RINGS * BOX:
+		for e in edges:
+			_closer(p, e, best)
 	return best
+
+
+const BOX := 24.0
+const RINGS := 16
+var _boxes := {}
+var _boxed := -1
+
+
+func _box_edges() -> void:
+	_boxes.clear()
+	_boxed = edges.size()
+	for i in edges.size():
+		var pa: Vector2 = nodes[edges[i][0]].pos
+		var pb: Vector2 = nodes[edges[i][1]].pos
+		var lo := Vector2i((pa.min(pb) / BOX).floor())
+		var hi := Vector2i((pa.max(pb) / BOX).floor())
+		for x in range(lo.x, hi.x + 1):
+			for y in range(lo.y, hi.y + 1):
+				var key := Vector2i(x, y)
+				if not _boxes.has(key):
+					_boxes[key] = []
+				_boxes[key].append(i)
+
+
+func _closer(p: Vector2, e: Array, best: Dictionary) -> void:
+	var q := Geometry2D.get_closest_point_to_segment(p, nodes[e[0]].pos, nodes[e[1]].pos)
+	var d := q.distance_to(p)
+	if d < best.d:
+		best.point = q
+		best.a = e[0]
+		best.b = e[1]
+		best.d = d
 
 
 ## Chemin par les routes de from à to : liste de points à suivre (le dernier est to projeté sur la route).
@@ -149,76 +191,66 @@ func route(from: Vector2, to: Vector2) -> Array[Vector2]:
 	if same:
 		out.append(g.point)
 		return out
-	# Dijkstra avec deux départs (les bouts du segment de départ) et deux arrivées.
-	var dist := {}
-	var prev := {}
-	var open := []
-	for id: String in [s.a, s.b]:
-		dist[id] = (s.point as Vector2).distance_to(nodes[id].pos)
-		open.append(id)
-	var goal_cost := {g.a: (g.point as Vector2).distance_to(nodes[g.a].pos), g.b: (g.point as Vector2).distance_to(nodes[g.b].pos)}
-	var done := {}
-	while not open.is_empty():
-		open.sort_custom(func(x, y): return dist[x] < dist[y])
-		var cur: String = open.pop_front()
-		if done.has(cur):
-			continue
-		done[cur] = true
-		# Les deux bouts d'arrivée sont atteints : inutile de parcourir le reste de la carte.
-		if done.has(g.a) and done.has(g.b):
-			break
-		for nb: String in nodes[cur].links:
-			var nd: float = dist[cur] + (nodes[cur].pos as Vector2).distance_to(nodes[nb].pos)
-			if nd < dist.get(nb, INF):
-				dist[nb] = nd
-				prev[nb] = cur
-				open.append(nb)
-	var end := ""
+	# Deux départs (les bouts du segment de départ), deux arrivées : le plus court des quatre trajets.
+	var chain := []
 	var best := INF
-	for id: String in goal_cost:
-		var c: float = dist.get(id, INF) + goal_cost[id]
-		if c < best:
-			best = c
-			end = id
-	if end == "":
+	for from_id: String in [s.a, s.b]:
+		for to_id: String in [g.a, g.b]:
+			var ids := shortest(nodes, from_id, to_id)
+			if ids.is_empty():
+				continue
+			var long: float = (s.point as Vector2).distance_to(nodes[from_id].pos) + (g.point as Vector2).distance_to(nodes[to_id].pos)
+			for i in range(1, ids.size()):
+				long += (nodes[ids[i - 1]].pos as Vector2).distance_to(nodes[ids[i]].pos)
+			if long < best:
+				best = long
+				chain = ids
+	if chain.is_empty():
 		out.append(g.point)
 		return out
-	var chain := []
-	var cur := end
-	while cur != "":
-		chain.push_front(cur)
-		cur = prev.get(cur, "")
 	for id: String in chain:
 		out.append(nodes[id].pos)
 	out.append(g.point)
 	return out
 
 
-## Chemin le plus court entre deux points d'un graphe {id: {pos, links}} (passants, policiers à pied).
-static func shortest(graph: Dictionary, start: String, goal: String) -> Array:
-	var dist := {start: 0.0}
-	var prev := {}
-	var open := [start]
-	var done := {}
-	while not open.is_empty():
-		open.sort_custom(func(x, y): return dist[x] < dist[y])
-		var cur: String = open.pop_front()
-		if cur == goal:
+## Les graphes déjà passés au chercheur de chemin du moteur : [{graph, size, star, num, names}].
+static var _known := []
+
+
+## Le chercheur de chemin (AStar2D) d'un graphe {id: {pos, links}}, préparé une fois ; refait si le graphe a grandi.
+static func prepare(graph: Dictionary) -> Dictionary:
+	for k in _known:
+		if is_same(k.graph, graph):
+			if k.size == graph.size():
+				return k
+			_known.erase(k)
 			break
-		if done.has(cur):
-			continue
-		done[cur] = true
-		for nb: String in graph[cur].links:
-			var nd: float = dist[cur] + (graph[cur].pos as Vector2).distance_to(graph[nb].pos)
-			if nd < dist.get(nb, INF):
-				dist[nb] = nd
-				prev[nb] = cur
-				open.append(nb)
-	if not dist.has(goal):
+	var star := AStar2D.new()
+	star.reserve_space(maxi(1, graph.size()))
+	var num := {}
+	var names := graph.keys()
+	for i in names.size():
+		num[names[i]] = i
+		star.add_point(i, graph[names[i]].pos)
+	for i in names.size():
+		for nb: String in graph[names[i]].links:
+			if num.has(nb):
+				star.connect_points(i, num[nb], false)
+	var made := {"graph": graph, "size": graph.size(), "star": star, "num": num, "names": names}
+	_known.append(made)
+	# (Une ville neuve chasse les anciennes : rechargements, essais.)
+	if _known.size() > 4:
+		_known.pop_front()
+	return made
+
+
+## Chemin le plus court entre deux points d'un graphe {id: {pos, links}} (passants, policiers à pied, voitures).
+static func shortest(graph: Dictionary, start: String, goal: String) -> Array:
+	var k := prepare(graph)
+	if not k.num.has(start) or not k.num.has(goal):
 		return []
-	var chain := []
-	var cur := goal
-	while cur != "":
-		chain.push_front(cur)
-		cur = prev.get(cur, "")
-	return chain
+	var out := []
+	for i in (k.star as AStar2D).get_id_path(k.num[start], k.num[goal]):
+		out.append(k.names[i])
+	return out

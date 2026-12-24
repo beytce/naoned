@@ -83,6 +83,10 @@ func _init(w: ZoneWorld, people: NpcManager, spawner: Callable, remover: Callabl
 	remove_vehicle = remover
 	roads = RoadGraph.new(w.zone.get("roads", []))
 	roads.add_net(w.net)
+	# Les chemins se préparent au chargement, pas au premier appel de la police.
+	RoadGraph.prepare(roads.nodes)
+	RoadGraph.prepare(world.nodes)
+	roads.project(Vector2.ZERO)
 	rng.seed = 404
 	var ids: Array = world.nodes.keys()
 	ids = ids.filter(func(id): return world.in_city(world.nodes[id].pos))
@@ -274,6 +278,7 @@ func clear() -> void:
 		if u.state == "drive" and u.aboard > 0:
 			u.state = "leave"
 			u.route = []
+			u.repath = 0.0
 			v.siren = false
 		else:
 			_abandon(u)
@@ -574,9 +579,13 @@ func _sweep(o: Npc, near: Vector2, delta: float) -> Vector2:
 	return to
 
 
+const STRAIGHT := 40.0
+
+
 ## Direction à suivre vers target : tout droit si rien ne gêne, sinon par les chemins des passants.
 func _toward(o: Npc, target: Vector2) -> Vector2:
-	if world.clear_path(o.pos2, target, 0.3):
+	# (De loin, il suit les chemins : regarder s'il peut couper à travers champs sur trois cents mètres coûtait plus que tout le jeu.)
+	if o.pos2.distance_squared_to(target) < STRAIGHT * STRAIGHT and world.clear_path(o.pos2, target, 0.3):
 		return (target - o.pos2).normalized()
 	if world.halls.at(o.pos2) >= 0:
 		return (world.halls.toward(o.pos2, target) - o.pos2).normalized()
@@ -684,8 +693,13 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				units.erase(u)
 				remove_vehicle.call(v)
 				return
-			if u.route.is_empty():
+			u.repath -= delta
+			if u.route.is_empty() and u.repath <= 0.0:
+				u.repath = 2.0
 				u.route = roads.route(v.pos2, _far_point(here))
+			if u.route.is_empty():
+				v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
+				return
 			_follow(u, delta, vehicles, u.route.back(), 9.0)
 		"drive":
 			v.siren = true
@@ -699,7 +713,7 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				_deploy(u)
 				return
 			u.repath -= delta
-			if u.repath <= 0 or u.route.is_empty():
+			if u.repath <= 0 or u.route.is_empty() and u.repath < 0.7:
 				u.repath = 1.0
 				u.route = roads.route(v.pos2, target)
 			# Tout près et en vue : droit dessus.

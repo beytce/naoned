@@ -120,7 +120,8 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 					worst[e.id] = maxf(float(worst.get(e.id, 0.0)), off)
 					if absf(e.v.speed) < 0.6 and run.time > 3.0:
 						stuck[e.id] = float(stuck.get(e.id, 0.0)) + 1.0 / 60.0
-			for n: Npc in g.npcs.npcs:
+			# (Un regard tous les quarts de seconde : chercher sa place sur le parcours coûte plus cher que tout le jeu.)
+			for n: Npc in (g.npcs.npcs if fmod(t, 0.25) < 1.0 / 60.0 else []):
 				if n.state == Npc.State.KNOCKED and n.pos2.distance_to(p.pos2) < 60.0:
 					down[n] = true
 				if n.state == Npc.State.WALK and n.pos2.distance_to(p.pos2) < 25.0 and not walkers.has(n):

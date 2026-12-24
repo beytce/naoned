@@ -65,11 +65,11 @@ func at(to: Vector2, facing := 0.0) -> void:
 	fresh()
 
 
-## Comme gestures_run, sans toucher aux chariots du port.
+## Comme gestures_run, sans toucher aux chariots du port ni aux dépanneuses qui attendent dans leur cour.
 func clear() -> void:
 	g.traffic.near_count = 0
 	for v: Vehicle in g.vehicles.duplicate():
-		if v != p.vehicle and v.kind != "port" and not v is Boat and v.pos2.distance_to(p.pos2) < 40.0:
+		if v != p.vehicle and v.kind != "port" and not (v.kind == "zone" and v.style == "depanneuse") and not v is Boat and v.pos2.distance_to(p.pos2) < 40.0:
 			if v.kind == "parked":
 				g.parked.release(v)
 			g.traffic.release(v)

@@ -385,6 +385,7 @@ func _depannage() -> void:
 	ok(car.pos2.distance_to(job.base) > 100.0 and car.hood > 0.9, "une voiture en panne à %.0f m, capot ouvert" % car.pos2.distance_to(job.base))
 	var truck := _truck()
 	ok(truck != null and truck.pos2.distance_to(job.base) < 14.0, "la dépanneuse est à côté (%s, %s)" % [truck.pos2 if truck else null, job.base])
+	await ticks(2)
 	ok(g.jobs.target().distance_to(truck.pos2) < 1.0, "le repère montre d'abord la dépanneuse")
 	await _go(car.pos2 + Vector2(0, 3.0))
 	_park_ahead(truck, car)
