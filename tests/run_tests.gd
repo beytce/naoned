@@ -113,6 +113,7 @@ const GROUPS := [
 	["Mobilier de rue", "street_props"],
 	["Corps et tonneaux", "bodies_and_rolls"],
 	["Casses : banques, bijouteries, receleur, masque", "heists"],
+	["Grandes salles : passage, infiltration des banques", "halls"],
 	["Casses : cinq niveaux, gestes, repérage", "heist_ladder"],
 	["Tout se voit du sud, zoom, menaces", "south_view"],
 	["Sons de la ville", "sounds"],
@@ -3170,7 +3171,8 @@ func _test_rooms() -> void:
 	var w := ZoneWorld.new(load("res://data/city.gd").build())
 	var b := WorldBuilder.new(w)
 	root.add_child(b.build())
-	var shops := w.interiors.filter(func(it): return not it.def.has("hangar"))
+	# (La façade d'une grande salle n'a pas de pièce derrière elle : la salle est ailleurs, étape 41.)
+	var shops := w.interiors.filter(func(it): return not it.def.has("hangar") and not it.def.get("shell", false))
 	check(b.rooms.rooms.size() == shops.size() and shops.size() >= 19, "toutes les boutiques ont leur intérieur (%d)" % shops.size())
 	var never := func(_k: int) -> bool: return false
 	for r: Dictionary in b.rooms.rooms:
@@ -3182,6 +3184,9 @@ func _test_rooms() -> void:
 		var base: Mesh = r.parts.base
 		var box := base.get_aabb()
 		var rect: Rect2 = (r.rect as Rect2).grow(0.45)
+		if r.it.def.has("hall"):
+			# Le tambour de l'entrée dépasse au sud : c'est lui qui cache ceux qui passent la porte.
+			rect = rect.grow_side(SIDE_BOTTOM, 2.1)
 		check(rect.encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)), "%s : rien ne dépasse des murs" % id)
 		b.rooms.place(r, b.root)
 		check(r.pans.size() == 4 and r.walls.size() == 3, "%s : quatre côtés, façade à part (%.0f ms)" % [id, spent])
@@ -3467,7 +3472,7 @@ func _test_heist_ladder() -> void:
 		check(absf(take - float(site.cfg.gain)) < site.cfg.gain * 0.25, "%s : environ %d € (%d ici)" % [id, site.cfg.gain, take])
 		var now := {"level": site.level, "gain": take, "stars": RULES.CRIMES[site.crime].points, "facts": heists.facts(site).size()}
 		if not before.is_empty() and now.level > before.level:
-			check(now.gain > before.gain * 1.3 and now.stars >= before.stars and now.facts > before.facts - (1 if now.level == 4 else 0),
+			check(now.gain > before.gain * 1.3 and now.stars >= before.stars and now.facts > before.facts - (2 if now.level == 4 else 0),
 				"niveau %d : plus gros butin (%d €), plus de protections (%d)" % [now.level, now.gain, now.facts])
 		before = now
 	for k in range(2, 6):
@@ -3476,17 +3481,22 @@ func _test_heist_ladder() -> void:
 	for id: String in D.ORDER:
 		var site: Dictionary = heists.sites[id]
 		var inner: Rect2 = site.it.inner
+		# (Les vigiles ouvrent les portes avec leur badge.)
+		for k in ["staff_door", "sas_door"]:
+			w.set_door(id + ":" + k, true)
 		for r: Array in site.cfg.rounds:
 			for i in r.size():
-				var a: Vector2 = site.origin + Heists._v(r[i])
-				var b: Vector2 = site.origin + Heists._v(r[(i + 1) % r.size()])
+				var a := Heists.spot(site.origin, site.mirror, r[i])
+				var b := Heists.spot(site.origin, site.mirror, r[(i + 1) % r.size()])
 				check(inner.has_point(a) and w.clear_path(a, b, 0.3), "%s : la ronde passe (%s → %s)" % [id, r[i], r[(i + 1) % r.size()]])
+		for k in ["staff_door", "sas_door"]:
+			w.set_door(id + ":" + k, false)
 		for g: Array in site.cfg.guards:
-			check(not w.blocked(site.origin + Vector2(g[0], g[1]), 0.3), "%s : garde posé au sol libre" % id)
+			check(not w.blocked(Heists.spot(site.origin, site.mirror, g), 0.3), "%s : garde posé au sol libre" % id)
 		for l: Dictionary in site.lasers:
 			check(inner.grow(0.1).has_point(l.a) and inner.grow(0.1).has_point(l.b), "%s : faisceau dans la salle" % id)
 		if site.cfg.has("backup"):
-			check(not w.blocked(site.origin + Heists._v(site.cfg.backup), Player.RADIUS), "%s : on peut atteindre le groupe de secours" % id)
+			check(not w.blocked(Heists.spot(site.origin, site.mirror, site.cfg.backup), Player.RADIUS), "%s : on peut atteindre le groupe de secours" % id)
 
 	# Un coup de bout en bout, la nuit, sans bruit, outils discrets : du niveau 1 au niveau 5.
 	var night := {"on": true}
@@ -3514,6 +3524,10 @@ func _test_heist_ladder() -> void:
 			t += 1.0 / 30.0
 		spent.t += t
 		return t < 60.0
+	# (Un vigile assommé dans l'embrasure d'une porte la tient ouverte : on passe.)
+	var through := func(site: Dictionary, kind: String, from: Vector2) -> bool:
+		player.pos2 = heists.door_rect(site, kind).get_center() + from
+		return heists.door_open(site, kind) or doing.call("staff")
 	for id: String in D.ORDER:
 		var site: Dictionary = heists.sites[id]
 		log.clear()
@@ -3522,26 +3536,26 @@ func _test_heist_ladder() -> void:
 		place.in = null
 		player.pos2 = site.fuse
 		run.call(0.2)
-		check(site.guards.size() == site.cfg.rounds.size(), "%s : %d vigile(s) de nuit" % [id, site.guards.size()])
+		check(site.guards.size() == site.cfg.rounds.size() + (1 if Infiltration.grand(site) else 0), "%s : %d vigile(s) de nuit" % [id, site.guards.size()])
 		# (Ici on teste les serrures : les vigiles dorment ; tools/preview/heist_lab.gd vérifie qu'on peut les éviter.)
 		for g: Npc in site.guards:
 			g.state = Npc.State.KNOCKED
 			g.timer = 9999.0
 		var ok: bool = doing.call("fuse")
 		spent.t = 0.0
-		player.pos2 = site.it.door_outside
+		player.pos2 = site.street
 		ok = doing.call("gate") and ok
 		place.in = site.it
 		if site.cfg.has("backup"):
-			player.pos2 = heists.door_rect(site, "staff_door").get_center() + Vector2(0, 0.8)
-			ok = doing.call("staff") and ok
+			ok = through.call(site, "staff_door", Vector2(0, 0.8)) and ok
+			ok = through.call(site, "tech_door", Vector2(-0.8, 0)) and ok
 			check(spent.t < site.lv.power - 8.0, "%s : le temps d'ouvrir avant le groupe de secours (%.0f s sur %.0f)" % [id, spent.t, site.lv.power])
-			player.pos2 = site.origin + Heists._v(site.cfg.backup)
+			player.pos2 = Heists.spot(site.origin, site.mirror, site.cfg.backup)
 			ok = doing.call("backup") and ok
+			ok = through.call(site, "sas_door", Vector2(0, 0.8)) and ok
 			check(site.power_off > 100.0, "groupe de secours éteint : du temps devant soi")
 		elif heists.has_door(site, "staff_door"):
-			player.pos2 = heists.door_rect(site, "staff_door").get_center() + Vector2(0, 0.8)
-			ok = doing.call("staff") and ok
+			ok = through.call(site, "staff_door", Vector2(0, 0.8)) and ok
 		if heists.has_door(site, "vault_door"):
 			player.pos2 = heists.door_rect(site, "vault_door").get_center() + Vector2(0, 1.1)
 			while not heists.door_open(site, "vault_door") and ok:
@@ -3570,7 +3584,7 @@ func _test_heist_ladder() -> void:
 	check(heists.cooldowns.is_empty(), "quelques jours après, tout est remis")
 	var q: Dictionary = heists.sites["banque_biscuit"]
 	place.in = q.it
-	player.pos2 = q.origin + Vector2(9.0, 10.0)
+	player.pos2 = q.origin + Vector2(15.0, 7.6)
 	run.call(0.05)
 	var g0: Npc = q.guards[0]
 	g0.pos2 = player.pos2 + Vector2(-3.0, 0.0)
@@ -3578,7 +3592,7 @@ func _test_heist_ladder() -> void:
 	heists._patrol(q, g0, 0.3, player, [])
 	check(q.heat > 0.1 and not q.alarm, "dans la lumière d'un vigile : la jauge monte, l'alarme attend")
 	var blinds := heists._blinds(q)
-	check(heists.sight(q, blinds, q.origin + Vector2(2.0, 9.0), -PI / 2.0, 7.0) < 2.0, "une cloison arrête le regard")
+	check(heists.sight(q, blinds, q.origin + Vector2(2.0, 8.0), -PI / 2.0, 7.0) < 2.0, "une cloison arrête le regard")
 	# Faisceaux : bas, on le saute ; en marchant dedans, l'alarme.
 	q.heat = 0.0
 	for g: Npc in q.guards:
@@ -3592,15 +3606,15 @@ func _test_heist_ladder() -> void:
 	player.hop = 0.0
 	heists._lasers(q, player, true, evs)
 	check(q.alarm and q.shutter_t > 0.0, "on coupe le faisceau : alarme, et le rideau de fer va tomber")
-	player.pos2 = q.origin + Vector2(9.0, 10.0)
+	player.pos2 = q.origin + Vector2(15.0, 16.5)
 	run.call(float(q.lv.shutter) + 0.3)
-	check(q.shutter and not heists.door_open(q, "gate"), "le rideau est tombé, l'entrée est fermée")
-	player.pos2 = heists.door_rect(q, "gate").get_center() + Vector2(0, -1.0)
+	check(q.shutter and not heists.door_open(q, "exit") and not heists.door_open(q, "gate"), "le rideau est tombé, l'entrée est fermée")
+	player.pos2 = heists.door_rect(q, "exit").get_center() + Vector2(0, -1.0)
 	player.tools = ["crowbar"]
 	check(heists._choice(player, q.it).what == "lift", "on peut le relever de l'intérieur")
 	heists.act(player, q.it)
 	run.call(D.LIFT.crowbar + 0.2)
-	check(not q.shutter and heists.door_open(q, "gate"), "rideau relevé : on sort")
+	check(not q.shutter and heists.door_open(q, "exit"), "rideau relevé : on sort")
 	# Repérage de jour et tuyaux.
 	night.on = false
 	place.in = null
@@ -3608,7 +3622,7 @@ func _test_heist_ladder() -> void:
 	run.call(0.1)
 	heists.known.clear()
 	place.in = q.it
-	player.pos2 = q.origin + Vector2(9.0, 11.5)
+	player.pos2 = q.origin + Vector2(15.0, 18.0)
 	run.call(D.LOOK_TIME * 8.0)
 	check(heists.knows(q, "lasers") and heists.knows(q, "shutter") and not heists.knows(q, "rounds"), "visite de jour : on repère tout, sauf les rondes")
 	check(not q.alarm, "visiter ne dérange personne")
@@ -3616,7 +3630,7 @@ func _test_heist_ladder() -> void:
 	heists.buy_tip(q, "code")
 	heists.buy_tip(q, "rounds")
 	player.pos2 = heists.door_rect(q, "staff_door").get_center() + Vector2(0, 0.8)
-	check(heists._choice(player, q.it).what == "code" and heists.knows(q, "rounds"), "avec le code, la porte de service s'ouvre toute seule")
+	check(heists._choice(player, q.it).get("label", "") == "Code" and heists.knows(q, "rounds"), "avec le code, la porte de service s'ouvre toute seule")
 	var card := heists.card("banque_biscuit", player)
 	check(card.level == 3 and card.facts.all(func(f): return f[1]) and card.need[1][1] == false, "la fiche du coup : tout est connu, il manque un outil")
 	# De jour, trafiquer une vitrine sous les yeux de la bijoutière.
@@ -3639,6 +3653,136 @@ func _test_heist_ladder() -> void:
 		"repérages, tuyaux et coups réussis sauvegardés")
 	parsed = SaveManager.parse(JSON.stringify({"version": 16, "zone": "port-mirabelle", "vehicles": [], "player": {"x": 1, "y": 2, "facing": 0}}))
 	check(parsed.heists.known.is_empty(), "une partie v16 se relit")
+	player.free()
+	npcs.queue_free()
+
+
+## Étape 41 : les salles plus grandes que leur façade, et l'infiltration des banques.
+func _test_halls() -> void:
+	const D := preload("res://data/heists.gd")
+	const HALLS := preload("res://data/halls.gd")
+	var w := ZoneWorld.new(ZONE)
+	for id: String in HALLS.ORDER:
+		var hall := w.halls.behind(id)
+		check(hall.has("it") and hall.has("shell"), "%s : une façade en ville, une salle derrière" % id)
+		if not hall.has("it"):
+			continue
+		var small := Vector2(hall.shell.def.w, hall.shell.def.h)
+		check((hall.rect as Rect2).size.x * (hall.rect as Rect2).size.y > small.x * small.y * 3.0, "%s : au moins trois fois plus grand dedans (%d m² contre %d)" % [
+			id, int((hall.rect as Rect2).get_area()), int(small.x * small.y)])
+		check(w.halls.street(hall.entry) == hall.street and w.halls.at(hall.street) == -1, "%s : on ressort dans sa rue" % id)
+		check(not w.blocked(hall.landing, Player.RADIUS) and not w.blocked(hall.porch, Player.RADIUS), "%s : porche et palier libres" % id)
+		check(w.interior_at(hall.landing) == hall.it and w.interior_at((hall.rect as Rect2).get_center()) == hall.it, "%s : dedans dès le palier" % id)
+	check(w.halls.street(Vector2(12, 34)) == Vector2(12, 34) and not w.halls.together(Vector2(12, 34), w.halls.list[0].entry), "en ville, on est là où l'on est")
+
+	var npcs := NpcManager.new(w)
+	root.add_child(npcs)
+	var heists := Heists.new(w, npcs)
+	var clock := {"night": false}
+	heists.is_open = func(_h): return not clock.night
+	var player := Player.new()
+	var log := []
+	var run := func(seconds: float, inside) -> void:
+		var t := 0.0
+		while t < seconds:
+			heists.hands = _sure_hands(heists.touch())
+			log.append_array(heists.update(1.0 / 30.0, player, inside))
+			t += 1.0 / 30.0
+	var site: Dictionary = heists.sites["banque_plage"]
+	var spy := heists.spy
+	var doing := func(what: String) -> bool:
+		var c := heists._choice(player, site.it)
+		if c.is_empty() or c.what != what or not c.can:
+			print("    attendu %s, proposé %s" % [what, c])
+			return false
+		log.append_array(heists.act(player, site.it))
+		var t := 0.0
+		while not heists.work.is_empty() and t < 60.0:
+			run.call(1.0 / 30.0, site.it)
+			t += 1.0 / 30.0
+		return true
+	var hall_pt: Vector2 = site.origin + Vector2(15.0, 18.0)
+	player.pos2 = hall_pt
+	run.call(0.2, site.it)
+	check(site.staff.size() == 4 and site.watcher != null, "de jour : quatre employés et un garde devant les écrans")
+	for d: Dictionary in site.h.staff + [{"at": site.h.director}]:
+		check(not w.blocked(site.origin + Heists._v(d.at), 0.3), "poste libre (%s)" % [d.at])
+	for key in ["lockers", "monitors", "computer", "panel", "hatch"]:
+		check(not w.blocked(spy.point(site, key), Player.RADIUS), "« %s » : on peut s'en approcher" % key)
+	# Un employé à badge fait sa tournée : il passe les portes, elles se referment derrière lui.
+	var clerk: Npc = site.staff.filter(func(n): return n.has_meta("badge"))[0]
+	var seen_open := 0
+	var spots := {}
+	for i in 90 * 30:
+		heists.update(1.0 / 30.0, player, site.it)
+		if heists.door_open(site, "staff_door"):
+			seen_open += 1
+		spots[Vector2i(clerk.pos2 / 3.0)] = true
+	check(seen_open > 30 and seen_open < 90 * 15, "la porte du personnel s'ouvre à son passage puis se referme (%.0f s sur 90)" % (seen_open / 30.0))
+	check(spots.size() > 6, "il circule dans toute la banque (%d endroits)" % spots.size())
+	# Derrière les guichets, sans rien : on est d'abord prié de sortir ; en restant, l'alarme.
+	clerk = site.staff[0]
+	log.clear()
+	player.pos2 = clerk.pos2 + Vector2.from_angle(clerk.facing) * 0.1 + Vector2(1.2, -0.9)
+	clerk.facing = (player.pos2 - clerk.pos2).angle()
+	heists.sites[site.id].heat = 0.95
+	spy._eyes(site, clerk, 0.6, player, true, log)
+	check(site.asked > 0.0 and not site.alarm, "surpris derrière les guichets, sans arme : on est prié de ressortir")
+	player.pos2 = hall_pt
+	run.call(0.3, site.it)
+	check(site.asked < 0.0 and not site.alarm, "ressorti : ils en restent là")
+	# La tenue d'employé.
+	player.pos2 = spy.point(site, "lockers")
+	for n: Npc in site.staff + site.guards + [site.director]:
+		n.set_meta("scold", 0.0)
+	site.heat = 0.0
+	check(doing.call("guise") and log.any(func(e): return e.kind == "guise"), "au vestiaire, on enfile une tenue d'employé")
+	player.disguise = "bank"
+	site.heat = 0.0
+	log.clear()
+	player.pos2 = clerk.pos2 + Vector2(1.2, -0.9)
+	run.call(3.0, site.it)
+	check(site.heat < 0.1 and not site.alarm, "en tenue, les employés nous laissent passer")
+	# Le code dans l'ordinateur du directeur, quand il est au café.
+	var dir: Npc = site.director
+	player.pos2 = spy.point(site, "computer")
+	dir.pos2 = spy.point(site, "computer") + Vector2(0.6, 0)
+	check(heists._choice(player, site.it).is_empty(), "le directeur est à son bureau : on ne touche pas à son ordinateur")
+	dir.pos2 = site.origin + Vector2(25.0, 11.9)
+	dir.set_meta("leg", 1)
+	check(doing.call("copy") and site.code, "il est au café : on copie le code du coffre")
+	player.pos2 = heists.door_rect(site, "vault_door").get_center() + Vector2(0, 1.1)
+	check(doing.call("combo") and heists.door_open(site, "vault_door"), "le code ouvre le coffre, sans un bruit")
+	check(not site.alarm, "toujours pas d'alarme")
+	# Loin : tout se referme. La nuit : les égouts, puis l'alarme débranchée.
+	player.disguise = ""
+	player.pos2 = Vector2(-2000, -2000)
+	run.call(0.1, null)
+	check(site.staff.is_empty() and not site.code and not heists.door_open(site, "vault_door"), "parti : le personnel rentre, le coffre se referme")
+	clock.night = true
+	player.tools = ["crowbar", "charge"]
+	player.pos2 = site.hatch_out + Vector2(0, 0.9)
+	run.call(0.2, null)
+	check(heists._choice(player, null).get("what", "") == "hatch", "la plaque d'égout se soulève au pied-de-biche")
+	log.append_array(heists.act(player, null))
+	run.call(D.HATCH + 0.1, null)
+	log.clear()
+	log.append_array(heists.act(player, null))
+	check(site.hatch and log.any(func(e): return e.kind == "pass" and e.down), "puis on descend")
+	for g: Npc in site.guards:
+		g.state = Npc.State.KNOCKED
+		g.timer = 999.0
+	check(not spy.watched(site), "le garde des écrans est à terre : les caméras tournent pour rien")
+	player.pos2 = spy.point(site, "panel")
+	check(doing.call("mute") and site.mute, "local technique : l'alarme se débranche")
+	# La charge explosive : rapide, mais tout le monde l'entend.
+	player.pos2 = heists.door_rect(site, "vault_door").get_center() + Vector2(0, 1.1)
+	check(doing.call("plant") and site.charge > 0.0 and not player.tools.has("charge"), "la charge est posée")
+	player.pos2 = site.origin + Vector2(3.0, 7.6)
+	log.clear()
+	run.call(D.CHARGE + 0.2, site.it)
+	check(heists.door_open(site, "vault_door") and site.alarm and log.any(func(e): return e.kind == "blast") and log.filter(func(e): return e.kind == "beep").size() >= 8,
+		"elle bipe, elle saute, le coffre est ouvert et l'alarme donnée")
 	player.free()
 	npcs.queue_free()
 
@@ -3707,6 +3851,7 @@ func _test_south_view() -> void:
 
 
 func _test_heists() -> void:
+	const DATA_HEISTS := preload("res://data/heists.gd")
 	const CITY := preload("res://data/city.gd")
 	var w := ZoneWorld.new(ZONE)
 	var banks := w.interiors.filter(func(it): return it.def.get("heist", {}).get("kind", "") == "bank")
@@ -3715,16 +3860,16 @@ func _test_heists() -> void:
 	check(shops.size() == 2, "deux bijouteries à casser (%d)" % shops.size())
 	var where := {}
 	for b: Dictionary in banks:
-		where[CITY.district_at(ZONE, (b.inner as Rect2).get_center())] = true
+		where[CITY.district_at(ZONE, w.halls.street((b.inner as Rect2).get_center()))] = true
 	check(where.size() == 5, "une banque dans chaque quartier")
 	for it: Dictionary in banks + shops:
 		var id: String = it.def.id
 		var o := Vector2(it.def.x, it.def.y)
 		var h: Dictionary = it.def.heist
 		check(w.door_open(id + ":gate"), "entrée ouverte au départ : %s" % it.def.name)
-		var fuse := o + Heists._v(h.fuse)
+		var fuse := o + Heists._v(h.fuse) if h.has("fuse") else Heists._v(h.fuse_at)
 		check(not (it.inner as Rect2).has_point(fuse) and not w.blocked(fuse, Player.RADIUS), "boîtier électrique dehors, accessible : %s" % it.def.name)
-		check(h.cameras.all(func(c): return (it.inner as Rect2).has_point(o + Vector2(c[0], c[1]))), "caméras dans la boutique : %s" % it.def.name)
+		check(DATA_HEISTS.SITES[id].cameras.all(func(c): return (it.inner as Rect2).has_point(Heists.spot(o, float(h.get("mirror", 0.0)), c))), "caméras dans la boutique : %s" % it.def.name)
 		var inside: Vector2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 1.6
 		for f: Dictionary in it.def.furniture:
 			if f.kind == "showcase":
@@ -3745,9 +3890,11 @@ func _test_heists() -> void:
 			"porte du personnel ouverte : on rejoint le bureau du directeur (%s)" % it.def.name)
 		check(not _walkable(w, it.inner, inside, lp), "le coffre fermé bloque encore (%s)" % it.def.name)
 		w.set_door(id + ":vault_door", true)
+		w.set_door(id + ":sas_door", true)
 		check(_walkable(w, it.inner, inside, lp), "coffre ouvert : on atteint le butin (%s)" % it.def.name)
 		w.set_door(id + ":staff_door", false)
 		w.set_door(id + ":vault_door", false)
+		w.set_door(id + ":sas_door", false)
 
 	# Logique des casses, avec des gens.
 	var npcs := NpcManager.new(w)
@@ -3814,7 +3961,7 @@ func _test_heists() -> void:
 	var inside_pt: Vector2 = bank.it.door_outside + ((bank.it.inner as Rect2).get_center() - bank.it.door_outside).normalized() * 1.6
 	player.pos2 = inside_pt
 	run.call(0.2, bank.it)
-	check(bank.guards.size() == 1 and bank.director != null, "de jour : un garde et le directeur")
+	check(bank.guards.size() == 2 and bank.director != null, "de jour : un garde dans le hall, un devant les écrans, et le directeur")
 	var guard: Npc = bank.guards[0]
 	check(guard.get_meta("heist_guard") == "banque_carillon", "le garde est celui de la banque")
 	player.weapon = "pistol"

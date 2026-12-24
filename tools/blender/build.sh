@@ -20,6 +20,7 @@ mkdir -p assets/models
 "$PY" tools/blender/police_kit.py assets/models/police_kit.glb
 "$PY" tools/blender/refit.py assets/models/refit_kit.glb
 "$PY" tools/blender/rooms.py assets/models/rooms_kit.glb
+"$PY" tools/blender/halls.py assets/models/halls_kit.glb
 "$PY" tools/blender/moments.py assets/models/moments_kit.glb
 "$PY" tools/blender/race.py assets/models/race_kit.glb
 godot --headless --import > /dev/null 2>&1 || true

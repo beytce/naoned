@@ -159,7 +159,10 @@ static func _heists(raw) -> Dictionary:
 	var out := {"known": {}, "tips": {}, "done": {}}
 	if not raw is Dictionary:
 		return out
-	for pair: Array in [["known", HEISTS.FACTS], ["tips", HEISTS.TIPS]]:
+	# (« ways » : les façons de passer sans bruit des grandes banques, étape 41.)
+	var facts := (HEISTS.FACTS as Dictionary).duplicate()
+	facts.merge(HEISTS.WAYS)
+	for pair: Array in [["known", facts], ["tips", HEISTS.TIPS]]:
 		if raw.get(pair[0]) is Dictionary:
 			for id in raw[pair[0]]:
 				if HEISTS.SITES.has(id) and raw[pair[0]][id] is Array:

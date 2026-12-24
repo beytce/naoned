@@ -22,7 +22,7 @@ func setup() -> bool:
 func _somewhere() -> Dictionary:
 	var out := []
 	for it: Dictionary in g.world.interiors:
-		if it.def.has("hangar") or it.def.get("shop", "") == "home":
+		if it.def.has("hangar") or it.def.get("shop", "") == "home" or it.def.has("hall") and not it.def.get("shell", false):
 			continue
 		var d: float = (it.door_outside as Vector2).distance_to(at)
 		if d > 45.0 and d < 170.0:

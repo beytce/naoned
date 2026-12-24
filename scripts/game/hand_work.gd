@@ -74,7 +74,7 @@ var stride := 0.0
 
 
 ## Travaux de face contre une porte au nord : sans un quart de tour, son dos cacherait ses mains et l'outil.
-const FACING_IT := ["pry", "pick", "listen", "cut", "tap", "fill"]
+const FACING_IT := ["pry", "pick", "listen", "cut", "tap", "fill", "type"]
 
 
 func _beside(h: FigureTasks, delta: float) -> void:
@@ -86,7 +86,7 @@ func _beside(h: FigureTasks, delta: float) -> void:
 		turn = -angle_difference(p.facing, -PI / 2.0 + side * DATA.WORK_TURN)
 	for id: String in g.heists.order:
 		var site: Dictionary = g.heists.sites[id]
-		if site.drill.is_empty() or p.pos2.distance_to(site.center) > 20.0:
+		if site.drill.is_empty() or p.pos2.distance_to(g._heist_view.drill_spot(site)[0]) > 20.0:
 			continue
 		var d: Array = g._heist_view.drill_spot(site)
 		var off: Vector2 = p.pos2 - d[0]
@@ -152,7 +152,8 @@ func _working(h: FigureTasks, delta: float) -> void:
 			h.work = {"pick": "pick", "dial": "listen", "drill": "drill", "cut": "cut"}.get(touch.kind, "tap")
 			h.turn = touch.value if touch.kind == "dial" else touch.progress * 1.0
 		else:
-			h.work = {"gate": "pry", "staff": "pry", "lift": "heave", "grab": "fill"}.get(String(w.what), "tap")
+			h.work = {"gate": "pry", "staff": "pry", "lift": "heave", "grab": "fill", "hatch": "heave", "plant": "fill", "copy": "type", "guise": "button", "badge": "pilfer",
+				"screens": "tap", "mute": "cut", "combo": "tap"}.get(String(w.what), "tap")
 			h.bar = p.tools.has("crowbar")
 		h.work_at = Vector3(at.x, _floor(at) + FLOOR + 1.05, at.y)
 		# Il se tourne vers ce qu'il trafique.
@@ -367,6 +368,9 @@ func _play(delta: float) -> void:
 
 
 func _floor(at: Vector2) -> float:
+	var hall: Dictionary = g.world.halls.hall(at)
+	if hall.has("it"):
+		return g.world.base_at(hall.it.door_outside)
 	for it: Dictionary in g.world.interiors:
 		if (it.inner as Rect2).grow(0.6).has_point(at):
 			return g.world.base_at(it.door_outside)

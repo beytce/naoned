@@ -112,7 +112,17 @@ func officers() -> Array[Npc]:
 
 ## On voit de a jusqu'à b : pas de mur, pas de fumée.
 func can_see(a: Vector2, b: Vector2) -> bool:
-	return world.clear_sight(a, b) and not smoke.blocks(a, b)
+	return world.halls.together(a, b) and world.clear_sight(a, b) and not smoke.blocks(a, b)
+
+
+## Où est le joueur dans la ville : dans un grand intérieur (étape 41), c'est devant la porte de l'immeuble.
+func town(player: Player) -> Vector2:
+	return world.halls.street(player.vehicle.pos2 if player.vehicle else player.pos2)
+
+
+## Le joueur est dans un grand intérieur, et c'est là qu'on le cherche.
+func cornered(player: Player) -> bool:
+	return player.alive and world.halls.at(player.pos2) >= 0 and world.halls.together(player.pos2, last_known)
 
 
 func is_unit(v: Vehicle) -> bool:
@@ -331,13 +341,16 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		if seen:
 			last_known = player.vehicle.pos2 if player.vehicle else player.pos2
 			unseen_time = 0.0
+		elif cornered(player):
+			# Il est dans la banque, et ils le savent : on ne lâche pas l'immeuble.
+			unseen_time = 0.0
 		else:
 			unseen_time += delta
 			if unseen_time > lose_time(player):
 				clear()
 				events.append({"kind": "lost"})
 
-	_player_pos = player.vehicle.pos2 if player.vehicle else player.pos2
+	_player_pos = town(player)
 	# Lot D : barrages, herses, hélicoptère.
 	_roadblock_timer -= delta
 	if stars >= RULES.ROADBLOCK_FROM and player.vehicle and _roadblock_timer <= 0.0 and absf(player.vehicle.speed) > 4.0:
@@ -425,7 +438,7 @@ func _keep_patrols(delta: float, player: Player) -> void:
 	var ids := _beats
 	for k in 8:
 		var node: Dictionary = world.nodes[ids[rng.randi() % ids.size()]]
-		if node.pos.distance_to(player.pos2) > NpcManager.SPAWN_AWAY:
+		if node.pos.distance_to(_player_pos) > NpcManager.SPAWN_AWAY:
 			_add_officer(node.pos, false)
 			return
 
@@ -436,6 +449,11 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 	var player_at := car.pos2 if car else player.pos2
 	var sees: bool = o.get_meta("sees", false)
 	var target := player_at if sees else last_known
+	if not sees and world.halls.at(o.pos2) >= 0 and world.halls.together(o.pos2, player_at) and player.alive:
+		target = _sweep(o, player_at, delta)
+	if not world.halls.together(o.pos2, target):
+		_at_the_door(o, target, delta)
+		return
 	# Le suspect file en voiture : l'équipage remonte dans sa voiture de police.
 	var u = o.get_meta("unit") if o.has_meta("unit") else null
 	if u != null and car and o.pos2.distance_to(player_at) > 22.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
@@ -500,10 +518,62 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 			events.append({"kind": "shot", "from": o.pos2, "to": player_at if hit else player_at + miss, "hit": hit and car == null, "npc": o})
 
 
+## Le suspect est derrière la porte d'un grand intérieur (étape 41) : quelques agents entrent, les autres tiennent la rue.
+## (Le passage de la porte lui-même : HallSide, qui les fait disparaître dans le porche et reparaître dans la salle.)
+func _at_the_door(o: Npc, target: Vector2, delta: float) -> void:
+	var hall := world.halls.hall(target)
+	var goal: Vector2
+	if hall.is_empty():
+		# Il est ressorti, l'agent est encore dedans : vers la sortie.
+		goal = world.halls.hall(o.pos2).landing
+	else:
+		var crowd := officers().filter(func(q: Npc) -> bool: return q != o and q.state == Npc.State.CHASE)
+		var inside := crowd.filter(func(q: Npc) -> bool: return world.halls.together(q.pos2, target)).size()
+		var going := crowd.filter(func(q: Npc) -> bool: return bool(q.get_meta("entering", false)) and not world.halls.together(q.pos2, target)).size()
+		if o.get_meta("entering", false) or inside + going < RULES.HALL_TEAM[stars]:
+			o.set_meta("entering", true)
+			goal = hall.porch
+			if o.pos2.distance_to(hall.street) > 1.6:
+				goal = hall.street
+		else:
+			# En arc devant la porte, tournés vers elle.
+			var k := (o.get_instance_id() / 64) % 5
+			goal = (hall.street as Vector2) + Vector2.from_angle(PI * (0.2 + 0.15 * k)) * 6.0
+			if world.blocked(goal, 0.4):
+				goal = (hall.street as Vector2) + Vector2(k * 1.2 - 2.4, 1.6)
+	var far := o.pos2.distance_to(goal)
+	var want := _toward(o, goal) if far > 0.35 else Vector2.ZERO
+	o.vel2 = o.vel2.lerp(want * (RULES.OFFICER_SPEED if far > 2.0 else 2.6), 1.0 - exp(-10.0 * delta))
+	if want != Vector2.ZERO:
+		o.facing = rotate_toward(o.facing, want.angle(), 10.0 * delta)
+	elif not hall.is_empty():
+		o.facing = rotate_toward(o.facing, ((hall.porch as Vector2) - o.pos2).angle(), 6.0 * delta)
+	o.step_move(delta)
+
+
+## Dans la salle sans le voir : l'agent fouille pièce après pièce, de plus en plus près de lui.
+func _sweep(o: Npc, near: Vector2, delta: float) -> Vector2:
+	var t: float = float(o.get_meta("sweep_t", 0.0)) - delta
+	var to: Vector2 = o.get_meta("sweep", Vector2.INF)
+	if t <= 0.0 or to == Vector2.INF or o.pos2.distance_to(to) < 0.9 or not world.halls.together(o.pos2, to):
+		var tries := int(o.get_meta("sweeps", 0)) + 1
+		o.set_meta("sweeps", tries)
+		var wide := maxf(2.0, 11.0 - 2.5 * tries)
+		to = near + Vector2.from_angle(rng.randf() * TAU) * wide * sqrt(rng.randf())
+		var r: Rect2 = (world.halls.hall(near).rect as Rect2).grow(-0.8)
+		to = world.halls.clear_of(Vector2(clampf(to.x, r.position.x, r.end.x), clampf(to.y, r.position.y, r.end.y)))
+		o.set_meta("sweep", to)
+		t = 7.0
+	o.set_meta("sweep_t", t)
+	return to
+
+
 ## Direction à suivre vers target : tout droit si rien ne gêne, sinon par les chemins des passants.
 func _toward(o: Npc, target: Vector2) -> Vector2:
 	if world.clear_path(o.pos2, target, 0.3):
 		return (target - o.pos2).normalized()
+	if world.halls.at(o.pos2) >= 0:
+		return (world.halls.toward(o.pos2, target) - o.pos2).normalized()
 	var t: float = o.get_meta("wp_t", 0.0) - get_physics_process_delta_time()
 	var wp: Vector2 = o.get_meta("wp", target)
 	if t <= 0 or o.pos2.distance_to(wp) < 0.6:
@@ -546,10 +616,11 @@ func _arrest(delta: float, player: Player, events: Array) -> void:
 
 func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 	# Seulement les bouts de route à bonne distance (la ville est grande : au hasard, on tomberait trop loin).
+	var here := town(player)
 	var near_edges := []
 	for e: Array in roads.edges:
-		var da: float = (roads.nodes[e[0]].pos as Vector2).distance_to(player.pos2)
-		var db: float = (roads.nodes[e[1]].pos as Vector2).distance_to(player.pos2)
+		var da: float = (roads.nodes[e[0]].pos as Vector2).distance_to(here)
+		var db: float = (roads.nodes[e[1]].pos as Vector2).distance_to(here)
 		if minf(da, db) <= SPAWN_MAX and maxf(da, db) >= SPAWN_MIN:
 			near_edges.append(e)
 	if near_edges.is_empty():
@@ -559,10 +630,10 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 		var a: Vector2 = roads.nodes[e[0]].pos
 		var b: Vector2 = roads.nodes[e[1]].pos
 		var p := a.lerp(b, rng.randf())
-		var d := p.distance_to(player.pos2)
+		var d := p.distance_to(here)
 		if d < SPAWN_MIN or d > SPAWN_MAX or world.blocked(p, 1.2):
 			continue
-		if behind != Vector2.ZERO and (p - player.pos2).normalized().dot(behind) > -0.2:
+		if behind != Vector2.ZERO and (p - here).normalized().dot(behind) > -0.2:
 			continue
 		var free := true
 		for o in vehicles:
@@ -570,7 +641,7 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 				free = false
 		if not free:
 			continue
-		var route := roads.route(p, player.pos2)
+		var route := roads.route(p, here)
 		var heading := (route[0] - p).angle() if route[0].distance_to(p) > 1.0 else (b - a).angle()
 		var v: Vehicle = spawn_vehicle.call({
 			"id": "p%d" % _next_car, "name": "la voiture de police", "kind": "police", "style": "police",
@@ -585,6 +656,7 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 
 func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]) -> void:
 	var v: Vehicle = u.v
+	var here := town(player)
 	if not is_instance_valid(v):
 		units.erase(u)
 		return
@@ -602,17 +674,17 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				_abandon(u)
 		"leave":
 			v.siren = false
-			if v.pos2.distance_to(player.pos2) > GONE_AWAY:
+			if v.pos2.distance_to(here) > GONE_AWAY:
 				units.erase(u)
 				remove_vehicle.call(v)
 				return
 			if u.route.is_empty():
-				u.route = roads.route(v.pos2, _far_point(player.pos2))
+				u.route = roads.route(v.pos2, _far_point(here))
 			_follow(u, delta, vehicles, u.route.back(), 9.0)
 		"drive":
 			v.siren = true
 			var car := player.vehicle
-			var target := last_known
+			var target := world.halls.street(last_known)
 			if v.pos2.distance_to(player.pos2) < CAR_SIGHT and can_see(v.pos2, player.pos2):
 				target = car.pos2 if car else player.pos2
 			var d := v.pos2.distance_to(target)
@@ -808,7 +880,7 @@ func heli_sees(target: Vector2) -> bool:
 
 
 func _heli(delta: float, player: Player, events: Array) -> void:
-	var target := player.vehicle.pos2 if player.vehicle else player.pos2
+	var target := town(player)
 	if heli.is_empty():
 		if stars < RULES.HELI_FROM:
 			return
@@ -830,7 +902,7 @@ func _heli(delta: float, player: Player, events: Array) -> void:
 	else:
 		# Il tourne autour de l'endroit où il pense trouver le joueur.
 		heli.angle = float(heli.angle) + delta * 0.35
-		var aim_at := target if heli.sees else last_known
+		var aim_at := target if heli.sees else world.halls.street(last_known)
 		# Petit cercle (5 m) : il reste dans le champ de la caméra.
 		goal = aim_at + Vector2.from_angle(heli.angle) * 5.0
 		if heli.get("demo", false):

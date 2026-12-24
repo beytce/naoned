@@ -475,6 +475,15 @@ func keep_worn() -> void:
 
 
 ## Change de tenue : le modèle est refait (même position, même arme).
+## Où il est dans la ville : lui-même, ou le trottoir devant l'immeuble quand il est dans un grand intérieur (étape 41).
+static var halls: Halls
+var street: Vector2:
+	get:
+		return pos2 if halls == null else halls.street(pos2)
+## La tenue empruntée : "" ou "bank" (employé de banque), "waiter" (serveur de la bastide). Voir HallSide.
+var disguise := ""
+
+
 func set_look(l: Dictionary) -> void:
 	look = l.duplicate(true)
 	var old := model

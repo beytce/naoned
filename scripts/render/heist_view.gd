@@ -31,6 +31,9 @@ var on_swing := Callable()
 const GESTURES := preload("res://data/gestures.gd")
 
 
+const KINDS := ["gate", "exit", "staff_door", "guard_door", "tech_door", "sas_door", "vault_door"]
+
+
 func _init(h: Heists, mat: Material) -> void:
 	heists = h
 	material = mat
@@ -97,7 +100,7 @@ func update(focus: Vector2, delta: float) -> void:
 	_built_version = heists.version
 	for id: String in heists.order:
 		var site: Dictionary = heists.sites[id]
-		var near: bool = focus.distance_to(site.center) < NEAR
+		var near: bool = heists.world.halls.street(focus).distance_to(site.street) < NEAR
 		if not near:
 			if _groups.has(id):
 				(_groups[id] as Node3D).queue_free()
@@ -113,7 +116,8 @@ func update(focus: Vector2, delta: float) -> void:
 			_groups[id] = _build(site)
 			add_child(_groups[id])
 		_lamps(site)
-		_live(site, _groups[id], focus.distance_to(site.center) < 26.0)
+		_doors(site)
+		_live(site, _groups[id], focus.distance_to(site.center) < 26.0 or Infiltration.grand(site) and heists.world.halls.together(focus, site.center))
 		for i in site.cameras.size():
 			var head: Node3D = (_groups[id] as Node3D).get_node_or_null("Camera%d" % i)
 			if head:
@@ -128,7 +132,10 @@ func update(focus: Vector2, delta: float) -> void:
 func _build(site: Dictionary) -> Node3D:
 	var g := Node3D.new()
 	# La boutique est posée sur le relief au niveau de sa porte (comme WorldBuilder).
-	g.position.y = heists.world.base_at(site.it.door_outside)
+	var base := heists.world.base_at(site.it.door_outside)
+	g.position.y = base
+	# La façade d'une grande salle est ailleurs, à la hauteur de sa rue.
+	var up := heists.world.base_at(site.street) - base if def_hall(site) else 0.0
 	var def: Dictionary = site.it.def
 	var inner: Rect2 = site.it.inner
 	var middle := inner.get_center()
@@ -160,7 +167,7 @@ func _build(site: Dictionary) -> Node3D:
 			(g.get_child(-1) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Portes
 	var vault := heists.door_rect(site, "vault_door")
-	for kind in ["gate", "staff_door", "vault_door"]:
+	for kind in KINDS:
 		if not heists.has_door(site, kind):
 			continue
 		var r := heists.door_rect(site, kind)
@@ -171,7 +178,9 @@ func _build(site: Dictionary) -> Node3D:
 		var long := r.size.x if horiz else r.size.y
 		# Côté vers lequel la porte s'ouvre.
 		var toward: Vector2 = middle
-		if kind == "staff_door" and vault.size != Vector2.ZERO:
+		if kind == "gate" and def_hall(site):
+			toward = c + Vector2(0, -4)
+		elif kind == "staff_door" and vault.size != Vector2.ZERO:
 			toward = vault.get_center()
 		var swing := (toward - c).normalized()
 		match kind:
@@ -179,14 +188,24 @@ func _build(site: Dictionary) -> Node3D:
 				for s in [-1.0, 1.0]:
 					var hinge: Vector2 = c + axis * s * long / 2.0
 					var leaf: Vector2 = -axis * s
-					_leaf(g, "%s|gate|%d" % [site.id, int(s)], "gate_0", hinge, leaf, swing, open, Vector3(long / 2.0, 1, 1), 80.0)
-			"staff_door":
-				_leaf(g, "%s|staff_door|0" % site.id, "staff_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(long, 1, 1), 95.0)
+					_leaf(g, "%s|gate|%d" % [site.id, int(s)], "gate_0", hinge, leaf, swing, open, Vector3(long / 2.0, 1, 1), 80.0, up)
+			"exit":
+				for s in [-1.0, 1.0]:
+					_leaf(g, "%s|exit|%d" % [site.id, int(s)], "gate_0", c + axis * s * long / 2.0, -axis * s, swing, open, Vector3(long / 2.0, 1, 1), 80.0)
+			"staff_door", "guard_door", "tech_door":
+				var grand := def_hall(site)
+				_leaf(g, "%s|%s|0" % [site.id, kind], "hl_door_0" if grand else "staff_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(long, 1, 1), 95.0, 0.0,
+					{"paint": Color({"staff_door": "#3f6b55", "guard_door": "#33424c", "tech_door": "#a8842f"}[kind])} if grand else {})
+				if grand:
+					_reader(g, c, axis, long, swing)
+			"sas_door":
+				_leaf(g, "%s|sas_door|0" % site.id, "hl_grille_0", c - axis * long / 2.0, axis, swing, open, Vector3(long, 1, 1), 95.0)
+				_reader(g, c, axis, long, swing)
 			"vault_door":
 				var k := long / 2.8
 				_leaf(g, "%s|vault_door|0" % site.id, "vault_door_0", c - axis * long / 2.0, axis, swing, open, Vector3(k, k, k), 105.0)
 	if vault.size != Vector2.ZERO:
-		_vault_room(g, vault, inner, middle)
+		_vault_room(g, vault, inner, middle, site)
 	# Caméras et leur champ de vision
 	for i in site.cameras.size():
 		var p: Vector2 = site.cameras[i].pos
@@ -200,16 +219,18 @@ func _build(site: Dictionary) -> Node3D:
 			_box(g, Vector3(q.x, FLOOR + h / 2.0, q.y), Vector3(0.12, h, 0.12), dark)
 	# Le groupe de secours, dans le bureau.
 	if site.cfg.has("backup"):
-		var bp2: Vector2 = site.origin + Heists._v(site.cfg.backup)
-		_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(Vector2(-1, 0))), Vector3(bp2.x + 0.55, FLOOR, bp2.y)))
+		var bp2: Vector2 = Heists.spot(site.origin, site.mirror, site.cfg.backup)
+		if not def_hall(site): _put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(Vector2(-1, 0))), Vector3(bp2.x + 0.55, FLOOR, bp2.y)))
 	if site.shutter:
-		_iron_curtain(g, heists.door_rect(site, "gate"), String(site.id))
+		_iron_curtain(g, heists.door_rect(site, "exit" if def_hall(site) else "gate"), String(site.id))
 	else:
 		_falls.erase(String(site.id))
 	# Boîtier électrique sur la façade, côté rue.
 	var out := _outward(def)
 	var fp: Vector2 = site.fuse - out * 0.45
-	_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(out)), Vector3(fp.x, CURB, fp.y)))
+	_put(g, "fuse_box_0", Transform3D(Basis(Vector3.UP, _face(out)), Vector3(fp.x, CURB + up, fp.y)))
+	if def_hall(site):
+		_sewer(g, site, up)
 	# Butin du coffre
 	for l: Dictionary in site.loot:
 		if l.kind == "crown":
@@ -217,6 +238,9 @@ func _build(site: Dictionary) -> Node3D:
 		elif not l.taken:
 			_put(g, "gold_0" if l.kind == "gold" else "cash_0", Transform3D(Basis(), Vector3(l.pos.x, FLOOR, l.pos.y)))
 	# Perceuse au travail
+	if site.get("charge", -1.0) >= 0.0:
+		var vf := Vector2(0, 1)
+		_put(g, "hl_charge_0", Transform3D(Basis(Vector3.UP, _face(vf)), Vector3(vault.get_center().x + 0.55, FLOOR + 1.15, vault.end.y + 0.08)))
 	if not site.drill.is_empty() and vault.size != Vector2.ZERO:
 		var d := drill_spot(site)
 		_put(g, "drill_0", Transform3D(Basis(Vector3.UP, _face(-(d[1] as Vector2))), Vector3(d[0].x, FLOOR, d[0].y)))
@@ -227,6 +251,8 @@ func _build(site: Dictionary) -> Node3D:
 	beacon.omni_range = 9.0
 	beacon.visible = false
 	var gate := heists.door_rect(site, "gate")
+	if def_hall(site):
+		gate = heists.door_rect(site, "exit")
 	var bp := gate.get_center() if gate.size != Vector2.ZERO else middle
 	beacon.position = Vector3(bp.x, 3.2, bp.y)
 	g.add_child(beacon)
@@ -234,7 +260,7 @@ func _build(site: Dictionary) -> Node3D:
 
 
 ## Salle des coffres : sol d'acier, encadrement blindé autour de la porte ronde, panneau, lumière.
-func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2) -> void:
+func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2, site: Dictionary) -> void:
 	var vc := vault.get_center()
 	var horiz := vault.size.x >= vault.size.y
 	var room: Rect2
@@ -244,6 +270,9 @@ func _vault_room(g: Node3D, vault: Rect2, inner: Rect2, middle: Vector2) -> void
 	else:
 		room = Rect2(inner.position.x, inner.position.y, vault.position.x - inner.position.x, inner.size.y) if vc.x < middle.x \
 			else Rect2(vault.end.x, inner.position.y, inner.end.x - vault.end.x, inner.size.y)
+	if site.h.has("vault_room"):
+		var v: Array = site.h.vault_room
+		room = Rect2(site.origin + Vector2(v[0], v[1]), Vector2(float(v[2]) - float(v[0]), float(v[3]) - float(v[1])))
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color("#8d969e")
 	steel.metallic = 0.6
@@ -406,23 +435,66 @@ func _box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material) -> void:
 
 ## Battant posé de hinge vers leaf (fermé) ; ouvert, il pivote de angle degrés du côté de swing. key le suit d'une
 ## construction à l'autre : la salle est refaite d'un bloc, mais la porte continue son mouvement.
-func _leaf(parent: Node3D, key: String, model: String, hinge: Vector2, leaf: Vector2, swing: Vector2, open: bool, scale: Vector3, angle: float) -> void:
+func _leaf(parent: Node3D, key: String, model: String, hinge: Vector2, leaf: Vector2, swing: Vector2, open: bool, scale: Vector3, angle: float, up := 0.0, paint := {}) -> void:
 	var a := deg_to_rad(angle)
 	var d1 := leaf.rotated(a)
 	var d2 := leaf.rotated(-a)
 	var wide := d1 if d1.dot(swing) > d2.dot(swing) else d2
-	var node := _put(parent, model, Transform3D())
-	var l := {"node": node, "shut": _along(leaf), "open": _along(wide), "scale": scale, "pos": Vector3(hinge.x, FLOOR, hinge.y), "wheel": null, "at": hinge + leaf * scale.x * 0.5}
+	var node := _put(parent, model, Transform3D(), paint)
+	var l := {"node": node, "shut": _along(leaf), "open": _along(wide), "scale": scale, "pos": Vector3(hinge.x, FLOOR + up, hinge.y), "wheel": null, "at": hinge + leaf * scale.x * 0.5}
 	if model == "vault_door_0":
 		l.wheel = _put(node, "vault_handwheel_0", Transform3D(Basis(), Vector3(1.4, 1.25, 0.2)))
 	_leaves[key] = l
 	if not _swings.has(key):
 		_swings[key] = {"open": open, "t": 99.0, "times": GESTURES.DOOR, "hard": false, "told": true}
-	elif _swings[key].open != open:
+	else:
+		_turn_to(key, open)
+	_pose_leaf(key)
+
+
+## Une porte s'ouvre ou se referme : son battant part de là où il est.
+func _turn_to(key: String, open: bool) -> void:
+	if _swings[key].open != open:
 		var vault := key.contains("|vault_door|")
 		var hard := loud and open and not vault
 		_swings[key] = {"open": open, "t": 0.0, "times": GESTURES.VAULT if vault else (GESTURES.DOOR_FORCED if hard else GESTURES.DOOR), "hard": hard, "told": false}
-	_pose_leaf(key)
+
+
+## Les portes à badge s'ouvrent et se referment sans qu'on refasse toute la salle.
+func _doors(site: Dictionary) -> void:
+	if not def_hall(site):
+		return
+	for kind in KINDS:
+		if kind == "vault_door" or not heists.has_door(site, kind):
+			continue
+		var open := heists.door_open(site, kind)
+		for s in ["-1", "0", "1"]:
+			var key := "%s|%s|%s" % [site.id, kind, s]
+			if _leaves.has(key):
+				_turn_to(key, open)
+
+
+static func def_hall(site: Dictionary) -> bool:
+	return site.it.def.has("hall")
+
+
+## Le lecteur de badge à côté d'une porte, des deux côtés de la cloison.
+func _reader(g: Node3D, c: Vector2, axis: Vector2, long: float, swing: Vector2) -> void:
+	var out := Vector2(-axis.y, axis.x)
+	for s: float in [-1.0, 1.0]:
+		var p := c + axis * (long / 2.0 + 0.2) + out * s * 0.19
+		_put(g, "hl_badge_0", Transform3D(Basis(Vector3.UP, _face(out * s)), Vector3(p.x, FLOOR + 0.98, p.y)))
+
+
+## La plaque d'égout sur le trottoir : à sa place, ou tirée de côté sur le trou et son échelle.
+func _sewer(g: Node3D, site: Dictionary, up: float) -> void:
+	var p: Vector2 = site.hatch_out
+	var y: float = CURB + up + heists.world.base_at(p) - heists.world.base_at(site.street)
+	if site.hatch:
+		_put(g, "hl_hatch_0", Transform3D(Basis(Vector3.UP, 0.0), Vector3(p.x, y, p.y)))
+		_put(g, "hl_hatch_lid_0", Transform3D(Basis(Vector3.UP, 0.7), Vector3(p.x + 1.05, y + 0.02, p.y + 0.15)))
+	else:
+		_put(g, "hl_hatch_lid_0", Transform3D(Basis(), Vector3(p.x, y - 0.02, p.y)))
 
 
 func _swing(delta: float, focus: Vector2) -> void:
@@ -491,9 +563,13 @@ func _live(site: Dictionary, g: Node3D, shown: bool) -> void:
 	var cones := []
 	var blinds := heists._blinds(site)
 	var hot: float = clampf(float(site.heat), 0.0, 1.0)
-	if site.power_off <= 0.0:
+	if site.power_off <= 0.0 and not site.get("cams_off", false):
+		var blind: bool = not heists.spy.watched(site)
 		for cam: Dictionary in site.cameras:
 			var c := Color(1.0, 0.28, 0.18, 0.13).lerp(Color(1.0, 0.1, 0.05, 0.45), hot if cam.sees else 0.0)
+			if blind:
+				# Personne devant les écrans : elle tourne pour rien.
+				c = Color(0.5, 0.55, 0.6, 0.07)
 			cones.append([cam.pos, float(cam.dir), Heists.RULES.CAMERA_HALF_ANGLE, Heists.DATA.CAMERA_REACH, c])
 	if not site.alarm:
 		for n: Npc in site.guards:
@@ -508,7 +584,7 @@ func _live(site: Dictionary, g: Node3D, shown: bool) -> void:
 		if rounds:
 			for pts: Array in site.cfg.rounds:
 				for i in pts.size():
-					_dashes(im, site.origin + Heists._v(pts[i]), site.origin + Heists._v(pts[(i + 1) % pts.size()]))
+					_dashes(im, Heists.spot(site.origin, site.mirror, pts[i]), Heists.spot(site.origin, site.mirror, pts[(i + 1) % pts.size()]))
 		im.surface_end()
 	var beams := range(site.lasers.size()).map(func(i): return heists.beam(site, i)).filter(func(l): return l.on)
 	if not beams.is_empty():

@@ -128,6 +128,10 @@ func weather(clouds: float, rain: float, wet: float, wind: float, flash := 0.0) 
 
 ## Dans une boutique (k : 0 dehors … 1 dedans, après apply et weather) : la rue baisse d'un ton, la pièce est
 ## éclairée par ses lampes (Rooms).
+## Une grande salle fermée (étape 41) : ses veilleuses seulement (1 : toutes ses lampes).
+var hall_dim := 1.0
+
+
 func indoors(k: float) -> void:
 	if k <= 0.0:
 		return
@@ -138,3 +142,6 @@ func indoors(k: float) -> void:
 	env.ambient_light_color = env.ambient_light_color.lerp(Color("#b9a3c4"), 0.6 * k)
 	env.fog_density *= 1.0 - 0.6 * k
 	env.tonemap_exposure = lerpf(env.tonemap_exposure, 0.95, k)
+	if hall_dim < 1.0:
+		env.ambient_light_color = env.ambient_light_color.lerp(Color("#5f74b4"), 0.85 * (1.0 - hall_dim) * k)
+		env.ambient_light_energy *= lerpf(0.62, 1.0, hall_dim)

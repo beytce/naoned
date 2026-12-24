@@ -9,7 +9,7 @@ extends RefCounted
 ## intérieurs en maison de poupée (tools/blender/rooms.py → assets/models/rooms_kit.glb),
 ## figurines « trois formes » (tools/blender/people.py → assets/models/people_kit.glb).
 ## objets des rencontres de rue (tools/blender/moments.py → assets/models/moments_kit.glb), balisage des courses
-## (tools/blender/race.py → assets/models/race_kit.glb).
+## (tools/blender/race.py → assets/models/race_kit.glb), grandes salles (tools/blender/halls.py → assets/models/halls_kit.glb).
 ## Les modèles sont lus une fois puis ajoutés au maillage fusionné du décor (MeshKit) :
 ## un seul appel de dessin par quartier, comme le reste du décor.
 
@@ -17,7 +17,7 @@ const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building
 	"res://assets/models/held_kit.glb", "res://assets/models/people_kit.glb", "res://assets/models/street_kit.glb",
 	"res://assets/models/city_kit.glb", "res://assets/models/port_kit.glb",
 	"res://assets/models/rural_kit.glb", "res://assets/models/police_kit.glb",
-	"res://assets/models/refit_kit.glb", "res://assets/models/rooms_kit.glb",
+	"res://assets/models/refit_kit.glb", "res://assets/models/rooms_kit.glb", "res://assets/models/halls_kit.glb",
 	"res://assets/models/moments_kit.glb", "res://assets/models/race_kit.glb", "res://assets/models/service.glb",
 	"res://assets/models/watch_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.

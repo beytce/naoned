@@ -107,6 +107,8 @@ const HELI_ALT := 8.0
 const HELI_SNIPER := {"cooldown": 3.2, "chance": 0.3, "damage": 12.0, "car_damage": 6.0}
 ## Les agents à pied se répartissent autour du joueur pour l'encercler (à plus de 6 m).
 const FLANK_FROM := 2
+## Dans un grand intérieur (étape 41) : combien d'agents entrent à la suite du suspect, selon les étoiles ; les autres tiennent la porte.
+const HALL_TEAM := [1, 1, 2, 3, 4, 5]
 ## Gangs armés (lot D) : l'arme de chaque membre, tirée de cette liste selon son numéro.
 ## « fists » = aux poings. Les membres armés d'un pistolet tirent aussi sur une voiture.
 const GANG_ARMS := {
@@ -169,6 +171,8 @@ const TOOLS := {
 	"picks": ["Crochets", 160],
 	"cutter": ["Coupe-verre", 220],
 	"scope": ["Stéthoscope", 350],
+	# Étape 41 : elle ouvre n'importe quel coffre d'un coup, une seule fois, et réveille tout le quartier.
+	"charge": ["Charge explosive", 900],
 }
 ## Temps des gestes (secondes) : forcer une porte, couper le courant, prendre une pile du coffre.
 const CROWBAR_TIME := 2.5

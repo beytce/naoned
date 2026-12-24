@@ -51,7 +51,7 @@ static func places_of(z: Dictionary) -> Array:
 		if String(it.get("id", "")) == "mairie":
 			letter = "H"
 			color = Color("#e8dfcc")
-		match String(it.get("heist", {}).get("kind", "")):
+		match "bank" if it.get("bank", false) else String(it.get("heist", {}).get("kind", "")):
 			"bank":
 				letter = "B"
 				color = Color("#f2c95a")

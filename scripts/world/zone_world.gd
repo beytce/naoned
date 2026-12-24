@@ -129,16 +129,30 @@ func _init(zone_def: Dictionary) -> void:
 		for c in prop_colliders(zone.props[i]):
 			c.prop = i
 			colliders.append(c)
-	for def in zone.interiors:
+	for def: Dictionary in (zone.interiors as Array) + HALLS.build(zone.interiors):
 		var it := _build_interior(def)
 		interiors.append(it)
+		if def.get("shell", false):
+			# Une façade de grand intérieur (étape 41) : plein, sauf un petit porche derrière la porte.
+			it.inner = Rect2((it.door_outside as Vector2) - Vector2(0, 0.8 + WALL), Vector2.ZERO)
+			var gate := door_rect(it)
+			var deep := WALL + HALLS.PORCH
+			_add_rect(Rect2(def.x + WALL, def.y + WALL, def.w - 2.0 * WALL, def.h - WALL - deep), "building")
+			_add_rect(Rect2(def.x + WALL, def.y + def.h - deep, gate.position.x - def.x - WALL, HALLS.PORCH), "building")
+			_add_rect(Rect2(gate.end.x, def.y + def.h - deep, def.x + def.w - WALL - gate.end.x, HALLS.PORCH), "building")
+		elif def.has("hall"):
+			# Le palier derrière la porte de la salle : on n'ira pas plus loin.
+			var gate := door_rect(it)
+			_add_rect(Rect2(gate.position.x - WALL, gate.end.y, WALL, HALLS.LANDING), "wall")
+			_add_rect(Rect2(gate.end.x, gate.end.y, WALL, HALLS.LANDING), "wall")
+			_add_rect(Rect2(gate.position.x - WALL, gate.end.y + HALLS.LANDING, gate.size.x + 2.0 * WALL, WALL), "wall")
 		for w in it.walls:
 			_add_rect(w.rect, "wall")
 		for f in def.furniture:
 			if f.kind in DOOR_KINDS:
 				# Porte qui s'ouvre (casses) : l'entrée est ouverte au départ, les autres fermées.
 				var key: String = def.id + ":" + String(f.kind)
-				var dc := {"kind": "rect", "x": f.x, "y": f.y, "w": f.w, "h": f.h, "tag": f.kind, "door": key, "off": f.kind == "gate"}
+				var dc := {"kind": "rect", "x": f.x, "y": f.y, "w": f.w, "h": f.h, "tag": f.kind, "door": key, "off": f.kind in ["gate", "exit"]}
 				doors[key] = dc
 				colliders.append(dc)
 				continue
@@ -196,6 +210,7 @@ func _init(zone_def: Dictionary) -> void:
 			crossing_links[parts[0] + "|" + parts[1]] = crossings.size()
 			crossing_links[parts[1] + "|" + parts[0]] = crossings.size()
 			crossings.append([nodes[parts[0]].pos, nodes[parts[1]].pos])
+	halls = Halls.new(self)
 
 
 ## Le long de l'eau des quartiers en relief : un mur invisible là où le sol passe sous l'eau
@@ -241,8 +256,11 @@ func _water_walls() -> void:
 
 
 ## Portes des casses (étape 17) : entrée de la boutique (fermée la nuit), porte du personnel, coffre.
-const DOOR_KINDS := ["gate", "staff_door", "vault_door"]
-const FLOOR_KINDS := ["rug"]
+const DOOR_KINDS := ["gate", "exit", "staff_door", "guard_door", "tech_door", "sas_door", "vault_door"]
+const FLOOR_KINDS := ["rug", "hl_dance", "hl_hatch", "hl_mark", "hl_chair"]
+const HALLS := preload("res://data/halls.gd")
+## Les grands intérieurs, posés à part (étape 41).
+var halls: Halls
 ## « id de la boutique:sorte » → l'obstacle (off : porte ouverte).
 var doors := {}
 var door_shapes := {}
@@ -658,8 +676,12 @@ func crossing_between(a: String, b: String) -> int:
 
 
 func interior_at(p: Vector2) -> Variant:
+	if halls and halls.at(p) >= 0:
+		# Une grande salle (étape 41) : elle-même et le palier derrière sa porte.
+		return halls.hall(p).get("it")
 	for it in interiors:
-		if (it.inner as Rect2).has_point(p):
+		# (Le porche d'une façade n'est pas une pièce : la salle est ailleurs.)
+		if (it.inner as Rect2).has_point(p) and not it.def.get("shell", false):
 			return it
 	return null
 
@@ -948,6 +970,8 @@ func clear_sight(a: Vector2, b: Vector2) -> bool:
 
 ## La mer, y compris au large de la ville (où les bateaux naviguent, étape 22).
 func is_sea(p: Vector2) -> bool:
+	if p.x > HALLS.X0 - 20.0:
+		return false
 	for d: Dictionary in districts_of(zone):
 		if Rect2(d.x, d.y, d.w, d.h).has_point(p):
 			return terrain.is_wet(p)

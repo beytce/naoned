@@ -233,6 +233,8 @@ func _number_houses() -> void:
 		var d: Dictionary = _world.interiors[i].def
 		var y := _world.base_at(_world.interiors[i].door_outside)
 		sink.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
+		if d.get("shell", false):
+			sink.houses.back().front = float(d.y) + float(d.h) - 2.0
 	# Les gros objets aussi (étape 38) : conteneurs, silos, hangars agricoles, étals, abribus…
 	for i in _world.zone.props.size():
 		var p: Dictionary = _world.zone.props[i]
@@ -2421,6 +2423,8 @@ func _interior(it: Dictionary) -> Dictionary:
 	var d: Dictionary = it.def
 	if d.has("hangar"):
 		return _hangar(it)
+	if d.has("hall") and not d.get("shell", false):
+		return _great_room(it)
 	var fade := Node3D.new()
 	fade.name = "Facade_" + d.id
 	_into.add_child(fade)
@@ -2515,10 +2519,73 @@ func _interior(it: Dictionary) -> Dictionary:
 		PlantKit.place(_kit, "barber_pole_0", Vector3(pole.x, CURB + 4.0, pole.y), PI / 2.0 - wall_out.angle(), Vector3.ONE * 1.7)
 	if d.has("garage"):
 		_home_garage(d, wall_color)
+	if d.get("shell", false):
+		_shell_walls(it, fade, fade_mat.call(wall_color))
+		return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
 	var room := rooms.add(it, _world.base_at(it.door_outside))
 	rooms.raise(room, root, MeshKit.mat(wall_color))
 	room.shop = interiors.size()
 	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
+
+
+## Une salle plus grande que sa façade (étape 41) : la pièce seule (Rooms), posée loin de la ville ; rien à voir dehors.
+func _great_room(it: Dictionary) -> Dictionary:
+	var room := rooms.add(it, _world.base_at(it.door_outside))
+	room.street = _world.halls.behind(String(it.def.id)).get("street", it.door_outside)
+	rooms.raise(room, root, MeshKit.mat(Color(String(it.def.color)).darkened(0.35)))
+	room.shop = interiors.size()
+	var fade := Node3D.new()
+	root.add_child(fade)
+	return {"interior": it, "fade": fade, "mats": [], "opacity": 1.0, "walls": []}
+
+
+## Les trois murs aveugles de la façade d'une grande salle, et l'ombre du porche derrière la porte.
+func _shell_walls(it: Dictionary, fade: Node3D, mat: Material) -> void:
+	var d: Dictionary = it.def
+	var h: float = d.height
+	for wall in it.walls:
+		var r: Rect2 = wall.rect
+		if wall.side == d.door.side:
+			continue
+		var m := MeshInstance3D.new()
+		m.layers = Rooms.DECOR_LAYER
+		var body := BoxMesh.new()
+		body.size = Vector3(r.size.x, h, r.size.y)
+		m.mesh = body
+		m.material_override = mat
+		m.position = Vector3(r.get_center().x, h / 2.0, r.get_center().y)
+		fade.add_child(m)
+	# Le porche : un sol, et le noir du hall au fond.
+	var gate := _world.door_rect(it)
+	var deep: float = Halls.DATA.PORCH
+	_kit.box(gate.get_center().x, 0.0, gate.position.y - deep / 2.0 + 0.1, gate.size.x + 0.6, Rooms.FLOOR, deep + 0.6, Color("#b7a284"), 0.02)
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = Color("#1d1820")
+	for part: Array in [[Vector3(gate.get_center().x, 1.5, gate.position.y - deep), Vector3(gate.size.x + 0.2, 3.0, 0.1)],
+			[Vector3(gate.position.x - 0.05, 1.5, gate.position.y - deep / 2.0), Vector3(0.1, 3.0, deep)],
+			[Vector3(gate.end.x + 0.05, 1.5, gate.position.y - deep / 2.0), Vector3(0.1, 3.0, deep)]]:
+		var m := MeshInstance3D.new()
+		var body := BoxMesh.new()
+		body.size = part[1]
+		m.mesh = body
+		m.material_override = dark
+		m.position = part[0]
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fade.add_child(m)
+
+
+## On passe la porte d'une grande salle (null : on en ressort) : la pièce doit être prête tout de suite.
+func enter(it: Variant) -> void:
+	if it != null:
+		for r in rooms.rooms:
+			if is_same(r.it, it) and r.node == null:
+				_collect(true)
+				if r.node == null:
+					rooms.compose(r)
+					rooms.place(r, root)
+		set_room(it.inner)
+	rooms.jump(it)
 
 
 ## Le box du studio (étape 19) et de la carrosserie (étape 37) : murs à la couleur de la maison, toit de tuiles, porte basculante

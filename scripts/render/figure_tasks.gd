@@ -541,6 +541,20 @@ func _works(delta: float) -> void:
 			a.reach(false, hair + drift * 0.6 + Vector3(0.0, 0.05, -0.12), k, Vector3(-0.2, -0.6, -1.0))
 			m.head.rotation.x += 0.14 * sin(time * 1.1) * k
 			m.head.rotation.z -= 0.08 * k
+		"type":
+			# Au clavier : les deux mains devant lui, les doigts qui pianotent, la tête un peu penchée vers l'écran.
+			var spin := time * 13.0
+			for side: float in [1.0, -1.0]:
+				var hit := maxf(0.0, sin(spin * (1.0 if side > 0.0 else 0.83) + side))
+				a.reach(side > 0.0, Vector3(a.ahead(0.56) + 0.17, 0.56 - 0.02 * hit, side * (0.1 + 0.03 * sin(time * 1.7 + side))), k, Vector3(-0.5, -0.5, side))
+			m.head.rotation.z -= (0.13 + 0.05 * sin(time * 0.9)) * k
+			m.head.rotation.y += 0.16 * sin(time * 0.55) * k
+		"pilfer":
+			# Penché vers son dos, deux doigts tendus, l'autre main en retrait : il décroche le badge.
+			a.reach(_right, Vector3(0.44, 0.6 + 0.02 * sin(time * 16.0), 0.05 * (1.0 if _right else -1.0)), k, Vector3(-0.4, -0.4, 1.0 if _right else -1.0))
+			_squat(0.16 * k)
+			m.body.rotation.z -= 0.2 * k
+			m.head.rotation.y += 0.5 * sin(time * 5.0) * k
 		"tap":
 			# Une main sur le boîtier.
 			a.reach(_right, spot + Vector3(0, 0, sin(time * 12.0) * 0.012), k, Vector3(-0.3, -0.4, 1.0 if _right else -1.0))

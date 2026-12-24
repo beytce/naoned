@@ -28,6 +28,10 @@ const DECOR_LAYER := 1 << 13
 const OUT := {"s": Vector2(0, 1), "n": Vector2(0, -1), "e": Vector2(1, 0), "w": Vector2(-1, 0)}
 
 const GESTURES := preload("res://data/gestures.gd")
+## Taille des meubles des grandes salles (m, largeur × profondeur) : tools/blender/halls.py.
+const SIZES := {"hl_monitors_0": Vector2(3.6, 0.8), "hl_keys_0": Vector2(2.4, 0.5), "hl_pipes_0": Vector2(2.0, 0.7), "hl_cabinet_0": Vector2(2.4, 0.5),
+	"hl_coffee_0": Vector2(2.0, 0.8), "hl_column_0": Vector2(0.8, 0.8), "hl_armchairs_0": Vector2(1.7, 0.85), "hl_rope_0": Vector2(2.85, 0.25),
+	"hl_atm_0": Vector2(1.0, 0.8), "hl_generator_0": Vector2(2.4, 1.2), "hl_statue_0": Vector2(1.6, 1.6)}
 var material: ShaderMaterial
 var glass: StandardMaterial3D
 ## {it, theme, y, node, pans: [{node, dress, out, level}], lamps, key, shell, inside (0…1)} ; node null : à construire.
@@ -57,8 +61,35 @@ func add(it: Dictionary, y: float) -> Dictionary:
 	return r
 
 
+## Une grande salle (étape 41) est « tout près » dès qu'on est devant sa porte, dans la rue.
 static func _far(r: Dictionary, p: Vector2) -> float:
-	return WorldBuilder._rect_distance(r.rect, p)
+	return minf(WorldBuilder._rect_distance(r.rect, p), p.distance_to(r.street) if r.has("street") else INF)
+
+
+## On vient de passer la porte (room), ou de ressortir (null) : lampes et murs sont tout de suite comme il faut.
+func jump(it: Variant) -> void:
+	indoors = 0.0 if it == null else 1.0
+	for r in rooms:
+		if r.node == null:
+			continue
+		var mine: bool = it != null and is_same(r.it, it)
+		r.inside = 1.0 if mine else 0.0
+		(r.node as Node3D).visible = mine
+		for p: Dictionary in r.pans:
+			_lower(p, 0.0 if mine and (p.out as Vector2).y > 0.3 else 1.0)
+
+
+## Un mur à cette part de sa hauteur (0 : une plinthe).
+func _lower(p: Dictionary, level: float) -> void:
+	p.level = level
+	var pan: Node3D = p.node
+	pan.scale.y = lerpf(STUB, 1.0, level)
+	if p.wall:
+		(p.wall as Node3D).scale.y = pan.scale.y
+	# Tableaux et moulures ne s'écrasent pas : ils disparaissent quand le mur est bas.
+	(pan.get_child(0) as Node3D).visible = level > 0.35
+	if p.door:
+		pan.visible = level > 0.02
 
 
 ## La pièce la plus proche encore à construire ({} : aucune).
@@ -87,6 +118,8 @@ func compose(r: Dictionary) -> void:
 	var till: Array = []
 	var movers: Array = []
 	_furnish(kit, panes, r.it, t, till, movers)
+	if d.has("hall"):
+		_drum(kit, panes, r.it, t)
 	var pans := []
 	var count := [0]
 	# Les tableaux vont d'abord au mur du fond, le mieux vu.
@@ -104,6 +137,26 @@ func compose(r: Dictionary) -> void:
 		PlantKit.place_xf(drawer, "t_drawer_0", Transform3D(), 1.0, {})
 		r.parts.drawer = drawer.build()
 		r.parts.till = Transform3D(Basis(Vector3.UP, till[2]), Vector3(till[0].x, r.y + till[1], till[0].y))
+
+
+## Le tambour de l'entrée : une cabine de bois verni et de laiton, vitrée sur les côtés, posée devant la porte de la salle.
+func _drum(kit: MeshKit, _panes: MeshKit, it: Dictionary, t: Dictionary) -> void:
+	var gate: Vector2 = it.door_outside
+	var w: float = float(it.def.door.width) + 0.5
+	var deep := 2.05
+	var c := Vector2(gate.x, float(it.def.y) + float(it.def.h) + deep / 2.0 - 0.1)
+	var wood := Color(String(t.rail)).darkened(0.25)
+	kit.pattern = P.wood
+	kit.box(c.x, 0.0, c.y + deep / 2.0, w, 1.98, 0.16, wood, 0.03)
+	for s: float in [-1.0, 1.0]:
+		kit.box(c.x + s * w / 2.0, 0.0, c.y, 0.16, 1.98, deep, wood, 0.03)
+	kit.box(c.x, 1.94, c.y, w + 0.3, 0.2, deep + 0.3, wood.lightened(0.06), 0.05)
+	kit.pattern = P.plain
+	kit.box(c.x, 2.14, c.y, w - 0.2, 0.06, deep - 0.2, Color("#c79a45"), 0.02)
+	kit.box(c.x, FLOOR, c.y, w - 0.16, 0.02, deep - 0.16, Color("#5a4632"), 0.0)
+	for x: float in [-0.25, 0.25]:
+		kit.box(c.x + x * w, 0.55, c.y + deep / 2.0 + 0.07, w * 0.4, 1.15, 0.04, wood.lightened(0.1), 0.02)
+	kit.box(c.x, 1.72, c.y + deep / 2.0 + 0.08, w * 0.7, 0.14, 0.05, Color("#c79a45"), 0.02)
 
 
 func _floor(kit: MeshKit, it: Dictionary, t: Dictionary) -> void:
@@ -343,8 +396,23 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 		var r := Rect2(f.x, f.y, f.w, f.h)
 		var c := r.get_center()
 		match String(f.kind):
-			"showcase", "gate", "staff_door", "vault_door":
+			"showcase", "gate", "exit", "staff_door", "vault_door", "guard_door", "tech_door", "sas_door":
 				pass
+			"prop":
+				# Étape 41 : un meuble des grandes salles, étiré à sa place, tourné vers « rot ».
+				var cap := deg_to_rad(float(f.get("rot", 90.0)))
+				var across := absf(sin(cap)) > 0.7
+				var size: Vector2 = SIZES[f.model]
+				var fit := Vector3((r.size.x if across else r.size.y) / size.x, 1.0, (r.size.y if across else r.size.x) / size.y)
+				if String(f.model) in ["hl_column_0", "hl_statue_0"]:
+					fit.y = lerpf(1.0, fit.x, 0.5)
+				PlantKit.place(kit, String(f.model), Vector3(c.x, FLOOR, c.y), PI / 2.0 - cap, fit, 1.0, {"paint": Color(String(f.get("tint", t.get("sofa", t.paint))))})
+			"run":
+				_run(kit, f, middle, func(_k, _n): return String(f.model), paint)
+			"hl_hatch":
+				_put(kit, "hl_hatch_0", c, FLOOR, 0.0)
+			"hl_chair":
+				_put(kit, "hl_chair_0", c, FLOOR, PI / 2.0 - deg_to_rad(float(f.get("rot", 90.0))), {"paint": Color(String(t.paint)).darkened(0.1)})
 			"counter", "bank_counter":
 				var bank: bool = f.kind == "bank_counter"
 				var kinds: Array = t.get("counter", ["rm_counter_0"])
@@ -393,7 +461,7 @@ func _furnish(kit: MeshKit, panes: MeshKit, it: Dictionary, t: Dictionary, till:
 				_run(kit, f, middle, func(_k, _n): return "rm_lockers_0", paint)
 			"desk":
 				var run := _run(kit, f, door if d.get("id") != "mairie" else middle, func(_k, _n): return "rm_desk_0", paint)
-				var set := ["t_banker_0", "t_papers_0", "t_typewriter_0", "t_globe_0"]
+				var set := ["t_banker_0", "t_papers_0", "t_typewriter_0", "t_globe_0"] if not d.has("hall") else ["hl_computer_0", "t_papers_0", "hl_computer_0", "t_banker_0"]
 				for k: int in run.n:
 					if run.n > 3 and k % 2 == 1:
 						continue
@@ -598,6 +666,8 @@ func place(r: Dictionary, root: Node3D) -> void:
 		var n: Node3D = solid.call(w.mesh, material, node)
 		n.transform = w.xf
 		r.movers[w.key] = {"node": n, "xf": w.xf, "open": w.open, "goal": 0.0, "from": 0.0, "k": 0.0, "t": 9.0, "key_is_cloth": String(w.key).begins_with("curtain")}
+	if r.has("street"):
+		_around(node, r)
 	_lights(r, node, inner, float(d.height))
 	r.parts = {}
 	r.node = node
@@ -660,6 +730,25 @@ func till_at(id: String) -> Vector3:
 	return Vector3.INF
 
 
+## Autour d'une grande salle, rien : un fond sombre et mat, comme la table noire sous une maison de poupée ; et le tambour
+## de bois derrière la porte, d'où l'on entre et par où l'on ressort (il cache ceux qui passent).
+func _around(node: Node3D, r: Dictionary) -> void:
+	var rect: Rect2 = r.rect
+	var c := rect.get_center()
+	var dark := StandardMaterial3D.new()
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark.albedo_color = Color("#17131c")
+	dark.disable_fog = true
+	var m := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(320, 320)
+	m.mesh = plane
+	m.material_override = dark
+	m.position = Vector3(c.x, r.y - 0.02, c.y)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(m)
+
+
 ## Lampes de la pièce : quelques halos chauds, une lampe principale qui porte les ombres, et la coquille
 ## invisible qui arrête le soleil (toit, murs, façade percée de sa vitrine).
 func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
@@ -672,6 +761,22 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 	var c := inner.get_center()
 	var long_x := inner.size.x >= inner.size.y
 	var n := clampi(roundi(maxf(inner.size.x, inner.size.y) / 4.5), 2, 4)
+	var great := r.has("street")
+	if great:
+		# Une grande salle : un damier de lustres (le navigateur n'en éclaire que huit à la fois).
+		var nx := clampi(roundi(inner.size.x / 9.0), 2, 5 if modern else 4)
+		var ny := clampi(roundi(inner.size.y / 8.0), 2, 4 if modern else 2)
+		for ix in nx:
+			for iy in ny:
+				var o := OmniLight3D.new()
+				o.light_color = warm
+				o.omni_range = maxf(inner.size.x / nx, inner.size.y / ny) * 1.15
+				o.omni_attenuation = 1.0
+				o.light_specular = 0.25
+				o.position = Vector3(inner.position.x + (ix + 0.5) * inner.size.x / nx, r.y + 3.3, inner.position.y + (iy + 0.5) * inner.size.y / ny)
+				o.set_meta("power", 0.75)
+				lights.add_child(o)
+		n = 0
 	for k in n:
 		var o := OmniLight3D.new()
 		o.light_color = warm
@@ -685,9 +790,10 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 	var key := SpotLight3D.new()
 	key.name = "Principale"
 	key.light_color = warm.lerp(Color("#fff2dc"), 0.45)
-	key.position = Vector3(c.x - 3.0, r.y + 12.0, c.y + 2.0)
-	key.spot_range = 24.0
-	key.spot_angle = rad_to_deg(atan(inner.size.length() * 0.62 / 11.0))
+	var up := 12.0 if not great else inner.size.length() * 0.75
+	key.position = Vector3(c.x - up * 0.25, r.y + up, c.y + up * 0.17)
+	key.spot_range = up * 2.0
+	key.spot_angle = rad_to_deg(atan(inner.size.length() * 0.62 / (up - 1.0)))
 	key.spot_attenuation = 0.4
 	key.spot_angle_attenuation = 0.3
 	key.light_specular = 0.35
@@ -711,7 +817,7 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 			var al := Vector2(absf(o.y), absf(o.x))
 			var q: Vector2 = m + al * x
 			kit.box(q.x, r.y + y, q.y, ww if al.x > 0.0 else WALL, hh, WALL if al.x > 0.0 else ww, Color.WHITE)
-		if side == String(d.door.side):
+		if side == String(d.door.side) and not great:
 			box.call(shell, 0.0, 2.6, w, h - 2.6)
 			var posts := maxi(2, roundi(w / 2.2))
 			for k in posts + 1:
@@ -743,7 +849,7 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 		var mine: bool = here and is_same(r.it, inside)
 		var aside: bool = not mine and _far(r, at) < NEAR and open.call(int(r.shop))
 		# Façade fermée, on ne voit la salle que par la porte vitrée : inutile de la dessiner de loin.
-		node.visible = mine or aside or r.inside > 0.0 or _far(r, at) < PEEK or r.pans.any(func(p): return p.level < 1.0)
+		node.visible = mine or not r.has("street") and (aside or r.inside > 0.0 or _far(r, at) < PEEK or r.pans.any(func(p): return p.level < 1.0))
 		if not node.visible:
 			continue
 		r.inside = move_toward(r.inside, 1.0 if mine else 0.0, delta * 2.5)
@@ -757,22 +863,15 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 			var want := 0.0 if (mine or aside) and near > 0.3 else 1.0
 			if p.level == want:
 				continue
-			p.level = lerpf(p.level, want, ease)
-			if absf(p.level - want) < 0.004:
-				p.level = want
-			var pan: Node3D = p.node
-			pan.scale.y = lerpf(STUB, 1.0, p.level)
-			if p.wall:
-				(p.wall as Node3D).scale.y = pan.scale.y
-			# Tableaux et moulures ne s'écrasent pas : ils disparaissent quand le mur est bas.
-			(pan.get_child(0) as Node3D).visible = p.level > 0.35
-			if p.door:
-				pan.visible = p.level > 0.02
+			var next := lerpf(p.level, want, ease)
+			_lower(p, want if absf(next - want) < 0.004 else next)
+		if r.has("dim_to"):
+			r.dim = move_toward(float(r.get("dim", 1.0)), float(r.dim_to), delta * 1.6)
 		var lights: Node3D = r.lights
 		lights.visible = r.inside > 0.0
 		if lights.visible:
 			for l in lights.get_children():
 				if l is Light3D:
-					(l as Light3D).light_energy = float(l.get_meta("power")) * r.inside
+					(l as Light3D).light_energy = float(l.get_meta("power")) * r.inside * float(r.get("dim", 1.0))
 					if l is SpotLight3D and l.shadow_enabled != shadows:
 						l.shadow_enabled = shadows

@@ -39,6 +39,7 @@ var streets: StreetSide
 var strangers: StrangersSide
 var races: RaceSide
 var rescue: RescueSide
+var halls: HallSide
 var _radio_plate: RadioPlate
 var viewfinder: Viewfinder
 ## L'argent (étape 37) : commerces, voitures à soi, amendes ; son menu.
@@ -238,6 +239,7 @@ func _ready() -> void:
 	strangers = StrangersSide.new(self)
 	races = RaceSide.new(self)
 	rescue = RescueSide.new(self)
+	halls = HallSide.new(self)
 	_radio_plate = RadioPlate.new(rescue.radio)
 	viewfinder = Viewfinder.new(self)
 	add_child(viewfinder)
@@ -405,7 +407,7 @@ func _ready() -> void:
 	phone.call_car.connect(func(id: String): money_side.call_car(id))
 	phone.guide.connect(func(id: String): money_side.guide(id))
 	phone.guide_heist.connect(func(id: String):
-		waypoint = heists.sites[id].it.door_outside
+		waypoint = heists.sites[id].street
 		_route_t = 0.0
 		hud.toast("Repère posé : %s" % heists.sites[id].it.def.name, 2.5))
 	phone.abandon.connect(func():
@@ -438,7 +440,7 @@ func _ready() -> void:
 	camera.snap(player.pos2)
 	camera.current = true
 	ViewFrame.seen = func(p: Vector2) -> bool: return camera.sees(p, _ground_at(p), -0.6)
-	hud.place("%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.pos2)])
+	hud.place("%s · %s" % [ZONE.name, CITY.district_at(ZONE, player.street)])
 	if not restored.is_empty():
 		hud.notify("Partie reprise")
 	if OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios"):
@@ -510,11 +512,13 @@ func _debug_command(args: Array) -> void:
 		"tpin":
 			# Commande d'essai : entrer dans un intérieur par son id (tpin mairie).
 			for it: Dictionary in world.interiors:
-				if String(it.def.id) == parts[1]:
+				if String(it.def.id) == parts[1] and not it.def.get("shell", false):
 					if player.vehicle:
 						_exit_vehicle()
 					player.pos2 = it.door_outside + ((it.inner as Rect2).get_center() - it.door_outside).normalized() * 2.5
-					_decor.build_around(player.pos2)
+					_decor.build_around(player.street)
+					if it.def.has("hall"):
+						halls.settle(world.halls.behind(it.def.id), true)
 		"act":
 			_do_action()
 		"carto":
@@ -825,7 +829,7 @@ func _debug_command(args: Array) -> void:
 				if player.vehicle:
 					_exit_vehicle()
 				var where: String = parts[2] if parts.size() > 2 else ""
-				var p2: Vector2 = site.it.door_outside
+				var p2: Vector2 = site.street
 				match where:
 					"in":
 						p2 = site.it.door_outside + ((site.it.inner as Rect2).get_center() - site.it.door_outside).normalized() * 2.5
@@ -834,10 +838,18 @@ func _debug_command(args: Array) -> void:
 					"vault":
 						var vr := heists.door_rect(site, "vault_door")
 						p2 = vr.get_center() + (site.center - vr.get_center()).normalized() * 1.1
+					"hatch":
+						p2 = site.hatch_out + Vector2(0, 1.0)
+					"":
+						pass
+					_:
+						p2 = heists.spy.point(site, where)
 				player.pos2 = p2
-				player.facing = (site.center - p2).angle()
+				player.facing = (site.center - p2).angle() if world.halls.together(p2, site.center) else -PI / 2.0
 				camera.snap(player.pos2)
-				_decor.build_around(player.pos2)
+				_decor.build_around(player.street)
+				if world.halls.at(p2) >= 0:
+					halls.settle(world.halls.behind(site.id), true)
 		"money":
 			# Commandes d'essai : « money 5000 [sale] » donne de l'argent ; « own laverie [caisse] [à blanchir] » un
 			# commerce ; « car berline [n° couleur] » une voiture à soi, dehors ; « sign id » devant sa pancarte ;
@@ -989,6 +1001,13 @@ func _update_zoom(delta: float) -> void:
 
 # ————————————————————————— Logique —————————————————————————
 
+## Comment la caméra regarde l'intérieur où l'on est.
+func room_mode() -> String:
+	if _interior == null:
+		return "foot"
+	return "hall" if _interior.def.has("hangar") else ("great" if _interior.def.has("hall") else "inside")
+
+
 func _physics_process(delta: float) -> void:
 	_still = menu.is_open or shop.is_open or deals.is_open or strip.is_open
 	if _still:
@@ -1088,6 +1107,7 @@ func _physics(delta: float) -> void:
 	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
 	if heists.touch() or player.acting or races.holding():
 		move = Vector2.ZERO
+	move = halls.steer(move, delta)
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
 		var controls := {}
@@ -1112,6 +1132,7 @@ func _physics(delta: float) -> void:
 	strangers.physics(delta)
 	races.physics(delta)
 	rescue.physics(delta)
+	halls.physics(delta)
 	viewfinder.step(delta)
 	_vehicle_damage()
 	_thrown_off()
@@ -1203,7 +1224,8 @@ func _physics(delta: float) -> void:
 				effects.glass(hit_at, _ground_at(hit_at))
 		car.last_hit = 0.0
 
-	parked.update(delta, player.pos2, vehicles)
+	# (Dans un grand intérieur, la ville continue de vivre devant la porte de l'immeuble.)
+	parked.update(delta, player.street, vehicles)
 	# Entretien, une fois par seconde : nouveaux habitants hors de la vue, passants partis, épaves en trop.
 	_upkeep += delta
 	_phone_t += delta
@@ -1211,14 +1233,14 @@ func _physics(delta: float) -> void:
 		_upkeep = 0.0
 		_set_district_life()
 		_reputation_tick()
-		traffic.fill(vehicles, player.pos2)
-		rentals.refill(vehicles, player.pos2)
-		var gone := traffic.thin(player.pos2)
+		traffic.fill(vehicles, player.street)
+		rentals.refill(vehicles, player.street)
+		var gone := traffic.thin(player.street)
 		if gone:
 			_remove_vehicle(gone)
-		traffic.unstick(player.pos2, vehicles)
-		npcs.cull(player.pos2)
-		var here := CITY.district_at(ZONE, player.pos2)
+		traffic.unstick(player.street, vehicles)
+		npcs.cull(player.street)
+		var here := CITY.district_at(ZONE, player.street)
 		if here != _district:
 			if _district != "" and here != "":
 				hud.place(here)
@@ -1911,7 +1933,7 @@ func _impact(stop: float, shake: float) -> void:
 ## Voitures en feu et explosions.
 ## Un quartier calme (campagne, village) a moins de passants et de voitures que la ville.
 func _set_district_life() -> void:
-	var d := world.district(player.pos2)
+	var d := world.district(player.street)
 	npcs.density = float(d.get("people", 1.0))
 	traffic.near_count = int(round(Traffic.NEAR_COUNT * float(d.get("cars_near", 1.0))))
 
@@ -2022,6 +2044,7 @@ func _wake_at(spot: Dictionary) -> void:
 	strangers.reset()
 	races.reset()
 	rescue.reset()
+	halls.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
@@ -2050,7 +2073,9 @@ func _robbery_event(e: Dictionary) -> void:
 		"cash":
 			player.dirty += int(e.amount)
 		"alarm":
-			police.alarm(String(e.get("crime", "robbery")), e.pos)
+			police.alarm(String(e.get("crime", "robbery")), world.halls.street(e.pos))
+			if halls.inside():
+				police.last_known = world.halls.hall(player.pos2).entry
 			for he in heists.robbery_alarm(_interior, player):
 				_heist_event(he)
 			if String(e.get("guards", "")) != "":
@@ -2075,6 +2100,8 @@ func _robbery_event(e: Dictionary) -> void:
 # ————————————————————————— Casses (étape 17) —————————————————————————
 
 func _heist_event(e: Dictionary) -> void:
+	if halls.event(e):
+		return
 	match String(e.kind):
 		"toast":
 			hud.toast(e.text, float(e.get("time", 2.5)))
@@ -2104,6 +2131,9 @@ func _heist_event(e: Dictionary) -> void:
 			_police_event(e)
 		"alarm":
 			police.alarm(String(e.crime), e.pos, bool(e.face))
+			if halls.inside():
+				# Ils savent qu'il est dans la banque : on l'y cherche.
+				police.last_known = world.halls.hall(player.pos2).entry
 			sound.honk()
 			var guards := String(e.get("gang", ""))
 			if guards != "":
@@ -2123,7 +2153,7 @@ func _heist_status() -> String:
 	if site.is_empty():
 		for id: String in heists.order:
 			var s2: Dictionary = heists.sites[id]
-			if s2.power_off > 0.0 and player.pos2.distance_to(s2.center) < 30.0:
+			if s2.power_off > 0.0 and player.pos2.distance_to(s2.street) < 30.0:
 				site = s2
 		if site.is_empty():
 			return ""
@@ -2159,7 +2189,7 @@ func _heist_screen() -> void:
 	if player.vehicle == null and _interior == null and police.stars == 0 and player.alive:
 		for id: String in heists.order:
 			var site: Dictionary = heists.sites[id]
-			if player.pos2.distance_to(site.it.door_outside) < 9.0 and not money_side.eco.has(id):
+			if player.pos2.distance_to(site.street) < 9.0 and not money_side.eco.has(id):
 				near = heists.card(id, player)
 	hud.set_heist_card(near)
 
@@ -2609,7 +2639,7 @@ func _update_route(delta: float) -> void:
 		_route = PackedVector2Array()
 		_route_goal = goal
 		return
-	if waypoint != Vector2.INF and goal == waypoint and player.pos2.distance_to(waypoint) < 12.0:
+	if waypoint != Vector2.INF and goal == waypoint and player.street.distance_to(waypoint) < 12.0:
 		waypoint = Vector2.INF
 		_route = PackedVector2Array()
 		hud.toast("Tu es arrivé.", 2.0)
@@ -2620,7 +2650,7 @@ func _update_route(delta: float) -> void:
 	_route_t = 1.0
 	_route_goal = goal
 	var pts := PackedVector2Array([player.pos2])
-	for p in police.roads.route(player.pos2, goal):
+	for p in police.roads.route(player.street, goal):
 		pts.append(p)
 	pts.append(goal)
 	_route = pts
@@ -2708,7 +2738,7 @@ func _update_minimap() -> void:
 		if who and (jobs.available(c) or not missions.offers(c, rep).is_empty()):
 			contacts.append(who.pos2)
 	_minimap.set_state({
-		"player": player.pos2,
+		"player": player.street,
 		"heading": car.heading if car else player.facing,
 		"officers": police.officers().filter(func(n): return n.alive).map(func(n): return n.pos2),
 		"units": police.units.filter(func(u): return is_instance_valid(u.v) and not (u.v as Vehicle).occupied).map(func(u): return (u.v as Vehicle).pos2),
@@ -3071,6 +3101,7 @@ func _open_wardrobe(title: String) -> void:
 	if player.driven and absf(player.driven.speed) > 0.5:
 		hud.toast("Arrête-toi d'abord pour te changer.", 2.0)
 		return
+	halls.undress()
 	player.keep_worn()
 	clothes.open(title, player, player.wardrobe)
 	_fitting()
@@ -3444,7 +3475,7 @@ func _context() -> Array:
 				"salon": return ["Coiffeur", "S'asseoir dans le fauteuil (coupe, couleur, barbe)"]
 			return ["Acheter", "Acheter chez " + n.person_name]
 		var named := n.state == Npc.State.FIXED or n.has_meta("talk_lines")
-		return ["Parler", "Parler à " + n.person_name if named else "Parler"]
+		return ["Parler", ("Parler à " + n.person_name).replace("à Le ", "au ").replace("à Les ", "aux ") if named else "Parler"]
 	return []
 
 
@@ -3828,7 +3859,7 @@ func _process(delta: float) -> void:
 	_last_health = player.health
 	# On construit d'abord là où l'on va (un peu devant le joueur).
 	var ahead := (car.motion if car else player.vel2) * 2.0
-	_decor.update(player.pos2 + ahead, DECOR_BUDGET)
+	_decor.update(player.street + ahead, DECOR_BUDGET)
 	_decor.update_signals(world.signals)
 	_street_view.update(player.pos2)
 	birds.update(get_process_delta_time(), player.pos2, vehicles, clock.darkness() < 0.5 and weather.rain < 0.3)
@@ -3929,6 +3960,7 @@ func _process(delta: float) -> void:
 	strangers.draw(delta)
 	races.draw(delta)
 	rescue.draw(delta)
+	halls.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -4044,8 +4076,8 @@ func _process(delta: float) -> void:
 
 	var vel := car.motion if car else player.vel2
 	var mode := "car" if car else ("inside" if _interior != null else "foot")
-	if _interior != null and _interior.def.has("hangar"):
-		mode = "hall"
+	if _interior != null and car == null:
+		mode = room_mode()
 	var eye := car.glide.pos if car else player.glide.pos
 	if days.eye() != Vector2.INF:
 		eye = days.eye()
@@ -4476,12 +4508,12 @@ func snapshot() -> Dictionary:
 			entry.style = v.style
 		list.append(entry)
 	# Dans le bus, on reprendra la partie sur le trottoir le plus proche.
-	var at: Vector2 = world.nearest_node(player.pos2, true).pos if player.riding else harbor_side.save_spot()
+	var at: Vector2 = world.nearest_node(player.pos2, true).pos if player.riding else (player.street if halls.inside() else harbor_side.save_spot())
 	return {
 		"zone": ZONE.id,
 		"player": {"x": at.x, "y": at.y, "facing": player.facing,
 			"money": player.money, "dirty": player.dirty, "health": maxf(1.0, player.health), "weapons": player.weapons,
-			"ammo": player.ammo, "weapon": player.weapon, "look": player.look,
+			"ammo": player.ammo, "weapon": player.weapon, "look": halls.own_look(),
 			"loot": player.loot, "gold_piles": player.gold_piles, "tools": player.tools, "mask_on": player.mask_on,
 			"wardrobe": player.wardrobe, "truffles": player.truffles},
 		"truffles_dug": farm_side.truffles.dug.duplicate(),

@@ -95,8 +95,7 @@ func _soon(kind: String, metres: float) -> void:
 	var u: RescueUnit = rs.units[kind]
 	u.pilot.k = maxi(1, u.pilot.path.size() - 1 - int(metres / 2.0))
 	var spot: Array = u.pilot.place_at(u.pilot.k)
-	u.v.pos2 = spot[0]
-	u.v.heading = spot[1]
+	u.v.place(spot[0], spot[1])
 	u.v.speed = 8.0
 
 

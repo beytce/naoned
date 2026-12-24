@@ -8,7 +8,7 @@ const PITCH := deg_to_rad(45.0)
 ## Champ vertical étroit : peu de perspective, comme une maquette vue d'un peu loin.
 const FOV := 28.0
 ## Recul (m) selon ce qu'on fait. À pied, le personnage occupe un huitième de la hauteur de l'écran.
-const FAR_BY_MODE := {"foot": 36.0, "swim": 34.0, "car": 41.0, "inside": 24.0, "hall": 38.0, "crane": 66.0, "boat": 52.0}
+const FAR_BY_MODE := {"foot": 36.0, "swim": 34.0, "car": 41.0, "inside": 24.0, "hall": 38.0, "great": 32.0, "crane": 66.0, "boat": 52.0}
 ## Le joueur est un peu au-dessus du milieu de l'image : on voit mieux devant quand on descend.
 const LOW := 0.7
 
@@ -149,6 +149,32 @@ func snap(p: Vector2) -> void:
 	_held = 0.0
 
 
+## Coupe franche : le cadre est tout de suite à sa place (on passe la porte d'un grand intérieur, l'image est fermée).
+func cut(p: Vector2, height: float, mode: String) -> void:
+	_height = height
+	_dist = float(FAR_BY_MODE.get(mode, 32.0)) * Settings.cam_zoom
+	_pitch = _pitch_of(mode)
+	snap(_frame(p, mode))
+
+
+## La grande salle où l'on est (étape 41) : le cadre reste sur elle, on ne regarde pas le noir autour.
+var room := Rect2()
+
+
+func _frame(p: Vector2, mode: String) -> Vector2:
+	if mode != "great" or not room.has_area():
+		return p
+	var size := get_viewport().get_visible_rect().size
+	var wide := minf(room.size.x / 2.0, tan(deg_to_rad(fov / 2.0)) * size.x / maxf(1.0, size.y) * _dist - 3.0)
+	var tall := tan(deg_to_rad(fov / 2.0)) * _dist
+	return Vector2(clampf(p.x, room.position.x + wide, room.end.x - wide),
+		clampf(p.y, minf(room.position.y + tall * 0.8, room.get_center().y), maxf(room.end.y - tall * 0.75, room.get_center().y)))
+
+
+static func _pitch_of(mode: String) -> float:
+	return deg_to_rad(float({"inside": 52.0, "hall": 62.0, "great": 50.0, "crane": 52.0}.get(mode, rad_to_deg(PITCH))))
+
+
 ## Où glisse le cadre à pied (m au sol). La direction doit être tenue un instant ; en changer garde l'avance
 ## d'avant le temps que la nouvelle s'installe, s'arrêter la rend doucement.
 func _look_where_we_go(vel: Vector2, on: bool, delta: float) -> Vector2:
@@ -208,18 +234,18 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 			look.y *= 1.25 if look.y > 0.0 else 0.8
 			wanted += v * 0.75
 	_zoom = lerpf(_zoom, Settings.cam_zoom, 1.0 - exp(-9.0 * delta))
-	var indoors := mode in ["inside", "hall"]
+	var indoors := mode in ["inside", "hall", "great"]
 	_tense = lerpf(_tense, (TENSE if mode == "foot" and tense else 1.0) * aim_far, 1.0 - exp(-2.0 * delta))
 	wanted *= (minf(_zoom, 1.6) if indoors else _zoom) * _tense * zoom * (1.45 if portrait else 1.0)
 	wanted = minf(wanted, DIST_MAX)
 	fov = lerpf(fov, FOV + (12.0 if portrait else 0.0), 1.0 - exp(-3.0 * delta))
 	_lead = _lead.lerp(look, 1.0 - exp(-(3.0 if mode in ["car", "boat"] else 6.0) * delta))
 	_aim = _aim.lerp(aim, 1.0 - exp(-4.0 * delta))
-	var ahead := _look_where_we_go(vel, mode == "foot" and Settings.cam_ahead and not steady and aim == Vector2.ZERO, delta)
-	focus = focus.lerp(target + _lead + _aim + ahead, 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
+	var ahead := _look_where_we_go(vel, mode in ["foot", "great"] and Settings.cam_ahead and not steady and aim == Vector2.ZERO, delta)
+	focus = focus.lerp(_frame(target + _lead + _aim + ahead, mode), 1.0 - exp(-(6.0 if mode in ["car", "boat"] else 18.0) * delta))
 	_dist = lerpf(_dist, wanted, 1.0 - exp(-(8.0 if absf(_zoom - Settings.cam_zoom) > 0.01 else 2.5) * delta))
 	# À l'intérieur, un peu plus plongeant : on voit la salle entière, murs du fond compris.
-	_pitch = lerpf(_pitch, deg_to_rad({"inside": 52.0, "hall": 62.0, "crane": 52.0}.get(mode, rad_to_deg(PITCH))), 1.0 - exp(-3.0 * delta))
+	_pitch = lerpf(_pitch, _pitch_of(mode), 1.0 - exp(-3.0 * delta))
 	# Secousse lissée (bruit de sinus plutôt qu'un saut au hasard à chaque image).
 	var s := shake * 0.35
 	var o := Vector2(sin(_t * 31.0) + sin(_t * 17.3), cos(_t * 27.0) + sin(_t * 13.1)) * 0.5 * s

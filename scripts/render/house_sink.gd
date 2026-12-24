@@ -233,6 +233,10 @@ static func hides(h: Dictionary, s: Vector3, cam: Vector3, lv := 0) -> bool:
 func _judge(i: int, cam: Vector3) -> void:
 	var h: Dictionary = houses[i]
 	var out := 0
+	if h.has("front") and _samples[0].z > float(h.front) and absf(_samples[0].x - (h.c as Vector2).x) < float(h.hw):
+		# La façade d'une grande salle : il en passe la porte, elle reste debout (il n'y a rien derrière, la salle est ailleurs).
+		_found[i] = 0
+		return
 	if h.thing and _span(h, Vector2(_samples[0].x, _samples[0].z), Vector2(cam.x, cam.z)).x <= 0.0:
 		_found[i] = 0
 		return

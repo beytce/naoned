@@ -28,6 +28,11 @@ const LEVELS := {
 		"shutter": 14.0, "power": 45.0, "days": 4.0},
 }
 
+## Rondes de nuit d'une agence : le tour complet par le hall et le vestiaire ; et celle des bureaux (niveau 3).
+const AGENCY_ROUND := [[2.0, 7.6], [28.0, 7.6], [23.2, 7.6], [23.2, 10.6], [26.3, 12.2], [26.3, 14.9], [25.6, 17.0], [15.0, 17.6], [4.8, 17.6], [15.0, 17.6],
+	[25.6, 17.0], [26.3, 14.9], [26.3, 12.2], [23.2, 10.6], [23.2, 7.6]]
+const AGENCY_ROUND_2 := [[10.4, 11.7], [19.6, 11.7], [15.0, 11.7], [15.0, 7.6], [6.4, 7.6], [6.4, 10.4], [6.4, 7.6], [15.0, 7.6], [15.0, 11.7]]
+
 ## Chaque coup.
 ##   crime : ce que l'alarme déclenche (data/rules.gd) — 2, 3, 3, 4 puis 5 étoiles ;
 ##   cameras : [x, y, x visé, y visé] ; guards : gardes de jour [x, y, cap] ; rounds : ronde de chaque vigile de nuit ;
@@ -37,21 +42,23 @@ const LEVELS := {
 const SITES := {
 	"coquillage": {"level": 1, "crime": "heist_small", "gain": 2000, "glass": 1, "jewels": [260, 420],
 		"cameras": [[0.6, 0.6, 6.0, 6.5]], "guards": [], "rounds": [], "lasers": [], "safe": []},
+	# Les banques (étape 41) : positions dans la grande salle (data/banks.gd, HALLS), plan non retourné.
 	"banque_plage": {"level": 2, "crime": "bank_heist", "gain": 7000, "safe": ["dial"], "cash": [1200, 1800], "gold": [2200, 2800],
-		"cameras": [[0.6, 7.8, 9.0, 11.5], [13.4, 3.7, 5.0, 6.0]], "guards": [[2.6, 9.6, 0]],
-		"rounds": [[[2.0, 9.4], [12.4, 9.4], [12.2, 11.2], [4.4, 11.0]]], "lasers": []},
+		"cameras": [[29.4, 14.1, 20.0, 18.0], [11.2, 6.7, 15.5, 8.2], [0.6, 8.6, 8.0, 7.2]], "guards": [[5.0, 15.0, 60]],
+		"rounds": [AGENCY_ROUND], "lasers": []},
 	"banque_carillon": {"level": 2, "crime": "bank_heist", "gain": 7000, "safe": ["dial"], "cash": [1200, 1800], "gold": [2200, 2800],
-		"cameras": [[13.4, 8.0, 5.0, 11.5], [0.6, 3.7, 9.0, 6.0]], "guards": [[2.6, 9.6, 0]],
-		"rounds": [[[12.4, 8.6], [2.0, 8.8], [4.4, 11.0], [12.2, 11.2]]], "lasers": []},
+		"cameras": [[29.4, 14.1, 20.0, 18.0], [18.8, 6.7, 14.5, 8.2], [29.4, 8.6, 22.0, 7.2]], "guards": [[5.0, 15.0, 60]],
+		"rounds": [AGENCY_ROUND], "lasers": []},
 	"banque_biscuit": {"level": 3, "crime": "bank_heist", "gain": 12500, "safe": ["dial"], "cash": [2100, 2700], "gold": [4800, 5600],
-		"cameras": [[0.6, 7.8, 9.0, 11.5], [13.4, 12.3, 5.0, 9.0], [13.4, 3.7, 5.0, 6.0]], "guards": [[2.6, 9.6, 0], [12.6, 10.4, 180]],
-		"rounds": [[[2.0, 9.4], [12.4, 9.4], [12.2, 11.2], [4.4, 11.0]], [[3.9, 6.2], [8.4, 6.2], [9.0, 4.8], [12.6, 4.8], [12.6, 4.1], [6.5, 4.1]]],
-		"lasers": [{"a": [0.3, 5.5], "b": [13.7, 5.5], "on": 2.0, "off": 1.5}, {"a": [5.4, 4.1], "b": [8.6, 4.1], "low": true}]},
+		"cameras": [[29.4, 14.1, 20.0, 18.0], [11.2, 6.7, 15.5, 8.2], [0.6, 8.6, 8.0, 7.2], [29.4, 8.6, 22.0, 7.2], [21.1, 9.5, 14.0, 11.5]],
+		"guards": [[5.0, 15.0, 60], [23.0, 21.0, 270]], "rounds": [AGENCY_ROUND, AGENCY_ROUND_2],
+		"lasers": [{"a": [12.4, 6.4], "b": [12.4, 8.8], "on": 2.0, "off": 1.5}, {"a": [17.6, 6.4], "b": [17.6, 8.8], "low": true},
+			{"a": [10.7, 4.4], "b": [19.3, 4.4], "low": true}]},
 	"banque_quais": {"level": 3, "crime": "bank_heist", "gain": 12500, "safe": ["dial"], "cash": [2100, 2700], "gold": [4800, 5600],
-		"cameras": [[13.4, 8.0, 5.0, 11.5], [0.6, 11.0, 9.0, 9.0], [0.6, 3.7, 9.0, 6.0]], "guards": [[2.6, 9.6, 0], [12.6, 10.4, 180]],
-		"rounds": [[[12.4, 8.6], [2.0, 8.8], [4.4, 11.0], [12.2, 11.2]], [[12.6, 4.1], [12.6, 5.0], [9.0, 4.8], [8.4, 6.2], [3.9, 6.2], [6.5, 4.1]]],
-		"lasers": [{"a": [4.2, 5.6], "b": [13.7, 5.6], "low": true, "slide": [0.0, -1.2], "time": 5.0},
-			{"a": [5.7, 3.3], "b": [8.3, 3.3], "on": 1.8, "off": 1.4}]},
+		"cameras": [[29.4, 14.1, 20.0, 18.0], [18.8, 6.7, 14.5, 8.2], [0.6, 8.6, 8.0, 7.2], [29.4, 8.6, 22.0, 7.2], [8.9, 9.5, 16.0, 11.5]],
+		"guards": [[5.0, 15.0, 60], [23.0, 21.0, 270]], "rounds": [AGENCY_ROUND, AGENCY_ROUND_2],
+		"lasers": [{"a": [17.8, 6.4], "b": [17.8, 8.8], "low": true, "slide": [-3.0, 0.0], "time": 5.0},
+			{"a": [12.2, 6.4], "b": [12.2, 8.8], "on": 1.8, "off": 1.4}, {"a": [10.7, 3.6], "b": [19.3, 3.6], "on": 1.8, "off": 1.3}]},
 	"perle": {"level": 4, "crime": "heist_crown", "gain": 18000, "glass": 3, "jewels": [1500, 2100], "crown": [6800, 7600],
 		"cameras": [[0.6, 0.6, 6.0, 6.0], [7.9, 6.9, 2.0, 3.0]], "guards": [[6.9, 6.3, 180]],
 		"rounds": [[[1.7, 6.2], [6.8, 6.2], [6.6, 3.5], [1.8, 3.5]]],
@@ -59,17 +66,46 @@ const SITES := {
 		"lasers": [{"a": [6.1, 2.55], "b": [8.2, 2.55], "low": true}, {"a": [0.3, 2.5], "b": [2.4, 2.5], "on": 1.8, "off": 1.4},
 			{"a": [6.3, 1.2], "b": [6.3, 2.2], "on": 1.6, "off": 1.4, "at": 0.8}]},
 	"banque_mirabelle": {"level": 5, "crime": "bank_heist_big", "gain": 42000, "safe": ["drill", "dial"], "cash": [2700, 3500], "gold": [7200, 8600],
-		"cameras": [[0.6, 9.8, 12.0, 13.0], [19.4, 14.4, 8.0, 11.0], [0.6, 4.5, 10.0, 7.5], [19.4, 4.5, 10.0, 7.5]],
-		"guards": [[3.0, 11.8, 0], [18.2, 12.6, 180], [8.4, 10.6, 90]],
-		"rounds": [[[1.8, 10.6], [9.0, 10.6], [9.0, 12.8], [1.8, 12.8]], [[18.4, 13.2], [11.0, 13.2], [11.0, 10.6], [18.4, 10.6]],
-			[[2.0, 7.9], [8.4, 7.9], [9.2, 6.8], [13.4, 6.8], [13.4, 5.0], [2.0, 5.0]]],
-		"backup": [18.9, 7.9],
-		"lasers": [{"a": [0.3, 8.0], "b": [14.0, 8.0], "low": true, "slide": [0.0, -2.4], "time": 6.5},
-			{"a": [8.7, 4.2], "b": [11.3, 4.2], "on": 1.8, "off": 1.3},
-			{"a": [7.4, 0.8], "b": [7.4, 3.7], "on": 1.6, "off": 1.2}, {"a": [12.6, 0.8], "b": [12.6, 3.7], "low": true}]},
+		"cameras": [[0.6, 20.7, 9.0, 25.0], [43.4, 20.7, 35.0, 25.0], [22.0, 15.6, 15.0, 17.4], [16.4, 14.6, 21.0, 10.8], [15.5, 0.6, 13.8, 7.0],
+			[28.6, 0.6, 30.2, 7.0], [43.4, 15.6, 36.0, 17.2]],
+		"guards": [[4.8, 23.4, 45], [39.4, 23.4, 135], [20.0, 30.6, 270], [29.8, 2.0, 90]],
+		"rounds": [[[4.4, 24.5], [19.8, 24.5], [19.8, 27.4], [24.2, 27.4], [24.2, 24.5], [39.6, 24.5], [39.6, 30.0], [4.4, 30.0]],
+			[[14.2, 1.6], [14.2, 16.2], [29.8, 16.2], [29.8, 1.6], [29.8, 16.2], [14.2, 16.2]],
+			[[22.0, 16.2], [22.0, 10.4], [18.0, 10.4], [26.0, 10.4], [22.0, 10.4], [22.0, 16.2], [38.6, 16.2], [38.6, 18.8], [38.6, 16.2]]],
+		"backup": [34.6, 4.7],
+		"lasers": [{"a": [12.8, 9.4], "b": [15.6, 9.4], "low": true, "slide": [0.0, -3.2], "time": 6.5},
+			{"a": [16.1, 13.0], "b": [27.9, 13.0], "on": 1.8, "off": 1.3},
+			{"a": [16.1, 9.0], "b": [27.9, 9.0], "low": true}, {"a": [16.1, 3.1], "b": [27.9, 3.1], "on": 1.6, "off": 1.2}]},
 }
 ## Du plus facile au plus dur (le téléphone les range ainsi).
 const ORDER := ["coquillage", "banque_plage", "banque_carillon", "banque_biscuit", "banque_quais", "perle", "banque_mirabelle"]
+
+## L'infiltration des grandes salles (étape 41) :
+## jusqu'où un employé remarque un inconnu derrière les guichets (m) ; à quelle distance et en combien de temps un garde
+## finit par trouver louche quelqu'un en tenue ; combien de temps on a pour ressortir quand on en est prié (s).
+const STAFF_SIGHT := 7.5
+const CLOSE_LOOK := 2.6
+const CLOSE_TIME := 4.0
+const ASK_TIME := 9.0
+## Une arme en main : ceux qui la voient d'aussi près se couchent ; laissés seuls tant de secondes, ils donnent l'alarme.
+const AWE := 8.0
+const COWED := 7.0
+## Une arme sortie dans la salle : au bout de tant de secondes, un guichetier finit par appuyer sur le bouton (sauf alarme débranchée).
+const SIEGE := 14.0
+## Une porte à badge reste ouverte tant de secondes derrière celui qui vient de passer.
+const DOOR_HOLD := 1.7
+## Le garde des écrans n'entend qu'un bruit tout proche (m).
+const WATCHER_HEARS := 9.0
+## Gestes (s) : prendre un badge, se changer, copier le code, débrancher l'alarme, soulever la plaque, poser la charge.
+const PICKPOCKET := 0.6
+const CHANGE := 1.6
+const COPY := 4.0
+const MUTE := 3.0
+const HATCH := 2.6
+const PLANT := 1.6
+## La charge saute au bout de tant de secondes, et blesse jusqu'à tant de mètres.
+const CHARGE := 4.5
+const BLAST := 4.5
 
 ## Portée des caméras (m) : la zone rouge au sol dit exactement jusqu'où.
 const CAMERA_REACH := 6.5
@@ -90,7 +126,15 @@ const LOOK_TIME := 2.2
 const FACTS := {
 	"cameras": "Caméras qui balaient la salle", "guards": "Gardes armés le jour", "glass": "Vitrines blindées", "lasers": "Faisceaux laser la nuit",
 	"shutter": "Rideau de fer après l'alarme", "safe": "Coffre à molette", "double": "Coffre blindé : à percer, puis molette",
-	"backup": "Groupe de secours : le courant revient vite", "rounds": "Vigiles de nuit",
+	"backup": "Groupe de secours : le courant revient vite", "rounds": "Vigiles de nuit", "watcher": "Un garde devant les écrans des caméras",
+}
+## Les façons de passer sans bruit, dans une grande banque.
+const WAYS := {
+	"badge": "les employés ouvrent les portes avec leur badge ; elles restent ouvertes un instant derrière eux",
+	"uniform": "les employés ont une tenue de la maison ; il y en a au vestiaire",
+	"sewer": "la plaque d'égout du trottoir mène au local technique (pied-de-biche)",
+	"code": "le code du coffre est dans l'ordinateur du directeur, qui va souvent au café",
+	"panel": "l'alarme se débranche dans le local technique",
 }
 ## Coups de pouce vendus par La Fouine, pour un coup donné : [nom, prix par niveau, ce que ça fait].
 const TIPS := {

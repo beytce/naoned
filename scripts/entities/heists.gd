@@ -11,7 +11,8 @@ extends RefCounted
 ##     forcer la porte au pied-de-biche, éviter la lampe du vigile (ou l'assommer par derrière),
 ##     percer le coffre, remplir le sac, filer avant le retour du courant.
 ## Étape 38 : cinq niveaux (data/heists.gd), chacun avec une protection de plus — caméras qui balaient, vigiles et
-## leurs rondes, faisceaux laser, rideau de fer, vitrines blindées, groupe de secours. Être vu remplit une jauge
+## leurs rondes, faisceaux laser, rideau de fer, vitrines blindées, groupe de secours. Étape 41 : les banques sont de
+## grandes salles (data/banks.gd) où l'on peut s'infiltrer ; tout ce qui s'y ajoute est dans Infiltration. Être vu remplit une jauge
 ## (heat) avant de donner l'alarme ; les serrures, la molette et la perceuse se font à la main (HeistTouch).
 ## Le butin va dans le sac (Player.loot) et se revend au receleur. Pas d'affichage ici (HeistView) :
 ## update() et les gestes renvoient des événements que le jeu montre.
@@ -64,6 +65,8 @@ var tips := {}
 var done := {}
 
 
+## Les grandes salles : employés, badges, tenue, égouts (étape 41).
+var spy: Infiltration
 ## id → ce commerce est-il au joueur ? (posé par le jeu)
 var mine := func(_id: String) -> bool: return false
 
@@ -72,12 +75,18 @@ func _init(w: ZoneWorld, people: NpcManager) -> void:
 	world = w
 	npcs = people
 	rng.seed = 1717
+	spy = Infiltration.new(self)
 	for it: Dictionary in world.interiors:
 		var def: Dictionary = it.def
 		if def.has("heist"):
 			sites[def.id] = _site(it)
 			order.append(def.id)
 			_restock(sites[def.id])
+
+
+## Un point de data/heists.gd dans la salle (plan retourné : la gauche passe à droite).
+static func spot(o: Vector2, mirror: float, a: Array) -> Vector2:
+	return o + Vector2(mirror - float(a[0]) if mirror > 0.0 else float(a[0]), float(a[1]))
 
 
 static func _v(a: Array) -> Vector2:
@@ -89,29 +98,36 @@ func _site(it: Dictionary) -> Dictionary:
 	var h: Dictionary = def.heist
 	var o := Vector2(def.x, def.y)
 	var cfg: Dictionary = DATA.SITES[def.id]
+	var turn := float(h.get("mirror", 0.0))
 	var site := {
 		"id": def.id, "it": it, "h": h, "cfg": cfg, "level": int(cfg.level), "lv": DATA.LEVELS[int(cfg.level)],
 		"kind": h.kind, "size": h.get("size", "jewelry"), "origin": o,
-		"center": (it.inner as Rect2).get_center(), "crime": cfg.crime, "gang": h.get("gang", ""),
-		"showcases": [], "loot": [], "cameras": [], "fuse": o + _v(h.fuse),
+		"center": (it.inner as Rect2).get_center(), "crime": cfg.crime, "gang": h.get("gang", ""), "mirror": turn,
+		"showcases": [], "loot": [], "cameras": [], "fuse": _v(h.fuse_at) if h.has("fuse_at") else o + _v(h.fuse),
+		# Dans la rue : là où l'on arrive, où la police vient, et la plaque d'égout.
+		"street": world.halls.street((it.inner as Rect2).get_center()) if def.has("hall") else (it.door_outside as Vector2),
+		"hatch_out": _v(h.hatch_at) if h.has("hatch_at") else Vector2.INF, "blown": false,
 		"power_off": 0.0, "alarm": false, "face_t": -999.0, "drill": {}, "director_t": -1.0,
 		"guards": [], "director": null, "notice": 0.0, "open": true, "people_open": -1,
 		"broken": {}, "noise": {}, "dirty": false, "empty": false,
 		"begun": {}, "heat": 0.0, "seen_by": "", "safe_left": [], "shutter_t": -1.0, "shutter": false, "badge": false, "backup_off": false, "look": 0.0, "lasers": [],
 	}
+	site.merge(Infiltration.fresh())
 	for f: Dictionary in def.furniture:
 		if f.kind == "showcase":
 			site.showcases.append({"rect": Rect2(f.x, f.y, f.w, f.h), "broken": false, "value": 0, "hits": 0})
 	for l: Array in cfg.get("loot", h.get("loot", [])):
 		site.loot.append({"kind": l[0], "pos": o + Vector2(l[1], l[2]), "taken": false, "value": 0})
 	for c: Array in cfg.cameras:
-		var p := o + Vector2(c[0], c[1])
-		var dir := (o + Vector2(c[2], c[3]) - p).angle()
+		var p := spot(o, turn, c)
+		var dir := (spot(o, turn, [c[2], c[3]]) - p).angle()
 		site.cameras.append({"pos": p, "base": dir, "dir": dir, "sees": false, "phase": site.cameras.size() * 1.7})
 	for l: Dictionary in cfg.lasers:
 		var one := l.duplicate()
-		one.a = o + _v(l.a)
-		one.b = o + _v(l.b)
+		one.a = spot(o, turn, l.a)
+		one.b = spot(o, turn, l.b)
+		if turn > 0.0 and one.has("slide"):
+			one.slide = [-float(l.slide[0]), l.slide[1]]
 		site.lasers.append(one)
 	return site
 
@@ -157,7 +173,9 @@ func _restock(site: Dictionary) -> void:
 		var range_v: Array = h.get(l.kind, [1000, 1000])
 		l.value = rng.randi_range(int(range_v[0]), int(range_v[1]))
 	_set_door(site, "vault_door", false)
-	_set_door(site, "staff_door", false)
+	site.blown = false
+	if not Infiltration.grand(site):
+		_set_door(site, "staff_door", false)
 	site.empty = false
 	site.dirty = false
 	version += 1
@@ -227,25 +245,26 @@ func update(delta: float, player: Player, inside) -> Array:
 		cooldowns[id] = float(cooldowns[id]) - delta
 		if cooldowns[id] <= 0.0:
 			cooldowns.erase(id)
-	var at := player.vehicle.pos2 if player.vehicle else player.pos2
+	var at := world.halls.street(player.vehicle.pos2 if player.vehicle else player.pos2)
 	for id: String in order:
 		var site: Dictionary = sites[id]
-		var d := at.distance_to(site.center)
+		var d := at.distance_to(site.street)
 		site.open = is_open.call(site.it.def.get("hours", []))
 		var here: bool = inside == site.it
 		# Le courant revient : si l'on est encore dans la boutique fermée, l'alarme sonne.
 		if site.power_off > 0.0:
-			site.power_off -= delta
+			site.power_off = float(site.power_off) - delta
 			if site.power_off <= 0.0:
 				version += 1
 				var spare: bool = site.cfg.has("backup") and not site.backup_off
 				if d < 40.0:
 					events.append({"kind": "toast", "text": "Le groupe de secours a pris le relais : caméras et faisceaux sont rallumés !" if spare else "Le courant est revenu.", "time": 3.0})
-				if here and not site.open and not site.alarm and not spare:
+				if here and not site.open and not site.alarm and not spare and not site.mute:
 					_alarm(site, player, events, "Le courant revient : l'alarme sonne !")
 		# L'entrée : ouverte aux heures d'ouverture, forcée, ou tant qu'on est dedans.
 		_shutter(site, delta, player, here, events)
 		_set_door(site, "gate", (site.open or site.broken.has("gate") or here) and not site.shutter)
+		_set_door(site, "exit", not site.shutter)
 		if d > FAR:
 			_leave(site)
 			continue
@@ -257,13 +276,14 @@ func update(delta: float, player: Player, inside) -> Array:
 			_staff(site)
 		site.seen_by = ""
 		_guards(site, delta, player, here, events)
+		spy.update(site, delta, player, here, events)
 		_cameras(site, delta, player, here, events)
 		_witness(site, delta, player, here, events)
 		_lasers(site, player, here, events)
 		_scout(site, delta, player, here, events)
 		_drill(site, delta, events)
 		_director(site, delta, player, here, events)
-		if site.seen_by == "" and not site.alarm:
+		if site.seen_by == "" and not site.alarm and site.asked <= 0.0:
 			site.heat = maxf(0.0, float(site.heat) - DATA.CALM * delta)
 	_work(delta, player, events)
 	return events
@@ -277,6 +297,7 @@ func _leave(site: Dictionary) -> void:
 	site.heat = 0.0
 	site.badge = false
 	site.begun = {}
+	spy.reset(site)
 	if site.alarm or not site.broken.is_empty() or not site.drill.is_empty() or site.power_off > 0.0 or site.shutter:
 		site.alarm = false
 		site.shutter = false
@@ -286,9 +307,14 @@ func _leave(site: Dictionary) -> void:
 		site.drill = {}
 		site.power_off = 0.0
 		site.director_t = -1.0
-		_set_door(site, "staff_door", false)
-		if not cooldowns.has(site.id):
-			_set_door(site, "vault_door", false)
+		if not Infiltration.grand(site):
+			_set_door(site, "staff_door", false)
+		version += 1
+	# Un coffre ouvert et pas vidé : il est refermé, serrures remises.
+	if not cooldowns.has(site.id) and not site.dirty and ((site.safe_left as Array).size() < (site.cfg.safe as Array).size() or has_door(site, "vault_door") and door_open(site, "vault_door")):
+		_set_door(site, "vault_door", false)
+		site.safe_left = (site.cfg.safe as Array).duplicate()
+		site.blown = false
 		version += 1
 	if site.dirty and not cooldowns.has(site.id):
 		_restock(site)
@@ -302,6 +328,7 @@ func _dismiss(site: Dictionary) -> void:
 			npcs.npcs.erase(n)
 			n.queue_free()
 	site.guards = []
+	spy.dismiss(site)
 	if site.director and is_instance_valid(site.director):
 		npcs.npcs.erase(site.director)
 		(site.director as Npc).queue_free()
@@ -322,7 +349,7 @@ func _staff(site: Dictionary) -> void:
 	var o: Vector2 = site.origin
 	if site.open:
 		for g: Array in site.cfg.guards:
-			site.guards.append(_guard(site, o + Vector2(g[0], g[1]), float(g[2]), false))
+			site.guards.append(_guard(site, spot(o, site.mirror, g), fposmod(180.0 - float(g[2]), 360.0) if site.mirror > 0.0 else float(g[2]), false))
 		if h.has("director"):
 			_next_id += 1
 			var dp := o + _v(h.director)
@@ -338,11 +365,13 @@ func _staff(site: Dictionary) -> void:
 	else:
 		for k in (site.cfg.rounds as Array).size():
 			var p: Array = site.cfg.rounds[k][0]
-			var n := _guard(site, o + Vector2(p[0], p[1]), 0.0, true)
+			var n := _guard(site, spot(o, site.mirror, p), 0.0, true)
+			n.set_meta("badge", true)
 			n.set_meta("night", true)
 			n.set_meta("round", k)
 			n.set_meta("leg", 1)
 			site.guards.append(n)
+	spy.hire(site)
 
 
 func _guard(site: Dictionary, p: Vector2, facing_deg: float, night: bool) -> Npc:
@@ -369,10 +398,11 @@ func _alarm(site: Dictionary, player: Player, events: Array, text := "") -> void
 		return
 	site.alarm = true
 	site.heat = 1.0
-	if float(site.lv.shutter) > 0.0 and not site.broken.has("shutter"):
+	site.asked = -1.0
+	if float(site.lv.shutter) > 0.0 and not site.broken.has("shutter") and not site.mute:
 		site.shutter_t = float(site.lv.shutter)
 	var face: bool = not player.mask_on or _time - float(site.face_t) < RULES.FACE_MEMORY
-	events.append({"kind": "alarm", "site": site.id, "crime": site.crime, "pos": site.center, "face": face,
+	events.append({"kind": "alarm", "site": site.id, "crime": site.crime, "pos": site.street, "face": face,
 		"gang": site.gang, "text": text})
 	for g: Npc in site.guards:
 		if is_instance_valid(g) and g.alive and g.state != Npc.State.KNOCKED:
@@ -397,10 +427,20 @@ func robbery_done(interior: Dictionary, keeper: Npc) -> bool:
 	var site := site_of(interior)
 	if site.is_empty() or not has_door(site, "staff_door") or door_open(site, "staff_door"):
 		return false
-	_set_door(site, "staff_door", true)
+	_open_staff(site)
 	if keeper:
 		keeper.say(keeper.pick_line(LINES.badge), 2.5, true)
 	return true
+
+
+func _open_staff(site: Dictionary) -> void:
+	site.unlocked["staff_door"] = true
+	_set_door(site, "staff_door", true)
+
+
+## La porte par où l'on sort : celle de la salle quand on est dedans, celle de la rue sinon.
+func way_out(site: Dictionary, here: bool) -> Rect2:
+	return door_rect(site, "exit" if here and has_door(site, "exit") else "gate")
 
 
 func _noise(site: Dictionary, p: Vector2) -> void:
@@ -414,7 +454,7 @@ func _shutter(site: Dictionary, delta: float, player: Player, here: bool, events
 	site.shutter_t = float(site.shutter_t) - delta
 	if site.shutter_t >= 0.0:
 		return
-	if _rect_dist(door_rect(site, "gate"), player.pos2) < 0.7:
+	if _rect_dist(way_out(site, here), player.pos2) < 0.7:
 		site.shutter_t = 0.0
 		return
 	site.shutter_t = -1.0
@@ -433,7 +473,9 @@ func _blinds(site: Dictionary) -> Array:
 	for f: Dictionary in site.it.def.furniture:
 		if f.kind == "wall":
 			out.append(Rect2(f.x, f.y, f.w, f.h))
-	for kind in ["staff_door", "vault_door"]:
+		elif f.kind == "prop" and String(f.model) in ["hl_column_0", "hl_statue_0", "hl_cabinet_0"]:
+			out.append(Rect2(f.x, f.y, f.w, f.h))
+	for kind in ["staff_door", "guard_door", "tech_door", "sas_door", "vault_door"]:
 		if has_door(site, kind) and not door_open(site, kind):
 			out.append(door_rect(site, kind))
 	return out
@@ -483,12 +525,14 @@ func _spotted(site: Dictionary, by: String, near: float, time: float, delta: flo
 	site.seen_by = by
 	site.heat = float(site.heat) + delta / time * lerpf(0.75, 1.5, near)
 	if site.heat >= 1.0:
-		_alarm(site, player, events, {"cam": "Une caméra t'a filmé : l'alarme sonne !", "desk": "Le directeur a appuyé sur l'alarme !", "keeper": "On t'a vu faire : l'alarme sonne !"}.get(by, "Le vigile t'a vu : il donne l'alarme !"))
+		if spy.ask_out(site, by, player, events):
+			return
+		_alarm(site, player, events, {"cam": "Une caméra t'a filmé : l'alarme sonne !", "desk": "Le directeur a appuyé sur l'alarme !", "keeper": "On t'a vu faire : l'alarme sonne !", "staff": "Un employé t'a vu : il donne l'alarme !", "vault": "On a vu le coffre ouvert : l'alarme sonne !"}.get(by, "Le vigile t'a vu : il donne l'alarme !"))
 
 
 ## De jour, celui qui tient le comptoir voit qu'on trafique ses serrures ou ses vitrines.
 func _witness(site: Dictionary, delta: float, player: Player, here: bool, events: Array) -> void:
-	if not here or not site.open or site.alarm or work.is_empty() or work.what == "code":
+	if not here or not site.open or site.alarm or work.is_empty() or work.what == "code" or work.get("calm", false):
 		return
 	var k := npcs.keeper_of(site.it)
 	if k and k.alive and k.visible and not k.has_meta("hands_up") and _sees(k, player.pos2, 9.0):
@@ -505,7 +549,7 @@ func off_limits(site: Dictionary, p: Vector2) -> bool:
 ## Où est ce faisceau, et est-il allumé ? {a, b, on, low}.
 func beam(site: Dictionary, i: int) -> Dictionary:
 	var l: Dictionary = site.lasers[i]
-	var on: bool = site.power_off <= 0.0 and not site.open and not site.alarm
+	var on: bool = site.power_off <= 0.0 and not site.open and not site.alarm and not site.mute
 	if on and l.has("on"):
 		on = fposmod(_time + float(l.get("at", 0.0)), float(l.on) + float(l.off)) < float(l.on)
 	var shift := Vector2.ZERO
@@ -546,7 +590,14 @@ func facts(site: Dictionary) -> Array:
 		out.append("backup")
 	if not (c.rounds as Array).is_empty():
 		out.append("rounds")
+	if Infiltration.grand(site) and int(site.level) >= 2:
+		out.append("watcher")
 	return out
+
+
+## Les façons discrètes d'entrer ou de passer (clés de DATA.WAYS), dans une grande salle.
+func ways(site: Dictionary) -> Array:
+	return ["sewer", "badge", "uniform", "code", "panel"] if Infiltration.grand(site) else []
 
 
 func knows(site: Dictionary, fact: String) -> bool:
@@ -571,9 +622,16 @@ func _scout(site: Dictionary, delta: float, player: Player, here: bool, events: 
 		return
 	site.look = 0.0
 	for f: String in facts(site):
-		if f != "rounds" and not knows(site, f):
+		if not f in ["rounds", "watcher"] and not knows(site, f):
 			_learn(site, f)
 			events.append({"kind": "toast", "text": "Repéré : %s." % (DATA.FACTS[f] as String).to_lower(), "time": 2.0})
+			events.append({"kind": "scouted", "site": site.id})
+			return
+	# Puis les façons de passer, à force d'observer.
+	for w: String in ways(site):
+		if w in ["badge", "uniform"] and not knows(site, w):
+			_learn(site, w)
+			events.append({"kind": "toast", "text": "Remarqué : %s." % DATA.WAYS[w], "time": 3.0})
 			events.append({"kind": "scouted", "site": site.id})
 			return
 
@@ -588,10 +646,12 @@ func tip_price(site: Dictionary, tip: String) -> int:
 func buy_tip(site: Dictionary, tip: String) -> void:
 	tips[site.id] = tips.get(site.id, []) + [tip]
 	if tip == "plan":
-		for f: String in facts(site):
+		for f: String in facts(site) + ways(site):
 			_learn(site, f)
 	elif tip == "rounds":
 		_learn(site, "rounds")
+		if facts(site).has("watcher"):
+			_learn(site, "watcher")
 	version += 1
 
 
@@ -603,13 +663,14 @@ func card(id: String, player: Player) -> Dictionary:
 		"wait": float(cooldowns.get(id, 0.0)), "done": int(done.get(id, 0)), "tips": tips.get(id, []), "hours": site.it.def.get("hours", [])}
 	for f: String in facts(site):
 		out.facts.append([DATA.FACTS[f], knows(site, f)])
+	out.ways = ways(site).map(func(w: String) -> Array: return [DATA.WAYS[w], knows(site, w)])
 	var t: Array = player.tools
 	out.need.append(["crochets ou pied-de-biche", t.has("picks") or t.has("crowbar")])
 	if (site.cfg.safe as Array).size() > 1:
 		out.need.append(["perceuse", t.has("drill")])
 		out.need.append(["stéthoscope", t.has("scope")])
 	elif not (site.cfg.safe as Array).is_empty():
-		out.need.append(["stéthoscope ou perceuse", t.has("scope") or t.has("drill")])
+		out.need.append(["stéthoscope, perceuse ou charge", t.has("scope") or t.has("drill") or t.has("charge")])
 	else:
 		out.need.append(["coupe-verre", t.has("cutter")])
 	if int(site.cfg.gain) > RULES.BAG_CAP:
@@ -627,7 +688,10 @@ func _guards(site: Dictionary, delta: float, player: Player, here: bool, events:
 			g.state = Npc.State.CHASE if site.alarm or g.provoked else Npc.State.WALK
 		g.punch_cooldown = maxf(0.0, g.punch_cooldown - delta)
 		if g.state == Npc.State.CHASE:
+			g.model.hands().work = ""
 			_fight(site, g, delta, player, events)
+		elif g.has_meta("watcher"):
+			spy.watcher(site, g, delta, player, here, events)
 		elif g.has_meta("night"):
 			_patrol(site, g, delta, player, events)
 		else:
@@ -641,6 +705,11 @@ func _walk(g: Npc, to: Vector2, speed: float, delta: float) -> void:
 	if want != Vector2.ZERO:
 		g.facing = rotate_toward(g.facing, want.angle(), 8.0 * delta)
 	g.step_move(delta)
+
+
+## Par où passer : tout droit, ou autour des cloisons d'une grande salle.
+func _via(g: Npc, to: Vector2) -> Vector2:
+	return world.halls.toward(g.pos2, to) if world.halls.at(g.pos2) >= 0 else to
 
 
 func _sees(g: Npc, target: Vector2, reach: float, half_angle := PI) -> bool:
@@ -662,6 +731,7 @@ func _watch(site: Dictionary, g: Npc, delta: float, player: Player, here: bool, 
 	else:
 		g.vel2 = Vector2.ZERO
 		g.facing = rotate_toward(g.facing, float(g.get_meta("post_facing")), 3.0 * delta)
+	spy.guard_eyes(site, g, delta, player, here, events)
 	# On trafique une serrure ou une vitrine sous ses yeux.
 	if here and player.alive and not work.is_empty() and not work.get("calm", false) and _sees(g, player.pos2, RULES.MASK_NOTICE):
 		g.say(g.pick_line(LINES.alert), 2.0, true)
@@ -687,6 +757,8 @@ func _watch(site: Dictionary, g: Npc, delta: float, player: Player, here: bool, 
 func _patrol(site: Dictionary, g: Npc, delta: float, player: Player, events: Array) -> void:
 	var o: Vector2 = site.origin
 	var pts: Array = site.cfg.rounds[int(g.get_meta("round", 0))]
+	if g.has_meta("scold"):
+		g.remove_meta("scold")
 	# Un collègue à terre dans sa lumière : il va le secouer, puis donne l'alerte.
 	for other: Npc in site.guards:
 		if other == g or not is_instance_valid(other) or other.state != Npc.State.KNOCKED:
@@ -696,7 +768,7 @@ func _patrol(site: Dictionary, g: Npc, delta: float, player: Player, events: Arr
 		if not g.has_meta("found"):
 			g.say(g.pick_line(LINES.found), 2.0, true)
 		g.set_meta("found", float(g.get_meta("found", 0.0)) + delta)
-		_walk(g, other.pos2 + (g.pos2 - other.pos2).normalized() * 0.9, 2.4, delta)
+		_walk(g, _via(g, other.pos2 + (g.pos2 - other.pos2).normalized() * 0.9), 2.4, delta)
 		if float(g.get_meta("found")) > DATA.FOUND:
 			_alarm(site, player, events, "Un vigile a trouvé son collègue : il donne l'alarme !")
 		return
@@ -710,10 +782,15 @@ func _patrol(site: Dictionary, g: Npc, delta: float, player: Player, events: Arr
 		if g.has_meta("heard"):
 			g.remove_meta("heard")
 		var leg: int = g.get_meta("leg", 0)
-		to = o + _v(pts[leg % pts.size()])
+		to = spot(o, site.mirror, pts[leg % pts.size()])
 		if g.pos2.distance_to(to) < 0.5:
 			g.set_meta("leg", (leg + 1) % pts.size())
-	_walk(g, to, 1.2 if not g.has_meta("heard") else 2.2, delta)
+	if g.has_meta("heard") and g.pos2.distance_to(to) < 1.0:
+		# Sur place : il éclaire autour de lui.
+		g.vel2 = Vector2.ZERO
+		g.facing += sin(_time * 1.8) * delta * 1.6
+	else:
+		_walk(g, _via(g, to), (1.2 if not Infiltration.grand(site) else 1.45) if not g.has_meta("heard") else 2.2, delta)
 	if player.alive and player.vehicle == null and _lit(site, g.pos2, g.facing, RULES.GUARD_HALF_ANGLE, RULES.GUARD_SIGHT, player.pos2):
 		var was: float = site.heat
 		_spotted(site, "guard", 1.0 - g.pos2.distance_to(player.pos2) / RULES.GUARD_SIGHT, float(site.lv.spot), delta, player, events)
@@ -730,7 +807,7 @@ func _fight(site: Dictionary, g: Npc, delta: float, player: Player, events: Arra
 	var car := player.vehicle
 	var target := car.pos2 if car else player.pos2
 	var d := g.pos2.distance_to(target)
-	var sees := player.alive and d < 30.0 and world.clear_path(g.pos2, target, 0.05)
+	var sees := player.alive and d < 30.0 and world.halls.together(g.pos2, target) and world.clear_sight(g.pos2, target)
 	if sees:
 		g.set_meta("last_seen", _time)
 	var post: Vector2 = g.get_meta("post")
@@ -740,7 +817,12 @@ func _fight(site: Dictionary, g: Npc, delta: float, player: Player, events: Arra
 		g.say(g.pick_line(LINES.calm), 2.0)
 		return
 	var goal := target if sees and d > 6.0 and target.distance_to(post) < 35.0 else (g.pos2 if sees else post)
-	_walk(g, goal, 4.2, delta)
+	# Dans une grande salle, il va là où il l'a vu en dernier.
+	if sees:
+		g.set_meta("last_at", target)
+	elif g.has_meta("last_at") and world.halls.together(g.pos2, target) and g.pos2.distance_to(g.get_meta("last_at")) > 1.5:
+		goal = g.get_meta("last_at")
+	_walk(g, _via(g, goal), 4.2, delta)
 	if sees:
 		g.facing = rotate_toward(g.facing, (target - g.pos2).angle(), 10.0 * delta)
 	var pg: Dictionary = RULES.GUARD_PISTOL
@@ -768,14 +850,20 @@ func takedown(n: Npc, from: Vector2) -> bool:
 	n.vel2 = (n.pos2 - from).normalized() * 1.5
 	n.say("Ugh…", 1.2, true)
 	# Son badge ouvre la porte de service.
-	sites[n.get_meta("heist_guard")].badge = true
+	if n.has_meta("badge") or not n.has_meta("clerk"):
+		sites[n.get_meta("heist_guard")].badge = true
 	return true
 
 
 # ————————————————————————— Caméras —————————————————————————
 
 func _cameras(site: Dictionary, delta: float, player: Player, here: bool, events: Array) -> void:
-	var powered: bool = site.power_off <= 0.0
+	var powered: bool = site.power_off <= 0.0 and not site.cams_off
+	var watched := spy.watched(site)
+	if watched != bool(site.get("watched", true)):
+		site.watched = watched
+		if here and not site.alarm and not watched and not site.cams_off:
+			events.append({"kind": "toast", "text": "Plus personne devant les écrans : les caméras tournent pour rien.", "time": 3.0})
 	for cam: Dictionary in site.cameras:
 		if powered:
 			cam.dir = float(cam.base) + float(site.lv.sweep[0]) * sin(TAU * _time / float(site.lv.sweep[1]) + float(cam.phase))
@@ -786,7 +874,7 @@ func _cameras(site: Dictionary, delta: float, player: Player, here: bool, events
 			site.face_t = _time
 			if site.alarm:
 				events.append({"kind": "face"})
-		if not site.open or off_limits(site, player.pos2):
+		if watched and (not site.open or off_limits(site, player.pos2) and not spy.passes(player)):
 			_spotted(site, "cam", 1.0 - (cam.pos as Vector2).distance_to(player.pos2) / DATA.CAMERA_REACH, float(site.lv.cam), delta, player, events)
 
 
@@ -836,7 +924,8 @@ func _director(site: Dictionary, delta: float, player: Player, here: bool, event
 	npcs.set_present(dir, site.open)
 	if site.director_t < 0.0:
 		# On entre dans son bureau sans y être invité : il hésite, puis appuie sur l'alarme.
-		if here and site.open and player.alive and off_limits(site, player.pos2) and dir.visible and not dir.has_meta("hands_up") and _sees(dir, player.pos2, 9.0):
+		if here and site.open and player.alive and off_limits(site, player.pos2) and dir.visible and not dir.has_meta("hands_up") and _sees(dir, player.pos2, 7.0, 1.2) \
+				and not (spy.passes(player) and work.is_empty()):
 			_spotted(site, "desk", 0.0, 2.2, delta, player, events)
 		return
 	if not here or player.weapon == "fists" or player.pos2.distance_to(dir.pos2) > 5.0 or not player.alive:
@@ -850,6 +939,7 @@ func _director(site: Dictionary, delta: float, player: Player, here: bool, event
 		dir.remove_meta("hands_up")
 		dir.say(dir.pick_line(LINES.director_done), 2.5, true)
 		_set_door(site, "vault_door", true)
+		site.unlocked["sas_door"] = true
 		events.append({"kind": "toast", "text": "Le coffre est ouvert ! Prends le butin.", "time": 3.0})
 
 
@@ -872,6 +962,11 @@ func act(player: Player, inside) -> Array:
 		return events
 	var site: Dictionary = sites[c.site]
 	match String(c.what):
+		"down", "sewer":
+			# Par les égouts : HallSide joue la descente et la sortie.
+			site.hatch = true
+			version += 1
+			events.append({"kind": "pass", "site": c.site, "down": c.what == "down"})
 		"unjam":
 			site.drill.jammed = false
 			version += 1
@@ -881,6 +976,9 @@ func act(player: Player, inside) -> Array:
 		"director":
 			var dir: Npc = site.director
 			dir.set_meta("hands_up", true)
+			dir.vel2 = Vector2.ZERO
+			dir.remove_meta("seated")
+			dir.model.hands().work = ""
 			dir.facing = (player.pos2 - dir.pos2).angle()
 			dir.say(dir.pick_line(LINES.director), 2.5, true)
 			site.director_t = 0.0
@@ -906,7 +1004,7 @@ func _place_drill(site: Dictionary, player: Player, events: Array) -> void:
 ## Commence un geste : à la main (HeistTouch) ou simplement chronométré.
 func _begin(site: Dictionary, c: Dictionary, player: Player) -> void:
 	work = {"site": c.site, "what": c.what, "index": c.get("index", -1), "t": 0.0, "total": c.get("time", 1.0),
-		"pos": player.pos2, "text": c.doing, "calm": c.what == "grab" and site.alarm}
+		"pos": player.pos2, "text": c.doing, "calm": c.what == "grab" and site.alarm or bool(c.get("calm", false)), "c": c}
 	var lv: Dictionary = site.lv
 	match String(c.get("by", "")):
 		"pick":
@@ -919,7 +1017,7 @@ func _begin(site: Dictionary, c: Dictionary, player: Player) -> void:
 			work.touch = HeistTouch.hold("cut", 2.6 + 0.5 * int(site.level), float(lv.band))
 	if work.has("touch"):
 		# On reprend où l'on en était : les goupilles et les chiffres trouvés le restent.
-		var key := "%s%d" % [c.what, int(c.get("index", -1))]
+		var key := "%s%d%s" % [c.what, int(c.get("index", -1)), c.get("door", "")]
 		if site.begun.has(key) and c.what != "hand":
 			work.touch = site.begun[key]
 			work.touch.stuck = 0.0
@@ -928,16 +1026,26 @@ func _begin(site: Dictionary, c: Dictionary, player: Player) -> void:
 			work.touch.rng.seed = rng.randi()
 			if work.touch.kind in ["pick", "dial"]:
 				work.touch._aim()
-		player.facing = (_target(site, c) - player.pos2).angle()
+	if work.has("touch") or c.what in ["copy", "screens", "mute", "guise", "hatch", "plant", "combo", "badge", "handle"]:
+		var to := _target(site, c, player.pos2) - player.pos2
+		if to.length() > 0.1:
+			player.facing = to.angle()
 
 
 ## Ce que l'on trafique, pour s'y tourner.
-func _target(site: Dictionary, c: Dictionary) -> Vector2:
+func _target(site: Dictionary, c: Dictionary, player_at := Vector2.ZERO) -> Vector2:
 	match String(c.what):
 		"gate": return door_rect(site, "gate").get_center()
-		"staff": return door_rect(site, "staff_door").get_center()
+		"staff", "handle": return door_rect(site, c.get("door", "staff_door")).get_center()
 		"dial", "hand": return door_rect(site, "vault_door").get_center()
 		"cut": return (site.showcases[int(c.index)].rect as Rect2).get_center()
+		"copy": return spy.point(site, "computer") + Vector2(0, 0.9)
+		"screens": return spy.point(site, "monitors") + Vector2(0, -0.9)
+		"mute": return spy.point(site, "panel") + Vector2(0, -0.9)
+		"guise": return spy.point(site, "lockers") + Vector2(0, -0.9)
+		"hatch": return site.hatch_out
+		"plant", "combo": return door_rect(site, "vault_door").get_center()
+		"badge": return (c.npc as Npc).pos2 if is_instance_valid(c.get("npc")) else player_at
 	return site.center
 
 
@@ -960,22 +1068,25 @@ func _choice(player: Player, inside) -> Dictionary:
 	var picks: bool = player.tools.has("picks")
 	for id: String in order:
 		var site: Dictionary = sites[id]
-		if p.distance_to(site.center) > 30.0:
+		if p.distance_to(site.center) > 30.0 and p.distance_to(site.street) > 30.0:
 			continue
 		var here: bool = inside == site.it
 		# Boîtier électrique, dehors.
 		if p.distance_to(site.fuse) < REACH and site.power_off <= 0.0:
 			var spent: bool = site.broken.has("fuse") and site.cfg.has("backup")
 			return {"site": id, "what": "fuse", "label": "Couper", "text": "Couper le courant (caméras, faisceaux, alarme)", "can": not spent,
-				"why": "Le groupe de secours a pris le relais : il est à l'intérieur, au bout du bureau.",
+				"why": "Le groupe de secours a pris le relais : il est à l'intérieur, dans le local technique.",
 				"time": RULES.FUSE_WORK, "doing": "Tu coupes les fils…"}
 		# Le rideau de fer, d'un côté ou de l'autre.
-		if site.shutter and _rect_dist(door_rect(site, "gate"), p) < 1.6:
+		if site.shutter and _rect_dist(way_out(site, here), p) < 1.6:
 			return {"site": id, "what": "lift", "label": "Relever", "text": "Relever le rideau de fer", "can": true,
 				"time": DATA.LIFT.crowbar if crowbar else DATA.LIFT.hands, "doing": "Tu relèves le rideau…"}
 		# L'entrée fermée à clé.
 		if has_door(site, "gate") and not door_open(site, "gate") and _rect_dist(door_rect(site, "gate"), p) < 1.6:
 			return _lock(id, "gate", picks, crowbar, "la porte", "Fermé à clé. Le receleur des docks vend des crochets et des pieds-de-biche.")
+		var sly := spy.choice(site, player, here)
+		if not sly.is_empty():
+			return sly
 		if not here:
 			continue
 		var vault := door_rect(site, "vault_door")
@@ -984,23 +1095,26 @@ func _choice(player: Player, inside) -> Dictionary:
 				if site.drill.jammed:
 					return {"site": id, "what": "unjam", "label": "Débloquer", "text": "Débloquer la perceuse", "can": true}
 				return {"site": id, "what": "hand", "by": "hand", "label": "Doser", "text": "Prendre la perceuse en main", "can": true, "doing": "Tu perces le coffre…"}
+			var known_code := spy.vault(site, player)
+			if not known_code.is_empty():
+				return known_code
 			var drill: bool = player.tools.has("drill")
 			var next := String(site.safe_left[0]) if not (site.safe_left as Array).is_empty() else "drill"
 			if next == "dial" and player.tools.has("scope"):
 				return {"site": id, "what": "dial", "by": "dial", "label": "Écouter", "can": true, "doing": "Tu écoutes la molette…",
-					"text": "Trouver la combinaison au stéthoscope" + (" (frapper : poser la perceuse)" if drill else "")}
+					"text": "Trouver la combinaison au stéthoscope" + (" (frapper : %s)" % ("charge" if player.tools.has("charge") else "perceuse") if drill or player.tools.has("charge") else "")}
 			return {"site": id, "what": "drill", "label": "Percer" if drill else "Coffre",
 				"text": ("Percer le blindage" if next == "drill" else "Poser la perceuse sur le coffre (bruyant)") if drill else "Coffre fermé",
 				"can": drill, "why": "Il faut une perceuse%s (receleur), ou faire ouvrir le coffre par le directeur." % ("" if next == "drill" else " ou un stéthoscope")}
 		# Porte du personnel.
-		if has_door(site, "staff_door") and not door_open(site, "staff_door") and _rect_dist(door_rect(site, "staff_door"), p) < 1.4:
+		if not Infiltration.grand(site) and has_door(site, "staff_door") and not door_open(site, "staff_door") and _rect_dist(door_rect(site, "staff_door"), p) < 1.4:
 			if site.badge:
 				return {"site": id, "what": "code", "label": "Badge", "text": "Ouvrir avec le badge du garde", "can": true, "time": 0.6, "doing": "Tu passes le badge…"}
 			if has_tip(site, "code"):
 				return {"site": id, "what": "code", "label": "Code", "text": "Taper le code de La Fouine", "can": true, "time": 0.8, "doing": "Tu tapes le code…"}
 			return _lock(id, "staff", picks, crowbar, "la porte du personnel", "Fermée à clé : des crochets, un pied-de-biche, ou le badge (braque le guichetier, ou assomme un garde).")
 		# Le groupe de secours.
-		if site.cfg.has("backup") and not site.backup_off and p.distance_to(site.origin + _v(site.cfg.backup)) < REACH:
+		if site.cfg.has("backup") and not site.backup_off and p.distance_to(spot(site.origin, site.mirror, site.cfg.backup)) < REACH:
 			return {"site": id, "what": "backup", "label": "Couper", "text": "Éteindre le groupe de secours", "can": true,
 				"time": RULES.FUSE_WORK, "doing": "Tu éteins le groupe…"}
 		# Le directeur, arme en main.
@@ -1054,7 +1168,10 @@ func _work(delta: float, player: Player, events: Array) -> void:
 		if work.t < float(work.total):
 			return
 	var index: int = work.index
+	var made: Dictionary = work.get("c", {})
 	work = {}
+	if spy.finish(site, made, player, events):
+		return
 	match what:
 		"fuse":
 			site.power_off = float(site.lv.power)
@@ -1070,11 +1187,11 @@ func _work(delta: float, player: Player, events: Array) -> void:
 			events.append({"kind": "crime", "crime": "burglary", "pos": door_rect(site, "gate").get_center()})
 			_opened(site, hand != null, player, events)
 		"staff":
-			site.broken["staff_door"] = true
-			_set_door(site, "staff_door", true)
+			site.broken[made.get("door", "staff_door")] = true
+			_set_door(site, made.get("door", "staff_door"), true)
 			_opened(site, hand != null, player, events)
 		"code":
-			_set_door(site, "staff_door", true)
+			_open_staff(site)
 			events.append({"kind": "sound", "name": "door_swing", "db": -8.0})
 		"lift":
 			site.shutter = false
@@ -1168,7 +1285,7 @@ func _emptied(site: Dictionary, sc: Dictionary, player: Player, events: Array) -
 ## l'alarme sonne si le courant n'est pas coupé, sinon le vigile vient voir.
 func _noisy(site: Dictionary, player: Player, events: Array) -> void:
 	_noise(site, player.pos2)
-	if site.open or site.power_off <= 0.0:
+	if site.open or site.power_off <= 0.0 and not site.mute:
 		_alarm(site, player, events, "" if site.open else "L'alarme sonne !")
 
 
@@ -1223,9 +1340,12 @@ func _brute(player: Player, inside, events: Array) -> bool:
 		return false
 	var site: Dictionary = sites[c.site]
 	if c.what in ["gate", "staff"] and c.get("by", "") == "pick" and player.tools.has("crowbar"):
-		_begin(site, {"site": c.site, "what": c.what, "time": RULES.CROWBAR_TIME, "doing": "Tu forces la porte…"}, player)
+		_begin(site, {"site": c.site, "what": c.what, "door": c.get("door", "staff_door"), "time": RULES.CROWBAR_TIME, "doing": "Tu forces la porte…"}, player)
 		return true
-	if c.what == "dial" and player.tools.has("drill"):
+	if c.what in ["dial", "drill", "combo"] and player.tools.has("charge"):
+		_begin(site, spy.plant(site), player)
+		return true
+	if c.what in ["dial", "combo"] and player.tools.has("drill"):
 		_place_drill(site, player, events)
 		return true
 	return false
