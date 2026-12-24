@@ -1,5 +1,52 @@
 # Port-Mirabelle : idées pour une ville plus riche (inspirées du genre GTA)
 
+## Bilan de décembre 2026 : ce qui manque, ce que je propose
+
+![Carte des zones vides et des idées de lieux](images/carte_idees.jpg)
+
+**Mesuré sur la carte du jeu** : part du sol à plus de 100 m d'une boutique, d'un contact, d'un chêne à truffes ou du garage.
+
+| Zone | Part « vide » | Ce qu'on voit |
+|---|---|---|
+| Plaine des Berlingots | 93 % | Des champs et une ferme, aucun lieu |
+| Val-Réglisse | 86 % | Moulin, bastide, bergerie et chai : du décor |
+| Port de commerce | 49 % | Vivant sur les quais du sud ; rues d'entrepôts et quai de pêche vides |
+| Zone Biscuit | 23 % | Basket, rampes et Terrier : du décor |
+| Hauts-Pralines | 19 % | Riches villas où rien ne se passe |
+| Plage des Guimauves | 13 % | Grand Hôtel fermé, sable presque nu, rien à faire dans l'eau |
+| Les Quais, Vieux-Carillon | 2 à 3 % | Denses ; mais bassin du Vieux-Port presque vide |
+
+Autres constats : vus de haut, les quartiers se ressemblent (mêmes toits) ; dans six commerces (Chez Nougat, Épicerie Sablée,
+Glacier Chamallow, Sardine Dorée, La Cigale, Berlingot) on ne peut rien acheter pour soi ; six missions seulement ; aucune
+rencontre imprévue ; ni courses, ni pêche, ni motos, ni pompiers, ni radio de voiture.
+
+**Face à GTA 6** (sorti ; d'après des résumés de guides de joueurs, pages elles-mêmes non lues, chiffres à prendre avec prudence) :
+déjà chez nous : témoins, masques et tenues, voiture repérée, braquages de boutiques, bijouteries et banques, contrebande.
+Mieux chez nous : treize commerces à acheter qui rapportent (là-bas, seulement des garages). Manque : rencontres et inconnus,
+courses, pêche, sport, plongée, vie nocturne, distributeurs arrachés, fourgons blindés, objets à trouver, davantage de lieux où entrer.
+
+### Propositions (un lot à la fois, chacun avec le feu vert du porteur)
+
+| Lot | Contenu |
+|---|---|
+| A. La ville t'interpelle | Une quinzaine d'imprévus de rue (voleur à l'arraché, auto-stoppeur, voiture en panne, défi à un feu rouge, touriste perdu, marié en retard, barque à la dérive…) et cinq inconnus à petite histoire suivie : le gardien du phare, la photographe, le berger, le pilote, une habitante qui refuse Mirabelle Nouvelle. Placés d'abord dans les zones vides |
+| B. Jouer en ville | Pétanque (14), basket (2), pêche (3), courses de rue, rallye (12) et course de bateaux ; manger et boire dans les six commerces (rend la santé) |
+| C. La rue réagit | Pompiers, ambulances, dépanneuse, passants qui filment, caméras de rue, radio dans les voitures |
+| D. Nouveaux coups | Distributeur arraché à la dépanneuse, fourgon blindé, villas à cambrioler (13), grand coup de la bastide (10) |
+| E. Grands lieux, un par un | Grand Hôtel et casino (1), boîte de nuit (5), station-service (8), gare et petit train (6), circuit (7), calanques (9) ; chacun donne sa silhouette au quartier |
+| F. Véhicules | Scooters et motos, jet-ski (4), dépanneuse |
+| G. Histoire | Mirabelle Nouvelle en dix à quinze missions, avec les inconnus du lot A |
+| H. À trouver | Une soixantaine d'objets cachés, sauts, photos |
+
+Déconseillé : avions (caméra fixe et proche, carte de moins de 2 km), poids, calories et sommeil à surveiller (une corvée),
+centaines d'objets à ramasser.
+
+Ordre conseillé : A, B, C ou D, puis E un lieu à la fois ; G commence avec les inconnus de A.
+
+---
+
+# Liste d'origine
+
 Sources : ce que fait la série (GTA V surtout) et ce qui a été montré de GTA 6 avant sa sortie.
 Ce sont des **types** de lieux et d'activités : les noms, les marques et les personnages restent
 inventés pour Port-Mirabelle, rien n'est repris.
