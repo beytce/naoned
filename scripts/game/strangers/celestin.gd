@@ -240,7 +240,7 @@ func _take_light() -> void:
 	p.acting = true
 	p.facing = PI / 2.0
 	p.vel2 = Vector2.ZERO
-	p.model.hands().work = "crank"
+	pose = "crank"
 	_spot = Vector2(400, 372)
 	_brother = {"pos": Vector2(470, 452), "yaw": PI, "speed": 0.0, "node": piece("boat_0", {"paint": Color("#54606b"), "paint2": Color("#8a6a48")}), "lamp": lamp(Color("#ffb870"), 7.0, 1.4)}
 	for r: Array in [[Vector2(300, 362), Vector2(392, 350), Vector2(352, 392)], [Vector2(470, 398), Vector2(410, 436), Vector2(452, 366)]]:
@@ -315,7 +315,7 @@ func _guide(delta: float) -> void:
 	if land != Vector2.INF and (b.pos as Vector2).distance_to(MOLE) < 30.0:
 		b.land = land
 		p.acting = false
-		p.model.hands().work = ""
+		pose = ""
 		g.camera.photo_at = Vector2.INF
 		_beam.visible = false
 		_pool.visible = false

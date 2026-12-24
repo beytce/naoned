@@ -740,7 +740,11 @@ func info() -> Dictionary:
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.s > b.s)
 	for e in list:
 		e.gap = (e.s - mine) / maxf(6.0, absf(car.speed)) if phase == "run" and e.s < 9e5 else 0.0
-	return {"phase": phase, "place": place, "count": rivals.size() + 1, "lap": clampi(me.laps + 1, 1, int(def.get("laps", 1))), "laps": int(def.get("laps", 1)) if path.loop else 0,
+	# (Sur la grille, la place est celle du tableau : personne n'a encore bougé.)
+	var rank := place
+	if phase not in ["run", "done"]:
+		rank = 1 + list.find_custom(func(e: Dictionary) -> bool: return e.has("me"))
+	return {"phase": phase, "place": rank, "count": rivals.size() + 1, "lap": clampi(me.laps + 1, 1, int(def.get("laps", 1))), "laps": int(def.get("laps", 1)) if path.loop else 0,
 		"time": time, "faults": faults, "list": list, "note": path.ahead(me.k) if phase in ["run", "count"] else {}, "shout": shout, "left": (path.size() - me.k) * RacePath.STEP,
 		"title": String(def.get("title", "")), "limit": float(def.get("limit", 0.0))}
 

@@ -158,9 +158,11 @@ func _c_podium() -> void:
 	g._debug_command(["time 10.0"])
 	g._debug_command(["race rally 2"])
 	await skip(func() -> bool: return g.races.run != null and g.races.run.phase == "grid", 400)
-	nerve = 0.55
-	await skip(func() -> bool: return g.races.tour.is_empty() or g.races.run == null, 9000)
-	await skip(func() -> bool: return p.vehicle == null, 900)
+	# (Les trois temps sont donnés : on ne rejoue pas tout le rallye pour voir la remise des prix.)
+	g.races.tour.times = [55.0, 58.0]
+	g.races._stage_done({"time": 56.0, "faults": 0.0})
+	g.races._after = 1.5
+	await skip(func() -> bool: return p.vehicle == null, 300)
 	_build(p.pos2)
 	await film(300)
 
@@ -170,6 +172,8 @@ func _c_duel() -> void:
 	g._debug_command(["time 23.0"])
 	for s: Dictionary in g.world.signals.signals:
 		for arm: Dictionary in s.arms:
+			if s == g.world.signals.signals[0] and s.arms.find(arm) < 2:
+				continue  # (Pas la place d'arriver derrière lui, à ces deux feux-là.)
 			var dir := Vector2(arm.dir[0], arm.dir[1])
 			put(Vector2(arm.stop[0], arm.stop[1]) - dir * 3.0, dir.angle())
 			g._debug_command(["board citadine %.1f" % rad_to_deg(dir.angle())])
@@ -177,7 +181,7 @@ func _c_duel() -> void:
 			g.camera.snap(p.pos2)
 			g._decor.build_around(p.pos2)
 			await skip(func() -> bool: return false, 24)
-			await skip(func() -> bool: return g.races.duel._to_green(i, int(arm.group)) > 14.0, 2400)
+			g.world.signals.time += fposmod(g.races.duel._to_green(i, int(arm.group)) - 20.0, TrafficSignals.CYCLE)
 			for o: Vehicle in g.vehicles.duplicate():
 				if o != p.vehicle and not o is Boat and o.pos2.distance_to(p.pos2) < 60.0:
 					if o.kind == "parked":

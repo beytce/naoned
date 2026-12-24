@@ -145,7 +145,7 @@ func pose(delta: float, speed := 0.0) -> void:
 		m.head.rotation.y -= slant * 0.65
 	if crate != Vector3.INF:
 		_hold_crate()
-	elif m.keep_prop and what == "":
+	elif m.keep_prop and what == "" and not (_work_was == "trophy" and _work_k > 0.0):
 		# Le sachet dans la main, le bras plié.
 		var side := -1.0 if m.prop_left else 1.0
 		m.gestures().reach(not m.prop_left, Vector3(0.17, 0.44, 0.2 * side), 0.9, Vector3(-0.6, -0.4, side))

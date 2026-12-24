@@ -42,6 +42,8 @@ var panel := RacePanel.new()
 var _from := Vector2.INF
 var _called := false
 var _after := -1.0
+## Ce que font les mains du héros, à la remise des prix (lu par HandWork).
+var pose := ""
 var _after_do := Callable()
 
 
@@ -593,8 +595,14 @@ func _podium() -> void:
 		if not _open_desk.is_empty():
 			_close_desk()
 		_set_desk("rally", l.desk, l.face)
-	p.pos2 = (l.desk as Vector2) + f * 1.6
+	# (À côté de la table, tous deux face à nous : personne ne cache personne.)
+	p.pos2 = (l.desk as Vector2) + f * 1.3
+	for side: float in [1.45, -1.45]:
+		if not g.world.blocked(p.pos2 + f.orthogonal() * side, 0.35):
+			p.pos2 += f.orthogonal() * side
+			break
 	p.facing = PI / 2.0
+	g.hud.hide_recap()
 	p.vel2 = Vector2.ZERO
 	if gain > 0:
 		p.money += gain
@@ -602,11 +610,15 @@ func _podium() -> void:
 		var clerk: Npc = _open_desk.npc
 		clerk.model.hands().work = "clap"
 		_after = 3.4
-		p.model.hands().work = "trophy"
-		StreetScene.hold_in(p.model, "m_cup_0", Color("#f2c95a"))
+		pose = "trophy"
+		StreetScene.hold_in(p.model, "m_cup_0")
+		# Dans la main du côté libre, loin de la table : elle se détache sur l'herbe.
+		p.model.hold_prop("m_cup_0", false)
+		p.model.prop_left = p.pos2.x > (l.desk as Vector2).x
+		p.model.hold_prop("m_cup_0", true)
 		g.effects.confetti(p.pos2, g._ground_at(p.pos2), 2.0)
 		_after_do = func() -> void:
-			p.model.hands().work = ""
+			pose = ""
 			StreetScene.hold_in(p.model, "")
 			if is_instance_valid(clerk):
 				clerk.model.hands().work = ""

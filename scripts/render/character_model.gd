@@ -438,11 +438,12 @@ func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
 		return
 	var arm := fore_l if prop_left else fore_r
 	# (Les objets des rencontres sont un peu grossis : à cette distance, on doit les reconnaître.)
-	_prop_size = 1.35 if id.begins_with("m_") and id != "m_crook_0" else 1.0
+	_prop_size = 1.8 if id == "m_cup_0" else (1.35 if id.begins_with("m_") and id != "m_crook_0" else 1.0)
 	if _prop_id != id or _prop == null or _prop.get_parent() != arm:
 		if _prop:
 			_prop.queue_free()
-		_prop = _mesh(arm, [id], {"cloth": tint, "plain": tint, "case": Color("#2f2a3a"), "screen": Color("#8fd6ff"), "blade": Color("#dfe3e6"), "accent": Color("#c5352c")}, {})
+		_prop = _mesh(arm, [id], {"cloth": tint, "plain": tint, "case": Color("#2f2a3a"), "screen": Color("#8fd6ff"), "blade": Color("#dfe3e6"), "accent": Color("#c5352c"),
+			"gold": Color("#dc9a1e")}, {})
 		_prop.position = Vector3(0.03, -0.215, 0.0) * 0.95
 		_prop_id = id
 	_prop.visible = true
@@ -1460,6 +1461,9 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		# Ce qu'il tient reste d'aplomb, quoi que fasse son bras.
 		var hung := (arm_l.basis * fore_l.basis if _prop.get_parent() == fore_l else arm_r.basis * fore_r.basis).orthonormalized()
 		_prop.basis = (hung.inverse() * body.basis.orthonormalized().inverse()).scaled(Vector3.ONE * _prop_size)
+		if _prop_id == "m_cup_0":
+			# Une coupe se tient par le pied, la coupe en haut.
+			_prop.basis = _prop.basis * Basis(Vector3.RIGHT, PI)
 
 
 ## À la nage : le corps presque droit dans l'eau, la tête dehors, les bras qui ouvrent la brasse ;

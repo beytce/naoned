@@ -339,6 +339,11 @@ func toast(text: String, seconds := 2.5) -> void:
 	_toast_time = seconds
 
 
+## Le message affiché n'a plus lieu d'être.
+func hush() -> void:
+	_toast_time = 0.0
+
+
 ## On arrive dans un quartier : son nom, sans plaque, en bas à gauche.
 func place(text: String, seconds := 3.0) -> void:
 	_place.text = text
@@ -377,6 +382,11 @@ func recap(title: String, lines: Array, color: Color, seconds := 4.5) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_recap.reset_size()
 	_recap_time = seconds
+
+
+## Le panneau des résultats s'en va : quelque chose se passe derrière.
+func hide_recap() -> void:
+	_recap_time = minf(_recap_time, 0.0)
 
 
 ## Ce que fait le bouton d'action ici : [bouton, texte] (texte vide : rien).

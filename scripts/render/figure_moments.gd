@@ -279,9 +279,12 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			if m.life:
 				m.vital().feel("happy")
 		"trophy":
-			# La coupe à deux mains au-dessus de la tête, et il la fait danser.
+			# La coupe brandie à bout de bras, à côté de la tête (elle est trop grosse pour passer devant), l'autre poing
+			# en l'air ; il la fait danser.
 			for side: float in [1.0, -1.0]:
-				a.reach(side > 0.0, Vector3(0.12, 1.26 + 0.05 * sin(time * 7.0), side * 0.13), k, Vector3(-0.1, 0.0, side))
+				var cup := (side < 0.0) == m.prop_left
+				var beat := sin(time * 7.0 + (0.0 if cup else 1.2))
+				a.reach(side > 0.0, Vector3(0.14, 1.05 + 0.1 * beat if cup else 0.92 + 0.16 * beat, side * (0.46 - 0.05 * beat)), k, Vector3(-0.1, -0.4, side))
 			m.body.position.y += 0.05 * absf(sin(time * 7.0)) * k
 			m.body.rotation.x += 0.08 * sin(time * 3.5) * k
 			if m.life:

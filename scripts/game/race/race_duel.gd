@@ -96,12 +96,13 @@ func physics(delta: float) -> void:
 				v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true}
 				v.say(ASK[g.streets.rng.randi() % ASK.size()], 4.0)
 				g.sound.play("horn", -14.0)
-				g.hud.toast("%s te défie : %d €. Klaxonne (%s) pour accepter." % [DATA.RIVALS[who].name, int(DATA.DUEL.bet), Controls.pad("horn")], 5.0)
+				g.hud.toast("%s te défie : %d €. Klaxonne (%s) pour accepter." % [DATA.RIVALS[who].name, int(DATA.DUEL.bet), Controls.pad("horn") if Controls.last_device == "gamepad" else "H"], 5.0)
 		"asks":
 			if _lost():
 				return
 			v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true}
 			if Controls.just("horn"):
+				g.hud.hush()
 				accept()
 			elif green() or t > 12.0:
 				v.say("Dégonflé !", 2.4)

@@ -168,6 +168,10 @@ func _working(h: FigureTasks, delta: float) -> void:
 		# L'histoire d'un inconnu lui occupe les mains (plateau, jumelles, serrure…).
 		h.work = g.strangers.tale.pose
 		h.work_at = g.strangers.tale.pose_at
+	elif g.viewfinder and g.viewfinder.is_open:
+		h.work = "shoot"
+	elif g.races and g.races.pose != "":
+		h.work = g.races.pose
 	elif g.coups and not (g.coups.hands() as Array).is_empty():
 		# Distributeur arraché, fourgon, villa : forcer, percer, écouter le coffre, tourner le treuil.
 		h.work = g.coups.hands()[0]
