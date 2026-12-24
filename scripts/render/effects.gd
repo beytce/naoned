@@ -228,6 +228,16 @@ func twinkle(p: Vector2, ground := 0.0) -> void:
 			randf_range(0.38, 0.55), randf_range(0.16, 0.28), 1.5, 7.0)
 
 
+## Des confettis en travers de la ligne d'arrivée.
+func confetti(p: Vector2, ground: float, wide: float) -> void:
+	for k in 46:
+		var a := randf() * TAU
+		var r := sqrt(randf()) * wide
+		_fly(_bar(), _mat(Color(["#e4483a", "#f2c95a", "#5ec4b6", "#f6ecd2", "#8f7bd0"][k % 5])), Vector3(p.x + cos(a) * r, ground + randf_range(2.6, 5.2), p.y + sin(a) * r),
+			Vector3(randf_range(-0.8, 0.8), randf_range(0.4, 2.2), randf_range(-0.8, 0.8)), randf_range(1.4, 2.6), 0.2, 2.1, randf_range(-9.0, 9.0))
+		_live[-1]["shard"] = Vector3(0.17, 0.02, 0.1)
+
+
 ## Brins qui sautent sous les pas dans l'herbe.
 func blades(p: Vector2, ground := 0.0) -> void:
 	for k in 3:

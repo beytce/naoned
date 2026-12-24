@@ -39,6 +39,8 @@ const CRIMES := {
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
 	# Étape 41 : garder le sac d'une dame, cacher un homme recherché.
 	"theft": {"points": 20, "range": 14.0, "name": "Vol"},
+	"street_race": {"points": 25, "range": 30.0, "name": "Course de rue"},
+	"street_race_big": {"points": 60, "range": 30.0, "name": "Course de rue"},
 	"fugitive": {"points": 25, "range": 20.0, "name": "Complicité"},
 	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
 	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Menu pause : reprendre, qualité graphique, nouvelle partie (avec confirmation).
 ## Entièrement navigable à la manette (croix directionnelle + A), au clavier et au toucher.
 
+signal gave_up
 signal resumed
 signal open_requested
 signal restart_confirmed
@@ -19,6 +20,8 @@ var _confirm: PanelContainer
 var _keys: PanelContainer
 var _resume: Button
 var _no: Button
+var _quit: Button
+var _list: Array = []
 var is_open := false
 ## Bloqué pendant l'écran titre, la création du personnage et les options (ils gèrent leurs touches).
 var locked := false
@@ -50,6 +53,10 @@ func _ready() -> void:
 	_resume = _button("Reprendre", C.TEAL, Color.WHITE)
 	_resume.pressed.connect(func(): resumed.emit())
 	box.add_child(_resume)
+	_quit = _button("Abandonner", Color.WHITE, C.ACCENT.darkened(0.15))
+	_quit.pressed.connect(func(): gave_up.emit())
+	_quit.visible = false
+	box.add_child(_quit)
 	var wear := _button("Changer de tenue", Color.WHITE, C.INK)
 	wear.pressed.connect(func(): outfit_requested.emit())
 	box.add_child(wear)
@@ -68,7 +75,8 @@ func _ready() -> void:
 	var title := _button("Écran titre", Color.WHITE, C.INK)
 	title.pressed.connect(func(): title_requested.emit())
 	box.add_child(title)
-	MenuKit.chain([_resume, wear, face, opts, restart, commands, title])
+	_list = [wear, face, opts, restart, commands, title]
+	MenuKit.chain([_resume] + _list)
 	var note := Label.new()
 	note.text = "La partie se sauvegarde toute seule."
 	note.add_theme_font_size_override("font_size", 13)
@@ -138,6 +146,13 @@ func _style(b: Button, bg: Color, fg: Color) -> void:
 	for state in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(state, normal)
 	b.add_theme_stylebox_override("focus", focus)
+
+
+## Ce qu'on est en train de faire, et qu'on peut laisser tomber ("" : rien).
+func give_up(text: String) -> void:
+	_quit.visible = text != ""
+	_quit.text = text
+	MenuKit.chain([_resume] + ([_quit] if text != "" else []) + _list)
 
 
 func open() -> void:

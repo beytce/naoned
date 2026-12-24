@@ -103,6 +103,16 @@ static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
 			m.body.rotation.z += 0.16 * hit * k
 			for side: float in [1.0, -1.0]:
 				a.reach(side > 0.0, Vector3(0.05, 0.62, side * 0.4), k, Vector3(-0.4, -0.2, side))
+		"flagdrop":
+			# Le drapeau s'abat d'un grand geste, tout le corps derrière, puis il se redresse.
+			var fall := smoothstep(0.0, 0.3, u)
+			var back := smoothstep(0.6, 1.0, u)
+			a.reach(true, Vector3(0.04, 1.42, 0.26).lerp(Vector3(0.42, 0.2, -0.12), fall).lerp(Vector3(0.12, 0.5, 0.34), back), k, Vector3(-0.2, -0.3, 1.0))
+			m.body.rotation.z -= 0.5 * fall * (1.0 - back) * k
+			m.body.rotation.y += 0.3 * fall * (1.0 - back) * k
+			FigureTasks._turn(m.leg_l, 0.6, k * fall * (1.0 - back))
+			FigureTasks._turn(m.shin_l, -0.5, k * fall * (1.0 - back))
+			FigureTasks._turn(m.leg_r, -0.4, k * fall * (1.0 - back))
 		"plead":
 			# Les mains jointes, il supplie en se balançant.
 			for side: float in [1.0, -1.0]:
@@ -183,6 +193,28 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			for side: float in [1.0, -1.0]:
 				a.reach(side > 0.0, Vector3(0.08, 1.22 + 0.16 * up, side * 0.36), k, Vector3(-0.1, 0.0, side))
 			m.body.position.y += 0.06 * up * k
+			if m.life:
+				m.vital().feel("happy")
+		"flag":
+			# Le drapeau tenu haut, le bras tendu ; il monte un peu sur la pointe des pieds à chaque chiffre.
+			a.reach(true, Vector3(0.04, 1.42 + 0.02 * sin(time * 3.0), 0.26), k, Vector3(-0.1, 0.0, 1.0))
+			a.reach(false, Vector3(0.02, 0.56, -0.3), k, Vector3(-0.6, 0.0, -1.0))
+			m.body.position.y += 0.025 * maxf(0.0, sin(time * TAU / 0.95)) * k
+			m.head.rotation.z += 0.05 * k
+		"checker":
+			# Le damier brandi à grands gestes, d'un côté à l'autre.
+			var swing := sin(time * 6.2)
+			a.reach(true, Vector3(0.22 + 0.1 * absf(swing), 1.22, 0.1 + 0.36 * swing), k, Vector3(-0.1, -0.1, 1.0))
+			m.body.rotation.y += 0.16 * swing * k
+			m.body.position.y += 0.04 * absf(cos(time * 6.2)) * k
+			if m.life:
+				m.vital().feel("happy")
+		"trophy":
+			# La coupe à deux mains au-dessus de la tête, et il la fait danser.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12, 1.26 + 0.05 * sin(time * 7.0), side * 0.13), k, Vector3(-0.1, 0.0, side))
+			m.body.position.y += 0.05 * absf(sin(time * 7.0)) * k
+			m.body.rotation.x += 0.08 * sin(time * 3.5) * k
 			if m.life:
 				m.vital().feel("happy")
 		"cradle":

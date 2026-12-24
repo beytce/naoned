@@ -21,6 +21,19 @@ func add(style: String, color: String) -> Dictionary:
 	return c
 
 
+## Une voiture déjà dans la rue devient celle-ci (offerte, gagnée) ; celle qui était dehors rentre au garage.
+func take_over(c: Dictionary, v: Vehicle) -> void:
+	for o in list:
+		if o != c and o.state == "out":
+			o.state = "garage"
+	c.state = "out"
+	c.health = v.health
+	v.id = c.id
+	v.kind = "own"
+	v.remove_meta("loan")
+	v.tune = c.tune
+
+
 func find(id: String) -> Dictionary:
 	for c in list:
 		if c.id == id:

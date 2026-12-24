@@ -111,7 +111,7 @@ func walk(to: Callable, close := 1.0, limit := 12.0, run := false) -> float:
 			path.pop_front()
 		var d: Vector2 = ((q if path.is_empty() else path[0]) - p.pos2).normalized()
 		push(d.x, d.y)
-		if run and Engine.get_process_frames() % 30 == 0:
+		if run and not Controls.running() and t > 0.1:
 			await press("sprint")
 			t += 3.0 / 60.0
 		await ticks(1)

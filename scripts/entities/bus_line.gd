@@ -60,6 +60,8 @@ var _fleeing: Array[Dictionary] = []
 ## Npc → {path: Array[Vector2], then: "wait"|"board"|"leave", bus, face}.
 var _people := {}
 var crowd := 1.0
+## Rues fermées (course) : aucun bus n'apparaît.
+var closed := false
 var rng := RandomNumberGenerator.new()
 var _tick := 0.0
 
@@ -248,7 +250,7 @@ func _count_down(b: Dictionary) -> void:
 
 ## Un bus tout proche devient un vrai véhicule, hors de la vue du joueur (near_ok : écran noir, où l'on veut).
 func _appear(b: Dictionary, player_pos: Vector2, near_ok := false) -> bool:
-	if b.gone > 0.0:
+	if b.gone > 0.0 or closed:
 		return false
 	var d := traffic.lanes.point_at(b.lane, b.s).distance_to(player_pos)
 	if d > NEAR:

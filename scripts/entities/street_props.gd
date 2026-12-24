@@ -17,6 +17,12 @@ const MOVABLE := {
 	"chair": {"mass": 4.0, "r": 0.24},
 	"crate": {"mass": 9.0, "r": 0.4},
 	"parasol": {"mass": 10.0, "r": 0.2},
+	# Courses (étape 41).
+	"cone": {"mass": 3.0, "r": 0.2},
+	"tyres": {"mass": 26.0, "r": 0.42},
+	"bale": {"mass": 40.0, "r": 0.55},
+	"totem": {"mass": 7.0, "r": 0.14},
+	"board": {"mass": 14.0, "r": 0.4},
 }
 const BENDABLE := ["lamp", "traffic_light", "sign", "bus_pole"]
 ## Les objets ne sont suivis qu'à cette distance du joueur (m).
@@ -91,6 +97,16 @@ func _add(kind: String, model: String, pos: Vector2, ry: float, prop: int, paint
 		_grid[key] = []
 	_grid[key].append(it)
 	return it
+
+
+## Retire un objet posé pour l'occasion (course, rencontre) : à appeler hors de la vue.
+func drop(it: Dictionary) -> void:
+	_drop_shape(it)
+	if it.get("body") != null and is_instance_valid(it.body):
+		it.body.queue_free()
+	items.erase(it)
+	(_grid.get(Vector2i(floori(it.pos.x / 16.0), floori(it.pos.y / 16.0)), []) as Array).erase(it)
+	version += 1
 
 
 func _ready() -> void:

@@ -302,6 +302,19 @@ func finish(good: bool) -> void:
 	go("over")
 
 
+## Les passants s'écartent (d'une photo, d'une bagarre…) : ceux qui se promènent à moins de r repartent plus loin.
+func make_room(where: Vector2, r: float) -> void:
+	for n: Npc in g.npcs.npcs:
+		if n.alive and n.state in [Npc.State.WALK, Npc.State.CHAT, Npc.State.IDLE] and not people.has(n) and n.pos2.distance_squared_to(where) < r * r:
+			var out := n.pos2 - where
+			var node: Dictionary = g.world.nearest_node(where + (out.normalized() if out.length() > 0.1 else Vector2.RIGHT) * (r + 7.0), true)
+			if not node.is_empty() and n.target != node.id:
+				n.state = Npc.State.WALK
+				n.chat_with = null
+				n.target = node.id
+				n.prev = node.id
+
+
 ## Après la fin : ils restent un instant, puis chacun reprend sa promenade.
 func after(delta: float) -> void:
 	for n in people.duplicate():

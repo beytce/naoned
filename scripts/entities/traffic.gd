@@ -161,7 +161,13 @@ const NEAR_COUNT := 18
 var near_count := NEAR_COUNT
 
 
+## Rues fermées (course) : plus de voiture ordinaire.
+var closed := false
+
+
 func wanted() -> int:
+	if closed:
+		return 0
 	return maxi(1, int(round(float(mini(int(cfg.get("cars", 0)), near_count)) * density)))
 
 

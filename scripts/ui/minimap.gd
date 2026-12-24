@@ -286,6 +286,11 @@ func _draw() -> void:
 	# Une rencontre qui attend (étape 41).
 	if state.get("ask", Vector2.INF) != Vector2.INF:
 		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)
+	for m: Dictionary in state.get("races", []):
+		_flag(_pt(m.pos), Color(String(m.color)))
+	for r: Array in state.get("rivals", []):
+		draw_circle(_pt(r[0]), 5.0, Color(C.INK, 0.8))
+		draw_circle(_pt(r[0]), 3.6, r[1])
 	for m: Dictionary in state.get("strangers", []):
 		_badge(_pt(m.pos), "✦", Color(String(m.get("color", "#f0b9a0"))), 7.5)
 	var blink := int(_t * 4.0) % 2 == 0
@@ -352,3 +357,13 @@ func _badge(c: Vector2, letter: String, color: Color, r: float, ink := C.INK) ->
 	var fs := int(r * 1.6)
 	var w := _font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	draw_string(_font, c + Vector2(-w.x / 2.0, fs * 0.36), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+
+## Un départ de course : un petit drapeau à damier.
+func _flag(c: Vector2, tint: Color) -> void:
+	draw_line(c + Vector2(-5, 8), c + Vector2(-5, -9), Color(C.INK, 0.9), 2.5)
+	draw_rect(Rect2(c + Vector2(-5, -10), Vector2(14, 11)), Color(C.INK, 0.9))
+	for i in 3:
+		for j in 2:
+			if (i + j) % 2 == 0:
+				draw_rect(Rect2(c + Vector2(-3.5 + i * 4.0, -8.5 + j * 4.0), Vector2(4, 4)), tint)

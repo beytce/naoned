@@ -159,7 +159,7 @@ const TASK := {
 	"halt": [0.1, 0.65, 0.2], "toss": [0.05, 0.08, 0.2], "raise": [0.1, 0.3, 0.1],
 	# Étape 41 : les rencontres de la rue (poses : scripts/render/figure_moments.gd).
 	"stoop": [0.06, 0.34, 0.12], "snatch": [0.12, 0.34, 0.14], "tugged": [0.08, 0.9, 0.3], "give": [0.12, 0.35, 0.2], "thank": [0.15, 0.8, 0.25], "hug": [0.15, 0.9, 0.25], "shove": [0.12, 0.22, 0.2],
-	"tear": [0.1, 0.4, 0.2], "despair": [0.15, 1.6, 0.3], "salute": [0.1, 0.4, 0.2], "point": [0.15, 1.1, 0.25], "kick": [0.14, 0.2, 0.2], "plead": [0.15, 1.2, 0.25]}
+	"tear": [0.1, 0.4, 0.2], "despair": [0.15, 1.6, 0.3], "salute": [0.1, 0.4, 0.2], "point": [0.15, 1.1, 0.25], "kick": [0.14, 0.2, 0.2], "plead": [0.15, 1.2, 0.25], "flagdrop": [0.0, 0.75, 0.25]}
 ## Travaux qui durent (forcer, crocheter, écouter, percer, découper, remplir le sac) : entrer, sortir.
 const WORK := [0.15, 0.15]
 

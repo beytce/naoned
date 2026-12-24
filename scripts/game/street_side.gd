@@ -48,7 +48,7 @@ func _init(game: Node) -> void:
 
 ## Le moment s'y prête : personne aux trousses, rien d'autre en cours.
 func quiet() -> bool:
-	return p.alive and g._busted < 0 and g.police.stars == 0 and g.jobs.active.is_empty() and g.missions.active.is_empty() and g.robbery.active.is_empty() \
+	return p.alive and g._busted < 0 and g.strangers.tale == null and not g.races.busy() and g.police.stars == 0 and g.jobs.active.is_empty() and g.missions.active.is_empty() and g.robbery.active.is_empty() \
 		and not p.riding and g._interior == null and not g.harbor_side.busy() and not g.swim_side.wet() and p.carrying == "" and g._threats.is_empty() and not (p.driven is Boat)
 
 

@@ -69,6 +69,7 @@ func update(delta: float) -> void:
 			if _climb <= 0.0:
 				p.model.hands().stop()
 				p.acting = false
+				p.model.set_xray(true)
 				g.sound.play("body_fall", -16.0)
 				go("holding")
 		"holding":
@@ -94,6 +95,7 @@ func action() -> void:
 		p.facing = (_tree - p.pos2).angle()
 		say(man, line("cat", "wait"), 3.0)
 		_climb = 0.0
+		p.model.set_xray(false)
 		go("climb")
 	elif phase == "holding":
 		p.model.hands().work = ""
@@ -144,6 +146,7 @@ func status() -> String:
 
 func gone() -> void:
 	if phase in ["climb", "down"]:
+		p.model.set_xray(true)
 		p.acting = false
 		p.model.hands().stop()
 	p.model.hands().work = ""

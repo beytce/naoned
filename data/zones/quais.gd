@@ -22,8 +22,8 @@ const ZONE := {
 			# Le bassin du port, ouvert au sud entre le fort et le môle.
 			{"edge": "quay", "poly": [[92, 52], [94, 48], [98, 46], [124, 46], [128, 48], [130, 52], [130, 98], [112, 98],
 				[112, 114], [98, 114], [98, 98], [92, 98]]},
-			# La mer devant les docks.
-			{"edge": "quay", "poly": [[112, 104], [178, 104], [178, 130], [112, 130]]},
+			# La mer devant les docks (elle déborde sur la passe : sans cela, une bande de terre les séparait).
+			{"edge": "quay", "poly": [[104, 104], [178, 104], [178, 130], [104, 130]]},
 		],
 		"flats": [
 			{"rect": [50, -2, 12, 5], "h": 0.0, "blend": 14},

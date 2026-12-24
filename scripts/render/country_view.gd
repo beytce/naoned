@@ -116,7 +116,7 @@ func _animals() -> void:
 			# Broute ou picore : la tête plonge par moments.
 			var low := maxf(0.0, sin(float(a.phase) * 0.9))
 			b = b * Basis(Vector3.BACK, -(0.13 * low if a.kind == "sheep" else 0.55 * maxf(0.0, sin(float(a.phase) * 6.0)) * low))
-		mm.set_instance_transform(i, Transform3D(b, Vector3(a.pos.x, _ground(a.pos) + y, a.pos.y)))
+		mm.set_instance_transform(i, Transform3D(b, Vector3(a.pos.x, _ground(a.pos) + y + float(a.get("up", 0.0)), a.pos.y)))
 	for m: String in _herds:
 		(_herds[m] as MultiMeshInstance3D).multimesh.visible_instance_count = count.get(m, 0)
 

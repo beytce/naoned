@@ -24,6 +24,8 @@ var slots: Array = []
 var cars := {}
 ## Places vidées (voiture prise) : indice → vrai, jusqu'à ce que le joueur soit loin.
 var emptied := {}
+## Places interdites pendant une course (indice → vrai) : la rue est vidée.
+var shut := {}
 var _spawn: Callable
 var _remove: Callable
 var _grid := {}
@@ -104,7 +106,7 @@ func update(delta: float, player_pos: Vector2, vehicles: Array, force := false) 
 			# Une voiture à la fois, la suivante dans un instant : pas d'à-coup.
 			_t = 0.07
 			break
-		if cars.has(i) or emptied.has(i) or not occupied(i):
+		if cars.has(i) or emptied.has(i) or shut.has(i) or not occupied(i):
 			continue
 		var p := Vector2(slots[i][0], slots[i][1])
 		var free := true

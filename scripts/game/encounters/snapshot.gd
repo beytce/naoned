@@ -33,6 +33,7 @@ func update(delta: float) -> void:
 				still(n, delta)
 				# Ils font face à l'objectif : la caméra regarde du sud.
 				n.facing = rotate_toward(n.facing, (p.pos2 - n.pos2).angle(), 6.0 * delta)
+			make_room((a.pos2 + b.pos2) / 2.0, 5.5)
 			a.model.hands().work = "cheer" if fmod(pt, 5.0) > 2.5 else ""
 			b.model.hands().work = "cheer" if fmod(pt + 1.7, 5.0) > 2.9 else ""
 			if p.pos2.distance_to(a.pos2) > 14.0:

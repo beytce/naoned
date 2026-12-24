@@ -156,7 +156,7 @@ func land() -> void:
 
 
 func _can_jump() -> bool:
-	return alive and not jumping and not swimming and vehicle == null and stun_time <= 0.0 and air <= 0.0 and roll_time <= 0.0 and carrying == ""
+	return alive and not jumping and not swimming and vehicle == null and stun_time <= 0.0 and air <= 0.0 and roll_time <= 0.0 and carrying == "" and not arms
 
 
 ## Un pas du saut. held : le bouton est encore enfoncé.
@@ -510,6 +510,8 @@ func speed() -> float:
 var carried := false
 ## Pris par un geste (monter en voiture, menottes) : Gestures le déplace, le stick ne fait rien.
 var acting := false
+## Il porte quelque chose de fragile à deux mains (une lentille, une bête) : ni course, ni saut, ni arme.
+var arms := false
 var deck_y := NAN
 var carrying := ""
 
@@ -533,7 +535,7 @@ func walk(delta: float, move: Vector2, run: bool, jump_held := false) -> void:
 		velocity = Vector3.ZERO
 		_step_hop(delta, jump_held)
 		return
-	run = run and carrying == ""
+	run = run and carrying == "" and not arms
 	if vehicle:
 		position = vehicle.position
 		facing = vehicle.heading

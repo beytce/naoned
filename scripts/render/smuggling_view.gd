@@ -295,6 +295,8 @@ func _boot_of(v: Vehicle, player: Player) -> Transform3D:
 
 
 func _carry(player: Player, delta: float) -> void:
+	if player.arms:
+		return
 	var h := player.model.hands()
 	player.model.pose = "carry" if player.carrying != "" else ("" if player.model.pose == "carry" else player.model.pose)
 	if _held == null:

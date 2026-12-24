@@ -220,6 +220,13 @@ var overturned: bool:
 	get: return absf(roll) > 1.2
 
 
+## Remise sur ses roues (course : remise en piste).
+func upright() -> void:
+	roll = 0.0
+	roll_v = 0.0
+	_on_roof = 0.0
+
+
 ## « du vélo », « de la voiture » : pour « Descendre … ».
 func of_label() -> String:
 	if label.begins_with("le "):

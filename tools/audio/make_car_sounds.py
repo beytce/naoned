@@ -371,10 +371,52 @@ def ladder():
 	return mix(0.75, *[(0.2 * k, mix(0.22, (0, ring(0.2, (430, 980, 1730), 0.045), 0.6), (0, thud(0.09, 190, 0.3), 0.6)), 1.0 - 0.15 * k) for k in range(3)])
 
 
+# — Gestes (étape 39) : portières, vitre, armes sorties et rechargées, menottes —
+
+def cloth(sec, f=2600):
+	"""Frottement de tissu : un souffle qui monte et retombe."""
+	t = axis(sec)
+	return high(onepole(noise(sec), f), 500) * np.sin(np.pi * t / sec) ** 2 * 2.0
+
+
+def door_open():
+	return mix(0.3, (0, click(0.05, (900, 1700, 2600), 0.01), 0.7), (0.035, thud(0.1, 170, 0.35), 0.5), (0.05, cloth(0.22, 900), 0.35))
+
+
+def door_close():
+	return mix(0.45, (0, cloth(0.09, 1200), 0.3), (0.06, thud(0.26, 88, 0.5), 1.0), (0.07, thud(0.12, 190, 0.3), 0.5), (0.095, click(0.05, (1200, 2100, 3000), 0.01), 0.35))
+
+
+def glass_break():
+	x = mix(0.8, (0, thud(0.1, 240, 0.6), 0.6), (0, high(noise(0.09), 2400) * np.exp(-axis(0.09) * 55), 0.7))
+	for _ in range(34):
+		f = rng.uniform(2300, 7200)
+		x = x + mix(0.8, (0.01 + rng.exponential(0.12), ring(0.14, (f, f * 1.47), rng.uniform(0.012, 0.04)), rng.uniform(0.05, 0.22)))
+	return x
+
+
+def draw_gun():
+	return mix(0.26, (0, cloth(0.14), 0.5), (0.11, click(0.05, (1500, 2700, 4100), 0.009), 0.6), (0.15, click(0.05, (1100, 2000, 3300), 0.012), 0.4))
+
+
+def reload_out():
+	return mix(0.3, (0.0, click(0.05, (1000, 1900, 3100), 0.012), 0.7), (0.06, cloth(0.16, 1800), 0.4))
+
+
+def reload_in():
+	return mix(0.35, (0, thud(0.08, 260, 0.4), 0.6), (0.0, click(0.05, (1300, 2300, 3600), 0.012), 0.6), (0.13, click(0.06, (800, 1600, 2900), 0.018), 0.9))
+
+
+def cuffs():
+	return mix(0.5, *[(at, click(0.05, (2100, 3400, 5100), 0.01), g) for at, g in ((0, 0.6), (0.035, 0.6), (0.07, 0.7), (0.1, 1.0), (0.26, 0.6), (0.29, 0.6), (0.33, 1.0))])
+
+
 def main():
 	only = set(sys.argv[1:])
 	table = {
 		"car_land": (car_land, 0.9), "tire_gravel": (lambda: gravel(1.6), 0.7), "gear_shift": (shift, 0.5), "backfire": (backfire, 0.8), "car_scrape": (lambda: scrape(0.9), 0.6),
+		"car_door_open": (door_open, 0.6), "car_door_close": (door_close, 0.85), "glass_break": (glass_break, 0.7), "draw_gun": (draw_gun, 0.5),
+		"draw_cloth": (lambda: cloth(0.2), 0.45), "reload_out": (reload_out, 0.5), "reload_in": (reload_in, 0.6), "cuffs": (cuffs, 0.6),
 		"car_door_open": (door_open, 0.6), "car_door_close": (door_close, 0.85), "glass_break": (glass_break, 0.7), "draw_gun": (draw_gun, 0.5),
 		"draw_cloth": (lambda: cloth(0.2), 0.45), "reload_out": (reload_out, 0.5), "reload_in": (reload_in, 0.6), "cuffs": (cuffs, 0.6),
 		"swing_light": (lambda: swing(0.17, 500, 2600), 0.5), "swing_heavy": (lambda: swing(0.27, 260, 1500), 0.6), "body_fall": (body_fall, 0.8),

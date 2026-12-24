@@ -23,7 +23,7 @@ const KIND := {"skin": 1, "hair": 2, "brow": 2, "shoe": 3, "leather": 3, "shiny"
 const FIXED := {"eye": "#1d1512", "glint": "#ffffff", "mouth": "#7a3038", "teeth": "#fbf6ea", "tongue": "#d9727a", "white": "#f4efe4",
 	"lace": "#f4efe4", "leather": "#5a3a26", "metal": "#d9b65a", "gold": "#d8b45a", "shiny": "#22242c", "shade": "#20222a", "lens": "#bfdce6",
 	"inner": "#d98d9c", "welt": "#3a2a22", "sole": "#f1ece0", "sock": "#ece6d8", "canvas": "#6b6350", "note": "#7fa37a", "paper": "#cfa978",
-	"steel": "#aeb3ba", "tape": "#d9b03c", "line2": "#2b2620", "pearl": "#f0e6d6", "green": "#3f7a4c", "lamp": "#ffe9b0"}
+	"steel": "#aeb3ba", "tape": "#d9b03c", "line2": "#2b2620", "pearl": "#f0e6d6", "green": "#3f7a4c", "lamp": "#ffe9b0", "dark": "#2c2631"}
 ## Anciens noms de coiffures (sauvegardes) → nouvelles.
 const HAIR_ALIAS := {"short": "crop"}
 const HATS := ["cap", "police", "beret", "beanie", "sunhat", "bowler", "calot", "helmet", "commando", "customs"]

@@ -45,7 +45,9 @@ func update(delta: float, player_pos: Vector2, vehicles: Array[Vehicle], hour: f
 	if not animals.is_empty():
 		var cars := vehicles.filter(func(v): return absf(v.speed) > 1.0 and v.pos2.distance_squared_to(player_pos) < 90.0 * 90.0)
 		for a in animals:
-			_live(a, delta, player_pos, cars, hour)
+			# (Celles qu'une histoire mène, « led », n'en font pas à leur tête : voir drive_beast.)
+			if not a.has("led"):
+				_live(a, delta, player_pos, cars, hour)
 		_wait -= delta
 		if _wait <= 0.0:
 			_wait = _rng.randf_range(3.0, 9.0)
@@ -128,19 +130,51 @@ func _live(a: Dictionary, delta: float, player_pos: Vector2, cars: Array, hour: 
 			want = FLEE[a.kind] if a.state == "flee" else WALK[a.kind]
 	a.speed = lerpf(a.speed, want, minf(1.0, delta * 5.0))
 	if a.speed > 0.03:
-		var next: Vector2 = (a.pos as Vector2) + Vector2.from_angle(a.facing) * float(a.speed) * delta
-		# Les bêtes ne se marchent pas dessus.
-		for o in animals:
-			if is_same(o, a):
-				continue
-			var away: Vector2 = next - (o.pos as Vector2)
-			var room := 0.95 if a.kind == "sheep" else 0.4
-			if away.length_squared() < room * room and away != Vector2.ZERO:
-				next += away.normalized() * (room - away.length()) * 0.5
-		if not world.blocked(next, 0.35 if a.kind == "sheep" else 0.12):
-			a.pos = next
-		else:
-			a.t = 0.0
+		_tread(a, delta)
+
+
+## Une bête de plus, menée par une histoire ; elle ne s'en va pas quand le troupeau du coin se couche.
+func stray(at: Vector2) -> Dictionary:
+	var a := {"kind": "sheep", "model": "sheep_%d" % (_rng.randi() % 2), "herd": -1, "led": true, "pos": at, "facing": _rng.randf() * TAU, "speed": 0.0,
+		"state": "graze", "t": 0.0, "goal": at, "phase": _rng.randf() * 10.0}
+	animals.append(a)
+	return a
+
+
+## La mène vers un point à telle allure (0 : elle broute).
+func drive_beast(a: Dictionary, to: Vector2, speed: float, delta: float) -> void:
+	a.phase += delta
+	var gap := to - (a.pos as Vector2)
+	var want := speed if gap.length() > 0.3 else 0.0
+	a.state = "flee" if speed > 2.6 else ("walk" if want > 0.0 else "graze")
+	if want > 0.0:
+		a.facing = rotate_toward(a.facing, gap.angle(), (6.0 if speed > 2.6 else 3.0) * delta)
+	a.speed = lerpf(a.speed, want, minf(1.0, delta * 4.0))
+	if a.speed > 0.03:
+		_tread(a, delta)
+
+
+func _tread(a: Dictionary, delta: float) -> void:
+	var next: Vector2 = (a.pos as Vector2) + Vector2.from_angle(a.facing) * float(a.speed) * delta
+	# Les bêtes ne se marchent pas dessus.
+	for o in animals:
+		if is_same(o, a):
+			continue
+		var away: Vector2 = next - (o.pos as Vector2)
+		var room := 0.95 if a.kind == "sheep" else 0.4
+		if away.length_squared() < room * room and away != Vector2.ZERO:
+			next += away.normalized() * (room - away.length()) * 0.5
+	var size := 0.35 if a.kind == "sheep" else 0.12
+	if not world.blocked(next, size):
+		a.pos = next
+		return
+	a.t = 0.0
+	# Devant un muret, elle le longe au lieu de rester le nez dessus.
+	for turn in [0.7, -0.7, 1.3, -1.3]:
+		var along: Vector2 = (a.pos as Vector2) + Vector2.from_angle(float(a.facing) + turn) * float(a.speed) * delta
+		if not world.blocked(along, size):
+			a.pos = along
+			return
 
 
 # ————————————————————————— Cueilleurs —————————————————————————

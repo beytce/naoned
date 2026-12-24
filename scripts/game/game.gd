@@ -36,6 +36,8 @@ var harbor_side: PortGame
 var farm_side: FarmGame
 ## Les imprévus de la rue (étape 41), et le viseur photo.
 var streets: StreetSide
+var strangers: StrangersSide
+var races: RaceSide
 var viewfinder: Viewfinder
 ## L'argent (étape 37) : commerces, voitures à soi, amendes ; son menu.
 var money_side: MoneyGame
@@ -231,6 +233,8 @@ func _ready() -> void:
 	add_child(_smuggling_view)
 	farm_side = FarmGame.new(self)
 	streets = StreetSide.new(self)
+	strangers = StrangersSide.new(self)
+	races = RaceSide.new(self)
 	viewfinder = Viewfinder.new(self)
 	add_child(viewfinder)
 	swim_side = SwimSide.new(self)
@@ -294,6 +298,7 @@ func _ready() -> void:
 	_minimap = Minimap.new(ZONE)
 	hud.add_minimap(_minimap)
 	hud.add_speedometer(_speedo)
+	hud.add_speedometer(races.panel)
 	add_child(WeaponIcons.new())
 	strip = WeaponStrip.new()
 	hud.add_child(strip)
@@ -321,6 +326,12 @@ func _ready() -> void:
 	menu.resumed.connect(_close_menu)
 	menu.open_requested.connect(_open_menu)
 	menu.restart_confirmed.connect(_restart)
+	menu.gave_up.connect(func():
+		_close_menu()
+		if races.busy():
+			races.abandon()
+		else:
+			strangers.abandon())
 	menu.outfit_requested.connect(func():
 		_close_menu()
 		_open_wardrobe("Ta tenue"))
@@ -565,6 +576,25 @@ func _debug_command(args: Array) -> void:
 				streets.stop()
 			else:
 				streets.start(parts[1], player.pos2)
+		"tale":
+			# Commande d'essai : le chapitre d'un inconnu (tale firmin 2), ou l'arrêter (tale off).
+			if parts[1] == "off":
+				strangers.reset()
+			else:
+				strangers.start(parts[1], int(parts[2]) - 1 if parts.size() > 2 else -1)
+		"race":
+			# Commande d'essai : « race port » (la course), « race port desk » (y aller), « race rally », « race duel », « race off ».
+			if parts[1] == "off":
+				races.reset()
+			elif parts[1] == "duel":
+				races.duel.challenge(races.duel._light())
+			elif parts[1] == "rally":
+				races.tour = {"stage": int(parts[2]) if parts.size() > 2 else 0, "times": []}
+				races._cut(races._stage)
+			elif parts.size() > 2:
+				player.pos2 = world.free_spot(races.lines[parts[1]].desk + Vector2.from_angle(races.lines[parts[1]].face) * 1.6)
+			else:
+				races._cut(races._line_up.bind(parts[1], player.driven))
 		"jobwait":
 			jobs.waits.clear()
 		"time":
@@ -1002,7 +1032,7 @@ func _physics(delta: float) -> void:
 			_open_map()
 		elif Controls.just("phone") and not days.busy():
 			days.phone(_open_phone)
-	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not swim_side.wet() and not heists.touch() and not player.acting:
+	if player.alive and player.vehicle == null and _busted < 0 and player.stun_time <= 0 and not harbor_side.busy() and player.carrying == "" and not player.arms and not swim_side.wet() and not heists.touch() and not player.acting:
 		_weapons_input(delta)
 		if Controls.just("mask"):
 			_toggle_mask()
@@ -1042,7 +1072,7 @@ func _physics(delta: float) -> void:
 	jobs.rider = player.vehicle
 	harbor_side.physics(delta)
 	var move := Controls.move() if _debug_push == Vector2.ZERO else _debug_push
-	if heists.touch() or player.acting:
+	if heists.touch() or player.acting or races.holding():
 		move = Vector2.ZERO
 	street.before_vehicles(vehicles, delta)
 	for v in vehicles:
@@ -1050,6 +1080,9 @@ func _physics(delta: float) -> void:
 		if player.driven == v:
 			# Pas avant que la portière soit refermée.
 			controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true} if gestures.holds(v) else _pilot(v, move, delta)
+			var held := races.drives(v, move)
+			if not held.is_empty():
+				controls = held
 		elif not v.driver.is_empty():
 			controls = v.ai_controls
 		if absf(v.speed) > 1.0 and (_tick + v.get_instance_id()) % 12 == 0:
@@ -1062,6 +1095,8 @@ func _physics(delta: float) -> void:
 	_tick += 1
 	farm_side.physics(delta)
 	streets.physics(delta)
+	strangers.physics(delta)
+	races.physics(delta)
 	viewfinder.step(delta)
 	_vehicle_damage()
 	_thrown_off()
@@ -1344,6 +1379,7 @@ func _attack() -> void:
 	player.facing = res.facing
 	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
 	streets.strike(player.pos2, player.facing)
+	strangers.strike(player.pos2, player.facing)
 	if w.kind != "melee":
 		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 			_heist_event(e)
@@ -1966,6 +2002,8 @@ func _wake_at(spot: Dictionary) -> void:
 	harbor_side.reset(_busted_with_goods)
 	farm_side.reset()
 	streets.reset()
+	strangers.reset()
+	races.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
@@ -2235,7 +2273,7 @@ func _garage(delta: float) -> void:
 
 func _can_sell() -> bool:
 	var car := player.vehicle
-	return car != null and chop.in_area(car) and absf(car.speed) < 2.0 \
+	return car != null and not car.has_meta("loan") and chop.in_area(car) and absf(car.speed) < 2.0 \
 		and chop.refusal(car, police.stars, jobs.order_matches(car.color)) == ""
 
 
@@ -2479,8 +2517,10 @@ func _job_markers() -> void:
 	var t := _objective()
 	_job_arrow.visible = t != Vector2.INF
 	if _job_arrow.visible:
-		var h := 3.0 if not jobs.active.is_empty() and jobs.active.kind == "debt" and jobs.target() == t else 1.6
-		h += _ground_at(t)
+		# (Au-dessus des têtes : le but est souvent quelqu'un.)
+		var who_there: bool = streets.target() == t or strangers.target() == t or jobs.target() == t and jobs.active.kind == "debt"
+		var h := (3.1 if who_there else 1.6) + _ground_at(t)
+		_job_arrow.scale = Vector3.ONE * (0.55 if who_there else 1.0)
 		_job_arrow.position = Vector3(t.x, h + sin(_time * 3.0) * 0.2, t.y)
 		_job_arrow.rotation.y = _time * 2.0
 
@@ -2521,6 +2561,9 @@ func _objective() -> Vector2:
 	var t := jobs.target()
 	if t != Vector2.INF:
 		return t
+	t = strangers.target()
+	if t != Vector2.INF:
+		return t
 	t = streets.target()
 	return t if t != Vector2.INF else waypoint
 
@@ -2536,6 +2579,13 @@ func _open_map() -> void:
 ## GPS : la route par les rues jusqu'au but, recalculée chaque seconde (ou quand le but change) ;
 ## arrivé à moins de 12 m du repère, il s'efface.
 func _update_route(delta: float) -> void:
+	if races.run:
+		_route_t -= delta
+		if _route_t <= 0.0:
+			_route_t = 0.5
+			_route = races.route()
+			_route_goal = Vector2.INF
+		return
 	var goal := _objective()
 	if goal == Vector2.INF:
 		_route = PackedVector2Array()
@@ -2623,7 +2673,7 @@ func _update_pointer() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var sp := camera.unproject_position(p3)
 	var behind := camera.is_position_behind(p3)
-	if not behind and Rect2(Vector2.ZERO, view).grow(-40.0).has_point(sp):
+	if not behind and Rect2(Vector2.ZERO, view).grow(-minf(40.0, view.y * 0.1)).has_point(sp):
 		hud.set_pointer(Vector2.INF, 0.0, 0.0)
 		return
 	# Direction sur l'écran : d'après la carte et l'angle de la vue (fiable même derrière la caméra).
@@ -2648,6 +2698,9 @@ func _update_minimap() -> void:
 		"spikes": police.spikes.map(func(sp): return [sp.a, sp.b]),
 		"contacts": contacts,
 		"ask": streets.mark(),
+		"strangers": strangers.marks(),
+		"races": races.marks(),
+		"rivals": races.rivals(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
 		"boats": harbor_side.boats.filter(func(b): return b != car and b.driver.is_empty() and b.sinking < 0.0).map(func(b): return b.pos2),
@@ -2665,6 +2718,9 @@ func _speakers() -> Dictionary:
 	for c: String in Jobs.DATA.CONTACTS:
 		var who := npcs.contact(c)
 		out[c] = {"name": Jobs.DATA.CONTACTS[c].name, "look": who.look if who else {}}
+	for id: String in StrangersSide.DATA.WHO:
+		var name: String = StrangersSide.DATA.WHO[id].name
+		out["stranger:" + id] = {"name": name, "look": Npc.LOOKS.NAMED.get(name, {})}
 	for id: String in Missions.DATA.PHONE:
 		out[id] = {"name": Missions.DATA.PHONE[id].name, "look": Npc.LOOKS.NAMED.get(Missions.DATA.PHONE[id].name, Missions.DATA.PHONE[id].look)}
 	return out
@@ -3299,7 +3355,13 @@ func _context() -> Array:
 		return [aboard[0], aboard[1]] if not aboard.is_empty() else []
 	if swim_side.wet():
 		return swim_side.context()
-	var ours := harbor_side.context()
+	var ours := races.context()
+	if not ours.is_empty() or races.running():
+		return ours
+	ours = strangers.context()
+	if not ours.is_empty():
+		return ours
+	ours = harbor_side.context()
 	if not ours.is_empty():
 		return ours
 	if harbor_side.busy():
@@ -3372,6 +3434,10 @@ func _do_action() -> void:
 		return
 	if swim_side.wet():
 		swim_side.action()
+		return
+	if races.action():
+		return
+	if strangers.action():
 		return
 	if harbor_side.action():
 		return
@@ -3781,7 +3847,7 @@ func _process(delta: float) -> void:
 	if land > 0.0:
 		sound.play("car_land", lerpf(-14.0, -3.0, clampf(land / 7.0, 0.0, 1.0)))
 		_shake = maxf(_shake, clampf(land * 0.09, 0.1, 0.6))
-	player.model.visible = car == null and port.cab.is_empty()
+	player.model.visible = car == null and port.cab.is_empty() and not viewfinder.is_open
 	if not is_nan(player.deck_y):
 		_floor_y = player.deck_y + 0.05
 	else:
@@ -3796,7 +3862,7 @@ func _process(delta: float) -> void:
 	swim_side.draw(delta)
 	var acts := player.model.gestures()
 	acts.set_owned(player.weapons if not swim_side.wet() else [])
-	player.model.set_weapon("fists" if swim_side.wet() or player.carrying != "" or gestures.busy() or _busted >= 0.0 else player.weapon)
+	player.model.set_weapon("fists" if swim_side.wet() or player.carrying != "" or player.arms or gestures.busy() or _busted >= 0.0 else player.weapon)
 	acts.reload = player.reload_t / Player.reload_time(player.reload_id) if player.reload_t >= 0.0 and player.reload_id == player.model.weapon else -1.0
 	if not menu.is_open and not shop.is_open and not deals.is_open:
 		_live(delta)
@@ -3835,6 +3901,8 @@ func _process(delta: float) -> void:
 	hands.crowd(delta)
 	days.place_others()
 	streets.draw(delta)
+	strangers.draw(delta)
+	races.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -4060,6 +4128,8 @@ func _process(delta: float) -> void:
 		hud.set_status(hs[0], hs[1])
 	elif not farm_side.status().is_empty():
 		hud.set_status(farm_side.status()[0], farm_side.status()[1])
+	elif strangers.status() != "":
+		hud.set_status(strangers.status())
 	elif streets.status() != "":
 		hud.set_status(streets.status())
 	elif player.riding or (car == null and _bus_status() != ""):
@@ -4102,7 +4172,7 @@ func _process(delta: float) -> void:
 	if _wealth >= 0 and wealth - _wealth >= 20 and player.vehicle == null:
 		effects.twinkle(player.pos2, _ground_at(player.pos2))
 	_wealth = wealth
-	city_audio.set_music("chase" if police.stars > 0 else ("quiet" if _interior != null else "calm"), delta)
+	city_audio.set_music("chase" if police.stars > 0 or races.running() else ("quiet" if _interior != null else "calm"), delta)
 	_auto_quality(delta)
 
 
@@ -4259,8 +4329,16 @@ func _auto_quality(delta: float) -> void:
 func _open_menu() -> void:
 	if shop.is_open or deals.is_open or clothes.is_open:
 		return
+	menu.give_up(_going_on())
 	menu.open()
 	get_tree().paused = true
+
+
+## Ce qu'on peut abandonner depuis le menu pause ("" : rien).
+func _going_on() -> String:
+	if races.busy():
+		return "Abandonner la course"
+	return "Abandonner : " + String(strangers.tale.def.title) if strangers.tale else ""
 
 
 func _close_menu() -> void:
@@ -4393,6 +4471,9 @@ func snapshot() -> Dictionary:
 		"missions": missions.to_save(),
 		"rep": rep.to_save(),
 		"fortune": money_side.to_save(),
+		"street": {"good": streets.good.duplicate(), "recent": streets.recent.duplicate()},
+		"strangers": strangers.to_save(),
+		"races": races.to_save(),
 	}
 
 
@@ -4445,6 +4526,10 @@ func _apply_save(s: Dictionary) -> void:
 	rep.from_save(s.get("rep", {}))
 	player.wardrobe = s.player.get("wardrobe", []).duplicate(true)
 	money_side.apply_save(s.get("fortune", {}))
+	streets.good = (s.get("street", {}).get("good", {}) as Dictionary).duplicate()
+	streets.recent = (s.get("street", {}).get("recent", []) as Array).duplicate()
+	strangers.from_save(s.get("strangers", {}))
+	races.from_save(s.get("races", {}))
 	impound = s.get("impound", {}).duplicate(true)
 	for v in vehicles:
 		if v.id == s.driving:

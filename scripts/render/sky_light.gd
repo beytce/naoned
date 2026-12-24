@@ -37,6 +37,9 @@ var lit := 0.0
 var moment := 0.0
 
 
+var mist := 0.0
+
+
 func _init(e: Environment, s: DirectionalLight3D) -> void:
 	env = e
 	sun = s
@@ -108,6 +111,10 @@ func weather(clouds: float, rain: float, wet: float, wind: float, flash := 0.0) 
 	env.ambient_light_color = env.ambient_light_color.lerp(Color("#a5a6c0"), k * 0.7)
 	env.fog_light_color = env.fog_light_color.lerp(grey, k)
 	env.fog_density *= 1.0 + 1.5 * rain
+	# Brume de mer (l'histoire de Célestin) : le large se dissout.
+	if mist > 0.0:
+		env.fog_density = lerpf(env.fog_density, 0.0135, mist)
+		env.fog_light_color = env.fog_light_color.lerp(Color("#5b6b86"), 0.6 * mist)
 	sun.light_energy *= 1.0 - 0.72 * clouds
 	sun.shadow_opacity = 1.0 - 0.6 * clouds
 	env.ambient_light_energy = env.ambient_light_energy * (1.0 + 0.35 * clouds) + flash * 2.5

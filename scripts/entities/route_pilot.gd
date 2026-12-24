@@ -89,25 +89,30 @@ func place_at(i: int) -> Array:
 	return [_at(i) + w.orthogonal() * -aside, w.angle()]
 
 
-## others : ce qui peut gêner, [{pos, r, vel}] ; seulement ce qui est proche.
-func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
-	if path.size() < 4 or arrived:
-		return {"throttle": -1.0 if v.speed > 0.3 else 0.0, "steer": 0.0, "handbrake": v.speed < 1.0}
+## Avance le long du trajet jusqu'au point le plus proche de p (compte les tours, et l'arrivée).
+func advance(p: Vector2) -> void:
 	var n := path.size()
-	# On avance le long du trajet.
 	for i in 12:
 		var next := k + 1
 		if not loop and next >= n - 1:
-			if v.pos2.distance_to(path[n - 1]) < 3.0 or (v.pos2 - path[n - 1]).dot(_way(n - 1)) > 0.0:
+			if p.distance_to(path[n - 1]) < 3.0 or (p - path[n - 1]).dot(_way(n - 1)) > 0.0:
 				arrived = true
 			break
-		if v.pos2.distance_squared_to(_at(next)) < v.pos2.distance_squared_to(_at(k)) + 0.01:
+		if p.distance_squared_to(_at(next)) < p.distance_squared_to(_at(k)) + 0.01:
 			k = next
 			if k >= n:
 				k -= n
 				laps += 1
 		else:
 			break
+
+
+## others : ce qui peut gêner, [{pos, r, vel}] ; seulement ce qui est proche.
+func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
+	if path.size() < 4 or arrived:
+		return {"throttle": -1.0 if v.speed > 0.3 else 0.0, "steer": 0.0, "handbrake": v.speed < 1.0}
+	var n := path.size()
+	advance(v.pos2)
 	var s := absf(v.speed)
 	var reach := 3.5 + s * 0.42
 	var look := k + int(ceil(reach / STEP))
@@ -142,7 +147,10 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 			brake = maxf(brake, s * 0.8 if bold else 4.0)
 	else:
 		_dodge = move_toward(_dodge, 0.0, delta * 1.6)
-	_yield = _yield + delta if brake < 1.0 else maxf(0.0, _yield - delta)
+	# Personne n'avance plus : le plus hardi force le passage.
+	if bold and _yield > 1.4:
+		brake = maxf(brake, 4.0)
+	_yield = _yield + delta if brake < 1.0 or (bold and _yield > 1.4 and s < 1.5) else maxf(0.0, _yield - delta)
 	var goal := _at(look) + right * (side + _dodge)
 	var turn := angle_difference(v.heading, (goal - v.pos2).angle())
 	var want := cruise

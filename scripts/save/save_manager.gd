@@ -5,7 +5,10 @@ extends RefCounted
 
 ## 1 : étape 1 (une seule voiture garée). 2 : état des voitures, voitures volées puis laissées.
 ## 3 : santé, argent, armes et munitions du joueur.
-const VERSION := 17
+const VERSION := 18
+const ENCOUNTERS := preload("res://data/encounters.gd")
+const STRANGERS := preload("res://data/strangers.gd")
+const RACES := preload("res://data/races.gd")
 const HEISTS := preload("res://data/heists.gd")
 const VEHICLES := preload("res://data/vehicles.gd")
 const RULES := preload("res://data/rules.gd")
@@ -101,7 +104,54 @@ static func parse(text: String) -> Dictionary:
 		"rep": _rep(data.get("rep")),
 		# Version 16 : commerces, voitures à soi.
 		"fortune": _fortune(data.get("fortune")),
+		# Version 18 : rencontres de rue (aides rendues) et histoires des inconnus.
+		"street": _street(data.get("street")),
+		"strangers": _strangers(data.get("strangers")),
+		"races": _races(data.get("races")),
 	}
+
+
+static func _street(raw) -> Dictionary:
+	var out := {"good": {}, "recent": []}
+	if raw is Dictionary:
+		if raw.get("good") is Dictionary:
+			for id in raw.good:
+				if id is String and (raw.good[id] is float or raw.good[id] is int):
+					out.good[id] = clampi(int(raw.good[id]), 0, 9999)
+		if raw.get("recent") is Array:
+			out.recent = (raw.recent as Array).filter(func(i): return i is String and ENCOUNTERS.LIST.has(i)).slice(0, ENCOUNTERS.MEMORY)
+	return out
+
+
+## Palmarès des courses : {best: {id: [place, temps, tour, victoires]}, rally: [place, temps], duels: [gagnés, perdus]}.
+static func _races(raw) -> Dictionary:
+	var out := {"best": {}, "rally": [0, 0.0], "duels": [0, 0]}
+	if not raw is Dictionary:
+		return out
+	var pair := func(key: String) -> void:
+		var a: Variant = raw.get(key)
+		if a is Array and a.size() == 2 and a.all(func(n) -> bool: return (n is float or n is int) and float(n) >= 0.0 and float(n) < 1e6):
+			out[key] = [int(a[0]), float(a[1]) if key == "rally" else int(a[1])]
+	pair.call("rally")
+	pair.call("duels")
+	if raw.get("best") is Dictionary:
+		for id in raw.best:
+			var b: Variant = raw.best[id]
+			if RACES.RACES.has(id) and b is Array and b.size() == 4 and b.all(func(n) -> bool: return (n is float or n is int) and float(n) >= 0.0 and float(n) < 1e6):
+				out.best[id] = [int(b[0]), float(b[1]), float(b[2]), int(b[3])]
+	return out
+
+
+static func _strangers(raw) -> Dictionary:
+	var out := {"steps": {}, "met": []}
+	if raw is Dictionary:
+		if raw.get("steps") is Dictionary:
+			for id in raw.steps:
+				if STRANGERS.WHO.has(id) and (raw.steps[id] is float or raw.steps[id] is int):
+					out.steps[id] = clampi(int(raw.steps[id]), 0, (STRANGERS.WHO[id].chapters as Array).size())
+		if raw.get("met") is Array:
+			out.met = (raw.met as Array).filter(func(i): return i is String and STRANGERS.WHO.has(i))
+	return out
 
 
 ## {known: {id: [faits]}, tips: {id: [tuyaux]}, done: {id: nombre}} : on ne garde que ce que le jeu connaît.

@@ -50,7 +50,61 @@ def paper_tear():
 	return x * np.minimum(1.0, t / 0.02) * np.exp(-np.maximum(0, t - 0.3) / 0.04)
 
 
+def horn_note(sec, freqs, soft=0.012):
+	"""Corne à air : des harmoniques franches, une attaque nette."""
+	t = axis(sec)
+	x = sum(np.tanh(2.2 * np.sin(2 * np.pi * f * t + 0.3 * np.sin(2 * np.pi * 5.5 * t))) for f in freqs) / len(freqs)
+	return onepole(x, 3600) * np.minimum(1.0, t / soft) * np.minimum(1.0, (sec - t) / 0.05)
+
+
+def race_beep():
+	return horn_note(0.2, (415, 622))
+
+
+def race_go():
+	return horn_note(0.62, (622, 830, 1245))
+
+
+def race_gate():
+	"""Porte franchie : deux notes de carillon qui montent."""
+	return mix(0.5, (0, ring(0.4, (1175, 2350, 3530), 0.12), 0.6), (0.07, ring(0.4, (1568, 3136, 4700), 0.14), 0.8))
+
+
+def race_lap():
+	return mix(0.9, *[(i * 0.09, ring(0.7, (f, f * 2, f * 3.01), 0.2), 0.7) for i, f in enumerate((784, 988, 1175))])
+
+
+def race_win():
+	"""Petite fanfare de cornes : trois brèves, une tenue, et la foule dessous."""
+	parts = [(0.0, horn_note(0.13, (392, 494)), 0.7), (0.16, horn_note(0.13, (392, 494)), 0.7), (0.32, horn_note(0.13, (440, 554)), 0.75), (0.5, horn_note(0.85, (494, 622, 784)), 1.0)]
+	return mix(1.9, *parts, (0.3, crowd_cheer()[: int(RATE * 1.55)], 0.55))
+
+
+def crowd_cheer():
+	"""Une petite foule qui crie : des voix qui montent, chacune à sa hauteur, et des mains qui claquent."""
+	n = int(RATE * 2.0)
+	out = np.zeros(n)
+	for i in range(16):
+		sec = rng.uniform(0.7, 1.4)
+		m = int(RATE * sec)
+		t = np.arange(m) / RATE
+		p = rng.uniform(170, 420) * (1.0 + 0.28 * np.sin(np.pi * np.clip(t / sec, 0, 1)) + 0.015 * np.sin(2 * np.pi * rng.uniform(5, 7) * t))
+		v = ms.voice(sec, p, [(rng.uniform(650, 850), 200, 0.9), (rng.uniform(1100, 1500), 300, 0.7), (2700, 500, 0.3)], 0.12)
+		v = v[:m] * np.sin(np.pi * np.clip(t / sec, 0, 1)) ** 0.6
+		at = int(rng.uniform(0, 0.55) * RATE)
+		k = min(len(v), n - at)
+		out[at:at + k] += v[:k] * rng.uniform(0.4, 1.0)
+	for i in range(60):
+		c = click(0.03, (1400, 2300, 3300), 0.006, 0.9)
+		at = int(rng.uniform(0.05, 1.8) * RATE)
+		k = min(len(c), n - at)
+		out[at:at + k] += c[:k] * rng.uniform(0.2, 0.7)
+	t = np.arange(n) / RATE
+	return out * np.minimum(1.0, t / 0.1) * np.minimum(1.0, (2.0 - t) / 0.5)
+
+
 TABLE = {
+	"race_beep": (race_beep, 0.55), "race_go": (race_go, 0.6), "race_gate": (race_gate, 0.45), "race_lap": (race_lap, 0.5), "race_win": (race_win, 0.65), "crowd_cheer": (crowd_cheer, 0.55),
 	"meow": (meow, 0.55), "purr": (purr, 0.5), "shutter_photo": (shutter_photo, 0.6), "paper_tear": (paper_tear, 0.6),
 }
 
