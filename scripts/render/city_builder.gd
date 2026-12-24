@@ -73,6 +73,11 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 			var clump := _patches(block * 5.0) * 0.6 + float(absi(hash(block)) % 100) / 100.0 * 0.4
 			var tall := clump > 0.56
 			var roll := absi(hash(p)) % 100
+			# (Au bord d'une piste, on tond : cinq mètres d'herbe rase, sans une fleur sur les vibreurs.)
+			if world.net.on_kind(p, "circuit", 5.0):
+				tall = false
+				if world.net.on_kind(p, "circuit", 1.4):
+					continue
 			if not tall and roll >= 9:
 				continue
 			var hv := terrain.height(p)
@@ -108,13 +113,15 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 # Résultat : aucun chevauchement, des bords nets qui suivent les courbes, une seule hauteur par point.
 
 ## Ordre de priorité des surfaces (la première servie gagne).
-const LAYERS := ["road", "verge", "track", "ballast", "shoulder", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
+const LAYERS := ["road", "raceway", "verge", "track", "ballast", "shoulder", "curbstone", "stairs", "alley", "plaza", "sand", "yard", "grass", "boardwalk", "court", "quay", "sidewalk",
 	"tiles", "gravel", "veg", "concrete", "tarmac", "lawn",
 	"forecourt", "farmyard", "burnt", "crop_vine", "crop_lavender", "crop_wheat", "crop_sunflower", "crop_plough", "crop_stubble", "crop_meadow", "crop_olive",
 	"crop_fruit", "crop_salad", "crop_veg"]
 ## Largeur de la bordure de granit le long des chaussées.
 const CURBSTONE := 0.28
 const CURB_STONE_COLOR := Color("#d2c5ad")
+## La piste du circuit : un enrobé plus sombre que les routes.
+const RACEWAY := Color("#6d6470")
 const SHAPE_CELL := 4.0
 
 ## Formes au sol : {poly: PackedVector2Array, layer: String, box: Rect2, color: Color}
@@ -191,6 +198,8 @@ func _build_shapes() -> void:
 				# Chemin de terre : deux ornières et l'herbe au milieu.
 				_add_shape(ribbon.call(k0, k1, half * -0.8), "verge")
 				_add_shape(ribbon.call(k0, k1, 0.0), "track")
+			elif st.kind == "circuit":
+				_add_shape(ribbon.call(k0, k1, 0.0), "raceway", Color.TRANSPARENT, on)
 			elif st.kind == "rail":
 				# Le lit de pierres de la voie ferrée ; rails et traverses sont posés dessus (Railway).
 				_add_shape(ribbon.call(k0, k1, 0.0), "ballast")
@@ -427,6 +436,7 @@ func _layer_look(sh: Dictionary) -> Array:
 			"yard", "concrete": return [fit.area.ground, P.yard, 1.0]
 	match String(sh.layer):
 		"road": return [ROAD, P.asphalt, 0.0]
+		"raceway": return [RACEWAY, P.macadam, 1.0]
 		"curbstone": return [CURB_STONE_COLOR, P.curb, 1.0]
 		"sidewalk": return [SLAB, P.sidewalk, 1.0]
 		"alley": return [CALADE, P.alley, 1.0]

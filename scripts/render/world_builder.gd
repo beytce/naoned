@@ -206,7 +206,8 @@ const TALL := {"container": [6.1, 2.5, 2.6], "silo": [7.4, 7.4, 13.5], "big_tank
 	"shed": [2.4, 1.9, 2.8], "hut": [2.3, 2.3, 2.9], "stall": [2.9, 2.0, 3.0], "bus_shelter": [3.2, 1.6, 2.6], "newsstand": [3.2, 3.2, 3.2],
 	"morris": [1.6, 1.6, 3.4], "port_office": [6.4, 2.9, 3.4], "guard_booth": [2.9, 2.3, 3.0], "truck": [7.5, 2.6, 3.4], "logs": [6.2, 3.5, 2.4],
 	"icecream": [1.8, 1.4, 2.6], "lighthouse": [4.4, 4.4, 11.7], "billboard": [6.2, 0.6, 5.0], "hen_house": [2.5, 1.9, 2.2],
-	"sheepfold": [18.4, 7.4, 4.2], "chapel": [7.0, 11.0, 7.0], "gare": [35.6, 10.4, 12.4]}
+	"sheepfold": [18.4, 7.4, 4.2], "chapel": [7.0, 11.0, 7.0], "gare": [35.6, 10.4, 12.4],
+	"ck_stand": [23.2, 8.0, 7.9], "ck_tower": [6.2, 5.2, 16.4], "ck_pits": [29.8, 8.6, 5.4], "ck_lorry": [8.2, 2.6, 3.4]}
 
 
 static func _thing(p: Dictionary) -> String:
@@ -274,7 +275,8 @@ func _cover(q: Vector2, r: float, h: float) -> void:
 const SLIM := {"garden_table": [1.5, 2.8], "parasol": [1.4, 2.8], "laundry": [1.8, 2.8], "swing": [1.5, 2.6], "pallets": [1.0, 2.2],
 	"boom_gate": [3.0, 3.0], "port_arch": [7.4, 7.7], "port_fence": [2.0, 2.4], "port_depot": [3.2, 4.2], "fishing_nets": [1.6, 2.6],
 	"hoop": [1.0, 4.0], "volley": [4.0, 2.6], "lifeguard": [1.4, 4.5], "crane_leg": [1.4, 12.0], "fountain": [2.4, 4.5], "signpost": [0.8, 2.8],
-	"scarecrow": [0.8, 2.2], "light_mast": [1.2, 15.0], "steel_coils": [2.0, 2.2], "big_bags": [1.4, 2.0], "mural": [3.0, 5.0], "chimney": [2.0, 18.0]}
+	"scarecrow": [0.8, 2.2], "light_mast": [1.2, 15.0], "ck_mast": [1.0, 11.5], "steel_coils": [2.0, 2.2], "big_bags": [1.4, 2.0], "mural": [3.0, 5.0], "chimney": [2.0, 18.0],
+	"ck_arch": [5.4, 7.8], "ck_gantry": [1.4, 7.6]}
 const WOODS := {"plane": [3.0, 8.5], "pine": [3.0, 8.0], "oak": [2.8, 6.5], "olive": [2.2, 4.5], "cypress": [0.9, 8.0], "fruit": [1.8, 4.0]}
 
 
@@ -1949,7 +1951,7 @@ func _prop(p: Dictionary) -> void:
 	if RuralKit.prop(_kit, p, ry):
 		return
 	if PortKit.prop(_kit, p, ry):
-		if p.type == "light_mast":
+		if p.type in ["light_mast", "ck_mast"]:
 			_light(Vector3(p.x + 1.5, 9.0, p.y + 5.0), "mast")
 			_pools.append(Vector3(px, 17.0, pz))
 		return

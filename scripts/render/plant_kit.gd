@@ -21,7 +21,7 @@ const MODELS := ["res://assets/models/plants.glb", "res://assets/models/building
 	"res://assets/models/moments_kit.glb", "res://assets/models/race_kit.glb", "res://assets/models/service.glb",
 	"res://assets/models/watch_kit.glb", "res://assets/models/estates_kit.glb", "res://assets/models/gala_kit.glb",
 	"res://assets/models/palace_kit.glb", "res://assets/models/nightclub_kit.glb", "res://assets/models/fuel_kit.glb",
-	"res://assets/models/railway_kit.glb"]
+	"res://assets/models/railway_kit.glb", "res://assets/models/circuit_kit.glb"]
 ## Motif du shader du décor selon le matériau donné dans Blender.
 const PATTERN_OF := {"leaves": 8, "blade": 39, "pebble": 40, "bark": 7, "plain": 0, "flower": 0, "stone": 0, "joinery": 0, "glass": 0,
 	"shutter": 0, "door": 7, "metal": 0, "tile": 5, "wood": 7,

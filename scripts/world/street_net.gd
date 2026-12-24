@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## Genres de rues : "road" (chaussée, voitures), "alley" (ruelle pavée, piétons et voitures du joueur),
 ## "stairs" (escalier : piétons), "track" (chemin de terre, étape 23),
-## "rail" (la voie du petit train, étape 41 : ni voitures ni passants). Une rue a une largeur (chaussée) ;
+## "rail" (la voie du petit train, étape 41 : ni voitures ni passants), "circuit" (la piste de course : bitume, ni trottoir ni circulation). Une rue a une largeur (chaussée) ;
 ## les trottoirs sont en plus. « rural » : route de campagne, sans trottoir (un bas-côté à la place).
 
 const SAMPLE := 1.0
@@ -116,7 +116,7 @@ static func joints(at: Dictionary, list: Array) -> Dictionary:
 	var arms := {}
 	for st: Dictionary in list:
 		var kind: String = st.get("kind", "road")
-		if st.get("rural", false) or not kind in ["road", "alley"] or not at.has(st.a) or not at.has(st.b) or st.a == st.b:
+		if st.get("rural", false) and kind != "circuit" or not kind in ["road", "alley", "circuit"] or not at.has(st.a) or not at.has(st.b) or st.a == st.b:
 			continue
 		var via: Array = st.get("via", [])
 		for end: String in ["a", "b"]:
@@ -294,6 +294,15 @@ func on_street(p: Vector2, margin := 0.0, any_kind := false) -> bool:
 			best = d
 			half = list[i + 2].x
 	return best < INF and sqrt(best) < half + margin
+
+
+## Sur une voie de cette sorte (« circuit ») ?
+func on_kind(p: Vector2, kind: String, margin := 0.0) -> bool:
+	for item: Array in _grid.get(_key(floori(p.x / CELL), floori(p.y / CELL)), []):
+		var st: Dictionary = streets[item[0]]
+		if st.kind == kind and Geometry2D.get_closest_point_to_segment(p, st.points[item[1]], st.points[item[1] + 1]).distance_to(p) < float(st.half) + margin:
+			return true
+	return false
 
 
 ## Distance au bord de la rue la plus proche (négative sur la chaussée) ; INF si aucune rue près.

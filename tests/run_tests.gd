@@ -5946,8 +5946,60 @@ func _test_rescue() -> void:
 
 
 ## Étape 41, lot E : les grands lieux.
+## Le circuit : on y tourne sans obstacle, tout est à sa place, et le chronomètre ne se laisse pas tromper.
+func _test_circuit() -> void:
+	const C := preload("res://data/circuit.gd")
+	var w := ZoneWorld.new(ZONE)
+	var path := RacePath.build(w, C.VIA, true, false, [], Vector2(C.LINE[0], C.LINE[1]))
+	check(path != null and path.length() > 450.0, "le circuit fait %d m" % int(path.length()))
+	var steep := 0.0
+	for k in path.size():
+		steep = maxf(steep, absf(w.base_at(path.at(k + 2)) - w.base_at(path.at(k - 2))) / 8.0)
+	check(steep < 0.17, "la piste reste douce (%.0f %%)" % (steep * 100.0))
+	for q: Array in C.PIT_IN + C.PIT_OUT + C.STOPS + [C.SCHOOL.at, C.WRECK.at]:
+		check(not w.blocked(Vector2(q[0], q[1]), 0.95), "rien n'encombre les stands en %s" % str(q))
+	for q: Array in C.CREW_AT + [C.WRECK.fixer, [D_DESK[0], D_DESK[1]]]:
+		check(not w.blocked(Vector2(q[0], q[1]), 0.35), "place libre en %s" % str(q))
+	for q: Array in C.MARSHALS:
+		check(not w.net.on_kind(Vector2(q[0], q[1]), "circuit", 1.0), "un commissaire n'est pas sur la piste")
+	check(not w.blocked(Vector2(C.STANDS[0][0] + C.SEAT.foot[0], C.STANDS[0][1] + C.SEAT.foot[1]), 0.4), "on peut approcher de l'escalier de la tribune")
+	check(Circuit.tread(9.0) == 0.0 and Circuit.tread(4.0) > 1.2 and Circuit.tread(2.0) > 1.6 and Circuit.tread(2.0) < 1.8, "les marches de la tribune")
+	check(float(C.MEDALS[0].time) > float(C.MEDALS[1].time) and float(C.MEDALS[1].time) > float(C.MEDALS[2].time), "les médailles sont de plus en plus dures")
+	# Trois tours réguliers : départ, un tour, un meilleur tour ; puis un tour coupé.
+	var clock := LapClock.new(path)
+	var events := []
+	var s := path.size() - 6.0
+	for speed: float in [16.0, 20.0]:
+		for i in int(path.length() / speed * 60.0) + 60:
+			s += speed / 60.0 / RacePath.STEP
+			var k := int(s) % path.size()
+			var e := clock.step(1.0 / 60.0, path.at(k).lerp(path.at(k + 1), fposmod(s, 1.0)), path.way(k).angle())
+			if e != "":
+				events.append(e)
+	check(events[0] == "start" and "record" in events and clock.best < INF, "le chrono part, compte et garde le meilleur : %s" % str(events))
+	check(absf(clock.best - path.length() / 20.0) < path.length() * 0.012, "un tour de %.1f s" % clock.best)
+	check(clock.ghost_at(5.0).size() == 2 and clock.ghost_at(500.0).is_empty(), "la voiture fantôme suit le meilleur tour")
+	var kept := LapClock.new(path)
+	kept.from_save(JSON.parse_string(JSON.stringify(clock.to_save())))
+	check(absf(kept.best - clock.best) < 0.02 and kept.ghost.size() == clock.ghost.size(), "le record se relit")
+	# Aller-retour sur la ligne, puis un tour dans l'herbe.
+	var cheat := LapClock.new(path)
+	var out := []
+	for i in 240:
+		var x := sin(i * 0.08) * 8.0
+		out.append(cheat.step(1.0 / 60.0, path.at(0) + path.way(0) * x, path.way(0).angle() + (0.0 if cos(i * 0.08) > 0.0 else PI)))
+	check(not "record" in out and not "lap" in out, "passer et repasser la ligne ne fait pas un tour")
+	for i in 120:
+		out.append(cheat.step(1.0 / 60.0, path.at(4) + path.right(4) * 10.0, 0.0))
+	check("void" in out, "dans l'herbe, le tour est annulé")
+
+
+const D_DESK := [533.0, -793.6]
+
+
 func _test_places() -> void:
 	_test_railway()
+	_test_circuit()
 	const C := preload("res://data/casino.gd")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41

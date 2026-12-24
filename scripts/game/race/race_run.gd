@@ -75,8 +75,10 @@ func setup(vehicle: Vehicle) -> bool:
 		_add_rival(String(def.rivals[i]), grid[i], i)
 	paint = RacePaint.new(path, func(q: Vector2) -> float: return g._ground_at(q))
 	g.add_child(paint)
-	paint.lay(grid if not def.get("solo", false) else [grid[-1]], [path.line] if path.loop else [path.line, path.size() - 3])
-	_dress()
+	# (Au circuit, la grille, les chevrons et les pneus sont là toute l'année.)
+	if not def.get("bare", false):
+		paint.lay(grid if not def.get("solo", false) else [grid[-1]], [path.line] if path.loop else [path.line, path.size() - 3])
+		_dress()
 	_set_gates()
 	if def.get("arch", true):
 		_raise_arch(path.line, "DÉPART")
@@ -193,7 +195,7 @@ func _dress() -> void:
 	for n in path.nodes:
 		for i: int in net.at_node.get(n.id, []):
 			var st: Dictionary = net.streets[i]
-			if path.used.has(i) or st.kind in ["stairs", "rail"]:
+			if path.used.has(i) or st.kind in ["stairs", "rail", "circuit"]:
 				continue
 			var out: bool = st.a == n.id
 			var width := StreetNet.half_at(st, 0.0 if out else float(st.length))
@@ -250,7 +252,7 @@ func _set_gates() -> void:
 		gates.append(best)
 		k = best + step
 	for i in gates.size():
-		for s: float in [-1.0, 1.0] if not def.has("against") else []:
+		for s: float in [-1.0, 1.0] if not def.has("against") and not def.get("bare", false) else []:
 			var q := path.at(gates[i]) + path.right(gates[i]) * s * (path.half_at(gates[i]) + 0.7)
 			if not g.world.blocked(q, 0.35) and not g.world.is_sea(q):
 				_prop("totem", "rc_totem_0", q, -path.way(gates[i]).angle() + (PI / 2.0 if s > 0.0 else -PI / 2.0), "#e4483a" if i % 2 == 0 else "#e9b45a")

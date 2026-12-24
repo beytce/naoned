@@ -205,6 +205,9 @@ func _draw_curved(view: Rect2) -> void:
 					var across := (line[i + 1] - line[i]).normalized().orthogonal() * maxf(2.4 * k, 2.0)
 					draw_line(line[i] - across, line[i] + across, Color("#f1e6cd"), maxf(0.9 * k, 0.9), true)
 				continue
+			if st.kind == "circuit":
+				draw_polyline(_poly(st.points), Color("#6d6470"), maxf(float(st.width) * k, 2.2), true)
+				continue
 			var col := STREET if road else (Color("#bfa27a") if st.kind == "stairs" else LANE)
 			draw_polyline(_poly(st.points), col, maxf(float(st.width) * k, 1.6 if road else 0.8), true)
 

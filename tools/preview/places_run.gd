@@ -6,7 +6,8 @@ extends "res://tools/preview/encounters_run.gd"
 const SCENES := ["hotel", "slot", "roulette", "cards", "room", "weapon", "robbery",
 	"poulpe", "dance", "clubpanic",
 	"fuel", "ripped", "wash", "mend", "clients", "boom", "firemen", "raid",
-	"train", "leap", "gate", "rails", "doze", "scope"]
+	"train", "leap", "gate", "rails", "doze", "scope",
+	"pits", "laps", "school", "stand"]
 
 var c: PlacesSide
 
@@ -764,3 +765,169 @@ func _scope() -> void:
 	await press("roll")
 	await ticks(3)
 	ok(c.rail.scope.is_empty() and not p.acting, "il la lâche")
+
+
+# ————————————————————————— Le circuit —————————————————————————
+
+func _ring(at: Vector2, hour := 14.0) -> Circuit:
+	var r := c.track
+	if p.vehicle:
+		var old: Vehicle = p.vehicle
+		g._exit_vehicle()
+		await ticks(2)
+		g._remove_vehicle(old)
+	g._debug_command(["time %.1f" % hour])
+	p.pos2 = at + Vector2(0, 260)
+	g.camera.snap(p.pos2)
+	await ticks(4)
+	p.pos2 = at
+	g.camera.snap(at)
+	await until(func() -> bool: return r.live and r._todo.is_empty(), 6.0)
+	return r
+
+
+func _pits() -> void:
+	var r: Circuit = await _ring(Vector2(511.0, -788.4))
+	ok(r.crew.size() == 2 and r.marshals.size() == 2 and r.fixer != null and r.tests.size() == 2, "mécaniciens, commissaires, voitures d'essai")
+	ok(r.view.fans.size() > 90, "%d spectateurs" % r.view.fans.size())
+	var e: Dictionary = r.tests[0]
+	e.t = 0.0
+	ok(await until(func() -> bool: return e.phase == "lap", 25.0) >= 0.0, "Tonin quitte les stands et entre en piste")
+	e.laps = 1
+	var t0 := 0.0
+	var off := 0.0
+	var top := 0.0
+	while e.phase == "lap" and t0 < 70.0:
+		await ticks(6)
+		t0 += 0.1
+		off = maxf(off, (e.car as Vehicle).pos2.distance_to(r.path.at((e.pilot as RoutePilot).k)) - r.path.half_at((e.pilot as RoutePilot).k))
+		top = maxf(top, absf((e.car as Vehicle).speed))
+	ok(e.phase == "in", "un tour et quelques en %.0f s (pointe %.0f m/s, au pire %.1f m hors piste), puis il rentre" % [t0, top, off])
+	ok(await until(func() -> bool: return e.phase == "work", 25.0) >= 0.0, "il s'arrête devant son box (à %.1f m)" % (e.car as Vehicle).pos2.distance_to(Vector2(498, -791.4)))
+	var t1 := await until(func() -> bool: return e.get("begun", false), 10.0)
+	ok(t1 >= 0.0 and r.crew.all(func(n: Npc) -> bool: return n.model.hands().work == "tyre" or n.pos2.distance_to((e.car as Vehicle).pos2) < 4.0), "les deux mécaniciens sont aux roues en %.1f s" % t1)
+	await ticks(60)
+	ok((e.car as Vehicle).hoist > 0.3, "la voiture est levée")
+	ok(await until(func() -> bool: return e.phase in ["rest", "out"], 8.0) >= 0.0 and (e.car as Vehicle).hoist < 0.3, "reposée")
+	ok(await until(func() -> bool: return e.phase == "lap", 30.0) >= 0.0, "et repartie")
+	ok(e.car.health > 90.0 and r.tests[1].car.health > 90.0, "carrosseries intactes (%d, %d)" % [e.car.health, r.tests[1].car.health])
+	r._next_wave = 0.0
+	var most := 0
+	for i in 240:
+		await ticks(1)
+		most = maxi(most, r.view.fans.filter(func(f: Dictionary) -> bool: return float(f.up) > 0.6).size())
+	ok(most > 5, "la vague passe : jusqu'à %d debout" % most)
+	p.pos2 = Vector2(505.0, -778.5)
+	await ticks(60)
+	ok(r._whistled > 0.0, "à pied sur la piste, on se fait siffler")
+
+
+func _tour(r: Circuit, nerve: float, seconds: float, until_event: Callable) -> bool:
+	var pilot := r.path.pilot()
+	var v: Vehicle = p.vehicle
+	pilot.find(v.pos2)
+	pilot.bold = true
+	var s := 0.0
+	while s < seconds and p.vehicle == v:
+		pilot.nerve = float(v.sim.h.grip) * nerve
+		pilot.cruise = float(v.spec.max_speed)
+		pilot.brakes = 8.0
+		var q := pilot.think(1.0 / 60.0, v, RoutePilot.around(v, g.vehicles, [], p))
+		var d := Vector2.from_angle(v.heading + float(q.steer) * 0.9) * (1.0 if float(q.throttle) > 0.05 else 0.3)
+		push(d.x, d.y)
+		await ticks(1)
+		s += 1.0 / 60.0
+		if until_event.call():
+			push(0, 0)
+			return true
+	push(0, 0)
+	return false
+
+
+func _laps() -> void:
+	var r: Circuit = await _ring(Vector2(505.0, -771.0))
+	r.clock.from_save({})
+	r.medals = 0
+	p.money = 0
+	p.dirty = 0
+	for style: String in ["citadine", "berline", "fleche"]:
+		if p.vehicle:
+			var old: Vehicle = p.vehicle
+			g._exit_vehicle()
+			await ticks(2)
+			g._remove_vehicle(old)
+		g._debug_command(["board %s 0 0" % style])
+		await ticks(2)
+		p.vehicle.place(r.path.at(-22), 0.0)
+		r.clock.stop()
+		r.clock.last = 0.0
+		var ok_start: bool = await _tour(r, 0.55, 12.0, func() -> bool: return r.clock.running)
+		var was := r.clock.best
+		var done: bool = await _tour(r, 0.55, 80.0, func() -> bool: return r.clock.last > 0.0 or not r.clock.valid)
+		ok(ok_start and done and r.clock.valid, "%s : tour en %.1f s (meilleur %.1f)" % [style, r.clock.last, r.clock.best])
+		if was < INF and r.clock.valid:
+			ok(r.view._ghost != null, "la voiture fantôme était là")
+	print("  · médailles %d, %d € propres, fantôme de %d points" % [r.medals, p.money, r.clock.ghost.size() / 3])
+	ok(r.tests.all(func(e: Dictionary) -> bool: return e.phase in ["rest", "work", "in", "lap"]), "les voitures d'essai laissent la piste : %s" % str(r.tests.map(func(e: Dictionary) -> String: return e.phase)))
+	var save := r.to_save()
+	var text := JSON.stringify(save)
+	r.from_save(JSON.parse_string(text))
+	ok(absf(r.clock.best - float(save.clock.best)) < 0.01 and not r.clock.best_at.is_empty(), "sauvegardé (%d octets)" % text.length())
+	# Hors piste : le tour ne compte plus.
+	p.vehicle.place(r.path.at(-10), 0.0)
+	r.clock.stop()
+	await _tour(r, 0.5, 10.0, func() -> bool: return r.clock.running and r.clock.k > 12)
+	p.vehicle.place(r.path.at(r.clock.k) + r.path.right(r.clock.k) * 9.0, p.vehicle.heading)
+	await ticks(90)
+	ok(not r.clock.valid, "dans l'herbe : tour annulé")
+
+
+func _school() -> void:
+	var r: Circuit = await _ring(Vector2(515.3, -796.4))
+	p.money = 60
+	p.dirty = 0
+	r.owed = 0
+	ok(_word().begins_with("Essayer la Flèche"), "« %s »" % _word())
+	await press("action")
+	ok(await until(func() -> bool: return p.vehicle == r.school, 6.0) >= 0.0 and p.money == 20 and r.lent, "au volant, 40 € payés")
+	await ticks(40)
+	var v := r.school
+	v.place(Vector2(505.0, -791.0), 0.0)
+	push(1, 0)
+	await ticks(60)
+	ok(v.speed > 3.0, "elle roule")
+	v.place(Vector2(432.0, -640.0), PI / 2.0)
+	push(0, 1)
+	await ticks(180)
+	ok(r._cut_off and absf(v.speed) < 0.5, "sortie du circuit : contact coupé")
+	push(0, 0)
+	await press("action")
+	ok(await until(func() -> bool: return p.vehicle == null, 5.0) >= 0.0, "il descend")
+	v.health = 60.0
+	p.pos2 = Vector2(432.0, -690.0)
+	g.camera.snap(p.pos2)
+	ok(await until(func() -> bool: return is_instance_valid(r.school) and r.school != v and not r.lent, 6.0) >= 0.0, "la Flèche est de retour au box, %d € de tôle" % r.owed)
+
+
+func _stand() -> void:
+	var r: Circuit = await _ring(Vector2(555.0, -789.8))
+	ok(_word() == "S'asseoir dans la tribune", "« %s »" % _word())
+	await press("action")
+	var jump := 0.0
+	var was := p.pos2
+	var high := 0.0
+	for i in 420:
+		await ticks(1)
+		jump = maxf(jump, p.pos2.distance_to(was))
+		was = p.pos2
+		if r.stand.get("phase", "") == "sit":
+			break
+	await ticks(60)
+	high = p.deck_y - g._ground_at(Vector2(561, -789.6))
+	ok(r.stand.get("phase", "") == "sit" and p.model.sit > 0.95, "assis au deuxième rang (%.2f m)" % high)
+	ok(jump < 0.12, "sans saut (%.3f m au plus)" % jump)
+	await ticks(240)
+	ok(r.outlook() != Vector2.INF, "la vue regarde la piste (%s)" % str(r.outlook().round()))
+	push(0, 1)
+	ok(await until(func() -> bool: return r.stand.is_empty(), 8.0) >= 0.0 and not p.acting and is_nan(p.deck_y), "il redescend")
+	push(0, 0)

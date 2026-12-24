@@ -456,7 +456,7 @@ const PORT_BOXES := {
 const RURAL_BOXES := {"farm_shed": [9.0, 0.5, 0.0, -3.4], "sheepfold": [18.0, 7.0], "hen_house": [2.3, 1.7], "hay_cart": [3.4, 2.0],
 	"farm_trough": [2.4, 0.8], "firewood": [1.9, 0.6], "wine_barrels": [3.2, 1.2], "beehives": [3.2, 0.8], "greenhouse": [8.2, 26.2], "chapel": [6.2, 11.6, 0.0, -0.8]}
 const RURAL_ROUND := {"farm_silo": 1.75, "windmill": 3.35, "borie": 2.15, "well": 1.15, "dung": 1.9, "scarecrow": 0.2, "signpost": 0.15, "bale": 0.72, "milk_cans": 0.5}
-const PORT_ROUND := {"silo": 3.6, "big_tank": 5.8, "light_mast": 0.7, "big_bollard": 0.42}
+const PORT_ROUND := {"silo": 3.6, "big_tank": 5.8, "light_mast": 0.7, "ck_mast": 0.42, "big_bollard": 0.42}
 
 
 ## Obstacles d'un objet du décor.
@@ -515,6 +515,25 @@ static func prop_colliders(p: Dictionary) -> Array[Dictionary]:
 			out.append(_obox(c + Vector2(0, 0), 35.4, 9.6, rot, "house"))
 			for k in 9:
 				out.append({"kind": "circle", "x": c.x - 16.4 + k * 4.1, "y": c.y + 7.7, "r": 0.2, "tag": "lamp_post"})
+		"ck_stand":
+			out.append(_obox(c + Vector2(0, 0.7), 22.4, 8.2, rot, "house"))
+		"ck_tower":
+			out.append(_obox(c, 5.2, 4.4, rot, "house"))
+		"ck_pits":
+			# Quatre boxes ouverts : le mur du fond et les cloisons.
+			out.append(_obox(c + Vector2(0, -3.85), 28.8, 0.5, rot, "house"))
+			for k in 5:
+				out.append(_obox(c + Vector2(-14.4 + k * 7.2, 0), 0.7, 8.2, rot, "house"))
+			for k in 4:
+				out.append(_obox(c + Vector2(-11.1 + k * 7.2, -3.3), 3.0, 0.8, rot, "house"))
+		"ck_arch":
+			for s: float in [-1.0, 1.0]:
+				out.append({"kind": "circle", "x": c.x + s * 4.9, "y": c.y, "r": 0.85, "tag": "garden"})
+		"ck_gantry":
+			for s: float in [-1.0, 1.0]:
+				out.append(_obox(c + Vector2(0, s * 7.0), 1.4, 1.2, rot, "garden"))
+		"ck_lorry":
+			out.append(_obox(c, 8.1, 2.5, rot, "garden"))
 		"piece":
 			if float(p.get("r", 0.0)) > 0.0:
 				out.append({"kind": "circle", "x": c.x, "y": c.y, "r": float(p.r), "tag": "garden"})
@@ -778,6 +797,8 @@ func surface_at(p: Vector2) -> String:
 				"grass": return "grass"
 	if is_curved(p):
 		if net.on_street(p):
+			return "asphalt"
+		if net.on_kind(p, "circuit", 0.9):
 			return "asphalt"
 		if is_rural(p):
 			return "dirt" if net.on_street(p, 0.0, true) else "grass"

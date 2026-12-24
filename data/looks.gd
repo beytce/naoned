@@ -150,6 +150,8 @@ const NAMED := {
 		"brows": "setsoft", "mouth": "smirk", "body": "f", "outfit": "jacket", "under": "#e9b45a", "footwear": "boot", "shoes": "#2b2a33", "scale": 0.98, "role": "young"},
 	"Commissaire Bidon": {"skin": "#deaa83", "iris": "#4a7fa8", "shirt": "#efe9dd", "pants": "#4b4636", "hair": "#8c8478", "hair_style": "cap", "cap": "#2f6f8f", "head": "c", "eyes": "set",
 		"brows": "set", "mouth": "setsmile", "beard": "moustache", "body": "m", "outfit": "vest", "coat": "#2f6f8f", "footwear": "dress", "shoes": "#3a2a22", "scale": 0.98, "role": "elder"},
+	"Raoul Chrono": {"skin": "#cf9a73", "iris": "#4d6a7a", "shirt": "#f3ead6", "coat": "#2a8f96", "under": "#f3ead6", "tie": "#d8452f", "pants": "#33363d", "hair": "#cfc8bb", "hair_style": "cap", "cap": "#d8452f", "head": "c", "eyes": "set",
+		"brows": "setbushy", "mouth": "setsmile", "beard": "moustache", "body": "b", "outfit": "vest", "footwear": "dress", "shoes": "#3a2a22", "scale": 1.0, "role": "elder"},
 	"Nino Court-Jus": {"skin": "#c98d62", "iris": "#5a3a22", "shirt": "#e0b32e", "pants": "#3b4a5c", "hair": "#2a2020", "hair_style": "curly", "head": "b", "eyes": "set", "brows": "set", "mouth": "set",
 		"body": "m", "outfit": "tee", "footwear": "sneaker", "shoes": "#efe9dd", "scale": 0.98, "role": "young"},
 	"Professeur Gomme": {"skin": "#e2b48e", "iris": "#4a7fa8", "shirt": "#dfe6e2", "coat": "#6a7f86", "tie": "#8a4a3a", "pants": "#4a545c", "hair": "#e4e0d6", "hair_style": "side", "glasses": "round", "head": "a", "eyes": "set",

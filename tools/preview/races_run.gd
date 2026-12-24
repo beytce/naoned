@@ -42,7 +42,7 @@ func _clean() -> void:
 
 func _race(id: String) -> void:
 	var r: Dictionary = RaceSide.DATA.RACES[id]
-	g._debug_command(["time %.1f" % 22.5])
+	g._debug_command(["time %.1f" % (14.0 if r.get("clean", false) else 22.5)])
 	p.money = 1000
 	p.dirty = 0
 	if int(r.get("needs", 0)) > 0:
@@ -69,10 +69,11 @@ func _race(id: String) -> void:
 	ok(p.driven == mine, "dans sa voiture")
 	if OS.get_environment("FULL") == "":
 		run.def.laps = 1
-	await run_it(run, 0.5, 100.0 if id != "nationale" else 300.0)
+	await run_it(run, 0.5, 300.0 if id == "nationale" else (150.0 if r.get("bare", false) else 100.0))
 	print("  · longueur %d m" % int(run.path.length()))
 	ok(g.races.run == null, "course rangée")
-	ok(p.dirty > 0 or run.place > 3, "prime : %d € (%de)" % [p.dirty, run.place])
+	var clean: bool = r.get("clean", false)
+	ok((p.money > 1000 - int(r.fee) and p.dirty == 0 if clean else p.dirty > 0) or run.place > 3, "prime : %d € %s (%de)" % [p.money - 1000 + int(r.fee) if clean else p.dirty, "propres" if clean else "sales", run.place])
 
 
 ## Court la course en cours jusqu'au bout, et surveille tout le monde.

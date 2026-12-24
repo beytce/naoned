@@ -119,6 +119,8 @@ static func prop(kit: MeshKit, world: ZoneWorld, p: Dictionary, ry: float, style
 				PlantKit.place(kit, "rw_fence_0", at + Vector3((k + 0.5) * 2.0 - float(p.size) / 2.0, 0, 0).rotated(Vector3.UP, ry), ry)
 		"gare":
 			PlantKit.place(kit, "rw_station_0", at, ry, Vector3.ONE, 1.0, {}, true)
+		"ck_stand", "ck_tower", "ck_pits", "ck_arch", "ck_gantry", "ck_lorry":
+			PlantKit.place(kit, String(p.type) + "_0", at, ry, Vector3.ONE, 1.0, {}, true)
 		"piece":
 			# Objet d'une scène composée (data/compositions.gd) ; sans modèle : on s'y cogne, c'est tout (ce qui bouge est
 			# dessiné ailleurs).

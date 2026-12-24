@@ -73,7 +73,8 @@ func _draw() -> void:
 	var x := size.x - W - 18.0 + (1.0 - _in) * 60.0
 	var y := 104.0
 	# Place, tour, temps.
-	_box(Rect2(x, y, W, 66.0 if not solo or int(state.laps) > 0 else 44.0))
+	var clock: bool = state.get("clock", false)
+	_box(Rect2(x, y, W, 66.0 if not solo or int(state.laps) > 0 or clock else 44.0))
 	if not solo:
 		var big := 34 + int(8.0 * _bump)
 		var w := _text(Vector2(x + 14, y + 40), str(state.place), big, GOLD if int(state.place) == 1 else CREAM)
@@ -82,6 +83,17 @@ func _draw() -> void:
 		if int(state.laps) > 0:
 			_text(Vector2(x + W - 12, y + 24), "Tour %d/%d" % [state.lap, state.laps], 14, CREAM, 1.0)
 		_text(Vector2(x + W - 12, y + 54), RaceSide.clock_text(state.time), 20, CREAM, 1.0)
+	elif clock:
+		# Au circuit : le chrono, l'écart avec son meilleur tour au même endroit (vert : en avance), et ce meilleur tour.
+		var bad: bool = state.void
+		_text(Vector2(x + 14, y + 30), RaceSide.clock_text(state.time), 24, Color(CREAM, 0.45) if bad else CREAM)
+		var d: float = state.delta
+		if bad:
+			_text(Vector2(x + W - 12, y + 29), "annulé", 14, GRADES[1], 1.0)
+		elif not is_nan(d):
+			_text(Vector2(x + W - 12, y + 29), "%+.1f" % d, 18, Color("#8fd6a4") if d <= 0.0 else GRADES[1], 1.0)
+		_text(Vector2(x + 14, y + 54), "Meilleur tour", 13, Color(CREAM, 0.65))
+		_text(Vector2(x + W - 12, y + 54), RaceSide.clock_text(state.best) if state.best < INF else "—", 15, GOLD, 1.0)
 	else:
 		_text(Vector2(x + 14, y + 32), RaceSide.clock_text(state.time), 26, CREAM)
 		if float(state.limit) > 0.0:

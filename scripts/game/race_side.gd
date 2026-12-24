@@ -11,6 +11,8 @@ const FAR := 120.0
 const REACH := 2.6
 const REACH_CAR := 7.5
 const LOAN := 40
+## La voiture prêtée : [bouton, phrase, nom, couleur].
+const LEND := ["Courir dans la voiture de Zaza", "Une berline fatiguée mais volontaire. Elle la veut en retour.", "la voiture de Zaza", "#e9b45a"]
 
 var g: Node
 var p: Player
@@ -84,6 +86,11 @@ func _prepare() -> void:
 		push_warning("Course sans parcours : " + id)
 		return
 	var l := {"at": path.at(0), "dir": path.way(0), "right": path.right(0), "half": path.half_at(0), "length": path.length(), "desk": Vector2.INF}
+	if r.has("desk"):
+		l.desk = Vector2(r.desk[0], r.desk[1])
+		l.face = deg_to_rad(float(r.desk[2]))
+		lines[id] = l
+		return
 	# Le bureau : au bord de la route, près de la ligne, à la place la plus dégagée vue du sud.
 	var top := -INF
 	for s: float in [1.0, -1.0]:
@@ -161,7 +168,7 @@ func _attend() -> void:
 
 
 func _set_desk(id: String, at: Vector2, face: float) -> void:
-	var who: Dictionary = DATA.CLERK if id == "rally" else DATA.STARTER
+	var who: Dictionary = DATA.CLERK if id == "rally" else (DATA.CHIEF if DATA.RACES[id].has("clerk") else DATA.STARTER)
 	var f := Vector2.from_angle(face)
 	var n := host.actor(at - f * 0.75, {}, who.name, face)
 	n.set_meta("talk_lines", who.say)
@@ -258,7 +265,7 @@ func action() -> bool:
 	if not _at_desk():
 		return false
 	if g.police.stars > 0:
-		_open_desk.npc.say("Pas avec les gyrophares au cul. Sème-les d'abord.", 3.0, true)
+		_open_desk.npc.say("Avec la police aux trousses ? C'est une maison sérieuse, ici." if _honest(_open_desk.id) else "Pas avec les gyrophares au cul. Sème-les d'abord.", 3.0, true)
 		return true
 	if not g.jobs.active.is_empty() or not g.missions.active.is_empty() or g.strangers.tale != null:
 		_open_desk.npc.say("Tu as déjà quelque chose sur le feu.", 3.0, true)
@@ -280,6 +287,11 @@ func prize(id: String, place: int) -> int:
 		return 0
 	var won := int((best.get(id, [9, 0.0, 0.0, 0]) as Array)[3])
 	return int(round(float(DATA.RACES[id].prize[place - 1]) * maxf(0.4, 1.0 - 0.2 * won) / 10.0) * 10.0)
+
+
+## Une course en plein jour, avec licence et primes déclarées.
+static func _honest(id: String) -> bool:
+	return DATA.RACES.get(id, {}).get("clean", false)
 
 
 func _page(id: String) -> Dictionary:
@@ -307,15 +319,18 @@ func _page(id: String) -> Dictionary:
 	page.sub = "« %s »" % d.tag
 	rows.append({"k": "note", "text": "%s · %s de %s m · difficulté %s" % [d.area, "un tour" if d.laps == 1 else "%d tours" % d.laps, _thousands(int(round(float(l.length) / 10.0) * 10.0)), stars_text(d.level)]})
 	rows.append({"k": "note", "text": "Contre " + ", ".join((d.rivals as Array).map(func(o: String) -> String: return DATA.RIVALS[o].name))})
-	rows.append({"k": "note", "text": "Gains : %d €, %d €, %d € (argent sale)%s" % [prize(id, 1), prize(id, 2), prize(id, 3), " · la police s'en mêle souvent" if d.cops > 0 else ""]})
+	rows.append({"k": "note", "text": "Gains : %d €, %d €, %d € (argent %s)%s" % [prize(id, 1), prize(id, 2), prize(id, 3), "propre" if _honest(id) else "sale", " · la police s'en mêle souvent" if d.cops > 0 else ""]})
 	if best.has(id):
 		rows.append({"k": "note", "text": "Ton record : %s, tour en %s" % [_rank_word(int(best[id][0])), clock_text(float(best[id][2]))]})
 	if mine:
 		rows.append({"k": "btn", "key": "go", "text": "Courir avec " + mine.label, "sub": "État : %d %%" % int(mine.health), "right": "%d €" % fee, "off": not p.can_pay(fee) or mine.health < 25.0,
 			"why": "Elle ne tiendra pas un tour." if mine.health < 25.0 else "Il te manque de l'argent pour la mise.", "run": _sign.bind(id, false), "car": [mine.style, "#" + mine.color.to_html(false)]})
-	rows.append({"k": "btn", "key": "loan", "text": "Courir dans la voiture de Zaza", "sub": "Une berline fatiguée mais volontaire. Elle la veut en retour.", "right": "%d €" % (fee + LOAN), "off": not p.can_pay(fee + LOAN), "why": "Il te manque de l'argent.",
-		"run": _sign.bind(id, true), "car": ["berline", "#e9b45a"]})
-	page.car = [mine.style, "#" + mine.color.to_html(false)] if mine else ["berline", "#e9b45a"]
+	var lend: Array = d.get("loan", LEND)
+	rows.append({"k": "btn", "key": "loan", "text": lend[0], "sub": lend[1], "right": "%d €" % (fee + LOAN), "off": not p.can_pay(fee + LOAN), "why": "Il te manque de l'argent.",
+		"run": _sign.bind(id, true), "car": ["berline", lend[3]]})
+	if d.has("clerk"):
+		rows.append_array(g.places.track.notes())
+	page.car = [mine.style, "#" + mine.color.to_html(false)] if mine else ["berline", lend[3]]
 	return page
 
 
@@ -364,14 +379,20 @@ func _line_up(id: String, v: Vehicle) -> void:
 	var d: Dictionary = DATA.RACES[id]
 	var l: Dictionary = lines[id]
 	if v == null or not is_instance_valid(v):
-		v = g.streets.car("berline", "#e9b45a", l.at, (l.dir as Vector2).angle(), "la voiture de Zaza")
+		var lend: Array = d.get("loan", LEND)
+		v = g.streets.car("berline", lend[3], l.at, (l.dir as Vector2).angle(), lend[2])
 		v.kind = "extra"
 		v.set_meta("loan", true)
 		_loan = v
 	_board(v)
 	_race_id = id
 	_called = false
-	run = _new_run({"via": d.via, "loop": true, "laps": d.laps, "rivals": d.rivals, "level": d.level, "crowd": 14, "title": d.name, "line": d.line})
+	run = _new_run({"via": d.via, "loop": true, "laps": d.laps, "rivals": d.rivals, "level": d.level, "crowd": 0 if d.get("bare", false) else 14, "title": d.name, "line": d.line,
+		"bare": d.get("bare", false), "arch": not d.get("bare", false)})
+	if d.has("clerk"):
+		g.places.track.enter()
+		g.places.track.make_way()
+		g.places.track.fill_up()
 	run.on_end = _finished
 	if not run.setup(v):
 		run = null
@@ -420,7 +441,11 @@ func _finished(r: Dictionary) -> void:
 	best[id] = [mini(place, int(was[0])), minf(float(r.time), float(was[1])), minf(float(r.best_lap), float(was[2])), int(was[3]) + (1 if place == 1 else 0)]
 	var lines_ := ["%s, sur %d" % [["", "Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième"][place], run.rivals.size() + 1],
 		"Temps : %s%s" % [clock_text(r.time), " (record !)" if record else ""], "Meilleur tour : %s%s" % [clock_text(r.best_lap), " (record !)" if lap else ""]]
-	if gain > 0:
+	if gain > 0 and _honest(id):
+		lines_.append("+%d € (argent propre)" % gain)
+		p.money += gain
+		g.sound.play("buy")
+	elif gain > 0:
 		lines_.append("+%d € (argent sale)" % gain)
 		p.dirty += gain
 		g.sound.play("buy")
@@ -745,7 +770,7 @@ func rivals() -> Array:
 
 
 func draw(_delta: float) -> void:
-	panel.show_run(run.info() if run else {})
+	panel.show_run(run.info() if run else g.places.track.info())
 
 
 func abandon() -> void:

@@ -32,8 +32,13 @@ const RACES := {
 		"via": ["vr_s", "vr_w", "vr_wv", "vr_nw", "vr_n1", "vr_n2", "vr_ne", "vr_e", "vr_se", "vr_mid", "vr_s"],
 		"hours": [20, 5], "level": 4, "rivals": ["comete", "lola", "mado", "crampon", "nino"], "fee": 400, "prize": [2400, 1200, 600], "cops": 2, "needs": 4,
 		"tag": "Trois kilomètres et demi à fond, et la Comète, que personne n'a jamais battue."},
+	# La seule course honnête : au circuit, en plein jour, primes en argent propre (scripts/game/places/circuit.gd).
+	"restanques": {"name": "Coupe des Restanques", "area": "Circuit des Restanques", "kind": "loop", "line": [548, -778.5], "laps": 4, "via": ["ck_a", "ck_b", "ck_c", "ck_a"],
+		"hours": [9, 19], "level": 2, "rivals": ["gomme", "lola", "mado", "crampon"], "fee": 120, "prize": [900, 480, 240], "cops": 0, "clean": true, "bare": true,
+		"desk": [533.0, -793.6, 90.0], "clerk": "Raoul Chrono", "loan": ["Courir dans la berline du circuit", "Elle a fait quarante coupes. Elle n'en a gagné aucune.", "la berline du circuit", "#2a8f96"],
+		"tag": "Quatre tours, une vraie piste, de vraies tribunes. Et des primes qu'on peut montrer à la banque."},
 }
-const ORDER := ["port", "plage", "biscuit", "docks", "corniche", "pralines", "nationale"]
+const ORDER := ["port", "plage", "biscuit", "docks", "corniche", "pralines", "nationale", "restanques"]
 
 ## Les adversaires. pace : part de la vitesse de pointe de sa voiture ; nerve : part de l'adhérence qu'il ose prendre dans
 ## les virages ; lane : sa ligne (−1 gauche … 1 droite) ; slip : fautes par minute.
@@ -90,4 +95,5 @@ const OFF_WAIT := 1.6
 ## Où l'on s'inscrit : à côté de la ligne de départ ; pour le rallye, chez Vasco.
 const DESK := {"vasco_desk": [359.0, -299.0]}
 const STARTER := {"name": "Zaza", "say": ["Belle nuit pour rouler, non ?", "Les freins, c'est au bout de la rue. Façon de parler."]}
+const CHIEF := {"name": "Raoul Chrono", "say": ["Le chrono ne ment pas. Les pilotes, si.", "Un tour propre vaut mieux que trois tours dans l'herbe.", "La grande roue, là-haut ? Elle vient du tracteur de mon grand-père."]}
 const CLERK := {"name": "Commissaire Bidon", "say": ["Le casque est conseillé. Les freins aussi.", "Trois spéciales. Une seule carte. Ne la perdez pas."]}

@@ -11,7 +11,7 @@ const P := MeshKit.PATTERN
 const PLAIN := {
 	"port_arch": "port_arch_0", "guard_booth": "guard_booth_0", "boom_gate": "boom_gate_0", "port_office": "port_office_0",
 	"logs": "logs_0", "steel_coils": "steel_coils_0", "cable_drum": "cable_drum_0", "big_bags": "big_bags_0",
-	"pallet_pile": "pallet_empty", "silo": "silo_0", "big_tank": "big_tank_0", "light_mast": "light_mast_0", "truck": "truck_0",
+	"pallet_pile": "pallet_empty", "silo": "silo_0", "big_tank": "big_tank_0", "light_mast": "light_mast_0", "ck_mast": "ck_mast_0", "truck": "truck_0",
 	"big_bollard": "big_bollard_0", "rope_coil": "rope_coil_0", "quay_tyres": "quay_tyres_0", "fishing_nets": "fishing_nets_0",
 	"fish_crates": "fish_crates_0", "trawler": "trawler_0", "tug": "tug_0", "buoy": "buoy_0", "dock_crates": "dock_crates_0",
 }

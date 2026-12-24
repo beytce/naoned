@@ -9,6 +9,7 @@ var palace: Palace
 var club: Nightclub
 var fuel: FuelStop
 var rail: Railway
+var track: Circuit
 var list: Array = []
 var _hooked := false
 
@@ -20,7 +21,8 @@ func _init(game: Node) -> void:
 	club = Nightclub.new(self)
 	fuel = FuelStop.new(self)
 	rail = Railway.new(self)
-	list = [palace, club, fuel, rail]
+	track = Circuit.new(self)
+	list = [palace, club, fuel, rail, track]
 
 
 func mesh(model: String, paint := {}) -> Mesh:

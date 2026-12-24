@@ -75,6 +75,8 @@ func _init(w: ZoneWorld, p: PhysicsProps) -> void:
 					var it := _add("crate", "crate", c + off.rotated(-ry), ry, i, color)
 					it.stack = k == 2
 					it.shade = 1.0 - k * 0.08
+			"tyres":
+				_add("tyres", "rc_tyres_0", c, ry, i, color)
 			"parasol":
 				_add("parasol", "parasol_0", c, ry, i, color)
 			"lamp":

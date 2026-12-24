@@ -1130,6 +1130,8 @@ func _physics(delta: float) -> void:
 			# Pas avant que la portière soit refermée.
 			controls = {"throttle": 0.0, "steer": 0.0, "handbrake": true} if gestures.holds(v) else _pilot(v, move, delta)
 			var held := races.drives(v, move)
+			if held.is_empty():
+				held = places.track.drives(v)
 			if not held.is_empty():
 				controls = held
 		elif not v.driver.is_empty():
@@ -2714,6 +2716,9 @@ func _look_ahead() -> void:
 			# La longue-vue du belvédère : la vue s'en va au-dessus de la ville.
 			camera.aim = places.focus() - player.pos2
 			camera.aim_far = places.rail.R.SCOPE.far
+	elif places.track.outlook() != Vector2.INF:
+		camera.aim = places.track.outlook()
+		camera.aim_far = 1.5
 	elif not places.rail.me.is_empty():
 		# À bord : tout le train dans l'image, et la campagne devant.
 		camera.aim = places.rail.outlook()

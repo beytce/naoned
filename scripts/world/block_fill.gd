@@ -760,7 +760,7 @@ func _front(index: int, st: Dictionary, side: float, back: float, s0: float, s1:
 func _over_alleys() -> void:
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]
-		if StreetNet.is_road(st) or st.kind in ["track", "rail"]:
+		if StreetNet.is_road(st) or st.kind in ["track", "rail", "circuit"]:
 			continue
 		var s := gen._trim(index, st.a) + 3.0
 		while s < float(st.length) - gen._trim(index, st.b) - 2.0:

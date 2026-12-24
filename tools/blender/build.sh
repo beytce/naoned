@@ -27,6 +27,7 @@ mkdir -p assets/models
 "$PY" tools/blender/nightclub.py assets/models/nightclub_kit.glb
 "$PY" tools/blender/fuel.py assets/models/fuel_kit.glb
 "$PY" tools/blender/railway.py assets/models/railway_kit.glb
+"$PY" tools/blender/circuit.py assets/models/circuit_kit.glb
 "$PY" tools/blender/moments.py assets/models/moments_kit.glb
 "$PY" tools/blender/race.py assets/models/race_kit.glb
 godot --headless --import > /dev/null 2>&1 || true

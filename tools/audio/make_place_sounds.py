@@ -283,6 +283,19 @@ def fuel_ding():
 
 # ————————————————————— Deux-roues à moteur, jet-ski —————————————————————
 
+def air_wrench():
+	"""La clé à chocs des stands : l'air siffle, le marteau bat vite, l'écrou cède."""
+	sec = 0.36
+	n = int(RATE * sec)
+	t = np.arange(n) / RATE
+	beat = 0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 31 * t))
+	hiss = np.convolve(rng.normal(0, 1, n), np.ones(5) / 5, "same") * 0.5
+	motor = np.sign(np.sin(2 * np.pi * (240 + 160 * np.minimum(1, t / 0.12)) * t)) * 0.28
+	x = (hiss + motor) * (0.35 + 0.65 * beat) * np.minimum(1, t / 0.015) * np.clip((sec - t) / 0.06, 0, 1)
+	put(x, ring([(1180, 0.5), (2760, 0.3)], 0.12, 0.03), 0.29)
+	return x
+
+
 def engine_scooter():
 	"""Petit deux-temps : nasillard, un peu enrhumé."""
 	return ms.highpass_fast(ms.engine(62, 2.0, 0.5, [0.5, 0.7, 0.8, 0.6, 0.5, 0.35, 0.25]), 120)
@@ -339,7 +352,7 @@ TABLE = {
 	"clink": (clink, 0.4), "cloche_ting": (cloche_ting, 0.45), "tray_fall": (tray_fall, 0.6), "party_murmur": (party_murmur, 0.4),
 	"slot_spin": (slot_spin, 0.45), "slot_win": (slot_win, 0.55), "roulette": (roulette, 0.5), "chips": (chips, 0.4), "card": (card, 0.4),
 	"music_club": (music_club, 0.6),
-	"train_roll": (train_roll, 0.55), "train_horn": (train_horn, 0.55), "train_whistle": (train_whistle, 0.55), "train_chuff": (train_chuff, 0.5), "train_brake": (train_brake, 0.45), "station_chime": (station_chime, 0.5), "level_bell": (level_bell, 0.45),
+	"air_wrench": (air_wrench, 0.45), "train_roll": (train_roll, 0.55), "train_horn": (train_horn, 0.55), "train_whistle": (train_whistle, 0.55), "train_chuff": (train_chuff, 0.5), "train_brake": (train_brake, 0.45), "station_chime": (station_chime, 0.5), "level_bell": (level_bell, 0.45),
 	"fuel_pump": (fuel_pump, 0.4), "fuel_ding": (fuel_ding, 0.5),
 	"engine_scooter": (engine_scooter, 0.55), "engine_moto": (engine_moto, 0.65), "engine_jet": (engine_jet, 0.55), "moto_kick": (moto_kick, 0.6),
 }

@@ -30,6 +30,8 @@ var level := PackedFloat32Array()
 var texture: ImageTexture
 ## Noms des commerces (Label3D) de chaque maison : cachés quand elle descend au soubassement.
 var labels := {}
+## Le joueur est assis dedans (tribune) : celle-là reste debout. −1 : aucune.
+var pinned := -1
 var _index := {}
 var _cells := {}
 var _want := PackedInt32Array()
@@ -260,6 +262,8 @@ func _judge(i: int, cam: Vector3) -> void:
 
 
 func _conclude() -> void:
+	if pinned >= 0:
+		_found[pinned] = 0
 	for i: int in _found:
 		if _found[i] != _want[i] or _found[i] > 0:
 			_moving[i] = true
