@@ -612,8 +612,8 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			# Il titube : la figurine penche d'un côté puis de l'autre.
 			n.stagger -= delta
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
-		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else ""))
-		n.model.animate(speed, delta, _floored(n, delta), wave, false, tilt)
+		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else String(n.get_meta("mood", ""))))
+		n.model.animate(speed, delta, _floored(n, delta), wave, n.has_meta("hands_up") and n.state == Npc.State.WORK, tilt)
 	return events
 
 
@@ -934,7 +934,8 @@ func hurt(n: Npc, damage: float, from: Vector2, knock := false, stun := 0.0, by_
 		if by_player:
 			crimes.append({"kind": "murder_police" if n.police else "murder", "pos": n.pos2, "npc": n})
 		return
-	if by_player:
+	if by_player and not n.has_meta("outlaw"):
+		# (Bousculer un voleur en pleine rue n'est pas un crime.)
 		crimes.append({"kind": "assault_police" if n.police else "assault", "pos": n.pos2, "npc": n})
 		if n.has_meta("gang"):
 			_gang_defends(n, from)

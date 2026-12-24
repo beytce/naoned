@@ -769,6 +769,39 @@ func set_driver(look: Dictionary) -> void:
 		_tuck(_driver)
 
 
+var _passenger: CharacterModel
+var _passenger_look := {}
+
+
+## Qui est assis à côté du conducteur ({} : personne) : la même place, de l'autre côté de la voiture.
+func set_passenger(look: Dictionary) -> void:
+	if look == _passenger_look:
+		return
+	_passenger_look = look
+	if _passenger:
+		_passenger.queue_free()
+		_passenger = null
+	if look.is_empty() or not has_passenger_seat():
+		return
+	_passenger = CharacterModel.new(look)
+	_passenger.shadow.visible = false
+	place_in_seat(_passenger, look)
+	_passenger.position.z = -_passenger.position.z
+	_passenger.driving = false
+	_passenger.sit = 1.0
+	body.add_child(_passenger)
+	_passenger.animate(0.0, 0.0)
+	_tuck(_passenger)
+
+
+func has_passenger_seat() -> bool:
+	return _boat.is_empty() and sits() and not ENGINES.has(_style) and _style != "bus"
+
+
+func passenger_figure() -> CharacterModel:
+	return _passenger
+
+
 ## L'habitacle autour d'une tête (assets/models/cabins.gd, écrit par tools/make_cabins.gd) : ce qui dépasserait du
 ## toit ou des vitres se tasse dessous.
 func _tuck(figure: CharacterModel) -> void:

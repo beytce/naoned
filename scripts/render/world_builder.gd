@@ -112,6 +112,8 @@ func build() -> Node3D:
 	cut.code = "#define CUTAWAY\n" + DECOR_SHADER.code
 	_cut_mat = ShaderMaterial.new()
 	_cut_mat.shader = cut
+	# (Le même grain de sol : sans lui, un carreau percé d'un trou perdait d'un coup ses nuances.)
+	_cut_mat.set_shader_parameter("ground_tex", preload("res://assets/textures/ground_noise.png"))
 	glow_materials.append(_cut_mat)
 	_pool_mat = ShaderMaterial.new()
 	_pool_mat.shader = POOL_SHADER

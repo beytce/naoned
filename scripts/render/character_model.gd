@@ -404,6 +404,7 @@ func set_load(model: String, on: bool) -> void:
 ## Petit objet tenu dans la main droite (torchon, billets, sachet…) : modèle « xxx_0 », ou rien.
 var _prop: MeshInstance3D
 var _prop_id := ""
+var _prop_size := 1.0
 ## L'objet se tient dans la main gauche (celle qu'on voit, quand il est tourné vers la gauche de l'image).
 var prop_left := false
 
@@ -414,6 +415,8 @@ func hold_prop(id: String, on := true, tint := Color("#efe4cc")) -> void:
 			_prop.visible = false
 		return
 	var arm := fore_l if prop_left else fore_r
+	# (Les objets des rencontres sont un peu grossis : à cette distance, on doit les reconnaître.)
+	_prop_size = 1.35 if id.begins_with("m_") and id != "m_crook_0" else 1.0
 	if _prop_id != id or _prop == null or _prop.get_parent() != arm:
 		if _prop:
 			_prop.queue_free()
@@ -1330,7 +1333,8 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		acts.lay()
 	if _prop and _prop.visible:
 		# Ce qu'il tient reste d'aplomb, quoi que fasse son bras.
-		_prop.basis = (arm_r.basis * fore_r.basis).orthonormalized().inverse() * body.basis.orthonormalized().inverse()
+		var hung := (arm_l.basis * fore_l.basis if _prop.get_parent() == fore_l else arm_r.basis * fore_r.basis).orthonormalized()
+		_prop.basis = (hung.inverse() * body.basis.orthonormalized().inverse()).scaled(Vector3.ONE * _prop_size)
 
 
 ## À la nage : le corps presque droit dans l'eau, la tête dehors, les bras qui ouvrent la brasse ;

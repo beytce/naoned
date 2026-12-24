@@ -37,6 +37,9 @@ const CRIMES := {
 	"steal_police": {"points": 40, "range": 18.0, "name": "Vol d'une voiture de police"},
 	"assault_police": {"points": 50, "range": 20.0, "name": "Agression d'un policier"},
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
+	# Étape 41 : garder le sac d'une dame, cacher un homme recherché.
+	"theft": {"points": 20, "range": 14.0, "name": "Vol"},
+	"fugitive": {"points": 25, "range": 20.0, "name": "Complicité"},
 	"robbery": {"points": 60, "range": 16.0, "name": "Braquage"},
 	# La bijouterie des Hauts-Pralines : 3 étoiles d'un coup.
 	"robbery_big": {"points": 110, "range": 18.0, "name": "Braquage d'une bijouterie"},

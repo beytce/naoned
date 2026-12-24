@@ -34,6 +34,9 @@ var _port_view: PortView
 var harbor_side: PortGame
 ## La campagne : ferme, truffes, bêtes (étape 23).
 var farm_side: FarmGame
+## Les imprévus de la rue (étape 41), et le viseur photo.
+var streets: StreetSide
+var viewfinder: Viewfinder
 ## L'argent (étape 37) : commerces, voitures à soi, amendes ; son menu.
 var money_side: MoneyGame
 var deals: DealMenu
@@ -227,6 +230,9 @@ func _ready() -> void:
 	_smuggling_view.held = _decor.held_material()
 	add_child(_smuggling_view)
 	farm_side = FarmGame.new(self)
+	streets = StreetSide.new(self)
+	viewfinder = Viewfinder.new(self)
+	add_child(viewfinder)
 	swim_side = SwimSide.new(self)
 	money_side = MoneyGame.new(self)
 	heists.mine = money_side.eco.has
@@ -552,6 +558,13 @@ func _debug_command(args: Array) -> void:
 			police.points = 0.0 if int(parts[1]) <= 0 else float(RULES.WANTED_STEPS[int(parts[1]) - 1])
 			police.last_known = player.pos2
 			police.unseen_time = 0.0
+		"meet":
+			# Commande d'essai : une rencontre tout près (meet snatch), ou plus aucune (meet off).
+			if parts[1] == "off":
+				streets.asleep = true
+				streets.stop()
+			else:
+				streets.start(parts[1], player.pos2)
 		"jobwait":
 			jobs.waits.clear()
 		"time":
@@ -902,7 +915,9 @@ func _input(event: InputEvent) -> void:
 	Controls.note_event(event)
 	if not get_tree().paused and not _still:
 		var step := Controls.typed_zoom(event)
-		if step != 0.0:
+		if step != 0.0 and viewfinder and viewfinder.is_open:
+			viewfinder.zoom_step(step)
+		elif step != 0.0:
 			_zoom_view(step)
 
 
@@ -919,6 +934,8 @@ var _zoom_kept := -1.0
 
 
 func _update_zoom(delta: float) -> void:
+	if viewfinder.is_open:
+		return
 	if Controls.just("zoom_reset") and _lock == null:
 		Settings.cam_zoom = 1.0
 		_zoom_kept = 0.8
@@ -1044,6 +1061,8 @@ func _physics(delta: float) -> void:
 				sound.play("car_door_close", -7.0, 0.06)
 	_tick += 1
 	farm_side.physics(delta)
+	streets.physics(delta)
+	viewfinder.step(delta)
 	_vehicle_damage()
 	_thrown_off()
 	if not harbor_side.busy():
@@ -1324,6 +1343,7 @@ func _attack() -> void:
 	var res := combat.strike(player.pos2, player.facing, id, npcs.npcs, vehicles, null, _lock)
 	player.facing = res.facing
 	farm_side.strike(player.pos2, player.facing, res.traces if w.kind == "gun" else [])
+	streets.strike(player.pos2, player.facing)
 	if w.kind != "melee":
 		for e in heists.strike(player, _interior, res.traces if w.kind == "gun" else []):
 			_heist_event(e)
@@ -1945,6 +1965,7 @@ func _wake_at(spot: Dictionary) -> void:
 		_exit_vehicle()
 	harbor_side.reset(_busted_with_goods)
 	farm_side.reset()
+	streets.reset()
 	_busted_with_goods = false
 	player.pos2 = Vector2(spot.x, spot.y)
 	player.facing = deg_to_rad(spot.facing)
@@ -2400,6 +2421,9 @@ func _job_event(e: Dictionary) -> void:
 
 
 ## Repères du boulot : « ! » au-dessus des contacts libres, flèche qui flotte sur le but.
+var _ask_mark: Label3D
+
+
 func _job_markers() -> void:
 	for c: String in Jobs.DATA.CONTACTS:
 		var who := npcs.contact(c)
@@ -2423,6 +2447,22 @@ func _job_markers() -> void:
 		mark.text = "★" if offer else "!"
 		mark.visible = offer or jobs.available(c)
 		mark.position = who.position + Vector3(0, 3.0 + sin(_time * 4.0) * 0.12, 0)
+	# Une rencontre qui attend : un « ? » discret au-dessus de celui qui appelle.
+	if _ask_mark == null:
+		_ask_mark = Label3D.new()
+		_ask_mark.text = "?"
+		_ask_mark.font_size = 130
+		_ask_mark.pixel_size = 0.01
+		_ask_mark.outline_size = 22
+		_ask_mark.modulate = Color("#a9dcc3")
+		_ask_mark.outline_modulate = Color("#3a4a5a")
+		_ask_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_ask_mark.no_depth_test = true
+		add_child(_ask_mark)
+	var ask := streets.mark()
+	_ask_mark.visible = ask != Vector2.INF
+	if _ask_mark.visible:
+		_ask_mark.position = Vector3(ask.x, _ground_at(ask) + 3.0 + sin(_time * 4.0) * 0.12, ask.y)
 	if _job_arrow == null:
 		_job_arrow = MeshInstance3D.new()
 		var cone := CylinderMesh.new()
@@ -2479,6 +2519,9 @@ func _objective() -> Vector2:
 	if m != Vector2.INF:
 		return m
 	var t := jobs.target()
+	if t != Vector2.INF:
+		return t
+	t = streets.target()
 	return t if t != Vector2.INF else waypoint
 
 
@@ -2604,6 +2647,7 @@ func _update_minimap() -> void:
 		"heli": police.heli.pos if not police.heli.is_empty() else Vector2.INF,
 		"spikes": police.spikes.map(func(sp): return [sp.a, sp.b]),
 		"contacts": contacts,
+		"ask": streets.mark(),
 		"target": _objective() if _objective() != waypoint else Vector2.INF,
 		"places": _places,
 		"boats": harbor_side.boats.filter(func(b): return b != car and b.driver.is_empty() and b.sinking < 0.0).map(func(b): return b.pos2),
@@ -3263,6 +3307,9 @@ func _context() -> Array:
 	ours = farm_side.context()
 	if not ours.is_empty():
 		return ours
+	ours = streets.context()
+	if not ours.is_empty():
+		return ours
 	if player.vehicle:
 		var fork := _fork_context()
 		if not fork.is_empty():
@@ -3329,6 +3376,8 @@ func _do_action() -> void:
 	if harbor_side.action():
 		return
 	if farm_side.action():
+		return
+	if streets.action():
 		return
 	if player.vehicle:
 		if not _fork_context().is_empty():
@@ -3785,6 +3834,7 @@ func _process(delta: float) -> void:
 			n.model.set_weapon(police_gun if n.state == Npc.State.CHASE and not n.has_meta("cuffing") else "")
 	hands.crowd(delta)
 	days.place_others()
+	streets.draw(delta)
 	for v in vehicles:
 		# Hors de l'écran, une voiture n'est remise à jour que quatre fois par seconde.
 		var there := v.seen
@@ -3795,6 +3845,7 @@ func _process(delta: float) -> void:
 		var dt := v.unseen_t
 		v.unseen_t = 0.0
 		v.model.set_driver(v.driver if not v.driver.is_empty() else (player.look if v == player.driven else {}))
+		v.model.set_passenger(v.passenger)
 		v.model.sync(v, dt)
 		if v.model.boot_shut:
 			v.model.boot_shut = false
@@ -4009,6 +4060,8 @@ func _process(delta: float) -> void:
 		hud.set_status(hs[0], hs[1])
 	elif not farm_side.status().is_empty():
 		hud.set_status(farm_side.status()[0], farm_side.status()[1])
+	elif streets.status() != "":
+		hud.set_status(streets.status())
 	elif player.riding or (car == null and _bus_status() != ""):
 		hud.set_status(_bus_status())
 	elif car and car.wrecked:
@@ -4309,7 +4362,7 @@ func snapshot() -> Dictionary:
 	var list := []
 	for v in vehicles:
 		# La circulation ne se sauvegarde pas : elle repart toute seule au chargement.
-		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission", "farm", "own"]:
+		if v.kind in ["traffic", "police", "rental", "parked", "port", "boat", "mission", "farm", "own", "scene"]:
 			continue
 		var entry := {"id": v.id, "kind": v.kind, "name": v.label, "color": v.color.to_html(false),
 			"x": v.pos2.x, "y": v.pos2.y, "heading": v.heading, "health": v.health}

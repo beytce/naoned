@@ -66,6 +66,9 @@ var showcase := false:
 		if not v:
 			yaw = 0.0
 var showcase_at := Vector3.ZERO
+## Viseur photo (étape 41) : le cadre se pose là, à cette distance ; INF : pas de photo en cours.
+var photo_at := Vector2.INF
+var photo_dist := 26.0
 var showcase_dist := 60.0
 var showcase_pitch := deg_to_rad(40.0)
 var showcase_spin := 0.06
@@ -184,6 +187,14 @@ func follow(target: Vector2, vel: Vector2, mode: String, shake: float, delta: fl
 		# Un véhicule tout juste créé n'a pas encore de position à l'écran.
 		return
 	_height = lerpf(_height, height, 1.0 - exp(-5.0 * delta))
+	if photo_at != Vector2.INF:
+		focus = focus.lerp(photo_at, 1.0 - exp(-11.0 * delta))
+		_dist = lerpf(_dist, photo_dist, 1.0 - exp(-10.0 * delta))
+		_pitch = lerpf(_pitch, deg_to_rad(40.0), 1.0 - exp(-4.0 * delta))
+		position = Vector3(focus.x, sin(_pitch) * _dist + _height, focus.y + cos(_pitch) * _dist)
+		look_at(Vector3(focus.x, 0.9 + _height, focus.y), Vector3.UP)
+		_look_over()
+		return
 	var size := get_viewport().get_visible_rect().size
 	var portrait := size.x < size.y
 	var look := Vector2.ZERO

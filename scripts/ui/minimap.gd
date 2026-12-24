@@ -283,6 +283,11 @@ func _draw() -> void:
 		_badge(_pt(p), "⚓", Color("#cfe6ef"), 6.5)
 	for p: Vector2 in state.get("contacts", []):
 		_badge(_pt(p), "!", Color("#ffcf5a"), 7.5 + sin(_t * 5.0) * 1.0)
+	# Une rencontre qui attend (étape 41).
+	if state.get("ask", Vector2.INF) != Vector2.INF:
+		_badge(_pt(state.ask), "?", Color("#a9dcc3"), 7.5 + sin(_t * 5.0) * 1.0)
+	for m: Dictionary in state.get("strangers", []):
+		_badge(_pt(m.pos), "✦", Color(String(m.get("color", "#f0b9a0"))), 7.5)
 	var blink := int(_t * 4.0) % 2 == 0
 	for p: Vector2 in state.get("units", []):
 		var c := _pt(p)

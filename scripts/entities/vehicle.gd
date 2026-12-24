@@ -30,6 +30,8 @@ var kind := "zone"
 var health := MAX_HEALTH
 ## Apparence du conducteur (habitant) ; vide = personne au volant, ou le joueur.
 var driver := {}
+## Quelqu'un à côté du conducteur (étape 41 : auto-stoppeur, marié en retard…), {} : personne.
+var passenger := {}
 ## Commandes calculées par la circulation pour ce tour.
 var ai_controls := {}
 var bubble_text := ""

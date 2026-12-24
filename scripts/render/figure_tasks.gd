@@ -7,6 +7,9 @@ extends RefCounted
 
 const DATA := preload("res://data/gestures.gd")
 
+## Poses qui sortent un objet, et le rangent avec elles.
+const WITH_PROP := {"hitch": "m_sign_0", "map": "m_map_0", "shoot": "m_camera_0", "binoculars": "m_binoculars_0"}
+
 var m: CharacterModel
 
 ## Geste en cours, temps passé, main libre (vrai : la droite), point visé (monde) et ce qui se passe au contact.
@@ -396,6 +399,8 @@ func _daily(id: String, u: float, k: float) -> void:
 			_squat(k * (1.0 - smoothstep(0.1, 1.0, u)))
 			for side: float in [1.0, -1.0]:
 				a.reach(side > 0.0, Vector3(0.36, lerpf(0.2, 0.62, u), side * 0.2), k, Vector3(-0.5, 0.1, side))
+		_:
+			FigureMoments.shot(self, id, u, k)
 
 
 ## Le téléphone disparaît dans la poche à la fin du geste.
@@ -438,6 +443,8 @@ func _works(delta: float) -> void:
 		_bar.visible = k > 0.4 and bar and _work_was in ["pry", "heave"]
 	if work != "haircut" and _work_was == "haircut" and m._prop_id.begins_with("scissors"):
 		m.hold_prop(m._prop_id, false)
+	if work != _work_was and WITH_PROP.has(_work_was) and k < 0.4:
+		m.hold_prop(WITH_PROP[_work_was], false)
 	if k <= 0.0:
 		return
 	var a := m.gestures()
@@ -536,6 +543,8 @@ func _works(delta: float) -> void:
 			# Une main sur le boîtier.
 			a.reach(_right, spot + Vector3(0, 0, sin(time * 12.0) * 0.012), k, Vector3(-0.3, -0.4, 1.0 if _right else -1.0))
 			m.head.rotation.z -= 0.08 * k
+		_:
+			FigureMoments.work(self, _work_was, k, time)
 
 
 ## Le pied-de-biche, tenu dans le repère du corps : son milieu et son bec.

@@ -1,0 +1,168 @@
+class_name Passenger
+extends RefCounted
+## Quelqu'un monte à côté du conducteur, ou en descend (étape 41) : il marche jusqu'à la portière, l'ouvre, s'assoit, la
+## referme. Le corps va du trottoir au siège sans jamais disparaître. Sert aux rencontres (auto-stoppeur, marié en
+## retard, touriste…) ; une fois assis, on ne garde que son apparence (Vehicle.passenger).
+
+const GESTURES := preload("res://data/gestures.gd")
+const SIT := 0.5
+const OPEN := 0.3
+
+var g: Node
+var npc: Npc
+var car: Vehicle
+## walk → open → sit → in ; ou open_out → out → on_foot. "lost" : la voiture n'est plus là.
+var phase := "walk"
+var t := 0.0
+var _around: Array[Vector2] = []
+var _stuck := 0.0
+
+
+func _init(game: Node) -> void:
+	g = game
+
+
+static func fits(v: Vehicle) -> bool:
+	return is_instance_valid(v) and not v.wrecked and not v.burnt and v.model != null and v.model.has_passenger_seat() and v.passenger.is_empty()
+
+
+static func spot(v: Vehicle) -> Vector2:
+	return Gestures.stand(v, 1 if v.model.has_door(1) else 0)
+
+
+## n est debout quelque part, v est à l'arrêt (ou presque) : il y va.
+func get_in(n: Npc, v: Vehicle) -> void:
+	npc = n
+	car = v
+	phase = "walk"
+	t = 0.0
+	_around = _way(n.pos2)
+
+
+## Il sort et redevient quelqu'un de la rue ; renvoie son personnage (posé près de la portière).
+func get_out(name: String) -> Npc:
+	var look := car.passenger
+	car.passenger = {}
+	var at: Vector2 = g.world.free_spot(spot(car))
+	npc = g.npcs.add_worker(at, look, name)
+	npc.facing = (at - car.pos2).angle()
+	npc.collision_layer = 0
+	npc.collision_mask = 0
+	npc.model.global_position = Vector3(at.x, g._ground_at(at), at.y)
+	phase = "open_out"
+	t = 0.0
+	if car.model.has_door(1):
+		car.open_door(1)
+		car.doors[1].time = 3.0
+		g.city_audio.play_at("car_door_open", car.pos2, -10.0, g.player.pos2, 26.0)
+	return npc
+
+
+## Contourner la voiture si l'on est du mauvais côté.
+func _way(from: Vector2) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	var a := car.to_local2(from)
+	var half: float = float(car.spec.width) / 2.0 + 0.5
+	if a.y < half - 0.3:
+		var nose := (1.0 if a.x > 0.0 else -1.0) * (float(car.spec.length) / 2.0 + 0.6)
+		if a.y < -half + 0.3 and absf(a.x) < absf(nose):
+			out.append(car.pos2 + Vector2(nose, -half).rotated(car.heading))
+		out.append(car.pos2 + Vector2(nose, half).rotated(car.heading))
+	out.append(spot(car))
+	return out
+
+
+func step(delta: float) -> void:
+	t += delta
+	if not is_instance_valid(car) or car.burnt or (npc != null and not is_instance_valid(npc)):
+		phase = "lost"
+		return
+	match phase:
+		"walk":
+			var goal: Vector2 = _around[0] if _around.size() > 1 else spot(car)
+			var to := goal - npc.pos2
+			if absf(car.speed) > 2.5:
+				# Il repart sans lui : il attend.
+				npc.vel2 = npc.vel2.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
+				_around = _way(npc.pos2)
+			else:
+				npc.vel2 = npc.vel2.lerp(to.normalized() * 3.4, 1.0 - exp(-8.0 * delta))
+			if npc.vel2.length() > 0.2:
+				npc.facing = rotate_toward(npc.facing, npc.vel2.angle(), 9.0 * delta)
+			var was := npc.pos2
+			npc.step_move(delta)
+			_stuck = _stuck + delta if npc.pos2.distance_to(was) < 0.4 * delta else 0.0
+			if to.length() < 0.35 or _stuck > 1.2 and to.length() < 2.0:
+				if _around.size() > 1:
+					_around.pop_front()
+				elif absf(car.speed) < 1.0:
+					_go("open")
+					npc.vel2 = Vector2.ZERO
+					npc.collision_layer = 0
+					if car.model.has_door(1):
+						car.open_door(1)
+						car.doors[1].time = 3.0
+						g.city_audio.play_at("car_door_open", car.pos2, -10.0, g.player.pos2, 26.0)
+		"open":
+			npc.facing = rotate_toward(npc.facing, (car.pos2 + car.forward * 0.4 - npc.pos2).angle(), 9.0 * delta)
+			if t >= OPEN:
+				_go("sit")
+		"sit":
+			if t >= SIT:
+				car.passenger = npc.look
+				g.npcs.remove(npc)
+				npc = null
+				_shut()
+				_go("in")
+		"open_out":
+			if t >= OPEN:
+				_go("out")
+		"out":
+			if t >= SIT:
+				_shut()
+				npc.collision_layer = Npc.LAYER
+				npc.collision_mask = 1 | Vehicle.LAYER
+				_go("on_foot")
+
+
+func _shut() -> void:
+	car.model.settle(1.0, 0.25)
+	if car.model.has_door(1):
+		car.close_door(1)
+		car.doors[1].slam = true
+
+
+func _go(next: String) -> void:
+	phase = next
+	t = 0.0
+
+
+func done() -> bool:
+	return phase in ["in", "on_foot", "lost"]
+
+
+## Après la mise en place des figurines : le trajet du corps entre le sol et le siège.
+func draw() -> void:
+	if npc == null or not is_instance_valid(npc) or not is_instance_valid(car) or not phase in ["sit", "open_out", "out"]:
+		return
+	var k := 0.0
+	match phase:
+		"sit": k = clampf(t / SIT, 0.0, 1.0)
+		"open_out": k = 1.0
+		"out": k = 1.0 - clampf(t / SIT, 0.0, 1.0)
+	npc.model.sit = smoothstep(0.35, 0.9, k)
+	var ground := npc.model.global_transform
+	var seat := car.model.seat_transform(npc.look)
+	# Le siège du passager : le même, de l'autre côté de la voiture.
+	var local: Transform3D = car.model.global_transform.affine_inverse() * seat
+	local.origin.z = -local.origin.z
+	seat = car.model.global_transform * local
+	var e := smoothstep(0.0, 1.0, k)
+	var via := ground.origin.lerp(seat.origin, 0.5)
+	if car.model.has_door(1):
+		var span: Vector3 = car.model.door_span(1)
+		var q := car.pos2 + car.forward * lerpf(span.x, span.y, 0.62) - car.left_side() * (span.z + 0.12)
+		via = Vector3(q.x, lerpf(ground.origin.y, seat.origin.y, 0.35), q.y)
+	var out := Gestures._blend(ground, seat, e, Vector3.ZERO)
+	out.origin = ground.origin * (1.0 - e) * (1.0 - e) + via * 2.0 * e * (1.0 - e) + seat.origin * e * e
+	npc.model.global_transform = out

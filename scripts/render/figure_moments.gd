@@ -1,0 +1,254 @@
+class_name FigureMoments
+extends RefCounted
+## Les gestes des rencontres de rue (étape 41) : faire du stop, appeler au secours, se pencher sur un moteur, pousser une
+## voiture, lire un plan, prendre une photo, applaudir, arracher un sac, remercier… Même règle que FigureTasks, qui
+## appelle ces poses quand il ne connaît pas le geste demandé : posées après la marche, sans rien changer au jeu.
+## Repère du corps : x devant, y en haut, z à droite, en unités de figurine. k : part du geste (0 … 1).
+
+## Gestes d'une traite (durées : TASK dans data/gestures.gd). u : avancement de l'action.
+static func shot(f: FigureTasks, id: String, u: float, k: float) -> void:
+	var m := f.m
+	var a := m.gestures()
+	match id:
+		"snatch":
+			# Il plonge vers le sac, l'empoigne à deux mains et l'arrache d'un tour d'épaules.
+			var pull := smoothstep(0.35, 1.0, u)
+			m.body.rotation.z -= lerpf(0.42, -0.16, pull) * k
+			m.body.rotation.y += lerpf(0.0, 0.7, pull) * k
+			FigureTasks._turn(m.leg_l, 0.75, k * (1.0 - pull))
+			FigureTasks._turn(m.shin_l, -0.7, k * (1.0 - pull))
+			FigureTasks._turn(m.leg_r, -0.45, k * (1.0 - pull))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.46, 0.5, side * 0.07).lerp(Vector3(0.14, 0.6, side * 0.1 + 0.1), pull), k, Vector3(-0.5, -0.2, side))
+		"tugged":
+			# On lui arrache le sac : les bras partent avec, elle bascule en avant, puis porte les mains à sa tête.
+			var gone := smoothstep(0.3, 0.55, u)
+			m.body.rotation.z -= 0.44 * k * (1.0 - gone)
+			m.body.rotation.z += 0.12 * k * gone
+			FigureTasks._turn(m.leg_l, 0.6, k * (1.0 - gone))
+			FigureTasks._turn(m.shin_l, -0.5, k * (1.0 - gone))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.48, 0.52, side * 0.08).lerp(Vector3(0.12, 1.08, side * 0.3), gone), k, Vector3(-0.3, -0.4, side))
+			m.head.rotation.z += 0.2 * k * gone
+		"stoop":
+			# Il se baisse, attrape ce qui est par terre et se redresse avec.
+			var down := sin(clampf(u / 0.9, 0.0, 1.0) * PI)
+			f._squat(0.5 * down * k)
+			m.body.rotation.z -= 0.62 * down * k
+			m.head.rotation.z += 0.2 * down * k
+			var s := 1.0 if f._right else -1.0
+			a.reach(f._right, Vector3(0.2, 0.5, 0.24 * s).lerp(Vector3(0.36, 0.12, 0.08 * s), down), k, Vector3(-0.4, -0.2, s))
+		"give":
+			# Il tend ce qu'il a en main, le buste un peu en avant.
+			a.reach(true, Vector3(0.14, 0.5, 0.2).lerp(Vector3(0.42, 0.62, 0.05), smoothstep(0.0, 0.7, u)), k, Vector3(-0.3, -0.4, 1.0))
+			m.body.rotation.z -= 0.12 * k * u
+			m.head.rotation.z -= 0.08 * k
+		"thank":
+			# La main sur le cœur, il s'incline, puis relève la tête en souriant.
+			var bow := sin(clampf(u / 0.8, 0.0, 1.0) * PI)
+			a.reach(true, Vector3(a.ahead(0.66, 0.0) + 0.02, 0.66, -0.05), k, Vector3(-0.2, -0.7, 1.0))
+			m.body.rotation.z -= 0.36 * bow * k
+			m.head.rotation.z -= 0.14 * bow * k
+			if u > 0.6 and m.life:
+				m.vital().feel("happy")
+		"hug":
+			# Elle le serre dans ses bras, sur la pointe des pieds.
+			var near := smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(0.8, 1.0, u))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.34, 0.72, side * lerpf(0.42, 0.13, near)), k, Vector3(-0.1, -0.5, side))
+			m.body.rotation.z -= 0.12 * near * k
+			m.body.position.y += 0.03 * near * k
+			m.head.rotation.x += 0.2 * near * k
+		"shove":
+			# Les deux paumes en avant, tout le poids derrière.
+			var push := smoothstep(0.0, 0.5, u)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.12, 0.66, side * 0.2).lerp(Vector3(0.48, 0.7, side * 0.12), push), k, Vector3(-0.6, -0.1, side))
+			m.body.rotation.z -= lerpf(-0.1, 0.3, push) * k
+			FigureTasks._turn(m.leg_l, 0.6, k * push)
+			FigureTasks._turn(m.shin_l, -0.4, k * push)
+		"tear":
+			# Il attrape le papier par le haut et l'arrache d'un coup vers le bas.
+			var rip := smoothstep(0.35, 0.75, u)
+			var top := f._reachable(f.at, 0.98, 0.7)
+			var s := 1.0 if f._right else -1.0
+			a.reach(f._right, top.lerp(Vector3(0.1, 0.42, 0.3 * s), rip), k, Vector3(-0.4, -0.4, s))
+			m.body.rotation.z -= (0.06 + 0.12 * rip) * k
+			m.body.rotation.y -= 0.24 * rip * k * s
+			m.head.rotation.z += 0.12 * k * (1.0 - rip)
+		"despair":
+			# Les deux mains sur la tête.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.1, 1.12, side * 0.27), k, Vector3(-0.2, -0.3, side))
+			m.body.rotation.z += 0.08 * k
+			m.head.rotation.y += sin(f.t * 5.0) * 0.16 * k
+		"salute":
+			# Deux doigts à la tempe.
+			var off := smoothstep(0.6, 1.0, u)
+			a.reach(true, Vector3(0.2, 1.02, 0.26).lerp(Vector3(0.4, 1.06, 0.34), off), k, Vector3(0.0, -0.5, 1.0))
+			m.head.rotation.z += 0.06 * k
+		"point":
+			# Il montre du doigt un endroit (at).
+			var q := f._in_body(f.at) if f.at != Vector3.INF else Vector3(1.0, 0.8, 0.2)
+			var way := Vector3(maxf(q.x, -0.2), 0.0, q.z).normalized()
+			var right := way.z >= 0.0
+			a.reach(right, Vector3(way.x * 0.46, 0.86, way.z * 0.46 + (0.14 if right else -0.14)), k, Vector3(-0.2, -0.6, 1.0 if right else -1.0))
+			m.head.rotation.y -= atan2(way.z, way.x) * 0.6 * k
+			m.body.rotation.y -= atan2(way.z, way.x) * 0.2 * k
+		"kick":
+			# Un bon coup de pied dans le pneu.
+			var hit := sin(clampf(u, 0.0, 1.0) * PI)
+			FigureTasks._turn(m.leg_r, lerpf(-0.5, 1.05, u), k)
+			FigureTasks._turn(m.shin_r, lerpf(-1.1, -0.1, u), k)
+			m.body.rotation.z += 0.16 * hit * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.05, 0.62, side * 0.4), k, Vector3(-0.4, -0.2, side))
+		"plead":
+			# Les mains jointes, il supplie en se balançant.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.3, 0.76 + sin(f.t * 12.0) * 0.02, side * 0.035), k, Vector3(-0.2, -0.8, side))
+			m.body.rotation.z -= 0.14 * k
+			m.head.rotation.z += 0.12 * k
+
+
+## Poses qui durent (work). time : secondes de la figurine.
+static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
+	var m := f.m
+	var a := m.gestures()
+	match id:
+		"hitch":
+			# Le pouce vers la route, la pancarte contre lui ; il suit les voitures des yeux.
+			var wag := sin(time * 3.2) * 0.03 * smoothstep(0.2, 0.8, sin(time * 0.9))
+			a.reach(false, Vector3(0.26, 0.86 + wag, -0.46), k, Vector3(-0.3, -0.6, -1.0))
+			m.hold_prop("m_sign_0", k > 0.3)
+			a.reach(true, Vector3(0.28, 0.5, 0.1), k, Vector3(-0.3, -0.7, 1.0))
+			m.head.rotation.y += sin(time * 0.7) * 0.5 * k
+		"wave":
+			# Au secours ! Les deux bras se croisent au-dessus de la tête.
+			var open := 0.5 + 0.5 * sin(time * 6.5)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.06, lerpf(1.42, 1.2, open), side * lerpf(0.06, 0.46, open)), k, Vector3(-0.1, 0.0, side))
+			m.body.position.y += 0.02 * absf(sin(time * 6.5)) * k
+			m.head.rotation.z += 0.1 * k
+		"hail":
+			# Un seul bras levé, il se dresse pour qu'on le voie.
+			a.reach(true, Vector3(0.12, 1.36, 0.3 + sin(time * 8.0) * 0.12), k, Vector3(-0.1, 0.0, 1.0))
+			m.body.position.y += 0.015 * absf(sin(time * 4.0)) * k
+		"mend":
+			# Plié en deux sur le moteur, les mains qui cherchent, un coup d'œil dépité de temps en temps.
+			var look := smoothstep(0.75, 0.95, sin(time * 0.8))
+			m.body.rotation.z -= lerpf(0.72, 0.2, look) * k
+			m.head.rotation.z += lerpf(0.1, 0.0, look) * k
+			for side: float in [1.0, -1.0]:
+				var fiddle := Vector3(0.44, 0.44, side * 0.16) + Vector3(sin(time * 5.0 + side * 2.0) * 0.03, sin(time * 7.0 + side) * 0.025, cos(time * 4.0 + side) * 0.04)
+				a.reach(side > 0.0, fiddle.lerp(Vector3(0.1, 0.56, side * 0.32), look), k, Vector3(-0.5, 0.1, side))
+			FigureTasks._turn(m.leg_r, -0.28, k * (1.0 - look))
+		"push":
+			# Les mains à plat, le buste couché, une jambe après l'autre qui pousse le sol.
+			m.body.rotation.z -= 0.5 * k
+			m.head.rotation.z += 0.24 * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.44, 0.56, side * 0.17), k, Vector3(-0.5, -0.3, side))
+			if f._pace < 0.1:
+				FigureTasks._turn(m.leg_l, 0.55, k)
+				FigureTasks._turn(m.shin_l, -0.7, k)
+				FigureTasks._turn(m.leg_r, -0.42, k)
+				FigureTasks._turn(m.shin_r, -0.2, k)
+				m.body.position.x += 0.012 * sin(time * 16.0) * k
+		"map":
+			# Le plan à deux mains ; il le lit, relève la tête, cherche la rue, le retourne.
+			var up := smoothstep(0.1, 0.35, sin(time * 0.75))
+			m.hold_prop("m_map_0", k > 0.3)
+			a.reach(true, Vector3(0.34, 0.6 + 0.02 * sin(time * 2.0), 0.1), k, Vector3(-0.3, -0.6, 1.0))
+			a.reach(false, Vector3(0.34, 0.6 + 0.02 * sin(time * 2.0), -0.13), k, Vector3(-0.3, -0.6, -1.0))
+			m.head.rotation.z -= 0.36 * (1.0 - up) * k
+			m.head.rotation.y += sin(time * 0.9) * 0.75 * up * k
+		"shoot":
+			# L'appareil à l'œil, un genou plié ; il se décale d'un rien pour cadrer.
+			m.hold_prop("m_camera_0", k > 0.3)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.38, 0.94, side * 0.07 + 0.02), k, Vector3(-0.1, -0.8, side))
+			m.body.rotation.x += sin(time * 0.9) * 0.05 * k
+			f._squat(0.22 * k)
+			m.body.rotation.z += 0.08 * k
+		"clap":
+			var beat := absf(sin(time * 9.0))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.32, 0.8, side * lerpf(0.02, 0.2, beat)), k, Vector3(-0.2, -0.7, side))
+			m.body.position.y += 0.015 * absf(sin(time * 4.5)) * k
+			if m.life:
+				m.vital().feel("happy")
+		"cheer":
+			var up := absf(sin(time * 5.0))
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.08, 1.22 + 0.16 * up, side * 0.36), k, Vector3(-0.1, 0.0, side))
+			m.body.position.y += 0.06 * up * k
+			if m.life:
+				m.vital().feel("happy")
+		"cradle":
+			# Un chat (ou un agneau) dans les bras, tenu contre lui.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.24, 0.5 + 0.03 * side, side * 0.1), k, Vector3(-0.3, -0.7, side))
+			m.head.rotation.z -= 0.14 * k
+		"cuffed":
+			# Les poignets attachés dans le dos.
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(-0.2, 0.42, side * 0.06), k, Vector3(-0.6, 0.0, side))
+			m.body.rotation.z -= 0.1 * k
+		"argue":
+			# Le doigt accusateur, puis les bras au ciel ; jamais tout à fait en rythme.
+			var turn := sin(time * 1.9)
+			m.body.rotation.z -= (0.1 + 0.08 * absf(turn)) * k
+			if turn > 0.0:
+				a.reach(true, Vector3(0.44, 0.78 + 0.05 * sin(time * 14.0), 0.08), k, Vector3(-0.3, -0.6, 1.0))
+				a.reach(false, Vector3(0.06, 0.46, -0.32), k, Vector3(-0.6, 0.0, -1.0))
+			else:
+				for side: float in [1.0, -1.0]:
+					a.reach(side > 0.0, Vector3(0.2, 0.86 + 0.06 * sin(time * 9.0), side * 0.4), k, Vector3(-0.3, -0.6, side))
+			m.head.rotation.z += 0.06 * sin(time * 9.0) * k
+			if m.life:
+				m.vital().feel("angry")
+		"cower":
+			# Recroquevillé, les mains devant le visage.
+			f._squat(0.3 * k)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.3, 0.88 + sin(time * 22.0) * 0.01, side * 0.14), k, Vector3(-0.2, -0.7, side))
+			m.body.rotation.z += 0.08 * k
+			m.body.rotation.y += 0.02 * sin(time * 26.0) * k
+		"crank":
+			# Une manivelle à deux mains : tout le buste suit le tour.
+			var ang := f.turn * TAU
+			var hub := Vector3(0.4, 0.58, 0.0)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, hub + Vector3(cos(ang) * 0.04, sin(ang) * 0.12, side * 0.06 + cos(ang) * 0.1), k, Vector3(-0.5, -0.2, side))
+			m.body.rotation.z -= (0.16 + 0.1 * sin(ang)) * k
+			m.head.rotation.z -= 0.06 * k
+		"binoculars":
+			m.hold_prop("m_binoculars_0", k > 0.3)
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.34, 0.97, side * 0.08), k, Vector3(-0.1, -0.8, side))
+			m.head.rotation.y += sin(time * 0.6) * 0.3 * k
+			m.body.rotation.y += sin(time * 0.6) * 0.15 * k
+		"loaded":
+			# Un cabas à chaque main : il se dandine, les épaules basses.
+			m.body.rotation.x += sin(m.phase) * 0.07 * f._pace * k
+			m.body.rotation.z -= 0.08 * k
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.04, 0.4, side * 0.3), k * 0.8, Vector3(-0.6, -0.2, side))
+		"aim_at":
+			# Il tient quelqu'un en respect : une lame, ou le doigt dans la poche.
+			a.reach(true, Vector3(0.44, 0.7 + 0.015 * sin(time * 7.0), 0.1), k, Vector3(-0.4, -0.3, 1.0))
+			m.body.rotation.z -= 0.14 * k
+			m.body.rotation.y += 0.2 * k
+			m.head.rotation.y -= 0.2 * k
+			if m.life:
+				m.vital().feel("angry")
+		"dance":
+			var b := time * 7.4
+			for side: float in [1.0, -1.0]:
+				a.reach(side > 0.0, Vector3(0.18, 0.72 + 0.22 * sin(b + side), side * (0.3 + 0.06 * cos(b))), k, Vector3(-0.3, -0.4, side))
+			m.body.rotation.x += 0.14 * sin(b * 0.5) * k
+			m.body.rotation.y += 0.24 * sin(b * 0.5) * k
+			m.body.position.y += 0.05 * absf(sin(b * 0.5)) * k
+			if m.life:
+				m.vital().feel("happy")
