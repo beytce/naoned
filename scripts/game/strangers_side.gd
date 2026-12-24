@@ -101,6 +101,10 @@ func _attend() -> void:
 		elif not busy and (d > DATA.FAR or not g.clock.is_open(w.hours) and not ViewFrame.shows(n.pos2)):
 			g.npcs.remove(n)
 			people.erase(id)
+		elif not busy and n.pos2.distance_to(at) > 12.0 and not ViewFrame.shows(n.pos2) and (landed or not ViewFrame.shows(at)):
+			# Bousculé ou emmené loin de chez lui : il est rentré entre-temps.
+			n.pos2 = g.world.free_spot(at)
+			n.glide.snap(n.pos2, n.facing)
 
 
 func lend(id: String, on: bool) -> void:

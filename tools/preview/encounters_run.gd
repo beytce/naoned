@@ -135,7 +135,7 @@ func ok(what: bool, text: String) -> void:
 
 func quiet_people() -> void:
 	for n: Npc in g.npcs.npcs:
-		if not n.has_meta("scene") and n.state != Npc.State.FIXED and n.pos2.distance_to(p.pos2) < 60.0:
+		if not n.has_meta("scene") and not n.has_meta("stranger") and n.state != Npc.State.FIXED and n.pos2.distance_to(p.pos2) < 60.0:
 			n.pos2 += Vector2(0, 300)
 
 

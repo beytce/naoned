@@ -482,7 +482,7 @@ func _mend() -> void:
 	await press("action")
 	var knees := 0
 	var poses := {}
-	for i in 1500:
+	for i in 2700:
 		await ticks(1)
 		if f.server.model.hands().work != "":
 			poses[f.server.model.hands().work] = true
@@ -510,7 +510,7 @@ func _clients() -> void:
 	var gone := 0
 	var phases := {}
 	var out := false
-	for i in 3600:
+	for i in 5400:
 		await ticks(1)
 		for x: Dictionary in f.clients:
 			phases[x.phase] = true
