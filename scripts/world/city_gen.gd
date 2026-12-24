@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 24
+const VERSION := 25
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
@@ -1218,6 +1218,10 @@ func _parking() -> void:
 	for p: Dictionary in zone.props:
 		if not p.get("generated", false):
 			keep.append(Vector3(p.x, p.y, 3.0))
+	# Personne ne se gare devant une porte où l'on entre.
+	for it: Dictionary in zone.get("interiors", []):
+		if it.get("door", {}).get("side", "") == "s":
+			keep.append(Vector3(float(it.x) + float(it.w) * float(it.door.at), float(it.y) + float(it.h) + 0.8, 4.8))
 	var out := []
 	for index in net.streets.size():
 		var st: Dictionary = net.streets[index]

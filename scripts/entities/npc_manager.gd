@@ -887,14 +887,29 @@ func _move_to(n: Npc, node: Dictionary) -> void:
 
 
 ## Au chargement : les habitants se rassemblent autour du joueur.
+## Répartis le long des chemins ; là où il n'y en a guère (un sentier de calanque), il en vient peu, jamais un paquet.
 func gather(player_pos: Vector2) -> void:
+	var there := PackedVector2Array()
+	for n: Npc in npcs:
+		if n.pos2.distance_to(player_pos) < NEAR_MAX * 1.5:
+			there.append(n.pos2)
 	for n: Npc in _regulars():
 		if n.pos2.distance_to(player_pos) <= NEAR_MAX:
 			continue
-		var node := _node_near(player_pos, 6.0, NEAR_MAX)
-		if not node.is_empty():
+		for k in 5:
+			var node := _node_near(player_pos, 6.0, NEAR_MAX)
+			if node.is_empty():
+				return
+			var next: String = node.links[randi() % node.links.size()]
+			var q: Vector2 = (node.pos as Vector2).lerp(world.nodes[next].pos, randf()) + Vector2(randf() - 0.5, randf() - 0.5)
+			if world.blocked(q, 0.3) or Array(there).any(func(o: Vector2) -> bool: return o.distance_squared_to(q) < 7.0):
+				continue
 			_move_to(n, node)
+			n.pos2 = q
+			n.target = next
 			_seat_somewhere(n, player_pos, 4.0, NEAR_MAX)
+			there.append(n.pos2)
+			break
 
 
 func cull(player_pos: Vector2) -> void:
