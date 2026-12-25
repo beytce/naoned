@@ -137,9 +137,10 @@ func _spill(v: Vehicle, force: float) -> void:
 		at = v.pos2 - side * 0.9
 	var by: bool = v.blame > 0.0 or (g.player.driven != null and g.player.driven.pos2.distance_to(v.pos2) < 7.0)
 	var n: Npc = g.npcs.add_driver(at, look, v.pos2 - way, NpcManager.LINES.knocked, true)
-	g.npcs.knock_flight(n, way * 0.55 + side * 1.5, clampf(1.5 + force * 0.28, 2.0, 6.0))
-	# Le casque a pris l'essentiel.
+	# Le casque a pris l'essentiel. (Blessé d'abord : c'est l'élan de la chute qui l'emporte, pas celui du coup.)
 	g.npcs.hurt(n, force * 1.6, g.player.pos2 if by else v.pos2, true, 0.0, by)
+	n.struck = "throw"
+	g.npcs.knock_flight(n, way * 0.55 + side * 1.5, clampf(1.5 + force * 0.28, 2.0, 6.0))
 	n.timer = maxf(n.timer, 1.6)
 	if v.pos2.distance_to(g.player.pos2) < 40.0:
 		g.city_audio.play_at("metal_tear", v.pos2, -8.0, g.player.pos2, 40.0)

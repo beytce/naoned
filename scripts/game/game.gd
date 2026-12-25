@@ -1956,12 +1956,14 @@ func _find_gaze() -> Node3D:
 ## Deux grosses têtes ne se mélangent pas : à l'écran seulement, celui qui se tient contre le joueur est dessiné un
 ## peu plus loin. Pour le jeu (coups, distances, chemins), personne n'a bougé.
 func _elbow_room(n: Npc) -> Vector2:
-	if player.vehicle or not n.alive or not n.state in [Npc.State.FIGHT, Npc.State.CHASE, Npc.State.WALK, Npc.State.IDLE] or n.has_meta("cuffing") or _busted >= 0.0:
+	# (Un personnage de scène à qui l'on parle ou que l'on aide : pareil, à portée de main.)
+	var plays := n.state == Npc.State.WORK and n.has_meta("scene") and player.vel2.length() < 1.0
+	if player.vehicle or not n.alive or not (plays or n.state in [Npc.State.FIGHT, Npc.State.CHASE, Npc.State.WALK, Npc.State.IDLE]) or n.has_meta("cuffing") or _busted >= 0.0:
 		return Vector2.ZERO
 	var off := n.glide.pos - player.glide.pos
 	var d := off.length()
 	# À la bagarre, il faut la place d'envoyer un poing.
-	var room := FigureActs.HEADS
+	var room := FigureActs.HEADS if not plays else FigureActs.HEADS - 0.1
 	if n == _spar or n.state == Npc.State.FIGHT and n.model.acts and n.model.acts.brawl and n.model.acts.brawl.up() > 0.0:
 		room = FigureBrawl.DATA.SPACE
 	if d > room or d < 0.05:

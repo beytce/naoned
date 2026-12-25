@@ -571,12 +571,13 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 	for n: Npc in npcs.duplicate():
 		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
 			shop_life.release(n)
+		# (Le passant d'avant a pu rattraper plusieurs tours : chacun repart de la vraie durée de celui-ci.)
+		delta = frame_delta
 		if n.doll or n.state == Npc.State.KNOCKED or n.state == Npc.State.DEAD:
 			_collapse(n, delta)
 		if n.state == Npc.State.DEAD:
 			_update_body(n, delta)
 			continue
-		delta = frame_delta
 		n.catch_up = 1.0
 		if n.state in CALM and not n.police and (_tick + n.id_number()) % 3 != 0 \
 				and (not n.seen or n.pos2.distance_squared_to(player.pos2) > CALM_AWAY * CALM_AWAY):
@@ -681,8 +682,15 @@ func _collapse(n: Npc, delta: float) -> void:
 			return
 		if npcs.reduce(func(sum: int, o: Npc) -> int: return sum + (1 if o.doll and o.doll.awake else 0), 0) >= FALLS.MOST:
 			return
+		# Il vient d'apparaître (motard, conducteur tiré dehors) : sa figurine n'a pas encore été posée au sol.
+		var floor_y := n.ground(world) + 0.05
+		if absf(n.model.position.y - floor_y - n.air) > 0.5:
+			n.glide.snap(n.pos2, n.facing)
+			n.model.position = Vector3(0, floor_y + n.air, 0)
+			n.model.basis = Basis(Vector3.UP, -n.facing).scaled(Vector3.ONE * n.model.size)
 		n.doll = n.model.vital().collapse(Vector3(n.vel2.x, maxf(0.0, n.vy), n.vel2.y), n.struck if n.struck != "" else "fist", Vector3.ZERO, n.ground(world) + 0.05, n.state == Npc.State.DEAD)
 		n.doll.level = n.deck_y
+		n.struck = ""
 	n.doll.limp = n.state == Npc.State.DEAD
 	n.doll.step(delta)
 	if n.doll.thud > 0.0:
@@ -1129,6 +1137,8 @@ func _react(n: Npc, from: Vector2) -> void:
 
 ## Projeté par un choc : il vole (vel au sol, up vers le haut), face au choc, et retombe sur le dos.
 func knock_flight(n: Npc, vel: Vector2, up: float) -> void:
+	if n.struck == "":
+		n.struck = "throw"
 	if vel.length() > 0.01:
 		n.facing = (-vel).angle()
 	Flight.launch(n, vel, up, vel.length() * 0.9 if up > 1.0 else 0.0)

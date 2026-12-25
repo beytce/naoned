@@ -3890,6 +3890,22 @@ func _test_reactions() -> void:
 	check(blows >= 4, "à cinq contre un, ça cogne (%d coups en 10 s)" % blows)
 	check(close <= 3 and nearest > 1.2, "deux ou trois au contact au plus (%d), personne collé au joueur (%.2f m)" % [close, nearest])
 	check(crowded < frames / 5, "ils ne s'agglutinent pas (%d images serrées sur %d)" % [crowded, frames])
+	# Un motard éjecté : créé à l'instant, il part du sol (pas de dessous), dans le sens du choc, et glisse sur plusieurs mètres.
+	for q: Npc in band:
+		q.pos2 += Vector2(0, -40)
+	var biker := npcs.add_driver(player.pos2 + Vector2(1.5, 0), LOOKS.random(RandomNumberGenerator.new()), player.pos2, NpcManager.LINES.knocked, true)
+	var start := biker.pos2
+	npcs.knock_flight(biker, Vector2(6.0, 0.0), 3.6)
+	var lowest := 9.0
+	var highest := 0.0
+	for i in 90:
+		await physics_frame
+		npcs.update(1.0 / 60, player, [], false)
+		if biker.doll:
+			for i_: int in Ragdoll.COUNT:
+				lowest = minf(lowest, biker.doll.p[i_].y - biker.ground(world))
+				highest = maxf(highest, biker.doll.p[i_].y - biker.ground(world))
+	check(lowest > -0.1 and highest < 3.6 and biker.pos2.x - start.x > 1.5, "un motard éjecté part du sol (%.2f à %.2f m) et roule sur %.1f m" % [lowest, highest, biker.pos2.x - start.x])
 	# La banque : on force la porte du personnel sous les yeux d'un garde, puis le coffre saute.
 	for why: String in ["alarm", "blast"]:
 		var bank := NpcManager.new(world)
