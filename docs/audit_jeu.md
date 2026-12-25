@@ -25,7 +25,7 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 
 À revoir au passage, vus une fois en série mais pas seuls : lit à 0,84 m (`daily_run`), passants qui traversent le duel (`races_run`), clients de la station ; et `places_run` lancé seul sur la station : « aucune voiture abîmée ».
 
-## Lot 2 — La rue réagit — livré (étape 42), en attente de validation
+## Lot 2 — La rue réagit — ✅ validé (étape 42)
 Les mesures ci-dessous datent d'avant le lot. Ce qui a été fait : voir l'étape 42 de `CLAUDE.md`.
 - Arme braquée sur un passant pendant 12 s : 0 réaction (0 sur 35 et 0 sur 32 présents).
 - Coup de feu : tous fuient à la même image, même derrière un mur, 3 s tout droit, et 33 sur 33 se promènent de nouveau après 12 s (`NpcManager.alarm`). Explosion : même schéma.
