@@ -234,7 +234,7 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 			continue
 		if robbed or not open:
 			for n: Npc in shop.queue:
-				if robbed and n.get_meta("shopper").stage != "out":
+				if robbed and not n.get_meta("shopper").run:
 					# Une arme sort : il sursaute, crie peut-être, puis file.
 					npcs.fright.start(n, "alarm", player_pos, Vector2.INF, false, leave.bind(n, true))
 				elif not n.has_meta("fright"):

@@ -109,16 +109,22 @@ func path(a: Vector2, b: Vector2) -> PackedVector2Array:
 	return out
 
 
+## La case libre la plus proche où l'on peut aller tout droit (pas celle de l'autre côté du lit).
 func _open_cell(g: AStarGrid2D, p: Vector2) -> Vector2i:
 	var c := Vector2i(((p - g.offset) / CELL).round())
 	var best := Vector2i(-1, -1)
 	var bd := INF
+	if g.is_in_boundsv(c) and not g.is_point_solid(c):
+		return c
 	for x in range(-3, 4):
 		for y in range(-3, 4):
 			var q := c + Vector2i(x, y)
 			if not g.is_in_boundsv(q) or g.is_point_solid(q):
 				continue
-			var d := (g.offset + Vector2(q) * CELL).distance_squared_to(p)
+			var at := g.offset + Vector2(q) * CELL
+			var d := at.distance_squared_to(p)
+			if d < bd and not world.clear_path(p, at, 0.12):
+				d += 100.0
 			if d < bd:
 				bd = d
 				best = q
@@ -153,7 +159,10 @@ func shelter(from: Vector2, danger: Vector2, reach := 15.0) -> Vector2:
 		if s <= bs:
 			continue
 		var line := path(from, q)
-		if line.is_empty() or Array(line).any(func(w: Vector2) -> bool: return w.distance_to(danger) < minf(now * 0.8, 2.4)):
+		# (Un recoin fermé par les meubles : le chemin s'arrête avant, il courrait contre le mur.)
+		if line.size() < 2 or line[line.size() - 2].distance_to(q) > CELL * 1.5:
+			continue
+		if Array(line).any(func(w: Vector2) -> bool: return w.distance_to(danger) < minf(now * 0.8, 2.4)):
 			continue
 		bs = s
 		best = q

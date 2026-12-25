@@ -141,7 +141,12 @@ func _live(n: Npc, s: Dictionary, delta: float) -> void:
 			var to: Vector2 = s.out if s.out != Vector2.INF else s.spot
 			hands.work = ""
 			hands.haste = 1.0
-			if n.pos2.distance_to(to) < 0.5 or s.t <= 0.0:
+			if n.pos2.distance_to(s.get("was", Vector2.INF)) > 0.25:
+				s.was = n.pos2
+				s.slow = 0.0
+			s.slow = float(s.get("slow", 0.0)) + delta
+			# Arrivé, ou coincé derrière un meuble : il ne court pas sur place.
+			if n.pos2.distance_to(to) < 0.5 or s.t <= 0.0 or s.slow > (1.2 if s.out != Vector2.INF else 0.4):
 				hands.haste = 0.0
 				if s.out != Vector2.INF and n.pos2.distance_to(to) < 2.0:
 					_drop(n)

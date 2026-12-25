@@ -342,6 +342,8 @@ static func _up(n: Variant) -> bool:
 func _go(q: Dictionary, state: String) -> void:
 	q.state = state
 	q.t = 0.0
+	q.slow = 0.0
+	q.was = Vector2.INF
 
 
 func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
@@ -467,8 +469,13 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 		"phone":
 			# Il court au téléphone.
 			n.model.hands().haste = 1.0
-			if _walk(n, at(v, v.s.phone) + Vector2(0.7, 0.4) * float(v.people.find(q)), float(D.flee), delta) or q.t > 7.0:
+			if _walk(n, at(v, v.s.phone) + Vector2(0.7, 0.4) * float(v.people.find(q)), float(D.flee), delta) or _stuck(q, delta) or q.t > 7.0:
 				n.model.hands().haste = 0.0
+				if _stuck(q, 0.0):
+					# Coincé derrière un meuble : tant pis pour le téléphone.
+					n.vel2 = Vector2.ZERO
+					_go(q, "cower")
+					return
 				_go(q, "call")
 				if v.called:
 					_run_off(v, q)
@@ -477,8 +484,9 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 		"hide":
 			# Il se sauve au fond de la maison et n'en bouge plus.
 			n.model.hands().haste = 1.0
-			if _walk(n, q.goal, float(D.flee), delta) or q.t > 7.0:
+			if _walk(n, q.goal, float(D.flee), delta) or _stuck(q, delta) or q.t > 7.0:
 				n.model.hands().haste = 0.0
+				n.vel2 = Vector2.ZERO
 				_go(q, "cower")
 		"call":
 			_still(n, delta)
@@ -503,6 +511,13 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			else:
 				n.vel2 = Vector2.ZERO
 				n.model.hands().work = "cower"
+				# L'intrus s'est éloigné : il prend son courage à deux mains et file au téléphone.
+				q.dare = float(q.get("dare", 0.0)) + delta if n.pos2.distance_to(p.pos2) > float(D.dare_far) or not g.world.clear_sight(n.pos2, p.pos2) else 0.0
+				if q.dare > float(D.dare):
+					q.dare = 0.0
+					if _line_free(v, q):
+						n.model.hands().work = ""
+						_go(q, "phone")
 		"fight":
 			if n.state != Npc.State.FIGHT:
 				_go(q, "call")
@@ -536,20 +551,24 @@ func _run_off(v: Dictionary, q: Dictionary) -> void:
 	var n: Npc = q.n
 	n.model.hands().work = ""
 	n.set_meta("mood", "fear")
-	var phone := at(v, v.s.phone)
-	var line: PackedVector2Array = g.world.halls.path(n.pos2, phone)
-	var free := not line.is_empty() and phone.distance_to(p.pos2) > 3.0 and p.weapon == "fists"
-	for w in line:
-		if w.distance_to(p.pos2) < 1.8:
-			free = false
-	var busy: bool = v.people.any(func(o: Dictionary) -> bool: return not is_same(o, q) and o.state in ["phone", "call"])
-	if free and not v.called and not busy:
+	if _line_free(v, q):
 		_go(q, "phone")
 	else:
 		q.goal = g.world.halls.shelter(n.pos2, p.pos2)
 		_go(q, "hide")
 	if rng.randf() < 0.6:
 		n.say(SAY.flee[rng.randi() % SAY.flee.size()], 1.8, true)
+
+
+## Le téléphone est-il à lui : personne n'a appelé, personne n'y va, et l'intrus n'est ni devant, ni sur le chemin ?
+func _line_free(v: Dictionary, q: Dictionary) -> bool:
+	if v.called or p.weapon != "fists" or v.people.any(func(o: Dictionary) -> bool: return not is_same(o, q) and o.state in ["phone", "call"]):
+		return false
+	var phone := at(v, v.s.phone)
+	if phone.distance_to(p.pos2) < 2.5:
+		return false
+	var line: PackedVector2Array = g.world.halls.path((q.n as Npc).pos2, phone)
+	return not line.is_empty() and not Array(line).any(func(w: Vector2) -> bool: return w.distance_to(p.pos2) < 1.8)
 
 
 func _caught(v: Dictionary, q: Dictionary) -> void:
@@ -620,6 +639,16 @@ func _walk(n: Npc, to: Vector2, speed: float, delta: float) -> bool:
 	n.facing = rotate_toward(n.facing, n.vel2.angle(), 9.0 * delta)
 	n.step_move(delta)
 	return false
+
+
+## Il court et n'avance plus depuis un moment (un meuble, un mur, l'autre).
+func _stuck(q: Dictionary, delta: float) -> bool:
+	var n: Npc = q.n
+	if n.pos2.distance_to(q.get("was", Vector2.INF)) > 0.25:
+		q.was = n.pos2
+		q.slow = 0.0
+	q.slow = float(q.get("slow", 0.0)) + delta
+	return q.slow > 0.35
 
 
 static func _edge(bed: Rect2) -> Vector2:

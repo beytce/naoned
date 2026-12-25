@@ -9,7 +9,7 @@ var c: CoupSide
 
 
 func _run() -> void:
-	seed(9)
+	seed(int(OS.get_environment("SEED")) if OS.get_environment("SEED") != "" else 9)
 	load("res://scripts/game/game.gd").skip_creator = true
 	Settings.boot = "play"
 	g = load("res://scenes/main.tscn").instantiate()
@@ -388,8 +388,23 @@ func _wake() -> void:
 	ok(v.people.any(func(q: Dictionary) -> bool: return q.state != "sleep"), "courir les réveille (bruit %.2f)" % v.noise)
 	var seen := await until(func() -> bool: return v.people.any(func(q: Dictionary) -> bool: return q.state in ["caught", "phone", "call"]), 20.0)
 	ok(seen >= 0.0, "ils le trouvent en %.1f s : %s" % [seen, v.people.map(func(q: Dictionary) -> String: return q.state)])
-	var rung := await until(func() -> bool: return v.called, 20.0)
-	ok(rung > 2.0, "ils appellent la police (%.1f s pour les en empêcher ou filer)" % rung)
+	# Personne ne court sur place contre un mur.
+	var pace := {}
+	var watch := func() -> bool:
+		for q: Dictionary in v.people:
+			var w: Array = pace.get_or_add(q.n, [q.n.pos2, 0.0, 0.0])
+			w[1] = w[1] + 1.0 / 30.0 if q.state in ["phone", "hide"] and (q.n as Npc).pos2.distance_to(w[0]) < 0.25 else 0.0
+			if w[1] == 0.0:
+				w[0] = q.n.pos2
+			w[2] = maxf(w[2], w[1])
+		return v.called
+	# Il s'écarte du téléphone : l'un des deux ose y aller.
+	await until(watch, 3.0)
+	await stroll(c.villas.at(v, [6.0, 8.5]), 0.6, 6.0, false, true)
+	var rung := await until(watch, 20.0)
+	ok(pace.values().all(func(w: Array) -> bool: return w[2] < 0.8), "personne ne court contre un mur (%s s)" % [pace.values().map(func(w: Array) -> float: return snappedf(w[2], 0.1))])
+	ok(v.people.any(func(q: Dictionary) -> bool: return q.n.get_meta("mood", "") == "fear"), "ils ont peur : %s" % [v.people.map(func(q: Dictionary) -> String: return "%s à %.1f m" % [q.state, (q.n as Npc).pos2.distance_to(p.pos2)])])
+	ok(v.called and rung >= 0.0, "le héros parti, ils appellent la police (%.1f s plus tard)" % rung)
 	await ticks(30)
 	ok(g.police.stars >= 2, "%d étoiles" % g.police.stars)
 	print("  · ", v.people.map(func(q: Dictionary) -> String: return q.state), " lampes ", c.villas.lamps())

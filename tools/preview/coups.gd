@@ -259,21 +259,17 @@ func _s_reveil() -> void:
 	v.alarm = -1.0
 	v.armed = false
 	var bed: Rect2 = v.people[0].bed
-	put(bed.get_center() + Vector2(0, 5.6), -PI / 2.0)
+	put(bed.get_center() + Vector2(-5.4, 4.2), -PI / 4.0)
 	g.camera.snap(p.pos2)
 	for i in 20:
 		await process_frame
 	n = 0
 	await shoot(30)
-	await _to(bed.get_center() + Vector2(0.4, 3.0), 0.4, 60)
+	await _to(bed.get_center() + Vector2(-2.6, 3.0), 0.4, 90)
 	# Une latte qui grince : il ouvre les yeux.
 	c.villas._rouse(v, p.pos2)
 	await until(func() -> bool: return v.people[0].state in ["caught", "fight"], 260)
 	await shoot(70)
-	# Il avance : ils reculent.
-	var who: Npc = v.people[0].n
-	for i in 50:
-		push((who.pos2.x - p.pos2.x) * 0.2, (who.pos2.y - p.pos2.y) * 0.2)
-		await shoot(1)
-	push(0, 0)
-	await shoot(330)
+	# Il avance : ils reculent, les mains devant eux.
+	await _to(bed.get_center() + Vector2(-0.9, 2.2), 0.4, 50)
+	await shoot(240)

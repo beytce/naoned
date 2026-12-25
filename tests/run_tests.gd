@@ -147,6 +147,7 @@ const GROUPS := [
 	["Missions, GPS et réputation", "missions"],
 	["Combat élargi", "combat_d"],
 	["Barrages, hélicoptère, gangs armés", "police_d"],
+	["Retours du film : pieds, chutes, bagarre, peur", "reactions"],
 ]
 
 
@@ -3787,6 +3788,158 @@ func _test_heist_ladder() -> void:
 
 
 ## Étape 41 : les salles plus grandes que leur façade, et l'infiltration des banques.
+## Retours du porteur sur le film de l'étape 41 : à l'arrêt les pieds ne bougent plus, chaque chute est différente, on ne
+## s'agglutine pas autour du joueur, et une alarme ou une explosion fait vraiment peur.
+func _test_reactions() -> void:
+	const LOOKS := preload("res://data/looks.gd")
+	var scene := Node3D.new()
+	root.add_child(scene)
+	Ragdoll.world = null
+	# Les pieds : huit secondes debout sans bouger, puis un demi-tour sur place.
+	for who: String in ["", "melon", "police"]:
+		var look: Dictionary = Player.LOOK.duplicate(true) if who == "" else (LOOKS.officer(3, LOOKS.POLICE) if who == "police" else LOOKS.member(RandomNumberGenerator.new(), LOOKS.GANGS.melon))
+		var m := CharacterModel.new(look)
+		m.supple = who == ""
+		m.role = who
+		scene.add_child(m)
+		var slip := 0.0
+		var worst := 0.0
+		var before := []
+		for i in 480:
+			m.animate(0.0, 1.0 / 60.0)
+			var now := [m.leg_l, m.leg_r].map(func(l: Node3D) -> Vector3: return (m.shin_l if l == m.leg_l else m.shin_r).global_transform * Vector3(0.0, -0.171, 0.0))
+			if i > 40 and not m.feet.stepping():
+				for k in 2:
+					if not m.feet.raised(k):
+						var d := Vector2(now[k].x - before[k].x, now[k].z - before[k].z).length()
+						slip += d
+						worst = maxf(worst, d)
+			before = now
+		check(slip < 0.02 and worst < 0.003, "%s à l'arrêt : les semelles ne glissent pas (%.1f mm en 8 s)" % ["le héros" if who == "" else who, slip * 1000.0])
+		m.free()
+	# Les chutes : six fois le même coup, six chutes différentes ; posé vite, rien sous le sol, les os gardent leur longueur.
+	for how: String in ["fist", "bat", "car", "blast"]:
+		var ends := []
+		var long := 0.0
+		var low := 9.0
+		var stretch := 0.0
+		for k in 6:
+			var m := CharacterModel.new(LOOKS.random(RandomNumberGenerator.new()))
+			scene.add_child(m)
+			for i in 10:
+				m.animate(0.0, 1.0 / 60.0)
+			var d := m.vital().collapse(Vector3(4.0 if how in ["fist", "bat"] else 8.0, 0.0 if how in ["fist", "bat"] else 4.0, 0.0), how, Vector3.ZERO, 0.0, false)
+			var t := 0.0
+			while d.awake and t < 6.0:
+				d.step(1.0 / 60.0)
+				t += 1.0 / 60.0
+			long = maxf(long, t)
+			for i in Ragdoll.COUNT:
+				low = minf(low, d.p[i].y)
+			for b in Ragdoll.BONES.size():
+				stretch = maxf(stretch, absf(d.p[Ragdoll.BONES[b][0]].distance_to(d.p[Ragdoll.BONES[b][1]]) / d._len[b] - 1.0))
+			ends.append(d.p.duplicate())
+			m.free()
+		var alike := 9.0
+		for a in ends.size():
+			for b in range(a + 1, ends.size()):
+				var gap := 0.0
+				for i in Ragdoll.COUNT:
+					gap += (ends[a][i] as Vector3).distance_to(ends[b][i]) / Ragdoll.COUNT
+				alike = minf(alike, gap)
+		check(alike > 0.08, "chute « %s » : jamais deux fois la même (au plus proche %.0f cm d'écart)" % [how, alike * 100.0])
+		check(long < 3.2 and low > -0.03 and stretch < 0.2, "chute « %s » : posé en %.1f s, rien sous le sol (%.0f cm), membres entiers (%.0f %%)" % [how, long, low * 100.0, stretch * 100.0])
+	# La bagarre à cinq contre un : deux au contact au plus, de part et d'autre, les autres en retrait.
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var player := Player.new()
+	scene.add_child(player)
+	player.pos2 = _nougat() + Vector2(6, 10.5)
+	player.health = 100.0
+	var band: Array = npcs.npcs.filter(func(q: Npc) -> bool: return q.alive and q.state == Npc.State.WALK).slice(0, 5)
+	for i in band.size():
+		var q: Npc = band[i]
+		q.brave = true
+		q.pos2 = player.pos2 + Vector2.from_angle(PI * 0.35 * i) * 4.0
+		q.set_meta("arm", "fists")
+		q.provoked = true
+		q.state = Npc.State.FIGHT
+		q.timer = 60.0
+	var close := 0
+	var crowded := 0
+	var nearest := 9.0
+	var blows := 0
+	var frames := 0
+	for i in 600:
+		await physics_frame
+		blows += npcs.update(1.0 / 60, player, [], false).filter(func(e): return e.npc in band and e.kind == "punch").size()
+		player.health = 100.0
+		if i < 180:
+			continue
+		frames += 1
+		var ds := band.map(func(q: Npc) -> float: return q.pos2.distance_to(player.pos2))
+		ds.sort()
+		nearest = minf(nearest, ds[0])
+		close = maxi(close, ds.filter(func(d: float) -> bool: return d < 2.4).size())
+		for a: Npc in band:
+			for b: Npc in band:
+				if a.id_number() < b.id_number() and a.pos2.distance_to(b.pos2) < 0.75:
+					crowded += 1
+	check(blows >= 4, "à cinq contre un, ça cogne (%d coups en 10 s)" % blows)
+	check(close <= 3 and nearest > 1.2, "deux ou trois au contact au plus (%d), personne collé au joueur (%.2f m)" % [close, nearest])
+	check(crowded < frames / 5, "ils ne s'agglutinent pas (%d images serrées sur %d)" % [crowded, frames])
+	# La banque : on force la porte du personnel sous les yeux d'un garde, puis le coffre saute.
+	for why: String in ["alarm", "blast"]:
+		var bank := NpcManager.new(world)
+		scene.add_child(bank)
+		var heists := Heists.new(world, bank)
+		heists.is_open = func(_h): return true
+		var site: Dictionary = heists.sites["banque_plage"]
+		player.pos2 = site.origin + Vector2(15.0, 8.6)
+		var pace := {}
+		var run := func(seconds: float) -> void:
+			var t := 0.0
+			while t < seconds:
+				player.health = 100.0
+				heists.update(1.0 / 30.0, player, site.it)
+				bank.fright.update(1.0 / 30.0)
+				t += 1.0 / 30.0
+				for n: Npc in site.public + site.staff:
+					var w: Array = pace.get_or_add(n, [n.pos2, 0.0, 0.0])
+					w[1] = w[1] + 1.0 / 30.0 if n.model.hands().haste > 0.0 and n.pos2.distance_to(w[0]) < 0.25 else 0.0
+					if w[1] == 0.0:
+						w[0] = n.pos2
+					w[2] = maxf(w[2], w[1])
+		run.call(0.3)
+		var public: Array = site.public.duplicate()
+		check(public.size() >= 3, "banque : il y a du monde dans le hall (%d clients)" % public.size())
+		var from := {}
+		for g: Npc in site.guards:
+			from[g] = g.pos2.distance_to(player.pos2)
+		if why == "blast":
+			site.charge = 0.01
+		else:
+			heists._alarm(site, player, [], "")
+		run.call(0.7)
+		var all: Array = public + site.staff
+		var struck := all.filter(func(n: Npc) -> bool: return n.has_meta("fright") or n.state == Npc.State.KNOCKED or n.has_meta("fled"))
+		check(site.alarm and struck.size() >= all.size() - 1, "%s : tout le monde réagit (%d sur %d)" % ["alarme" if why == "alarm" else "explosion", struck.size(), all.size()])
+		var startled: Array = site.guards.filter(func(g: Npc) -> bool: return g.state == Npc.State.CHASE or g.state == Npc.State.KNOCKED)
+		check(startled.size() == site.guards.size(), "les gardes sont en alerte (%d sur %d)" % [startled.size(), site.guards.size()])
+		run.call(12.0)
+		check(public.filter(func(n: Npc) -> bool: return n.visible and not n.has_meta("fright")).is_empty(), "le public est sorti ou se cache")
+		var worst := 0.0
+		for w: Array in pace.values():
+			worst = maxf(worst, w[2])
+		check(worst < 1.4, "personne ne court sur place contre un mur (%.1f s au pire)" % worst)
+		var came: Array = site.guards.filter(func(g: Npc) -> bool: return g.pos2.distance_to(player.pos2) < minf(from[g] - 1.0, 6.0) or from[g] < 5.0)
+		check(not came.is_empty(), "un garde au moins a couru sur le voleur (%s)" % ", ".join(site.guards.map(func(g: Npc) -> String: return "%.0f → %.0f m" % [from[g], g.pos2.distance_to(player.pos2)])))
+		bank.free()
+	scene.queue_free()
+
+
 func _test_halls() -> void:
 	const D := preload("res://data/heists.gd")
 	const HALLS := preload("res://data/halls.gd")
@@ -4400,8 +4553,16 @@ func _test_shop_life() -> void:
 		sl.update(0.1, outside, null)
 	keeper.set_meta("hands_up", true)
 	sl.update(0.1, outside, null)
-	check(nougat.queue.all(func(n): return n.get_meta("shopper").stage == "out" and n.get_meta("shopper").run), "braquage : les clients se sauvent")
+	check(nougat.queue.all(func(n): return n.has_meta("fright") and not n.get_meta("shopper").run), "braquage : les clients sursautent d'abord")
+	var ran := true
+	for i in 25:
+		npcs.fright.update(0.1)
+		sl.update(0.1, outside, null)
+		if i == 24:
+			ran = nougat.queue.all(func(n): return n.get_meta("shopper").stage == "out" and n.get_meta("shopper").run)
+	check(ran, "puis ils se sauvent")
 	for i in 60:
+		npcs.fright.update(0.1)
 		sl.update(0.1, outside, null)
 	check(nougat.queue.is_empty(), "ils sont sortis")
 	keeper.remove_meta("hands_up")
