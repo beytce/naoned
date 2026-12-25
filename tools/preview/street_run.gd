@@ -109,9 +109,11 @@ func _measure(at: Vector2, act: Callable, seconds: float, near: float) -> Dictio
 				w.stuck += 1 if gone < 0.02 else 0
 				if gone < 0.02 and int(w.stuck) == 15:
 					w["where"] = "%s vers %s, tout droit %.1f, coincé %d, cause %s" % [n.pos2, st._of[n].get("goal", "?"), st._of[n].straight, st._of[n].jam, st._of[n].kind]
-			if n.seen and gone < 20.0:
+			# (Quelqu'un qui se lève d'un banc change de place d'un coup dans le jeu ; à l'image, il glisse : Npc.slip.)
+			if n.seen and w.get("in_view", false) and gone < 20.0 and n.slip_t >= 1.0:
 				w.jump = maxf(w.jump, gone)
 			w.was = n.pos2
+			w.in_view = n.seen
 			w.end = n.pos2.distance_to(at)
 	return who
 
