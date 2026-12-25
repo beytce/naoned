@@ -8,18 +8,6 @@ const GESTURES := preload("res://data/gestures.gd")
 const RULES := preload("res://data/rules.gd")
 
 const LINES := {
-	"talk": [
-		"Nouveau en ville ? Méfie-toi des Chapeaux-Melon.",
-		"Le maire veut raser tout le quartier. Tu le crois, ça ?",
-		"Il fait beau, hein ? Profites-en, ça ne dure jamais.",
-		"Chez Nougat, les prix ont encore grimpé.",
-		"Ne traîne pas sur les quais la nuit.",
-		"Tu cherches du boulot ? Ici, personne n'embauche.",
-		"J'ai vu un Lapin taguer la fontaine ce matin.",
-		"« Mirabelle Nouvelle »… mon œil.",
-		"Ici, même le maire a un prix. Surtout le maire.",
-		"Toi, t'as pas l'air d'être venu en vacances.",
-	],
 	"bump": ["Hé !", "Attention !", "Ça va pas ?!", "Pardon ?!", "Oh !", "Regarde devant toi !"],
 	"angry": ["Lâche-moi !", "Mais il est fou !", "Arrête ça !"],
 	"flee": ["Aaah !", "Au secours !", "Sauve qui peut !", "Au fou !", "Il roule sur le trottoir !"],
@@ -34,12 +22,6 @@ const LINES := {
 	"gunfire": ["Il est armé !", "Sauve qui peut !", "Couchez-vous !", "Aaah !"],
 	"giveup": ["Pff… T'as de la chance.", "La prochaine fois…", "C'est ça, file !"],
 	"police_talk": ["Circulez, il n'y a rien à voir.", "Tout va bien, citoyen ?", "Je vous ai à l'œil.", "On ne traîne pas, on circule."],
-	# Bribes de conversation entre passants (rares, pour ne pas encombrer l'écran).
-	"chat": [
-		"… et là, il me dit : « Mirabelle Nouvelle » !", "Tu as vu le prix des sardines ?", "Ma voisine dit que…",
-		"Encore des travaux, rue du Nord.", "Les Lapins traînent de plus en plus par ici.", "Il paraît que le maire…",
-		"On se fait un café ?", "Mon neveu a vu un Chapeau-Melon armé.",
-	],
 	"docker": [
 		"Mets un casque, au moins.", "Reste pas sous la grue, petit.", "Marius embauche. Il est devant le bureau.",
 		"Vingt ans que je décharge ici. Vingt ans.", "S'ils rasent le Carillon, le port y passera aussi.",
@@ -83,6 +65,9 @@ var npcs: Array[Npc] = []
 var ring: MeleeRing
 const CROWD := preload("res://data/brawl.gd").CROWD
 var fright: Fright
+## La rue qui réagit (étape 42, lot 2) : coups de feu, arme braquée, quelqu'un à terre ; et ce que disent les passants.
+var street: StreetFear
+var talk := StreetTalk.new()
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
 ## Coups du joueur sur des membres de gang (étape 20.8, réputation) : [{gang, killed}], vidé par le jeu.
@@ -189,6 +174,7 @@ func _init(w: ZoneWorld) -> void:
 	shop_life = ShopLife.new(world, self)
 	ring = MeleeRing.new(world)
 	fright = Fright.new(world, self)
+	street = StreetFear.new(world, self)
 
 
 ## Les marchands du marché : un derrière chaque étal, le matin et l'après-midi.
@@ -535,7 +521,7 @@ func nearest_talkable(p: Vector2, range_m := 1.8) -> Npc:
 func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.turn_to = player_pos
 	if n.state == Npc.State.SHOP or n.state == Npc.State.BUS:
-		n.say(n.pick_line(LINES.talk), 2.6, true)
+		n.say(talk.line(), 3.0, true)
 		return
 	if n.state == Npc.State.FIXED:
 		var fixed_lines: Array = ChopShop.LINES.talk if n.has_meta("garage") else (LINES.market if n.has_meta("market") else LINES.keeper)
@@ -544,8 +530,10 @@ func talk_to(n: Npc, player_pos: Vector2) -> void:
 	n.state = Npc.State.TALK
 	n.timer = 3.0
 	n.vel2 = Vector2.ZERO
-	var lines: Array = n.get_meta("talk_lines") if n.has_meta("talk_lines") else (LINES.police_talk if n.police else LINES.talk)
-	n.say(n.pick_line(lines), 3.2, true)
+	if n.has_meta("talk_lines") or n.police:
+		n.say(n.pick_line(n.get_meta("talk_lines", LINES.police_talk)), 3.2, true)
+	else:
+		n.say(talk.line(), 3.4, true)
 
 
 ## Un passant tranquille à plus de CALM_AWAY m du joueur ne vit qu'un tour sur trois (il fait alors trois
@@ -569,6 +557,8 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			_rolling.append(v)
 	ring.update(delta, npcs, player)
 	fright.update(delta)
+	street.update(delta, player, vehicles)
+	talk.update(delta)
 	for n: Npc in npcs.duplicate():
 		if n.has_meta("shopper") and n.state != Npc.State.SHOP:
 			shop_life.release(n)
@@ -606,7 +596,7 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		if n.state == Npc.State.FIXED:
 			if not n.visible or n.pos2.distance_squared_to(player.pos2) > 8100.0:
 				continue
-			n.model.expression = "fear" if n.has_meta("hands_up") else ""
+			n.model.expression = "fear" if n.has_meta("hands_up") or n.has_meta("fright") else ""
 			n.model.animate(n.shown_speed(delta), delta, 0.0, 0.0, n.has_meta("hands_up"))
 			continue
 		if n.seat >= 0 and n.state != Npc.State.SIT and n.state != Npc.State.SEEK:
@@ -650,12 +640,14 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 			# Celui qui parle fait des gestes.
 			n.model.acts.say(n.id_number() + int(n.timer))
 		_on_the_phone(n, delta)
+		if street.hands_up(n) or n.has_meta("raised"):
+			_put_hands_up(n, delta)
 		var tilt := n.tumble
 		if n.stagger > 0.0:
 			# Il titube : la figurine penche d'un côté puis de l'autre.
 			n.stagger -= delta
 			tilt += sin(n.stagger * 14.0) * 0.28 * minf(1.0, n.stagger * 2.0)
-		n.model.expression = "fear" if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else String(n.get_meta("mood", ""))))
+		n.model.expression = street.face(n) if n.state == Npc.State.FLEE else ("angry" if n.state in [Npc.State.FIGHT, Npc.State.CHASE] else ("ko" if n.state == Npc.State.KNOCKED else String(n.get_meta("mood", ""))))
 		n.model.animate(speed, delta, _floored(n, delta), wave, n.has_meta("hands_up") and n.state == Npc.State.WORK, tilt)
 		n.model.shuffle = false
 	return events
@@ -721,12 +713,24 @@ func _floored(n: Npc, delta: float) -> float:
 	return k
 
 
+## Braqué, il lève les mains (le geste de l'arrestation), et les rabaisse quand c'est fini.
+func _put_hands_up(n: Npc, delta: float) -> void:
+	var a := n.model.gestures()
+	var up := street.hands_up(n)
+	n.set_meta("raised", true)
+	a.wide = 1.0
+	a.raised = move_toward(a.raised, 1.0 if up else 0.0, delta / (0.22 if up else 0.18))
+	if not up and a.raised <= 0.0:
+		n.remove_meta("raised")
+		a.wide = 0.0
+
+
 ## Un témoin qui appelle la police porte son téléphone à l'oreille ; bousculé, il le lâche.
 var dropped_phones: Array[Vector3] = []
 
 
 func _on_the_phone(n: Npc, delta: float) -> void:
-	var on := n.has_meta("calling") and n.state != Npc.State.KNOCKED
+	var on := n.has_meta("calling") and n.state != Npc.State.KNOCKED and not street.held(n)
 	if not on and (n.model.acts == null or n.model.acts.calling <= 0.0):
 		return
 	var a := n.model.gestures()
@@ -901,15 +905,10 @@ func back_to_patrol(n: Npc) -> void:
 	n.prev = ""
 
 
-## Les passants qui voient la scène prennent peur.
-func alarm(at: Vector2, radius: float, lines: Array) -> void:
-	for n in npcs:
-		if n.state == Npc.State.FIXED or n.police or n.has_meta("heist_guard"):
-			continue
-		if n.has_meta("filmer") and n.pos2.distance_to(at) > 6.5:
-			continue
-		if n.pos2.distance_to(at) < radius and not n.busy():
-			_flee(n, at, lines, 3.0)
+## Les passants qui voient ou entendent la scène prennent peur, chacun à sa façon (StreetFear).
+## kind : « shot », « blast », ou « fuss » (vol, bagarre, choc).
+func alarm(at: Vector2, radius: float, lines: Array, kind := "fuss") -> void:
+	street.heard(at, kind, radius, lines if kind == "fuss" else [])
 	_gather_round(at, radius)
 
 
@@ -919,7 +918,7 @@ func _gather_round(at: Vector2, radius: float) -> void:
 	for n in npcs:
 		if left <= 0:
 			return
-		if not n.seen or n.state != Npc.State.WALK or not _idler(n) or n.has_meta("calling"):
+		if not n.seen or n.state != Npc.State.WALK or not _idler(n) or n.has_meta("calling") or street.has(n):
 			continue
 		var d := n.pos2.distance_to(at)
 		if d < maxf(radius, GESTURES.CURIOUS[0]) or d > GESTURES.CURIOUS[1]:
@@ -1186,6 +1185,11 @@ func _flee(n: Npc, from: Vector2, lines: Array, seconds := 4.0) -> void:
 	n.state = Npc.State.FLEE
 	n.timer = seconds
 	n.threat = from
+	if seconds >= 2.0 and world.halls.at(n.pos2) < 0:
+		# Par les trottoirs, pas droit dans le mur (un simple écart de côté, lui, reste immédiat).
+		street.bolt(n, from, seconds)
+	else:
+		street.drop(n)
 
 
 func _perceive(n: Npc, car: Vehicle, horn: bool) -> void:
@@ -1265,6 +1269,8 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 		Npc.State.WALK:
 			if stage != Vector2.INF and _idler(n):
 				_give_room(n, stage, STAGE_ROOM)
+			if not street.dangers.is_empty() and _idler(n):
+				street.shy(n)
 			var t: Dictionary = world.nodes.get(n.target, {})
 			if not t.is_empty() and n.pos2.distance_to(t.pos) < 0.4:
 				var options: Array = t.links.filter(func(l): return l != n.prev)
@@ -1284,6 +1290,8 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 						n.timer = 3.0 + n.rng.randf() * 3.0
 						return
 				n.target = pool[n.rng.randi() % pool.size()]
+				if street.wary(n):
+					return
 				if _idler(n) and n.rng.randf() < SIT_SHARE:
 					# Une pause sur un banc tout proche.
 					var i := _free_seat_near(n.pos2, 10.0, t.id)
@@ -1310,15 +1318,17 @@ func _start_chat(n: Npc) -> bool:
 		var d := o.pos2.distance_to(n.pos2)
 		if d < 0.7 or d > 2.6:
 			continue
+		if street.wary(o):
+			continue
 		var t := 6.0 + n.rng.randf() * 7.0
+		if n.seen and n.rng.randf() < 0.5:
+			t = maxf(t, talk.begin(n, o))
 		for pair in [[n, o], [o, n]]:
 			var a: Npc = pair[0]
 			a.state = Npc.State.CHAT
 			a.timer = t
 			a.chat_with = pair[1]
 			a.vel2 = Vector2.ZERO
-		if n.rng.randf() < 0.4:
-			n.say(n.pick_line(LINES.chat), 2.6)
 		return true
 	return false
 
@@ -1374,14 +1384,19 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		var t: Dictionary = world.nodes.get(n.target, {})
 		if not t.is_empty():
 			want = (t.pos - n.pos2).normalized()
-			speed = n.walk_speed * (1.0 + 0.25 * rain)
+			speed = n.walk_speed * (1.0 + 0.25 * rain) * (StreetFear.DATA.WARY_PACE if street.wary(n) else 1.0)
 			speed *= _mind_traffic(n, want * speed, player)
 			if n.slip_t < 0.75:
 				# Il se lève d'abord, il part ensuite.
 				speed = 0.0
 	elif n.state == Npc.State.FLEE:
-		want = (n.pos2 - n.threat).normalized()
-		speed = 5.0
+		var way := street.run(n)
+		if way == Vector2.INF:
+			want = (n.pos2 - n.threat).normalized()
+			speed = 5.0
+		else:
+			want = way.normalized()
+			speed = way.length()
 	elif n.state == Npc.State.SEEK:
 		want = (seats[n.seat].approach - n.pos2).normalized()
 		speed = n.walk_speed

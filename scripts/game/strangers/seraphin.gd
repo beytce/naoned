@@ -324,12 +324,13 @@ func _service(delta: float) -> void:
 func _curious() -> String:
 	if gala == null or gala.host == null:
 		return ""
-	if not seen.keys and gala.host.pos2.distance_to(p.pos2) < 3.2:
-		return "keys"
 	if not seen.study and p.pos2.distance_to(gala.at([7.7, 10.7])) < 1.6:
 		return "study"
 	if not seen.gate and p.pos2.distance_to(gala.at([27.3, 10.7])) < 1.6:
 		return "gate"
+	# Le maître de maison se promène : il passe après les portes, qui ne bougent pas.
+	if not seen.keys and gala.host.pos2.distance_to(p.pos2) < 3.2:
+		return "keys"
 	return ""
 
 
@@ -635,7 +636,7 @@ func _inside_choice() -> Dictionary:
 		return {"what": "tray", "short": "Plateau", "text": "Prendre un plateau"}
 	if chapter == 1:
 		var c := _curious()
-		if c != "" and (c != "keys" or gala.asking().is_empty()):
+		if c != "" and (c != "keys" or gala.glasses <= 0 or gala.asking().is_empty()):
 			return {"what": "curious", "of": c, "short": "Observer", "text": {"keys": "Observer le trousseau à sa ceinture", "study": "Observer la porte du bureau", "gate": "Observer la grille de la cave"}[c]}
 	if chapter == 2 and gala.behind_host() and not plum:
 		return {"what": "keys", "short": "Trousseau", "text": "Décrocher le trousseau, tout doucement"}

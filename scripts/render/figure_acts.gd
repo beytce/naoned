@@ -45,6 +45,8 @@ var _at_r := Vector3.ZERO
 ## 0 … 1 téléphone à l'oreille ; coup de coude (1 → 0) ; plié pour passer sous un toit.
 var seat := 0.0
 var raised := 0.0
+## Un passant braqué les écarte plus que quelqu'un qu'on arrête : on les voit de part et d'autre de sa tête (0…1).
+var wide := 0.0
 const STRETCH := 0.45
 var _stretched := false
 var cuffed := 0.0
@@ -585,11 +587,11 @@ func joints(delta: float) -> void:
 	if raised > 0.0:
 		# Bras courts, grosse tête : ils s'étirent un peu, sinon ses mains resteraient sous le menton.
 		var shake := sin(m._time * 22.0) * 0.012
-		m.arm_l.scale = Vector3.ONE * (1.0 + STRETCH * raised)
+		m.arm_l.scale = Vector3.ONE * (1.0 + (STRETCH + 0.35 * wide) * raised)
 		m.arm_r.scale = m.arm_l.scale
 		_stretched = true
-		reach(true, Vector3(0.10 + shake, 1.02, 0.42), raised, Vector3(0.2, -0.6, 1.0))
-		reach(false, Vector3(0.10 - shake, 1.02, -0.42), raised, Vector3(0.2, -0.6, -1.0))
+		reach(true, Vector3(0.10 + shake, 1.02 + 0.06 * wide, 0.42 + 0.26 * wide), raised, Vector3(0.2, -0.6, 1.0))
+		reach(false, Vector3(0.10 - shake, 1.02 + 0.06 * wide, -0.42 - 0.26 * wide), raised, Vector3(0.2, -0.6, -1.0))
 	elif _stretched:
 		_stretched = false
 		m.arm_l.scale = Vector3.ONE

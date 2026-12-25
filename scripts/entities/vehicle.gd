@@ -270,6 +270,10 @@ func damage(strength: float, at := Vector2.INF) -> void:
 	_check_fire()
 
 
+## Une balle vient de la toucher (lu et effacé par la circulation : son conducteur panique).
+var bullet := false
+
+
 ## Touchée par une balle (at : point d'impact sur la carte, by_player : tirée par le joueur).
 func shot(damage: float, at := Vector2.INF, by_player := false) -> void:
 	if burnt:
@@ -279,6 +283,7 @@ func shot(damage: float, at := Vector2.INF, by_player := false) -> void:
 	if not wrecked:
 		health = maxf(0.0, health - damage * armor)
 	last_hit = maxf(last_hit, 3.5)
+	bullet = true
 	if two_wheels:
 		if not occupied:
 			fallen = true

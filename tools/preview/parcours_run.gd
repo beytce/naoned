@@ -302,6 +302,8 @@ func _foule() -> void:
 		q.glide.snap(q.pos2, PI)
 	await ticks(6)
 	g.npcs.alarm(p.pos2, 9.0, NpcManager.LINES.brawl)
+	# Une bagarre : les uns regardent, les autres filent. On suit ici quelqu'un qui file.
+	g.npcs.street._of[near]["do"] = "run"
 	var t := await until(func() -> bool: return near.model.hands().what == "startle", 1.0)
 	ok(t >= 0.0, "le voisin sursaute")
 	t = await until(func() -> bool: return near.state == Npc.State.FLEE and near.model.hands().haste > 0.5, 3.0)

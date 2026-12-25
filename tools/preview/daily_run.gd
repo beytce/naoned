@@ -290,6 +290,8 @@ func _passerelle() -> void:
 	var harbor: Harbor = g.port.harbor
 	g._debug_command(["time 10"])
 	await at(harbor.gangway_foot(0) + Vector2(0, -8), PI / 2.0)
+	# Le temps qu'elle finisse de se poser.
+	await until(func() -> bool: return not g._port_view._planks.is_empty() and g._port_view._planks[0] == 0.0, 8.0)
 	await ticks(30)
 	var plank: Node3D = g._port_view._gangways[0]
 	var flat := plank.rotation.z
@@ -299,10 +301,10 @@ func _passerelle() -> void:
 	g._port_view.on_chain = func(q: Vector2) -> void:
 		heard.append(q)
 		was.call(q)
-	var before := plank.position
 	var worst := 0.0
 	g.clock.hour = 12.24
 	var left := await until(func() -> bool: return harbor.ships[0].state == "leaving", 14.0)
+	var before := plank.position
 	for i in 110:
 		await ticks(1)
 		worst = maxf(worst, plank.position.distance_to(before))

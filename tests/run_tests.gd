@@ -149,6 +149,7 @@ const GROUPS := [
 	["Barrages, hélicoptère, gangs armés", "police_d"],
 	["Retours du film : pieds, chutes, bagarre, peur", "reactions"],
 	["Réparations de l'audit", "repairs"],
+	["La rue réagit", "street"],
 ]
 
 
@@ -6718,3 +6719,101 @@ func _test_two_wheels() -> void:
 		check(T.pay[sort] > 40 and (T.offer[sort] % ["ici", T.pay[sort]]).length() > 20, "dépannage : tarif et phrase (%s)" % sort)
 		check((T.styles[sort] as Array).all(func(q: String) -> bool: return V.STYLES.has(q)), "dépannage : des modèles qui existent (%s)" % sort)
 	check("toinette" in MoneyGame.HONEST, "Toinette paie en argent propre")
+
+
+## Étape 42, lot 2 : la peur dans la rue (le reste se joue dans tools/preview/street_run.gd).
+func _test_street() -> void:
+	const FEAR := preload("res://data/street_fear.gd")
+	const TALK := preload("res://data/street_talk.gd")
+	for k: String in FEAR.CHOICE:
+		var sum := 0.0
+		for part: float in FEAR.CHOICE[k].values():
+			sum += part
+		check(absf(sum - 1.0) < 0.001, "les parts font un tout (%s)" % k)
+	for k: String in ["front", "side", "hit"]:
+		var sum := 0.0
+		for part: float in FEAR.CARS[k].values():
+			sum += part
+		check(absf(sum - 1.0) < 0.001, "les parts font un tout (conducteurs, %s)" % k)
+	var names: Array = ZONE.districts.map(func(d: Dictionary) -> String: return d.name)
+	for tag: String in TALK.NOW_LINES:
+		check(tag == tag.to_lower() or names.has(tag), "phrases d'un vrai quartier : %s" % tag)
+	for w: String in FEAR.WALLET_IN:
+		check(names.has(w), "porte-monnaie d'un vrai quartier : %s" % w)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var player := Player.new()
+	scene.add_child(player)
+	var at := _nougat() + Vector2(6, 10.5)
+	player.pos2 = at
+	# On ne garde que quatre passants : tout près, plus loin, derrière un mur, et un agent.
+	for q: Npc in npcs.npcs.duplicate():
+		if q.state != Npc.State.FIXED:
+			npcs.remove(q)
+	var add := func(id: int, where: Vector2) -> Npc:
+		var n := Npc.new(id, where, "")
+		n.brave = false
+		n.state = Npc.State.IDLE
+		n.timer = 60.0
+		npcs.npcs.append(n)
+		npcs.add_child(n)
+		return n
+	var near: Npc = add.call(5001, at + Vector2(3, 0))
+	var hidden: Npc = null
+	for i in 32:
+		var q := at + Vector2.from_angle(TAU * i / 32.0) * 28.0
+		if not world.blocked(q, 0.5) and not world.clear_sight(q, at):
+			hidden = add.call(5002, q)
+			break
+	npcs.alarm(at, 34.0, [], "shot")
+	check(near.state == Npc.State.IDLE and npcs.street.phase(near) == "wait", "le temps de comprendre")
+	check(hidden != null and not npcs.street.has(hidden), "à 28 m derrière un mur, on n'entend rien")
+	var moved := -1.0
+	for i in 90:
+		await physics_frame
+		npcs.update(1.0 / 60, player, [], false)
+		if moved < 0.0 and near.state == Npc.State.FLEE:
+			moved = i / 60.0
+	check(moved > 0.02 and moved < 0.6, "puis il réagit (%.2f s)" % moved)
+	check(npcs.street.dangers.size() == 1, "les promeneurs évitent l'endroit un moment")
+	# Une arme braquée : les mains en l'air, l'argent de près seulement, une seule fois.
+	npcs.remove(near)
+	var id := 5010
+	while StreetFear._pick(FEAR.TEMPER, fposmod(id * 0.6180339, 1.0)) != "give":
+		id += 1
+	var victim: Npc = add.call(id, at + Vector2(6, 0))
+	victim.facing = PI
+	npcs.street.events.clear()
+	var given := []
+	for i in 60 * 6:
+		await physics_frame
+		if i == 120:
+			check(npcs.street.held(victim) and npcs.street.hands_up(victim) and given.is_empty(), "visé, il lève les mains et n'a rien donné de loin")
+			victim.model.hands()
+			player.pos2 = victim.pos2 - Vector2(2, 0)
+		if i < 60 * 4:
+			npcs.street.aimed(victim, true, 1.0 / 60)
+		npcs.update(1.0 / 60, player, [], false)
+		victim.model.animate(0.0, 1.0 / 60)
+		for e in npcs.street.events:
+			if e.kind == "mugged":
+				given.append(e.amount)
+		npcs.street.events.clear()
+	check(given.size() == 1 and given[0] > 0, "de près, il donne son argent, une fois (%s)" % str(given))
+	check(npcs.street.phase(victim) in ["run", "breath", ""], "puis il s'enfuit")
+	check(npcs.crimes.any(func(c: Dictionary) -> bool: return c.kind == "mugging"), "et c'est un vol à main armée")
+	for c: String in ["threat", "mugging"]:
+		check(preload("res://data/rules.gd").CRIMES.has(c), "crime connu : %s" % c)
+	# Les phrases : ce qui presse passe d'abord, et on ne se répète pas.
+	npcs.talk.now = ["masked", "night"]
+	check(TALK.URGENT.masked.has(npcs.talk.line()), "masqué : on lui en parle")
+	npcs.talk.now = ["night"]
+	var said := {}
+	for i in 12:
+		said[npcs.talk.line()] = true
+	check(said.size() == 12, "douze réponses, douze phrases")
+	scene.free()

@@ -9,7 +9,7 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 - Pas de carte graphique : images par seconde réelles non mesurées. Calcul seul, machine chargée : tour 7,4 ms à pied et 8,8 ms en voiture en moyenne (pires 36 et 31), plus 5 à 6 ms par image ; 3,3 à 3,8 M triangles et environ 1 240 appels sur la place du Carillon.
 - Non vérifiés : son, ressenti à la manette, nage au hasard, version navigateur. Les pilotes simulés sont grossiers : chiffres plutôt pessimistes.
 
-## Lot 1 — Pannes (aucune décision de design) — livré (étape 42), en attente de validation
+## Lot 1 — Pannes (aucune décision de design) — ✅ validé (étape 42)
 | Panne | Mesure | Où |
 |---|---|---|
 | Madame Olympe, chapitre 3 : les gros bras à terre (`KNOCKED`) comptent comme partis ; ils se relèvent et mettent le héros K.-O. pendant la scène de la pelleteuse, récompense perdue | 5 essais sur 5 (`strangers_run -- olympe_3`) | `scripts/game/strangers/olympe.gd`, `_stand`, phases « fight », « stop », « won » |
@@ -25,7 +25,8 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 
 À revoir au passage, vus une fois en série mais pas seuls : lit à 0,84 m (`daily_run`), passants qui traversent le duel (`races_run`), clients de la station ; et `places_run` lancé seul sur la station : « aucune voiture abîmée ».
 
-## Lot 2 — La rue réagit
+## Lot 2 — La rue réagit — livré (étape 42), en attente de validation
+Les mesures ci-dessous datent d'avant le lot. Ce qui a été fait : voir l'étape 42 de `CLAUDE.md`.
 - Arme braquée sur un passant pendant 12 s : 0 réaction (0 sur 35 et 0 sur 32 présents).
 - Coup de feu : tous fuient à la même image, même derrière un mur, 3 s tout droit, et 33 sur 33 se promènent de nouveau après 12 s (`NpcManager.alarm`). Explosion : même schéma.
 - Corps au sol : personne ne le remarque au-delà de 10 m.
@@ -36,6 +37,7 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 Proposition : étendre `Fright` (déjà très bon en banque et en villa) à la rue, avec délai tiré au sort, vue et ouïe arrêtées par les murs, mains en l'air, supplication, cachette, attroupement, inquiétude qui dure ; conducteurs qui reculent, s'enfuient ou abandonnent leur voiture ; phrases selon l'heure, le quartier, la météo, la réputation.
 
 ## Lot 3 — Conduite et poursuites
+- **Demande du porteur : la direction doit marcher d'une autre manière** que « le stick montre où aller » (`PointDrive`). La façon exacte est à choisir avec lui avant de commencer.
 - Dégâts d'un choc de face : 26 % à 30 km/h, 42 à 50, 62 à 70, 82 à 90 ; identiques pour tous les modèles (`Vehicle.damage`). De biais : 11, 18, 27, 37.
 - Trois étoiles : quatre voitures au contact en 2 à 3 s, bloquées 0 à 3 % du temps (bien) ; fuyard arrêté en 7 à 11 s, trois fois sur trois.
 - Circulation : aucun chevauchement ; 47 à 55 % du temps à l'arrêt, feux compris ; aux Quais et à la Plage, une voiture ne contourne pas un joueur immobile en 25 s.

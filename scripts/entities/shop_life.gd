@@ -216,8 +216,14 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 		if shop.scared > 0.0 and not robbed:
 			# Il est caché derrière son comptoir ; plus personne n'entre.
 			open = false
-		elif keeper.has_meta("fright") and not robbed:
-			npcs.fright.calm(keeper)
+		else:
+			if keeper.has_meta("fright") and not robbed:
+				npcs.fright.calm(keeper)
+			if shop.get("holed", false):
+				# Dehors, ça s'est calmé : les clients se relèvent et reprennent la file.
+				shop.holed = false
+				for n: Npc in shop.queue:
+					npcs.fright.calm(n)
 		if not keeper.has_meta("fright"):
 			_stroll(shop, delta, player_pos, robbed)
 		if shop.path.is_empty():
@@ -251,16 +257,21 @@ func update(delta: float, player_pos: Vector2, player_inside: Variant) -> void:
 
 
 ## Une alarme, une explosion : les clients sursautent puis se sauvent, le marchand plonge derrière son comptoir.
-func scare(it: Dictionary, why: String, at: Vector2) -> void:
+## outside : c'est dans la rue ; les clients ne sortent pas se jeter dedans, ils se cachent sur place.
+func scare(it: Dictionary, why: String, at: Vector2, seconds := SCARED, outside := false) -> void:
 	for shop in shops:
 		if not is_same(shop.it, it):
 			continue
 		var keeper: Npc = shop.keeper
 		if keeper.visible and keeper.alive and not keeper.has_meta("hands_up"):
-			shop.scared = SCARED
+			shop.scared = maxf(float(shop.get("scared", 0.0)), seconds)
 			npcs.fright.start(keeper, why, at, Vector2.INF, true)
 		for n: Npc in shop.queue:
-			npcs.fright.start(n, why, at, Vector2.INF, false, leave.bind(n, true))
+			if outside:
+				npcs.fright.start(n, why, at, Vector2.INF, true)
+			else:
+				npcs.fright.start(n, why, at, Vector2.INF, false, leave.bind(n, true))
+		shop.holed = outside
 
 
 ## Places de la file qui tiennent dans la boutique (sans déborder sur le seuil).
@@ -340,7 +351,9 @@ func _walk_queue(shop: Dictionary, delta: float, player_pos: Vector2) -> void:
 			# Pas de pas de côté dehors ni sur le seuil.
 			var inside_part := clampf((v.s - _length(PackedVector2Array([shop.path[0], shop.path[1], shop.path[2]]))) / 0.6, 0.0, 1.0)
 			var back := (point_at(shop.path, v.s + 0.3) - p).normalized()
-			n.pos2 = p + back.orthogonal() * v.side * inside_part
+			# Il se décale en marchant, pas d'un coup.
+			v.slide = move_toward(float(v.get("slide", 0.0)), float(v.side) * inside_part, 2.0 * delta)
+			n.pos2 = p + back.orthogonal() * float(v.slide)
 			if v.s <= 0.0:
 				_to_street(shop, n)
 				continue
@@ -388,6 +401,10 @@ func _to_street(shop: Dictionary, n: Npc) -> void:
 	n.threat = shop.it.door_outside - outward(shop.it.def) * 3.0
 	n.target = node.get("id", "")
 	n.prev = ""
+	if run:
+		# Ils sortent en se bousculant : chacun reprend son épaisseur dès que personne ne le touche.
+		npcs.street.jostle(n)
+		npcs.street.bolt(n, npcs.street.near_danger(n.pos2, n.threat), 7.0)
 
 
 ## Le marchand fait quelques pas le long de son comptoir, se tourne vers ses étagères, revient.

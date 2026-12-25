@@ -1115,6 +1115,14 @@ func _physics(delta: float) -> void:
 		var ev: Vehicle = e.v
 		if e.kind == "honk" and ev.pos2.distance_to(player.pos2) < 25:
 			sound.honk()
+		elif e.kind == "flee":
+			# Il a trop peur (ou on le vise) : il laisse sa voiture et se sauve.
+			var out := npcs.add_driver(_door_spot(ev), ev.driver, e.at, StreetFear.DATA.LINES.car_out, false)
+			npcs.street.bolt(out, e.at, 9.0)
+			ev.open_door(0)
+			traffic.release(ev)
+			if e.robbed:
+				police.crime("carjack", ev.pos2, out)
 		elif e.kind == "wreck":
 			# En panne : le conducteur descend et s'en va, furieux.
 			npcs.add_driver(_door_spot(ev), ev.driver, ev.pos2, NpcManager.LINES.wreck, false)
@@ -1179,6 +1187,7 @@ func _physics(delta: float) -> void:
 		player.landed = 0.0
 	_update_cover(move)
 	_update_lock()
+	_threaten(delta)
 	if player.vehicle == null and not harbor_side.busy() and player.hop < 0.6:
 		street.player_bump(player.pos2, player.vel2)
 	for e in npcs.update(delta, player, vehicles, horn):
@@ -1211,6 +1220,7 @@ func _physics(delta: float) -> void:
 	for c in npcs.crimes:
 		police.crime(c.kind, c.pos, c.npc)
 	npcs.crimes.clear()
+	_street_events()
 	for e in police.update(delta, player, vehicles):
 		_police_event(e)
 	for e in robbery.update(delta, player, _interior):
@@ -1255,6 +1265,7 @@ func _physics(delta: float) -> void:
 		_upkeep = 0.0
 		_set_district_life()
 		_reputation_tick()
+		_talk_of_the_town()
 		traffic.fill(vehicles, player.street)
 		rentals.refill(vehicles, player.street)
 		var gone := traffic.thin(player.street)
@@ -1484,7 +1495,7 @@ func _attack() -> void:
 				effects.puff(t[1])
 				street.shot(t[0], t[1])
 			birds.scare(player.pos2, 60.0)
-			npcs.alarm(player.pos2, 30.0, NpcManager.LINES.gunfire)
+			npcs.alarm(player.pos2, 34.0, NpcManager.LINES.gunfire, "shot")
 			police.crime("gunfire", player.pos2)
 		"stun":
 			sound.play("taser")
@@ -1762,7 +1773,7 @@ func _driveby_input() -> void:
 	rescue.strike(from, aim, res.traces, id)
 	coups.strike(from, res.traces)
 	places.strike(res.traces)
-	npcs.alarm(car.pos2, 30.0, NpcManager.LINES.gunfire)
+	npcs.alarm(car.pos2, 34.0, NpcManager.LINES.gunfire, "shot")
 	police.crime("gunfire", car.pos2)
 	for h in res.hits:
 		if h.npc:
@@ -1908,6 +1919,79 @@ func _update_lock() -> void:
 	if _lock:
 		_lock_mark.position = Vector3(_lock.glide.pos.x, _ground_at(_lock.pos2) + 2.45 + sin(_time * 6.0) * 0.08, _lock.glide.pos.y)
 		_lock_mark.rotation.y += 0.05
+
+
+## Une arme braquée : celui qu'on vise s'en aperçoit (StreetFear) ; un conducteur arrêté devant le canon aussi (Traffic).
+func _threaten(delta: float) -> void:
+	if not player.model.gestures().aiming or player.weapon == "fists":
+		npcs.street.aimed(null, false, delta)
+		return
+	var gun: bool = WEAPONS[player.weapon].kind == "gun"
+	npcs.street.aimed(_lock, gun, delta)
+	if not gun or _lock != null:
+		return
+	var best: Vehicle = null
+	var bd: float = StreetFear.DATA.CARS.aim
+	for v in vehicles:
+		if v.driver.is_empty() or v.kind != "traffic":
+			continue
+		var to := v.pos2 - player.pos2
+		if to.length() < bd and absf(angle_difference(player.facing, to.angle())) < 0.35:
+			bd = to.length()
+			best = v
+	if best and traffic.hold_up(best, player.pos2, delta):
+		# Et toute la rue le voit faire.
+		npcs.street.heard(player.pos2, "gun")
+		police.caught("threat", player.pos2)
+
+
+## Ce que la rue vient de vivre (StreetFear).
+func _street_events() -> void:
+	for e in npcs.street.events:
+		match String(e.kind):
+			"held":
+				police.caught("threat", player.pos2)
+			"mugged":
+				var n: Npc = e.npc
+				player.dirty += int(e.amount)
+				effects.twinkle(n.pos2, _ground_at(n.pos2))
+				sound.play("buy", -10.0)
+				hud.toast("+%d € (argent sale)" % e.amount, 2.2)
+				_save()
+			"cars":
+				traffic.scare(e.at)
+			"body":
+				rescue.crowd.watch("body%d" % e.npc.get_instance_id(), e.npc.pos2, StreetFear.DATA.BODY.crowd)
+	npcs.street.events.clear()
+
+
+## Ce qui se passe en ce moment, pour les phrases des passants (StreetTalk).
+func _talk_of_the_town() -> void:
+	var now: Array[String] = []
+	if police.stars > 0:
+		now.append("wanted")
+	if player.weapon != "fists" and player.vehicle == null:
+		now.append("armed")
+	if player.mask_on:
+		now.append("masked")
+	if swim_side.drip > 0.0:
+		now.append("soaked")
+	if weather.kind == "storm":
+		now.append("storm")
+	elif weather.rain > 0.2:
+		now.append("rain")
+	var h := clock.hour
+	now.append("night" if h >= 21.0 or h < 6.0 else ("morning" if h < 11.0 else ("noon" if h < 15.0 else ("evening" if h > 18.0 else "day"))))
+	now.append(_district)
+	if not npcs.street.dangers.is_empty():
+		now.append("wary")
+	if not rep.hostile_gangs().is_empty():
+		now.append("hated")
+	elif Reputation.NAMES.keys().any(func(id: String) -> bool: return rep.liked(id)):
+		now.append("loved")
+	if money_side.eco.rank >= 3:
+		now.append("rich")
+	npcs.talk.now = now
 
 
 ## Choc ressenti : micro-pause (le temps ralentit presque à l'arrêt pendant stop secondes, en temps
@@ -2143,7 +2227,7 @@ func blow_up(at: Vector2, by_player: bool, v: Vehicle = null) -> void:
 				o.blame = 30.0
 	places.blast(at, radius, by_player)
 	birds.scare(at, 80.0)
-	npcs.alarm(at, 45.0, NpcManager.LINES.gunfire)
+	npcs.alarm(at, 50.0, NpcManager.LINES.gunfire, "blast")
 	if by_player:
 		police.crime("explosion", at)
 

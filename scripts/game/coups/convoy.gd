@@ -116,7 +116,7 @@ func provoke(key: String) -> void:
 	var who := guard()
 	if key != "" and who:
 		say(who, _say(key), 2.4, false)
-	g.npcs.alarm(v.pos2, 22.0, NpcManager.LINES.gunfire)
+	g.npcs.alarm(v.pos2, 22.0, NpcManager.LINES.gunfire, "shot")
 	if phase in ["drive", "leave"]:
 		# Au volant : il fonce, il ne s'arrête plus.
 		pilot.cruise = 15.5

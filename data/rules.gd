@@ -37,6 +37,9 @@ const CRIMES := {
 	"steal_police": {"points": 40, "range": 18.0, "name": "Vol d'une voiture de police"},
 	"assault_police": {"points": 50, "range": 20.0, "name": "Agression d'un policier"},
 	"murder_police": {"points": 100, "range": 22.0, "name": "Meurtre d'un policier"},
+	# Étape 42 : menacer un passant d'une arme, lui prendre son argent.
+	"threat": {"points": 20, "range": 14.0, "name": "Menace"},
+	"mugging": {"points": 35, "range": 16.0, "name": "Vol à main armée"},
 	# Étape 41 : garder le sac d'une dame, cacher un homme recherché.
 	"theft": {"points": 20, "range": 14.0, "name": "Vol"},
 	"street_race": {"points": 25, "range": 30.0, "name": "Course de rue"},

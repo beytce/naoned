@@ -190,6 +190,14 @@ func crime(kind: String, pos: Vector2, victim: Npc = null) -> void:
 	best.say(best.pick_line(LINES.call), 2.2, true)
 
 
+## Un agent le voit faire (braquer quelqu'un) : c'est un crime tout de suite, sans témoin à attendre.
+func caught(kind: String, pos: Vector2) -> void:
+	for o in officers():
+		if o.state != Npc.State.KNOCKED and o.pos2.distance_to(pos) <= RULES.POLICE_SIGHT * sight and can_see(o.pos2, pos):
+			crime(kind, pos)
+			return
+
+
 func _report(kind: String, pos: Vector2, by_police: bool, was_masked := masked) -> void:
 	if by_police and _clock - float(_cooldown.get(kind, -99.0)) < 2.5:
 		return
@@ -319,7 +327,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 		if not is_instance_valid(n) or not n.alive:
 			pending.erase(p)
 			continue
-		if n.state == Npc.State.KNOCKED:
+		if n.state == Npc.State.KNOCKED or npcs.street.held(n):
+			# À terre, ou les mains en l'air : il ne peut pas parler au téléphone.
 			continue
 		p.t -= delta
 		if p.t <= 0:

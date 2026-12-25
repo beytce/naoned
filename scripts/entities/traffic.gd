@@ -304,6 +304,127 @@ func _siren_near(v: Vehicle) -> bool:
 	return false
 
 
+# ————————————————————————— Les conducteurs ont peur (étape 42, lot 2) —————————————————————————
+
+const FEAR := preload("res://data/street_fear.gd")
+## Voitures abandonnées dernièrement, et depuis combien de temps.
+var _left := 0
+var _left_t := 0.0
+
+
+## Un coup de feu, une explosion, une arme : les conducteurs qui le voient ou l'entendent réagissent, chacun son temps.
+func scare(at: Vector2) -> void:
+	for d in drivers:
+		# (Le chauffeur du bus garde son sang-froid : il a des passagers.)
+		if d.has("halt") or not is_instance_valid(d.v):
+			continue
+		var gap: float = d.v.pos2.distance_to(at)
+		if gap > float(FEAR.CARS.see):
+			continue
+		var f: Dictionary = d.get("fear", {})
+		if not f.is_empty():
+			f.at = at
+			if f.phase == "rush":
+				f.t = FEAR.CARS.rush
+			continue
+		d.fear = {"phase": "wait", "t": rng.randf_range(FEAR.CARS.delay[0], FEAR.CARS.delay[1]) + gap * 0.01, "at": at, "hit": false}
+
+
+## On vise ce conducteur : il s'arrête, puis sort ou force le passage. Vrai au moment où il s'en aperçoit.
+func hold_up(v: Vehicle, at: Vector2, delta: float) -> bool:
+	for d in drivers:
+		if d.v != v or d.has("halt"):
+			continue
+		var f: Dictionary = d.get("fear", {})
+		if not f.is_empty() and f.phase in ["held", "out", "rush"]:
+			f.at = at
+			return false
+		d.aimed = float(d.get("aimed", 0.0)) + delta
+		if d.aimed >= float(FEAR.CARS.aim_for):
+			d.aimed = 0.0
+			d.fear = {"phase": "held", "t": rng.randf_range(0.6, 1.1), "at": at, "hit": false}
+			return true
+		return false
+	return false
+
+
+func _part(parts: Dictionary) -> String:
+	return StreetFear._pick(parts, rng.randf())
+
+
+## Ce que fait un conducteur qui a peur. Vrai : il s'en charge ; faux : il roule (plus vite que d'habitude, s'il s'enfuit).
+func _panic(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle], events: Array) -> bool:
+	var f: Dictionary = d.fear
+	var v: Vehicle = d.v
+	f.t = float(f.t) - delta
+	var stop := {"throttle": 0.0, "steer": 0.0, "handbrake": true}
+	var still := absf(v.speed) < 0.8
+	match String(f.phase):
+		"wait":
+			if f.t > 0.0:
+				return false
+			var to := v.to_local2(f.at)
+			var ahead: bool = to.x > 0.0 and to.x < 24.0 and absf(to.y) < 10.0
+			var act := _part(FEAR.CARS.hit if f.hit and absf(v.speed) < 3.0 else (FEAR.CARS.front if ahead else FEAR.CARS.side))
+			_react(d, act, player, vehicles)
+			if rng.randf() < 0.5 and act != "duck":
+				v.say(FEAR.LINES.car[rng.randi() % FEAR.LINES.car.size()], 2.0)
+			return _panic(d, 0.0, player, vehicles, events) if f.phase != "wait" else false
+		"rush":
+			if f.t <= 0.0:
+				d.erase("fear")
+			return false
+		"back":
+			if f.t <= 0.0 or not _clear_behind(v, player, vehicles):
+				# Plus moyen de reculer : il se baisse, ou laisse la voiture.
+				_react(d, "out" if v.pos2.distance_to(f.at) < 14.0 and rng.randf() < 0.4 else "duck", player, vehicles)
+				v.ai_controls = stop
+				return true
+			v.ai_controls = {"throttle": -0.95, "steer": 0.0, "handbrake": false}
+			return true
+		"duck":
+			v.ai_controls = stop
+			if f.t <= 0.0:
+				_react(d, "rush", player, vehicles)
+			return true
+		"held":
+			v.ai_controls = stop
+			if f.t <= 0.0 and still:
+				if v.two_wheels or rng.randf() < float(FEAR.CARS.give_up):
+					f.phase = "out"
+					f.robbed = true
+				else:
+					_react(d, "back" if v.to_local2(f.at).x > 0.0 else "rush", player, vehicles)
+			return true
+		"out":
+			v.ai_controls = stop
+			if still:
+				events.append({"kind": "flee", "v": v, "at": f.at, "robbed": f.get("robbed", false)})
+				d.erase("fear")
+			return true
+	return false
+
+
+func _react(d: Dictionary, act: String, player: Player, vehicles: Array[Vehicle]) -> void:
+	var f: Dictionary = d.fear
+	var v: Vehicle = d.v
+	if v.two_wheels and act != "rush":
+		act = "rush"
+	if act == "back" and not _clear_behind(v, player, vehicles):
+		act = "out" if rng.randf() < 0.5 else "duck"
+	if act == "out":
+		if _left >= int(FEAR.CARS.left):
+			act = "duck"
+		else:
+			_left += 1
+			_left_t = 25.0
+	f.phase = act
+	match act:
+		"back": f.t = rng.randf_range(FEAR.CARS.back[0], FEAR.CARS.back[1])
+		"duck": f.t = rng.randf_range(FEAR.CARS.duck[0], FEAR.CARS.duck[1])
+		"rush": f.t = FEAR.CARS.rush
+
+
 var _turn := 0
 
 
@@ -312,6 +433,9 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[
 	_vehicles = vehicles
 	_sort_walkers(npcs)
 	_turn += 1
+	_left_t -= delta
+	if _left_t <= 0.0:
+		_left = 0
 	sirens.clear()
 	for w in vehicles:
 		if w.siren and w.speed > 3.0:
@@ -326,7 +450,11 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle], npcs: Array[
 		if v.wrecked:
 			events.append({"kind": "wreck", "v": v})
 			continue
-		if v.last_hit > 3.0:
+		if v.bullet:
+			v.bullet = false
+			if not d.has("halt") and not d.has("fear"):
+				d.fear = {"phase": "wait", "t": rng.randf_range(0.12, 0.35), "at": player.pos2, "hit": true}
+		elif v.last_hit > 3.0:
 			v.say(LINES.crash[rng.randi() % LINES.crash.size()], 2.0)
 		v.last_hit = 0.0
 		# Un conducteur regarde et décide un tour sur deux (chacun le sien), un sur quatre hors de l'écran, et
@@ -349,8 +477,13 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		here = lanes.project(lane, v.pos2)
 	d.s = here.s
 	var s: float = here.s
+	if d.has("fear") and _panic(d, delta, player, vehicles, events):
+		return
 	var cruise := minf(cruise_of(lane), float(v.spec.max_speed) * 0.85)
 	var corner: float = cfg.get("corner", 4.5)
+	if d.has("fear") and d.fear.phase == "rush":
+		cruise = minf(cruise * float(FEAR.CARS.rush_pace), float(v.spec.max_speed) * 0.85)
+		corner *= 1.2
 	var slow_at := 12.0
 	if cruise > 10.0:
 		# Sur la nationale, on freine de plus loin ; les virages y sont plus larges.
