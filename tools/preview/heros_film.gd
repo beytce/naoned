@@ -197,6 +197,7 @@ func _falls() -> void:
 	await press("attack", 2)
 	await shoot(62)
 	# 2. Trois personnes, une voiture.
+	p.weapons.erase("bat")
 	p.weapon = "fists"
 	one.pos2 += Vector2(0, -80)
 	Settings.cam_zoom = near * 1.25
@@ -215,17 +216,17 @@ func _falls() -> void:
 		q.pos2 += Vector2(0, -80)
 	# 3. Quatre personnes et le héros, une explosion.
 	p.health = 900.0
-	Settings.cam_zoom = near * 1.7
-	put(c + Vector2(0.0, 4.6), -PI / 2.0)
+	Settings.cam_zoom = near * 1.6
+	put(c + Vector2(-2.2, 2.0), -0.6)
 	var ring := []
 	for i in 4:
-		var a := -PI * (0.1 + 0.27 * i)
-		ring.append(_place(4 + i, c + Vector2.from_angle(a) * 2.6, a + PI))
+		var a := -PI * (-0.12 + 0.33 * i)
+		ring.append(_place(4 + i, c + Vector2.from_angle(a) * 2.5, a + PI))
 	_told.assign(ring)
 	await _pause(40)
 	await _hold(ring, 24)
-	g.blow_up(c, false)
-	await shoot(110)
+	g.blow_up(c + Vector2(0.4, -0.3), false)
+	await shoot(130)
 
 
 ## Un coup de poing reçu, une voiture qui le renverse, il se relève et repart en boitant.

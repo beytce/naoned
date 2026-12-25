@@ -485,7 +485,8 @@ func _mend() -> void:
 	await press("action")
 	var knees := 0
 	var poses := {}
-	for i in 2700:
+	# (Un client déjà là est servi d'abord : on lui laisse le temps.)
+	for i in 5400:
 		await ticks(1)
 		if f.server.model.hands().work != "":
 			poses[f.server.model.hands().work] = true

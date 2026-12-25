@@ -1977,6 +1977,7 @@ const CALM_ROOM := 1.2
 const SPREAD := 0.45
 const MINGLE := [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.STARTLED, Npc.State.FLEE]
 var _crowd: Array[Npc] = []
+var _look_round := 0
 
 
 func _apart(n: Npc) -> Vector2:
@@ -4201,8 +4202,14 @@ func _process(delta: float) -> void:
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
 	_crowd.assign(npcs.npcs.filter(func(n: Npc) -> bool: return n.seen and n.alive and n.state in MINGLE))
+	_look_round = (_look_round + 1) % 6
+	var turn := _look_round
 	for n in npcs.npcs:
 		var was := n.seen
+		turn = (turn + 1) % 6
+		if not was and turn == 0 and n.pos2.distance_squared_to(camera.focus) < 3600.0:
+			# (Ramené d'un autre quartier : il garderait la hauteur de sa colline et ne serait jamais « vu ».)
+			n.model.position.y = n.ground(world) + 0.05
 		n.seen = camera.sees(n.pos2, n.model.position.y)
 		n.model.unseen = not n.seen
 		if not n.seen:

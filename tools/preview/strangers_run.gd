@@ -336,7 +336,10 @@ func _firmin_1() -> void:
 		a.pos = s.solid(s.FOLD + ((a.pos as Vector2) - s.FOLD).normalized() * 15.0)
 	await at(s.FOLD + Vector2(0, 24))
 	var t := 0.0
-	while t < 60.0 and s._flock.any(func(a: Dictionary) -> bool: return not a.home):
+	var side := 0.0
+	var last := p.pos2
+	var held := 0
+	while t < 90.0 and s._flock.any(func(a: Dictionary) -> bool: return not a.home):
 		var a: Dictionary = {}
 		for o: Dictionary in s._flock:
 			if not o.home and (a.is_empty() or (o.pos as Vector2).distance_to(p.pos2) < (a.pos as Vector2).distance_to(p.pos2)):
@@ -346,14 +349,22 @@ func _firmin_1() -> void:
 		var turn := angle_difference(off.angle(), (behind - (a.pos as Vector2)).angle())
 		# On la contourne au large (plus de 6 m : elle ne bouge pas), puis on se met derrière elle.
 		var d := behind - p.pos2
+		# (Un arbre ou un muret sur le tour : il repart dans l'autre sens, comme n'importe qui.)
+		held = held + 1 if p.pos2.distance_to(last) < 0.01 else 0
+		last = p.pos2
+		if held > 12:
+			side = -signf(turn) if side == 0.0 else -side
+			held = 0
+		if absf(turn) <= 0.45:
+			side = 0.0
 		if absf(turn) > 0.45:
-			d = off.normalized().rotated(PI / 2.0 * signf(turn)) + off.normalized() * clampf(7.0 - off.length(), -1.0, 1.0)
+			d = off.normalized().rotated(PI / 2.0 * (side if side != 0.0 else signf(turn))) + off.normalized() * clampf(7.0 - off.length(), -1.0, 1.0)
 		push(d.normalized().x, d.normalized().y)
 		await ticks(1)
 		t += 1.0 / 60.0
 	push(0, 0)
 	print("  · ", s._flock.map(func(a: Dictionary) -> String: return "%s %s" % [(a.pos as Vector2).round(), a.home]))
-	ok(t < 60.0, "les cinq sont rentrées en %.0f s" % t)
+	ok(t < 90.0, "les cinq sont rentrées en %.0f s" % t)
 	await walk(func() -> Vector2: return s.host.pos2, 3.0)
 	await finish_talk()
 	ok(p.money == 190, "payé : %d €" % p.money)

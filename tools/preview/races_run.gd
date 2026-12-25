@@ -85,6 +85,7 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 	var worst := {}
 	var hits := 0
 	var down := {}
+	var open := false
 	var walkers := {}
 	var far := 0.0
 	var backs := 0
@@ -98,6 +99,7 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 		elif run.phase == "run":
 			if not began:
 				began = true
+				open = g.npcs.barred.is_empty()
 				pilot.find(car.pos2)
 				pilot.laps = 0
 			pilot.nerve = float(car.sim.h.grip if car.sim else 20.0) * nerve
@@ -155,7 +157,11 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 		t += 1.0 / 60.0
 	push(0, 0)
 	ok(run.phase == "done" and not run.result.get("out", false), "arrivée : %s" % [run.result])
-	ok(walkers.size() == 0, "personne ne traverse la piste %s" % [walkers.values().slice(0, 4)])
+	if open:
+		# (Duel au feu : la rue reste ouverte, on y traverse comme d'habitude.)
+		ok(down.is_empty(), "rue ouverte : %d passant·s y traversent, aucun renversé" % walkers.size())
+	else:
+		ok(walkers.is_empty(), "personne ne traverse la piste %s" % [walkers.values().slice(0, 4)])
 	print("  · le joueur sort au plus de %.1f m, remis en piste %d fois, %d renversé(s)" % [far, backs, down.size()])
 	# On laisse finir les autres.
 	var extra := 0.0
@@ -320,6 +326,10 @@ func _vasco_2() -> void:
 	t = await until(func() -> bool: return tale.phase == "stop", 4.0)
 	ok(t >= 0.0, "pointe de vitesse validée")
 	push(0, 0)
+	# (Les essais de glissade ont cabossé la voiture, et le banc arrive à 120 km/h : il repart d'une allure de route.)
+	car.health = 100.0
+	tale._health = 100.0
+	car.sim.vel = car.forward * 9.0
 	await drive(tale.goal, 40.0, 0.6, 9.0)
 	await until(func() -> bool: return p.vehicle.speed < 0.5, 3.0)
 	p.vehicle.place(tale.goal, tale._way.angle())
