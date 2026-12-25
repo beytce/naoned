@@ -297,6 +297,8 @@ func _add(shop: Dictionary, s: float) -> void:
 	var n := npcs.add_shopper(point_at(shop.path, s))
 	n.set_meta("shopper", {"shop": shops.find(shop), "stage": "in", "s": s, "t": 0.0, "run": false, "side": 0.0})
 	n.facing = (point_at(shop.path, s + 0.3) - n.pos2).angle()
+	n.glide.snap(n.pos2, n.facing)
+	n.model.basis = Basis(Vector3.UP, -n.facing).scaled(Vector3.ONE * n.model.size)
 	shop.queue.append(n)
 
 
