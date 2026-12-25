@@ -41,6 +41,7 @@ func _run() -> void:
 		"batte": await _bat()
 		"encaisser": await _suffer()
 		"chutes": await _falls()
+		"duel": await _duel()
 	print("fini ", n)
 	quit()
 
@@ -93,6 +94,34 @@ func _box() -> void:
 				q.timer = 9.0
 			await shoot(1)
 	await shoot(34)
+
+
+## Un contre un, en plein jour, sur un terrain dégagé : garde, coups qui s'enchaînent, l'autre rend les siens et tombe.
+func _duel() -> void:
+	var c := _open_ground()
+	g._debug_command(["time 10.5"])
+	put(c, 0.1)
+	_clear_all([])
+	await _settle(120)
+	_clear_all([])
+	var q := _place(0, c + Vector2.from_angle(0.15) * 2.6, PI)
+	_told = [q]
+	await _hold([q], 14)
+	q.brave = true
+	q.state = Npc.State.FIGHT
+	q.timer = 30.0
+	for i in 40:
+		if q.pos2.distance_to(p.pos2) < 1.5:
+			break
+		await shoot(1)
+	await shoot(16)
+	for i in 9:
+		p.health = 100.0
+		p.facing = (q.pos2 - p.pos2).angle()
+		if q.state != Npc.State.KNOCKED:
+			await press("attack", 2)
+		await shoot(15 if i % 3 < 2 else 34)
+	await shoot(40)
 
 
 func _bat() -> void:
