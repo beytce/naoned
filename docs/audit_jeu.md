@@ -9,7 +9,7 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 - Pas de carte graphique : images par seconde réelles non mesurées. Calcul seul, machine chargée : tour 7,4 ms à pied et 8,8 ms en voiture en moyenne (pires 36 et 31), plus 5 à 6 ms par image ; 3,3 à 3,8 M triangles et environ 1 240 appels sur la place du Carillon.
 - Non vérifiés : son, ressenti à la manette, nage au hasard, version navigateur. Les pilotes simulés sont grossiers : chiffres plutôt pessimistes.
 
-## Lot 1 — Pannes (aucune décision de design)
+## Lot 1 — Pannes (aucune décision de design) — livré (étape 42), en attente de validation
 | Panne | Mesure | Où |
 |---|---|---|
 | Madame Olympe, chapitre 3 : les gros bras à terre (`KNOCKED`) comptent comme partis ; ils se relèvent et mettent le héros K.-O. pendant la scène de la pelleteuse, récompense perdue | 5 essais sur 5 (`strangers_run -- olympe_3`) | `scripts/game/strangers/olympe.gd`, `_stand`, phases « fight », « stop », « won » |
@@ -19,7 +19,7 @@ Demande du porteur : audit complet (animations, image, réactions des PNJ, 3D et
 | Le bouton d'action prend un véhicule garé avant la voiture à voler, même plus loin | lu dans le code, vu dans le film `gestes.gd voler` | `game.gd`, `_context` : `_nearest_free_vehicle` avant `_nearest_jackable` |
 | Descente de voiture dans un jardin clos dont on ne sort pas | 2 sur 1 500 : (-48, -213) et (-21, 108) ; 7 autres derrière un muret franchissable | `game.gd`, `_door_spot` : ne teste ni les autres véhicules ni l'accès, se rabat sur `spots[0]` même bloqué |
 | Camionnette coincée pour de bon entre arbre, muret et buisson | Plage (-57,5 ; 6,5) ; gênants : (-172,9 ; 229,1), Biscuit (185 ; -231,8) | décor, et `point_drive.gd` (marche arrière de 2,2 s au plus) |
-| Banc : décalage visible | 0,16 m en s'asseyant, 0,13 m en se relevant (`daily_run`) | `day_scenes.gd`, `Npc.slip` |
+| Banc : un passant se décale d'un coup | 0,16 m en s'asseyant, 0,13 m en se relevant (`daily_run`) | `NpcManager._slide`, `Npc.slip` |
 
 À pied : 2 230 départs, 55 750 s simulées, aucun blocage. En voiture : 718 départs, 11 blocages de plus de 24 s, presque tous défaits en reculant.
 
