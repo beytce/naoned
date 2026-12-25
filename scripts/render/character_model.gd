@@ -1094,6 +1094,9 @@ static func _bend(to: Vector2, l1: float, l2: float, limb: Node3D = null) -> Vec
 ## Les passants s'en passent : on ne le voit pas de loin, et ils sont nombreux.
 var supple := false
 var _pace := 0.0
+## Cadence (rad/s : deux pas par tour) et entrée dans la marche (0 à l'arrêt, 1 lancé).
+var cadence := 8.0
+var _onset := 0.0
 ## Il se déplace à petits pas sans se tourner (bagarre).
 var shuffle := false
 var _slow_pace := 0.0
@@ -1118,7 +1121,7 @@ var size := SCALE
 ## Hors de l'écran : inutile de bouger bras et jambes (étape 34).
 var unseen := false
 var _joints: Array[Node3D] = []
-var _pose := PackedVector3Array()
+var _pose: Array[Quaternion] = []
 
 
 ## Cheveux et tissu : poussés à l'opposé du mouvement, avec un temps de retard.
@@ -1202,19 +1205,29 @@ func _airborne_pose(delta: float) -> void:
 		shadow.scale = Vector3.ONE * (1.0 - clampf(lift * 0.22, 0.0, 0.4))
 
 
-## Chaque articulation rejoint sa nouvelle pose en un instant au lieu d'y sauter.
+## Chaque articulation rejoint sa nouvelle pose en un instant au lieu d'y sauter, par le plus court chemin et jamais plus
+## vite que SNAP (rad/s), sauf pour un coup.
+const SNAP := 32.0
+
+
 func _settle(delta: float, rate: float) -> void:
 	if _joints.is_empty():
 		_joints = [arm_l, arm_r, fore_l, fore_r, leg_l, leg_r, shin_l, shin_r, head, body]
+		_pose.clear()
 		for j in _joints:
-			_pose.append(j.rotation)
+			_pose.append(j.quaternion)
 		return
 	var k := 1.0 - exp(-rate * delta)
+	var most := INF if acts and acts.striking() else SNAP * delta
 	for i in _joints.size():
-		var to := _joints[i].rotation
-		var p := _pose[i]
-		_pose[i] = Vector3(lerp_angle(p.x, to.x, k), lerp_angle(p.y, to.y, k), lerp_angle(p.z, to.z, k))
-		_joints[i].rotation = _pose[i]
+		var to := _joints[i].quaternion
+		var part := k
+		if most < INF:
+			var gap := _pose[i].angle_to(to) * k
+			if gap > most:
+				part = k * most / gap
+		_pose[i] = _pose[i].slerp(to, part)
+		_joints[i].quaternion = _pose[i]
 
 
 ## La démarche du héros (étape 35, mesurée sur la vidéo du porteur) : il se dandine d'une jambe sur l'autre,
@@ -1274,19 +1287,43 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		speed = _pace
 	elif not supple:
 		_pace = speed
-	var moving := minf(1.0, speed / 1.6)
+	# Il part : la foulée commence par le pied resté derrière, bras au repos, et le haut du corps y entre en un instant.
+	if speed < GESTURES.PLANT.speed:
+		_onset = 0.0
+	elif _onset <= 0.0 and delta > 0.0:
+		phase = 0.0 if feet == null or feet.trails(0, global_basis.x) else PI
+	_onset = minf(1.0, _onset + delta / GESTURES.STRIDE.onset) if speed >= GESTURES.PLANT.speed else 0.0
+	var moving := minf(1.0, speed / 1.6) * (smoothstep(0.0, 1.0, _onset) if _onset > 0.0 else 1.0)
 	var run := smoothstep(7.0, 9.2, speed) if supple else smoothstep(2.6, 5.5, speed)
 	# Le joueur trottine : cinq pas par seconde en marchant, six en courant (mesuré sur la vidéo).
-	phase += delta * ((8.0 + speed * 1.2) if supple else (3.6 + speed * lerpf(2.7, 1.9, run)))
+	cadence = (8.0 + speed * 1.2) if supple else (3.6 + speed * lerpf(2.7, 1.9, run))
+	phase += delta * cadence
 	var s := sin(phase)
 	var stride := (lerpf(0.7, 0.98, run) if supple else lerpf(0.52, 0.95, run)) * moving
+	if feet and speed >= GESTURES.PLANT.speed:
+		# L'appui dure le temps que le corps passe au-dessus du pied ; la foulée s'ouvre juste ce qu'il faut pour ça.
+		var part := clampf(2.0 * GESTURES.STRIDE.reach * scale.x / (speed * TAU / cadence), GESTURES.STRIDE.ground[0], GESTURES.STRIDE.ground[1])
+		feet.half = part * PI
+		if not supple:
+			var reach := minf(GESTURES.STRIDE.reach, speed / scale.x * feet.half / cadence)
+			stride = lerpf(asin(reach / (THIGH + SHIN)) / sin(minf(feet.half, PI * 0.5)), stride, run)
 	# Jambes : la cuisse balance, le genou plie quand la jambe revient vers l'avant.
-	leg_l.rotation.z = s * stride + run * 0.12
-	leg_r.rotation.z = -s * stride + run * 0.12
-	shin_l.rotation.z = -(0.08 + lerpf(0.75, 1.5, run) * maxf(0.0, cos(phase + 0.35))) * moving
-	shin_r.rotation.z = -(0.08 + lerpf(0.75, 1.5, run) * maxf(0.0, -cos(phase + 0.35))) * moving
-	leg_l.rotation.x = 0.0
-	leg_r.rotation.x = 0.0
+	leg_l.rotation = Vector3(0, 0, s * stride + run * 0.12)
+	leg_r.rotation = Vector3(0, 0, -s * stride + run * 0.12)
+	var fold := lerpf(1.15 if supple else 0.8, 1.5, run)
+	shin_l.rotation.z = -(0.08 + fold * maxf(0.0, cos(phase + 0.4))) * moving
+	shin_r.rotation.z = -(0.08 + fold * maxf(0.0, -cos(phase + 0.4))) * moving
+	leg_l.scale = Vector3.ONE
+	leg_r.scale = Vector3.ONE
+	leg_l.position.y = HIP.y
+	leg_r.position.y = HIP.y
+	# Le genou passe un peu plus haut devant : le pied ne racle pas en revenant.
+	for i in 2:
+		var pass_by := wrapf(phase - 0.55 - PI * i, -PI, PI) / 1.3
+		if absf(pass_by) < 1.0:
+			var up := (0.5 + 0.5 * cos(pass_by * PI)) * moving
+			(leg_l if i == 0 else leg_r).rotation.z += 0.35 * up
+			(shin_l if i == 0 else shin_r).rotation.z -= 0.45 * up
 	# Bras : à l'opposé des jambes, coudes pliés en courant.
 	var breath := sin(_time * (1.5 + _rhythm * 0.5))
 	var still := 1.0 - moving
@@ -1481,8 +1518,11 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 	if acts and (supple or not acts.idle()):
 		acts.joints(delta)
 	var working := tasks != null and not tasks.quiet()
+	var legs := false
 	if working:
+		var was := [leg_l.rotation.z, leg_r.rotation.z, shin_l.rotation.z, shin_r.rotation.z]
 		tasks.pose(delta, speed)
+		legs = absf(leg_l.rotation.z - was[0]) + absf(leg_r.rotation.z - was[1]) + absf(shin_l.rotation.z - was[2]) + absf(shin_r.rotation.z - was[3]) > 0.12
 	if life:
 		life.over(delta, speed)
 	_drift(delta)
@@ -1495,6 +1535,7 @@ func animate(speed: float, delta: float, fall := 0.0, wave := 0.0, hands_up := f
 		if feet == null:
 			feet = FigureFeet.new(self)
 		feet.quick = feet.quick or shuffle
+		feet.busy_legs = legs
 		feet.hold(delta, speed, driving or riding or scooting or not astride.is_empty() or sit > 0.01 or airborne or _air_k > 0.0 or lift > 0.03 or roll > 0.0 \
 			or swim > 0.01 or life != null and life.lying > 0.0 or fall > 0.1 or absf(flip) > 0.01 or absf(pivot.rotation.z) > 0.6)
 	if acts:

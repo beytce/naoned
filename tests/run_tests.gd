@@ -127,6 +127,7 @@ const GROUPS := [
 	["Armes en main : aucune ne traverse le corps", "weapons_held"],
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Gestes du quotidien : bateaux, meubles, grues, traces", "daily"],
+	["Marche : un pied posé ne bouge plus", "walking_feet"],
 	["Imprévus de la rue et inconnus", "strangers"],
 	["Coups : dépanneuse, fourgon, villas, bastide", "coups"],
 	["Secours, caméras de rue, radio", "rescue"],
@@ -6920,3 +6921,77 @@ func _test_street() -> void:
 		said[npcs.talk.line()] = true
 	check(said.size() == 12, "douze réponses, douze phrases")
 	scene.free()
+
+
+## Étape 42, lot 4 : en marche, le pied posé reste sur place pendant que le corps passe au-dessus, sans à-coup des jambes.
+func _test_walking_feet() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var h := Player.new()
+	stage.add_child(h)
+	await physics_frame
+	h.model.animate(0.0, 1.0 / 60)
+	# [nom, courir, pente]
+	for run: Array in [["le héros marche", false, 0.0], ["le héros court", true, 0.0], ["le héros monte une côte", false, -0.2]]:
+		h.vel2 = Vector2.ZERO
+		h.model.feet.slope = Vector2(-run[2], 0)
+		var out: Array = await _feet_walk(h.model, func(_i: int) -> float:
+			await physics_frame
+			h.walk(1.0 / 60, Vector2.RIGHT, run[1], false)
+			h.glide.step(h.pos2, h.facing)
+			h.glide.snap(h.pos2, h.facing)
+			h.show_facing()
+			return h.speed())
+		_feet_check(run[0], out)
+	var who := Node3D.new()
+	stage.add_child(who)
+	for kind in ["passant", "agent"]:
+		var m := CharacterModel.new(Npc.LOOKS.WALKERS[0] if kind == "passant" else Npc.LOOKS.officer(3, NpcManager.POLICE_LOOK))
+		who.add_child(m)
+		for pace: float in [1.3, 3.0]:
+			var out: Array = await _feet_walk(m, func(_i: int) -> float:
+				m.position.x += pace / 60.0
+				return pace)
+			_feet_check("%s à %.1f m/s" % [kind, pace], out)
+		m.queue_free()
+	stage.queue_free()
+
+
+## Fait marcher une figurine 100 images : [glisse du pied posé / allure, plus grand saut d'une jambe (°), pas posés, phase / PI].
+func _feet_walk(m: CharacterModel, go: Callable) -> Array:
+	var was := {}
+	var slid := 0.0
+	var went := 0.0
+	var jerk := 0.0
+	var from := 0
+	var phase := 0.0
+	for i in 100:
+		var v: float = await go.call(i)
+		m.animate(v, 1.0 / 60)
+		if i == 25:
+			from = m.feet.landings
+			phase = m.phase
+		for k in 2:
+			var leg: Node3D = m.leg_l if k == 0 else m.leg_r
+			var foot: Transform3D = m.global_transform * m.pivot.transform * m.body.transform * leg.transform * (m.shin_l if k == 0 else m.shin_r).transform
+			var turn := leg.quaternion
+			var points: Array[Vector3] = []
+			for p: Vector3 in FigureLife.SOLE:
+				points.append(foot * p)
+			if was.has(k) and i > 25:
+				jerk = maxf(jerk, rad_to_deg(turn.angle_to(was[k][1])))
+				if m.feet._down[k] and was[k][2]:
+					# Il bascule du talon à la pointe : un point au moins de la semelle ne bouge pas.
+					var still := INF
+					for q in points.size():
+						still = minf(still, points[q].distance_to(was[k][0][q]))
+					slid += still
+					went += v / 60.0
+			was[k] = [points, turn, m.feet._down[k]]
+	return [slid / maxf(0.001, went), jerk, m.feet.landings - from, (m.phase - phase) / PI]
+
+
+func _feet_check(who: String, out: Array) -> void:
+	check(out[0] < 0.27, "%s : son pied posé glisse de %d %% de l'allure" % [who, roundi(out[0] * 100)])
+	check(out[1] < 40.0, "%s : jambes sans à-coup (%d° par image au plus)" % [who, roundi(out[1])])
+	check(out[2] > 0 and absf(out[2] - out[3]) <= 1.6, "%s : un pas posé par demi-foulée (%d pour %.1f)" % [who, out[2], out[3]])

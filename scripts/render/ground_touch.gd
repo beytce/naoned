@@ -7,8 +7,6 @@ extends MultiMeshInstance3D
 const DATA := preload("res://data/gestures.gd")
 const MAX := 420
 ## Longueur d'un pas (m), demi-écart des pieds, au-delà de quoi on ne regarde plus les autres.
-const STEP := 0.68
-const APART := 0.13
 const NEAR := 26.0
 ## Teintes : ce par quoi le sol est multiplié, puis la force de la trace.
 const SOFT := {"sand": Color(0.62, 0.52, 0.42, 0.85), "field": Color(0.5, 0.44, 0.4, 0.8), "dirt": Color(0.6, 0.53, 0.47, 0.7)}
@@ -24,7 +22,6 @@ var _next := 0
 var _count := 0
 var _wet := 0.0
 var _last := {}
-var _sides := {}
 var _trail: Array[Dictionary] = []
 var _sent := -1
 var _turn := 0
@@ -72,29 +69,27 @@ func update(delta: float, player: Player, npcs: Array, vehicles: Array, rain_wet
 	_mat.set_shader_parameter("now", _now)
 	if on:
 		if player.vehicle == null and player.air <= 0.0 and not player.jumping and not player.swimming and not player.climbing and player.alive:
-			_walked(player, player.pos2, player.vel2, rain_wet, _wet / DATA.WET_FEET)
+			_walked(player, player.vel2, rain_wet, _wet / DATA.WET_FEET)
 		# Un passant sur quatre à chaque image : un pas dure bien plus longtemps que ça.
 		_turn = (_turn + 1) % 4
 		for i in range(_turn, npcs.size(), 4):
 			var n: Npc = npcs[i]
 			if n.seen and n.alive and n.vel2.length_squared() > 0.3 and n.pos2.distance_squared_to(player.pos2) < NEAR * NEAR:
-				_walked(n, n.pos2, n.vel2, rain_wet, 0.0)
+				_walked(n, n.vel2, rain_wet, 0.0)
 	_part(delta, player, npcs, vehicles)
 
 
-func _walked(who: Node, at: Vector2, vel: Vector2, rain_wet: float, soaked: float) -> void:
+## who (joueur ou passant) vient-il de poser un pied ? L'empreinte est exactement dessous.
+func _walked(who: Node, vel: Vector2, rain_wet: float, soaked: float) -> void:
+	var feet: FigureFeet = who.model.feet
+	if feet == null or vel.length() < 0.4:
+		return
 	var key := who.get_instance_id()
-	var was: Vector2 = _last.get(key, Vector2.INF)
-	var gone := at.distance_to(was)
-	if gone < STEP:
+	var was: int = _last.get(key, feet.landings)
+	_last[key] = feet.landings
+	if was == feet.landings:
 		return
-	_last[key] = at
-	if gone > STEP * 3.0 or vel.length() < 0.4:
-		return
-	var way := vel.normalized()
-	var s: float = -float(_sides.get(key, 1.0))
-	_sides[key] = s
-	var foot := at + way.orthogonal() * APART * s
+	var foot := feet.print_at()
 	var on_what := world.surface_at(foot)
 	var tint := Color(0, 0, 0, 0)
 	var life: float = lerpf(DATA.PRINT_LIFE[0], DATA.PRINT_LIFE[1], randf())
@@ -111,7 +106,6 @@ func _walked(who: Node, at: Vector2, vel: Vector2, rain_wet: float, soaked: floa
 		_put(foot, vel.angle(), Vector2(0.46, 0.27), tint, life, 0.0)
 	if _last.size() > 160:
 		_last.clear()
-		_sides.clear()
 
 
 func _put(at: Vector2, yaw: float, size: Vector2, tint: Color, life: float, shape: float) -> void:

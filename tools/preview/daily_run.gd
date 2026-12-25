@@ -237,10 +237,13 @@ func _traces() -> void:
 			break
 	await at(sand)
 	var before: int = g.prints._next
+	var steps: int = p.model.feet.landings
 	push(1, 0)
 	await ticks(50)
 	push(0, 0)
-	ok(posmod(g.prints._next - before, GroundTouch.MAX) >= 5, "des empreintes dans le sable (%d)" % posmod(g.prints._next - before, GroundTouch.MAX))
+	var marks := posmod(g.prints._next - before, GroundTouch.MAX)
+	steps = p.model.feet.landings - steps
+	ok(marks >= 3 and absi(marks - steps) <= 1, "une empreinte dans le sable à chaque pas (%d pour %d pas)" % [marks, steps])
 	var mat: ShaderMaterial = g._decor.decor_material()
 	ok(int(mat.get_shader_parameter("tread_count")) > 0, "le décor sait où il marche")
 

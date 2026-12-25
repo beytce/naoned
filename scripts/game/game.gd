@@ -4195,6 +4195,16 @@ func _ground_at(p: Vector2) -> float:
 	return world.feet_at(p)
 
 
+## Ses pieds suivent la pente de la rue (FigureFeet) ; à plat dans une boutique ou sur un pont.
+func _foot_slope(model: CharacterModel, at: Vector2, deck: float, k: float) -> void:
+	if model.feet == null:
+		return
+	var to := Vector2.ZERO
+	if is_nan(deck) and world.is_curved(at) and world.interior_at(at) == null:
+		to = world.terrain.slope(at).limit_length(0.3)
+	model.feet.slope = model.feet.slope.lerp(to, k)
+
+
 # ————————————————————————— Affichage —————————————————————————
 
 ## Temps de construction du décor par image (microsecondes) : le détail des carreaux proches.
@@ -4272,6 +4282,7 @@ func _process(delta: float) -> void:
 		_floor_y = lerpf(_floor_y, under, minf(1.0, delta * (8.0 if player.swimming else 20.0))) if player.air <= 0.0 else under
 	_hop_y = lerpf(player.hop_before, player.hop, Glide.part) + (lerpf(player.air_before, player.air, Glide.part) if player.doll == null else 0.0)
 	player.model.position.y = _floor_y + _hop_y
+	_foot_slope(player.model, player.pos2, player.deck_y, minf(1.0, delta * 12.0))
 	player.model.lift = maxf(0.0, _hop_y - player.under)
 	player.model.airborne = player.jumping
 	player.model.rise = player.hop_v
@@ -4345,6 +4356,8 @@ func _process(delta: float) -> void:
 		var ny := n.ground(world) + 0.05
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
 		# (Jamais plus vite qu'un pas : quand il s'assoit à côté du joueur, il ne bondit pas de côté.)
+		if turn % 3 == 0:
+			_foot_slope(n.model, n.pos2, NAN, 0.5)
 		n.nudge += ((_elbow_room(n) + _apart(n) - n.nudge) * (1.0 - exp(-14.0 * delta))).limit_length(4.0 * delta)
 		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
 		n.model.basis = Basis(Vector3.UP, -n.glide.yaw).scaled(Vector3.ONE * n.model.size)

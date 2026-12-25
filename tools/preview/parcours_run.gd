@@ -438,6 +438,7 @@ func _barriere() -> void:
 	ok(not b.up and b.k <= 0.0, "la barrière est baissée")
 	var v := car("berline", mid + Vector2(0.0, 24.0), -PI / 2.0)
 	g._enter(v)
+	v.heading = -PI / 2.0
 	await ticks(3)
 	push(0, -1)
 	var most := 0.0

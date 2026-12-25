@@ -108,9 +108,16 @@ const IDLE_CUT := 0.08
 ## Pieds à l'arrêt (FigureFeet) : sous cette vitesse (m/s) les semelles ne bougent plus ; écart (unités de figurine) et
 ## tour (rad) qu'on laisse prendre au corps avant de refaire un pas ; hauteur où un pied est levé exprès.
 ## Au repos (rest secondes sans bouger ni tourner), il ne refait un pas que si la pose l'écarte « firm » fois plus.
-const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13, "reel": 4.5, "rest": 0.5, "firm": 3.0}
+const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13, "reel": 4.5, "rest": 0.5, "firm": 3.0, "tuck": 0.07, "far": 2.4}
 ## Un pas sur place : durée (s) d'un petit ajustement, d'un pas pressé ; hauteur du pied.
 const STEP := {"slow": 0.22, "fast": 0.11, "lift": 0.055}
+
+## La marche (étape 42, lot 4) : le pied se pose devant, reste planté pendant que le corps passe au-dessus, puis se lève.
+## reach : jusqu'où il se pose devant et se lève derrière (échelle de la figurine) ; ground : part d'une foulée passée au
+## sol (au moins en courant, au plus au pas) ; loose, twist : au-delà, un virage lui fait lever le pied plus tôt ;
+## leave, touch : durées pour quitter le sol et pour s'y écraser (s) ; tuck : combien la hanche peut remonter pour
+## qu'une jambe ne traverse pas le sol ; clear : hauteur où passe la pointe, au pas puis en courant ; onset : le haut du corps entre dans la marche en tant de secondes.
+const STRIDE := {"reach": 0.17, "ground": [0.16, 0.56], "loose": 0.05, "twist": 0.9, "leave": 0.1, "touch": 0.035, "tuck": 0.11, "clear": [0.032, 0.075], "onset": 0.12}
 
 ## Regard : les yeux partent d'abord, la tête suit (degrés au plus, à l'arrêt et en marchant).
 const GAZE_TURN := 60.0

@@ -53,7 +53,7 @@ var _hiss: AudioStreamPlayer
 var _near: Array[AudioStreamPlayer3D] = []
 var _steps: Array[AudioStreamPlayer] = []
 var _step_i := 0
-var _stride := 0.0
+var _landings := 0
 var _rng := RandomNumberGenerator.new()
 var _cough := 0.0
 var _shot: AudioStreamPlayer
@@ -176,7 +176,7 @@ func update(delta: float, player: Player, yaw: float, vehicles: Array[Vehicle], 
 	_ambience(delta, player.pos2, night, inside)
 	_own_vehicle(delta, player.vehicle)
 	_near_vehicles(player, vehicles)
-	_footsteps(delta, player)
+	_footsteps(player)
 	_thunder(delta)
 
 
@@ -428,26 +428,18 @@ func step_file(surface: String, wet_amount: float) -> String:
 	return "step_%s_%d" % [kind, _rng.randi() % 3]
 
 
-func _footsteps(delta: float, player: Player) -> void:
-	if player.vehicle or not player.alive or player.air > 0.0 or player.jumping:
-		_stride = 0.0
+## Un bruit à chaque fois que sa chaussure touche vraiment le sol.
+func _footsteps(player: Player) -> void:
+	var feet := player.model.feet
+	if feet == null or feet.landings == _landings:
 		return
-	var s := player.vel2.length()
-	if s < 0.4:
-		_stride = 0.0
-		return
-	var running := s > Player.WALK * 1.25
-	var length := 1.05 if running else 0.72
-	_stride += s * delta
-	if _stride < length:
-		return
-	_stride -= length
-	_step(player, -13.0 if running else -19.0)
+	_landings = feet.landings
+	if player.vehicle == null and player.alive and player.air <= 0.0 and not player.jumping:
+		_step(player, -12.0 if player.vel2.length() > Player.WALK * 1.25 else -17.0)
 
 
 ## Un pas tout de suite (retombée d'un saut), plus ou moins lourd (0…1).
 func step_now(player: Player, weight: float) -> void:
-	_stride = 0.0
 	_step(player, lerpf(-19.0, -8.0, weight))
 
 
