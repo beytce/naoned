@@ -92,16 +92,28 @@ const POLICE_SIGHT := 34.0
 const OFFICER_SPEED := 7.2
 ## Arrestation : rester à portée d'un policier pendant ce temps.
 const ARREST_TIME := 1.1
+## Au volant, il faut d'abord ouvrir la portière : un peu plus long, le temps de repartir si on a encore la place.
+const ARREST_TIME_CAR := 2.6
 const ARREST_RANGE := 1.8
 ## Jusqu'à 2 étoiles, les policiers utilisent le taser ; à partir de 3, ils tirent.
 const POLICE_GUN_FROM := 3
 const POLICE_TASER := {"range": 6.0, "cooldown": 2.6, "chance": 0.6, "stun": 2.2}
 const POLICE_PISTOL := {"range": 15.0, "cooldown": 1.3, "chance": 0.45, "damage": 8.0, "car_damage": 5.0}
 
+## Une poursuite en voiture (étape 42). speed : allure des voitures de police selon les étoiles (m/s) ; catch_up : ce qu'elles
+## ajoutent quand elles sont loin (far m). Elles suivent à gap mètres, chacune derrière la précédente (rank m de plus) ; dès
+## ram_from étoiles, une seule à la fois vient pousser (ram_for s, ram_push m/s de plus que le fuyard), puis relâche
+## ram_every s. Celle qui arrive de face se range à droite et le laisse passer, sans jamais lui foncer dessus.
+## dropped : semée de plus que ça, une voiture est remplacée par une autre qui arrive par une rue voisine.
+## halted : il faut que le fuyard soit arrêté depuis ce temps (s) pour que l'équipage descende.
+const CHASE := {"speed": [0.0, 13.0, 14.5, 17.0, 18.5, 20.0], "catch_up": 3.0, "far": 45.0, "gap": 6.5, "rank": 7.0,
+	"ram_from": 3, "ram_for": 1.5, "ram_push": 3.2, "ram_every": [6.0, 11.0], "meet": 46.0, "meet_speed": 4.0, "halted": 0.9, "dropped": 112.0}
+
 # ————————————————————————— Police qui monte en puissance (lot D) —————————————————————————
-## Barrage (deux voitures en travers de la route, devant le joueur qui fuit en voiture) à partir
-## de 3 étoiles, au plus un toutes les ROADBLOCK_GAP secondes, entre 70 et 110 m devant lui.
+## Barrage (en travers de la route, devant le joueur qui fuit en voiture : une voiture sur une file à 3 étoiles,
+## deux sur toute la largeur dès ROADBLOCK_FULL) à partir de 3 étoiles, au plus un toutes les ROADBLOCK_GAP secondes, entre 70 et 110 m devant lui.
 const ROADBLOCK_FROM := 3
+const ROADBLOCK_FULL := 4
 const ROADBLOCK_GAP := 28.0
 const ROADBLOCK_AHEAD := [70.0, 110.0]
 ## Herse posée devant le barrage à partir de 4 étoiles : elle crève les pneus qui passent dessus.

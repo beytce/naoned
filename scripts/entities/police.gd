@@ -39,9 +39,10 @@ var seen := false
 var unseen_time := 0.0
 ## Dernière position connue du joueur (ou du crime signalé).
 var last_known := Vector2.ZERO
+var _last_way := Vector2.ZERO
 ## Appels en cours : [{npc, kind, pos, t}].
 var pending: Array = []
-## Voitures envoyées : [{v, state: "drive"|"parked"|"leave", aboard, crew, route, repath, stuck, reverse}].
+## Voitures envoyées : [{v, state: "drive"|"parked"|"leave", aboard, crew, repath, stuck, reverse, pilot, goal}].
 var units: Array = []
 ## Progression de l'arrestation (secondes passées à portée d'un agent).
 var arrest := 0.0
@@ -71,6 +72,10 @@ var _spawn_timer := 0.0
 var _patrol_timer := 0.0
 ## Points de chemin de la ville (pas de patrouille à pied à la campagne ni au village).
 var _beats: Array = []
+## Depuis combien de temps le suspect est arrêté (à pied ou au volant), et quelle voiture vient le pousser.
+var _halted := 0.0
+var _ram_t := 0.0
+var _rammer: Vehicle = null
 var _next_officer := 5000
 var _next_car := 1
 
@@ -285,7 +290,6 @@ func clear() -> void:
 			continue
 		if u.state == "drive" and u.aboard > 0:
 			u.state = "leave"
-			u.route = []
 			u.repath = 0.0
 			v.siren = false
 		else:
@@ -360,6 +364,7 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 	if stars > 0:
 		if seen:
 			last_known = player.vehicle.pos2 if player.vehicle else player.pos2
+			_last_way = (player.driven.motion if player.driven else player.vel2).normalized()
 			unseen_time = 0.0
 		elif cornered(player):
 			# Il est dans la banque, et ils le savent : on ne lâche pas l'immeuble.
@@ -385,6 +390,8 @@ func update(delta: float, player: Player, vehicles: Array[Vehicle]) -> Array:
 	if stars > 0 and active < RULES.POLICE_CARS[stars] and _spawn_timer <= 0:
 		_spawn_timer = 3.0
 		_spawn_unit(player, vehicles)
+	_halted = 0.0 if player.vehicle and absf(player.vehicle.speed) > 3.0 else _halted + delta
+	_take_turns(delta, player)
 	for u in units.duplicate():
 		_unit(u, delta, player, vehicles)
 
@@ -476,14 +483,20 @@ func _officer(o: Npc, delta: float, player: Player, events: Array) -> void:
 		return
 	# Le suspect file en voiture : l'équipage remonte dans sa voiture de police.
 	var u = o.get_meta("unit") if o.has_meta("unit") else null
-	if u != null and car and o.pos2.distance_to(player_at) > 22.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
+	var holds: bool = u != null and car != null and u.get("roadblock", false) and is_instance_valid(u.v) and not _passed(car, u.v)
+	if holds and o.pos2.distance_to(player_at) > 12.0:
+		# Un barrage tient la rue tant que le fuyard n'est pas passé.
+		target = o.pos2
+		if sees:
+			o.facing = rotate_toward(o.facing, (player_at - o.pos2).angle(), 6.0 * delta)
+	elif u != null and car and o.pos2.distance_to(player_at) > 22.0 and is_instance_valid(u.v) and not (u.v as Vehicle).wrecked and units.has(u):
 		var veh: Vehicle = u.v
 		target = veh.pos2
 		if o.pos2.distance_to(veh.pos2) < 2.4:
 			_board(o, u)
 			return
 	# Encerclement : chaque agent vise son côté du joueur (devant, derrière, à gauche, à droite).
-	if sees and stars >= RULES.FLANK_FROM and o.pos2.distance_to(player_at) > 6.0:
+	if sees and not holds and stars >= RULES.FLANK_FROM and o.pos2.distance_to(player_at) > 6.0:
 		var slot := float(o.get_instance_id() % 4) * PI / 2.0
 		var spot := player_at + Vector2.from_angle(slot) * 4.5
 		if not world.blocked(spot, 0.4):
@@ -631,7 +644,7 @@ func _arrest(delta: float, player: Player, events: Array) -> void:
 					o.say(o.pick_line(LINES.arrest), 1.5, true)
 				break
 	arrest = arrest + delta if near else maxf(0.0, arrest - delta * 2.0)
-	if arrest >= RULES.ARREST_TIME:
+	if arrest >= (RULES.ARREST_TIME_CAR if car else RULES.ARREST_TIME):
 		arrest = 0.0
 		events.append({"kind": "busted"})
 
@@ -649,7 +662,9 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 			near_edges.append(e)
 	if near_edges.is_empty():
 		return
-	for k in 20:
+	# Il fuit au volant : les renforts arrivent plutôt dans son dos (à défaut, d'où ils peuvent).
+	var away := player.driven.motion.normalized() if player.driven and absf(player.driven.speed) > 5.0 else Vector2.ZERO
+	for k in 32:
 		var e: Array = near_edges[rng.randi() % near_edges.size()]
 		var a: Vector2 = roads.nodes[e[0]].pos
 		var b: Vector2 = roads.nodes[e[1]].pos
@@ -657,7 +672,11 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 		var d := p.distance_to(here)
 		if d < SPAWN_MIN or d > SPAWN_MAX or world.blocked(p, 1.2):
 			continue
+		if ViewFrame.shows(p):
+			continue
 		if behind != Vector2.ZERO and (p - here).normalized().dot(behind) > -0.2:
+			continue
+		if away != Vector2.ZERO and k < 20 and (p - here).normalized().dot(away) > 0.1:
 			continue
 		var free := true
 		for o in vehicles:
@@ -674,7 +693,7 @@ func _spawn_unit(player: Player, vehicles: Array[Vehicle]) -> void:
 		_next_car += 1
 		v.driver = Npc.LOOKS.officer(hash(v.id) % 5000, NpcManager.POLICE_LOOK)
 		v.siren = true
-		units.append({"v": v, "state": "drive", "aboard": 2, "crew": [], "route": route, "repath": 1.0, "stuck": 0.0, "reverse": 0.0})
+		units.append({"v": v, "state": "drive", "aboard": 2, "crew": [], "repath": 0.0, "stuck": 0.0, "reverse": 0.0})
 		return
 
 
@@ -702,61 +721,200 @@ func _unit(u: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle]
 				units.erase(u)
 				remove_vehicle.call(v)
 				return
-			u.repath -= delta
-			if u.route.is_empty() and u.repath <= 0.0:
-				u.repath = 2.0
-				u.route = roads.route(v.pos2, _far_point(here))
-			if u.route.is_empty():
-				v.ai_controls = {"throttle": 0.0, "steer": 0.0, "handbrake": false}
-				return
-			_follow(u, delta, vehicles, u.route.back(), 9.0)
+			if not u.has("away"):
+				u.away = _far_point(here)
+			_ride(u, delta, u.away, 9.0, 1.4, player, vehicles)
 		"drive":
 			v.siren = true
 			var car := player.vehicle
+			# Semée pour de bon, hors de l'écran : elle laisse la place à une autre, qui arrivera par une rue voisine.
+			u.behind = float(u.get("behind", 0.0)) + delta if v.pos2.distance_to(here) > float(RULES.CHASE.dropped) else 0.0
+			if u.behind > 2.5 and u.crew.is_empty() and not ViewFrame.shows(v.pos2):
+				units.erase(u)
+				remove_vehicle.call(v)
+				return
 			var target := world.halls.street(last_known)
-			if v.pos2.distance_to(player.pos2) < CAR_SIGHT and can_see(v.pos2, player.pos2):
+			var sees := v.pos2.distance_to(player.pos2) < CAR_SIGHT and can_see(v.pos2, player.pos2)
+			if sees:
 				target = car.pos2 if car else player.pos2
+				u.erase("hunt")
+			elif car != null and world.halls.at(player.pos2) < 0:
+				# Arrivée là où on l'a vu pour la dernière fois, et plus personne : elle fouille les rues, dans le sens où il filait.
+				# (Le bout de sa route suffit : il a pu disparaître dans un parc ou une cour.)
+				var there: bool = u.has("pilot") and u.pilot.left() < 5.0
+				if not u.has("hunt") and (v.pos2.distance_to(target) < 14.0 or there and v.pos2.distance_to(target) < 45.0):
+					u.hunt = _hunt_point(target)
+					u.hunt_for = last_known
+				elif u.has("hunt") and (last_known.distance_to(u.hunt_for) > 12.0 or v.pos2.distance_to(u.hunt) < 12.0 or there):
+					u.erase("hunt")
+					if v.pos2.distance_to(target) > 40.0:
+						u.hunt = _hunt_point(target)
+						u.hunt_for = last_known
+				target = u.get("hunt", target)
 			var d := v.pos2.distance_to(target)
 			var slow_target := car == null or absf(car.speed) < 3.0
-			if d < 10.0 and slow_target:
-				_deploy(u)
+			if d < 10.0 and slow_target and (sees or car == null or not u.has("hunt")):
+				if _halted > float(RULES.CHASE.halted) and absf(v.speed) < 4.0:
+					_deploy(u)
+				else:
+					# Il freine avant de descendre : on ne saute pas d'une voiture en marche.
+					v.ai_controls = {"throttle": -1.0 if v.speed > 0.6 else 0.0, "steer": 0.0, "handbrake": absf(v.speed) < 3.0}
 				return
-			u.repath -= delta
-			if u.repath <= 0 or u.route.is_empty() and u.repath < 0.7:
-				u.repath = 1.0
-				u.route = roads.route(v.pos2, target)
-			# Tout près et en vue : droit dessus.
-			if d < 30.0 and world.clear_path(v.pos2, target, 1.0):
-				u.route = [target]
+			if car != null and not slow_target and _pursue(u, delta, car, vehicles):
+				return
 			# On freine en arrivant (pas question d'emboutir un suspect arrêté).
-			var cruise := clampf((d - 9.0) * 0.9, 2.5, 16.0) if slow_target else 16.0
-			_follow(u, delta, vehicles, target, cruise)
+			var pace := _pace(d)
+			var cruise := clampf((d - 9.0) * 0.9, 2.5, pace) if slow_target else pace
+			if sees and d < 30.0 and world.clear_path(v.pos2, target, 1.0):
+				# Tout près et en vue : droit dessus.
+				_follow(u, delta, vehicles, target, cruise)
+			else:
+				_ride(u, delta, target, cruise, 0.7, player, vehicles)
 
 
-## Conduite le long de la route calculée (gyrophare : on double par la gauche si quelqu'un gêne).
-func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector2, cruise: float) -> void:
+## Allure des voitures de police : selon les étoiles, un peu plus quand elles sont loin.
+func _pace(d: float) -> float:
+	return float(RULES.CHASE.speed[stars]) + float(RULES.CHASE.catch_up) * smoothstep(float(RULES.CHASE.far) * 0.6, float(RULES.CHASE.far), d)
+
+
+## Le fuyard a-t-il dépassé cette voiture (il s'en éloigne) ?
+func _passed(car: Vehicle, v: Vehicle) -> bool:
+	return car.motion.length() > 2.0 and (v.pos2 - car.pos2).dot(car.motion) < 0.0
+
+
+## Une seule voiture à la fois vient au contact ; les autres suivent, l'une derrière l'autre.
+func _take_turns(delta: float, player: Player) -> void:
+	var car := player.driven
+	if car == null or absf(car.speed) < 5.0 or stars < int(RULES.CHASE.ram_from):
+		_rammer = null
+		_ram_t = maxf(_ram_t, 3.0)
+	else:
+		_ram_t -= delta
+		if _rammer != null and (not is_instance_valid(_rammer) or _ram_t <= 0.0):
+			_rammer = null
+			_ram_t = rng.randf_range(RULES.CHASE.ram_every[0], RULES.CHASE.ram_every[1])
+		elif _rammer == null and _ram_t <= 0.0:
+			var best := 16.0
+			for u in units:
+				if u.state == "drive" and is_instance_valid(u.v) and _passed(car, u.v) and u.v.pos2.distance_to(car.pos2) < best:
+					best = u.v.pos2.distance_to(car.pos2)
+					_rammer = u.v
+			_ram_t = float(RULES.CHASE.ram_for) if _rammer else 0.5
+	# Leur rang dans la file, du plus près au plus loin.
+	if car:
+		var line := units.filter(func(u: Dictionary) -> bool: return u.state == "drive" and is_instance_valid(u.v) and _passed(car, u.v))
+		line.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.v.pos2.distance_squared_to(car.pos2) < b.v.pos2.distance_squared_to(car.pos2))
+		for i in line.size():
+			line[i].rank = i
+
+
+## Il file, et cette voiture le voit : derrière lui, elle le suit de près ; devant, elle se range et le laisse passer.
+## Faux : elle est trop loin, elle prend la route comme d'habitude.
+func _pursue(u: Dictionary, delta: float, car: Vehicle, vehicles: Array[Vehicle]) -> bool:
 	var v: Vehicle = u.v
-	var route: Array = u.route
-	while route.size() > 1 and v.pos2.distance_to(route[0]) < 5.0:
-		route.pop_front()
-	var aim: Vector2 = route[0] if not route.is_empty() else goal
+	var c: Dictionary = RULES.CHASE
+	var d := v.pos2.distance_to(car.pos2)
+	if d > float(c.meet) or not can_see(v.pos2, car.pos2):
+		return false
+	if not _passed(car, v):
+		var way := car.motion.normalized()
+		if v.forward.dot(way) > 0.35 and d > 9.0:
+			# Devant lui et dans son sens : elle lève le pied, il la rattrape.
+			_follow(u, delta, vehicles, car.pos2, minf(_pace(d), maxf(4.0, absf(car.speed) * 0.7)), 1.0)
+			return true
+		_follow(u, delta, vehicles, car.pos2, float(c.meet_speed) if d > 18.0 else 0.0, 1.0)
+		return true
+	if v == _rammer:
+		_follow(u, delta, vehicles, car.pos2, minf(absf(car.speed) + float(c.ram_push), _pace(d) + 2.0), 0.0, car)
+		return true
+	if d > 30.0 or not world.clear_path(v.pos2, car.pos2, 1.0):
+		return false
+	var gap := float(c.gap) + float(u.get("rank", 0)) * float(c.rank)
+	_follow(u, delta, vehicles, car.pos2, clampf(absf(car.speed) + (d - gap) * 0.9, 0.0, _pace(d)), 0.0, car)
+	return true
+
+
+## Rejoint goal par les rues, au volant d'un vrai pilote (RoutePilot) : il freine avant les virages, double ce qui le gêne et
+## se dégage s'il est coincé. Le trajet se refait quand le but a bougé, une fois par seconde au plus.
+func _ride(u: Dictionary, delta: float, goal: Vector2, cruise: float, aside: float, player: Player, vehicles: Array[Vehicle]) -> void:
+	var v: Vehicle = u.v
+	if not u.has("pilot"):
+		u.pilot = RoutePilot.new()
+		u.pilot.bold = true
+		u.pilot.nerve = 8.0
+		u.pilot.brakes = 7.0
+		u.pilot.patience = 0.7
+		u.goal = Vector2.INF
+	var pilot: RoutePilot = u.pilot
+	u.repath -= delta
+	if u.repath <= 0.0 and ((u.goal as Vector2).distance_to(goal) > 9.0 or pilot.arrived):
+		u.repath = 1.0
+		u.goal = goal
+		var line: Array = [v.pos2]
+		var way := roads.route(v.pos2 + v.forward * 5.0, goal)
+		for i in way.size():
+			# (Un point déjà dépassé : on ne fait pas demi-tour pour aller le toucher.)
+			if i == 0 and way.size() > 1 and (way[0] - v.pos2).dot(way[1] - way[0]) < 0.0 and way[0].distance_to(v.pos2) < 14.0:
+				continue
+			line.append(way[i])
+		if line.size() > 1 and v.pos2.distance_to(line[1]) + v.pos2.distance_to(line[-1]) > 4.0:
+			pilot.set_path(line)
+	pilot.cruise = cruise
+	pilot.aside = aside
+	var c := pilot.think(delta, v, RoutePilot.around(v, vehicles, npcs.npcs, player))
+	# Presque à l'envers : elle tourne court pour repartir dans le bon sens (toujours en roulant).
+	if pilot.path.size() > 3 and v.speed > 0.0:
+		var diff := angle_difference(v.heading, (pilot._at(pilot.k + 4) - v.pos2).angle())
+		c.pivot = clampf(diff, -1.0, 1.0) * smoothstep(0.8, 1.4, absf(diff))
+	v.ai_controls = c
+
+
+## Où chercher quelqu'un qu'on a perdu : un carrefour à deux ou trois rues d'ici, plutôt dans le sens où il filait.
+func _hunt_point(from: Vector2) -> Vector2:
+	var best := from
+	var top := -INF
+	for id: String in roads.nodes:
+		var to: Vector2 = (roads.nodes[id].pos as Vector2) - from
+		var far := to.length()
+		if far < 35.0 or far > 95.0:
+			continue
+		var score := to.normalized().dot(_last_way) + rng.randf() * 0.9
+		if score > top:
+			top = score
+			best = roads.nodes[id].pos
+	return best
+
+
+## Tout près : elle vise droit devant elle, et déboîte si quelqu'un gêne.
+## aside : elle tient sa droite (0 : au milieu, 1 : au bord). prey : la voiture qu'elle suit, qui n'est pas un obstacle.
+func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector2, cruise: float, aside := 0.0, prey: Vehicle = null) -> void:
+	var v: Vehicle = u.v
+	var aim := goal
+	# (Le pilote refait son trajet quand on lui rend la main.)
+	u.goal = Vector2.INF
+	if aside > 0.0:
+		var near := world.net.nearest(v.pos2, StreetNet.is_road) if world.net else {}
+		if not near.is_empty():
+			var along: Vector2 = near.dir if (near.dir as Vector2).dot(v.forward) >= 0.0 else -near.dir
+			var half := StreetNet.half_at(world.net.streets[near.street], near.s)
+			aim = (near.point as Vector2) + along * 9.0 + along.orthogonal() * -maxf(0.0, half - 1.2) * aside
 	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
 	var target_v := maxf(cruise * 0.4, cruise - 7.0 * clampf(absf(diff) / 1.2, 0.0, 1.0))
-	if route.size() > 1:
-		var turn := absf(angle_difference((route[0] - v.pos2).angle(), (route[1] - route[0]).angle()))
-		if turn > 0.6 and v.pos2.distance_to(route[0]) < 16.0:
-			target_v = minf(target_v, 7.0)
 	# Quelqu'un devant : on ralentit et on se décale.
 	var bias := 0.0
+	var seen_at := INF
 	for o in vehicles:
-		if o == v:
+		if o == v or o == prey:
 			continue
 		var rel := o.pos2 - v.pos2
 		var ahead := rel.dot(v.forward)
 		var lat := rel.dot(Vector2(-v.forward.y, v.forward.x))
-		if ahead > 0 and ahead < 11.0 and absf(lat) < 2.4:
-			target_v = minf(target_v, 3.0 if ahead < 6.5 else 7.0)
-			bias = -0.6 if lat >= 0 else 0.6
+		if ahead > 0 and ahead < 19.0 and absf(lat) < (2.8 if ahead < 6.5 else 2.4) and o.motion.dot(v.forward) < v.speed + 1.0:
+			# Elle déboîte de loin, et ne lève vraiment le pied qu'au dernier moment.
+			target_v = minf(target_v, 3.0 if ahead < 6.5 else (7.0 if ahead < 11.0 else 13.0))
+			if ahead < seen_at:
+				seen_at = ahead
+				bias = (-0.6 if lat >= 0 else 0.6) * (1.0 if ahead < 11.0 else 0.5)
 	var steer := clampf(diff * 2.2 + bias, -1.0, 1.0)
 	if u.reverse > 0:
 		u.reverse -= delta
@@ -764,14 +922,16 @@ func _follow(u: Dictionary, delta: float, vehicles: Array[Vehicle], goal: Vector
 		return
 	if absf(v.speed) < 0.5 and target_v > 2.0:
 		u.stuck += delta
-		if u.stuck > 1.5:
+		if u.stuck > 0.7:
 			u.stuck = 0.0
-			u.reverse = 1.1
+			u.reverse = 1.0
 	else:
 		u.stuck = 0.0
 	var err := target_v - v.speed
 	var throttle := clampf(err * 0.6, 0.15, 1.0) if err > 0 else clampf(err * 0.4, -1.0, 0.0)
-	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": false}
+	# Presque à l'envers : elle tourne court pour repartir dans le bon sens (toujours en roulant).
+	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": target_v < 0.3 and absf(v.speed) < 3.0,
+		"pivot": clampf(diff, -1.0, 1.0) * smoothstep(0.7, 1.3, absf(diff))}
 
 
 ## Les agents descendent de la voiture (de chaque côté si possible).
@@ -811,7 +971,6 @@ func _board(o: Npc, u: Dictionary) -> void:
 		var v: Vehicle = u.v
 		v.driver = Npc.LOOKS.officer(hash(v.id) % 5000, NpcManager.POLICE_LOOK)
 		u.state = "drive"
-		u.route = []
 		u.repath = 0.0
 
 
@@ -861,7 +1020,9 @@ func spawn_roadblock(car: Vehicle, vehicles: Array[Vehicle]) -> bool:
 	for o in vehicles:
 		if o.pos2.distance_to(p) < 6.0:
 			return false
-	var spots := [p + n * 2.4, p - n * 2.4] if not world.blocked(p + n * 2.4, 1.0) and not world.blocked(p - n * 2.4, 1.0) else [p]
+	# Une file à 3 étoiles (on passe à côté, en se faufilant) : la sienne, celle de droite.
+	var lane := n if fwd.orthogonal().dot(n) < 0.0 else -n
+	var spots := [p + lane * 2.2] if stars < RULES.ROADBLOCK_FULL and not world.blocked(p + lane * 2.2, 1.0) else [p + n * 2.4, p - n * 2.4] if not world.blocked(p + n * 2.4, 1.0) and not world.blocked(p - n * 2.4, 1.0) else [p]
 	for at: Vector2 in spots:
 		if world.blocked(at, 1.0):
 			continue
@@ -871,7 +1032,7 @@ func spawn_roadblock(car: Vehicle, vehicles: Array[Vehicle]) -> bool:
 		})
 		_next_car += 1
 		v.siren = true
-		var u := {"v": v, "state": "parked", "aboard": 1, "crew": [], "route": [], "repath": 1.0, "stuck": 0.0, "reverse": 0.0, "roadblock": true}
+		var u := {"v": v, "state": "parked", "aboard": 1, "crew": [], "repath": 0.0, "stuck": 0.0, "reverse": 0.0, "roadblock": true}
 		units.append(u)
 		_deploy(u)
 	if stars >= RULES.SPIKES_FROM:

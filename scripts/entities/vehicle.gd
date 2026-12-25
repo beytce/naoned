@@ -257,7 +257,7 @@ func damage(strength: float, at := Vector2.INF) -> void:
 	if strength <= 2.0 or burnt:
 		return
 	if not wrecked:
-		health = maxf(0.0, health - (strength - 2.0) * 6.0 * armor)
+		health = maxf(0.0, health - (strength - 2.0) * 6.0 * armor / HANDLING.tough(style))
 	last_hit = maxf(last_hit, strength)
 	if two_wheels:
 		if not occupied:
@@ -281,7 +281,7 @@ func shot(damage: float, at := Vector2.INF, by_player := false) -> void:
 	if by_player:
 		blame = 30.0
 	if not wrecked:
-		health = maxf(0.0, health - damage * armor)
+		health = maxf(0.0, health - damage * armor / HANDLING.bullet_guard(style))
 	last_hit = maxf(last_hit, 3.5)
 	bullet = true
 	if two_wheels:

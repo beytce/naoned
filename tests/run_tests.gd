@@ -150,6 +150,7 @@ const GROUPS := [
 	["Retours du film : pieds, chutes, bagarre, peur", "reactions"],
 	["Réparations de l'audit", "repairs"],
 	["La rue réagit", "street"],
+	["Volant, solidité et poursuites", "chase"],
 ]
 
 
@@ -601,10 +602,22 @@ func _test_traffic() -> void:
 	var s0: float = traffic.lanes.project(d0.lane, car.pos2).s
 	var spot := traffic.lanes.point_at(d0.lane, s0 + 16.0)
 	player.pos2 = spot
-	var events: Array = await step.call(7.0)
+	var events: Array = await step.call(4.5)
 	var gap := car.pos2.distance_to(spot) - Vehicle.SPEC.length / 2.0 - Player.RADIUS
 	check(absf(car.speed) < 0.3 and gap > 0.3, "s'arrête devant le joueur (écart %.1f m)" % gap)
+	events.append_array(await step.call(2.5))
 	check(events.any(func(e): return e.kind == "honk" and e.v == car), "klaxonne quand on lui barre la route")
+	# Il ne bouge toujours pas : elle passe à côté, au pas, sans le toucher.
+	var closest := INF
+	var went_by := false
+	for i in 60 * 24:
+		await step.call(1.0 / 60 + 0.001)
+		var l := car.to_local2(spot)
+		closest = minf(closest, Vector2(maxf(0.0, absf(l.x) - float(car.spec.length) / 2.0), maxf(0.0, absf(l.y) - float(car.spec.width) / 2.0)).length())
+		if l.x < -float(car.spec.length) / 2.0 - 1.0:
+			went_by = true
+			break
+	check(went_by and closest > Player.RADIUS, "puis elle contourne quelqu'un qui ne bouge pas, sans le toucher (au plus près %.1f m)" % closest)
 	player.pos2 = _old(40, 40)
 
 	# Un passant qui s'engage sur un passage piéton : on s'arrête avant les bandes.
@@ -5883,6 +5896,96 @@ func _test_combat_d() -> void:
 
 
 ## Lot D : barrages, herses, hélicoptère.
+func _test_chase() -> void:
+	var R = preload("res://data/rules.gd")
+	const HANDLING := preload("res://data/handling.gd")
+	# Le volant : la droite de la voiture, où qu'elle aille ; plus calme à grande vitesse ; la rue la tient quand on lâche.
+	var wheel := WheelDrive.new()
+	for heading: float in [0.0, PI / 2.0, PI, -PI / 2.0]:
+		check(wheel.steer(0.016, 1.0, 1.0, heading, 8.0).steer > 0.9 and wheel.steer(0.016, -1.0, 1.0, heading, 8.0).steer < -0.9, "stick à droite : elle tourne à sa droite (cap %.0f°)" % rad_to_deg(heading))
+	check(wheel.steer(0.016, 1.0, 1.0, 0.0, 30.0).steer < 0.85, "le volant est plus calme à grande vitesse")
+	check(absf(wheel.steer(0.016, 0.3, 1.0, 0.0, 8.0).steer) < 0.25, "petit mouvement du stick, petite correction")
+	check(wheel.steer(0.016, 0.0, 1.0, 0.2, 14.0, Vector2.RIGHT).steer < -0.2, "stick lâché : elle se remet dans l'axe de la rue")
+	check(absf(wheel.steer(0.016, 0.0, 1.0, 1.2, 14.0, Vector2.RIGHT).steer) < 0.01, "en travers de la rue : elle n'est pas retenue")
+	check(wheel.steer(0.016, 1.0, 1.0, 0.3, 14.0, Vector2.RIGHT).steer > 0.7, "stick à fond : la rue ne contrarie jamais le joueur")
+	var keys := WheelDrive.new()
+	var first: float = keys.steer(0.016, 1.0, 1.0, 0.0, 8.0, Vector2.ZERO, true).steer
+	for i in 60:
+		keys.steer(0.016, 1.0, 1.0, 0.0, 8.0, Vector2.ZERO, true)
+	check(first < 0.2 and keys.steer(0.016, 1.0, 1.0, 0.0, 8.0, Vector2.ZERO, true).steer > 0.8, "au clavier, le volant se tourne peu à peu")
+	check(OptionsMenu != null and Settings.steering in ["wheel", "point"], "les deux conduites sont dans les options")
+
+	# Solidité : selon le modèle, jamais moins qu'avant ; le même choc abîme moins un 4×4 qu'une petite.
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var hurt := func(style: String) -> float:
+		var v := Vehicle.new({"id": "t", "style": style, "x": 0, "y": 0, "heading": 0, "color": "#ffffff"})
+		scene.add_child(v)
+		v.damage(10.0)
+		return Vehicle.MAX_HEALTH - v.health
+	var small: float = hurt.call("puce")
+	var plain: float = hurt.call("berline")
+	var big: float = hurt.call("maquis")
+	check(absf(plain - 24.0) < 2.0, "une berline encaisse deux fois mieux qu'avant (%.0f)" % plain)
+	check(small > plain and plain > big, "petite, berline, 4×4 : de la plus fragile à la plus solide (%.0f, %.0f, %.0f)" % [small, plain, big])
+
+	# La police : elle suit, se range quand on arrive de face, et une seule pousse à la fois.
+	var w := ZoneWorld.new(ZONE)
+	w.build_physics(scene)
+	var npcs := NpcManager.new(w)
+	scene.add_child(npcs)
+	var cars: Array[Vehicle] = []
+	var add_car := func(def: Dictionary) -> Vehicle:
+		var v := Vehicle.new(def)
+		cars.append(v)
+		scene.add_child(v)
+		return v
+	var police := Police.new(w, npcs, add_car, func(v: Vehicle) -> void: cars.erase(v))
+	scene.add_child(police)
+	var player := Player.new()
+	scene.add_child(player)
+	police.points = float(R.WANTED_STEPS[2])
+	for s in range(2, 6):
+		check(float(R.CHASE.speed[s]) > float(R.CHASE.speed[s - 1]), "%d étoiles : la police roule plus vite" % s)
+	# Une longue rue droite de la ville.
+	var from := Vector2.INF
+	var way := Vector2.ZERO
+	var longest := 0.0
+	for e: Array in police.roads.edges:
+		var a: Vector2 = police.roads.nodes[e[0]].pos
+		var b: Vector2 = police.roads.nodes[e[1]].pos
+		if a.distance_to(b) > longest and w.clear_path(a, b, 1.5):
+			longest = a.distance_to(b)
+			from = a
+			way = (b - a).normalized()
+	var place := func(style: String, at: float, turned: bool, speed: float) -> Vehicle:
+		var v: Vehicle = add_car.call({"id": "c%d" % cars.size(), "kind": "extra", "style": style, "color": "#3f6fb0", "x": 0, "y": 0, "heading": 0})
+		v.place(from + way * at, way.angle() + (PI if turned else 0.0))
+		v.speed = speed
+		return v
+	var mine: Vehicle = place.call("berline", longest * 0.5, false, 14.0)
+	mine.occupied = true
+	mine.speed = 14.0
+	player.vehicle = mine
+	player.pos2 = mine.pos2
+	var cop: Vehicle = place.call("police", longest * 0.5 + 16.0, true, 14.0)
+	var u := {"v": cop, "state": "drive", "aboard": 2, "crew": [], "repath": 0.0, "stuck": 0.0, "reverse": 0.0}
+	police.units.append(u)
+	check(police._pursue(u, 1.0 / 60, mine, cars) and cop.ai_controls.throttle < 0.0, "de face, la voiture de police freine au lieu de foncer")
+	cop.place(mine.pos2 - way * 5.0, way.angle())
+	cop.speed = 16.0
+	check(police._pursue(u, 1.0 / 60, mine, cars) and cop.ai_controls.throttle < 0.0, "derrière, elle garde sa distance")
+	cop.place(mine.pos2 - way * 11.0, way.angle())
+	cop.speed = 12.0
+	police._ram_t = 0.0
+	police._take_turns(0.1, player)
+	check(police._rammer == cop, "de temps en temps, une voiture vient pousser")
+	police._take_turns(float(R.CHASE.ram_for) + 0.1, player)
+	check(police._rammer == null and police._ram_t >= float(R.CHASE.ram_every[0]), "puis elle laisse le joueur respirer (%.0f s)" % police._ram_t)
+	check(float(R.ARREST_TIME_CAR) > float(R.ARREST_TIME), "au volant, on a un peu plus de temps pour repartir")
+	scene.queue_free()
+
+
 func _test_police_d() -> void:
 	var R = preload("res://data/rules.gd")
 	var w := ZoneWorld.new(ZONE)

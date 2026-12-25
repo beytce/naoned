@@ -70,6 +70,17 @@ const CARS := {
 		"stiff": 0.6, "hop": 4.6, "rear": 0.56, "tag": "Haute et légère : chemins, talus et trottoirs, elle saute par-dessus tout."},
 }
 
+## Solidité de la caisse (étape 42) : un choc abîme d'autant moins que le nombre est grand (1 : comme avant). Une petite
+## légère se froisse vite, un gros véhicule encaisse. Les balles comptent pour moitié de cet écart (bullet_guard).
+const TOUGH := {
+	"cigale": 1.5, "puce": 1.7, "citadine": 1.7, "mesange": 1.8, "garrigue": 1.8, "cabriolet": 1.8, "fleche": 1.8,
+	"berline": 2.0, "taxi": 2.1, "foudre": 2.1, "eclair": 2.2, "comtesse": 2.3, "police": 2.2, "tramontane": 2.4, "pickup": 2.5,
+	"camionnette": 2.3, "maquis": 2.8, "ambulance": 2.6, "depanneuse": 3.0, "tracteur": 3.0, "chariot": 2.5, "bus": 3.6, "pompiers": 3.6,
+	# Le fourgon blindé garde sa valeur : l'attaque est réglée dans data/coups.gd.
+	"blinde": 1.0,
+}
+const TOUGH_DEFAULT := 1.5
+
 ## Poids (t) de ce qui n'a pas cette conduite, pour les chocs.
 const MASSES := {"velo": 0.1, "trottinette": 0.1, "dorade": 0.7, "chariot": 3.0, "tracteur": 3.5, "vedette": 8.0, "douane": 12.0, "chalutier": 60.0, "remorqueur": 90.0}
 
@@ -83,6 +94,14 @@ const SURFACES := {
 
 static func mass_of(style: String) -> float:
 	return float(CARS[style].mass) if CARS.has(style) else float(MASSES.get(style, DEFAULT.mass))
+
+
+static func tough(style: String) -> float:
+	return float(TOUGH.get(style, TOUGH_DEFAULT))
+
+
+static func bullet_guard(style: String) -> float:
+	return 1.0 + (tough(style) - 1.0) * 0.5
 
 
 static func of(style: String) -> Dictionary:

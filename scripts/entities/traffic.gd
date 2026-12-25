@@ -247,7 +247,7 @@ func thin(away_from: Vector2) -> Vehicle:
 
 func _new_driver(v: Vehicle, lane: int) -> Dictionary:
 	return {"v": v, "lane": lane, "offset": 0.0, "wait": 0.0, "honk_cd": 0.0, "stuck": 0.0, "reverse": 0.0, "backup": 0.0, "overtake": null,
-		"blocked_by": null, "skip": null, "skip_t": 0.0}
+		"blocked_by": null, "skip": null, "skip_t": 0.0, "around": Vector2.INF, "around_to": 0.0}
 
 
 func _room_at(p: Vector2, vehicles: Array[Vehicle], dist: float) -> bool:
@@ -550,6 +550,15 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 			v.say(LINES.horn[rng.randi() % LINES.horn.size()], 1.6)
 			events.append({"kind": "honk", "v": v})
 		var blocker: Vehicle = obs.vehicle
+		# Quelqu'un planté au milieu de la rue : on proteste, puis on le contourne au pas.
+		if obs.player and blocker == null and d.wait > AROUND_AFTER and d.around == Vector2.INF and player.speed() < 0.4 and not d.has("halt") \
+				and not _at_works(v.pos2):
+			var side := _way_round(d, s, player.pos2, vehicles)
+			if side != 0.0:
+				d.around = player.pos2
+				d.around_to = side
+				if _nose_gap(v, player.pos2) < AROUND_ROOM and _clear_behind(v, player, vehicles):
+					d.backup = 3.5
 		if blocker and d.overtake == null and d.wait > 3.5 and absf(blocker.speed) < 0.3 and blocker.driver.is_empty() and not _at_works(blocker.pos2):
 			if _oncoming_clear(d, s, vehicles):
 				d.overtake = blocker
@@ -572,6 +581,22 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		d.overtake = null
 		d.backup = 1.8
 	var want_offset := -5.0 if d.overtake != null else pull
+	if d.around != Vector2.INF:
+		var gone := lanes.ahead(lane, s, lanes.project(lane, d.around).s)
+		if player.vehicle != null or player.pos2.distance_to(d.around) > 1.6 or gone > lanes.length(lane) / 2.0 and lanes.length(lane) - gone > float(v.spec.length) / 2.0 + 1.5:
+			# Passé, ou il a bougé : on reprend sa file.
+			d.around = Vector2.INF
+		else:
+			want_offset = d.around_to
+			var room := _nose_gap(v, player.pos2)
+			target_v = minf(target_v, 3.2)
+			if d.backup > 0.0 and room >= AROUND_ROOM:
+				d.backup = 0.0
+			elif _in_the_way(v, player.pos2):
+				# Pas encore assez déportée : elle avance au pas, et recommence plutôt que de le frôler.
+				target_v = minf(target_v, clampf(room * 0.8, 1.2, 3.2)) if room > 0.7 else 0.0
+				if room <= 0.7 and d.backup <= 0.0 and absf(v.speed) < 0.3 and _clear_behind(v, player, vehicles):
+					d.backup = 3.5
 	# Un bus ne se déporte qu'en roulant (il est long).
 	var drift := minf(2.5, absf(v.speed) * 0.22) if d.has("halt") and d.overtake == null else 2.5
 	d.offset = move_toward(d.offset, want_offset, delta * drift)
@@ -579,7 +604,7 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 		target_v = minf(target_v, 5.0)
 
 	# Direction : viser un point un peu plus loin sur la voie.
-	var look := 4.5 + absf(v.speed) * 0.45
+	var look := 4.5 + absf(v.speed) * 0.45 if d.around == Vector2.INF else 3.4
 	var aim := lanes.point_at(lane, s + look)
 	aim += TrafficLanes._right(lanes.dir_at(lane, s + look)) * d.offset
 	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
@@ -618,6 +643,9 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 	else:
 		throttle = clampf(err * 0.35, -1.0, 0.0)
 	v.ai_controls = {"throttle": throttle, "steer": steer, "handbrake": handbrake}
+	if d.around != Vector2.INF:
+		# Au pas, elle braque court : il faut sortir de la file en quelques mètres.
+		v.ai_controls.pivot = clampf(diff * 1.6, -1.0, 1.0)
 
 
 ## La ronde de voitures qui s'attendent les unes les autres, à partir de d ; vide s'il n'y en a pas.
@@ -806,7 +834,53 @@ func _obstacle_ahead(d: Dictionary, s: float, player: Player, vehicles: Array[Ve
 	return best
 
 
-## Personne en face sur la voie d'en face, assez loin pour doubler.
+## Au bout de combien de temps (s) on contourne quelqu'un qui ne bouge pas.
+const AROUND_AFTER := 4.0
+## Place (m) entre le pare-chocs et lui pour réussir à se déporter ; en dessous, on recule d'abord.
+const AROUND_ROOM := 4.2
+
+
+## Du pare-chocs à quelqu'un devant (m).
+func _nose_gap(v: Vehicle, p: Vector2) -> float:
+	return v.to_local2(p).x - float(v.spec.length) / 2.0 - Player.RADIUS
+
+
+## Est-il devant la caisse, là où elle va passer ?
+func _in_the_way(v: Vehicle, p: Vector2) -> bool:
+	var l := v.to_local2(p)
+	return l.x > 0.0 and absf(l.y) < float(v.spec.width) / 2.0 + Player.RADIUS + 0.2
+
+
+## De combien se décaler (m, + à droite) pour passer à côté de quelqu'un à pied en p ; 0 : pas de place pour l'instant.
+func _way_round(d: Dictionary, s: float, p: Vector2, vehicles: Array[Vehicle]) -> float:
+	var v: Vehicle = d.v
+	var q := lanes.project(d.lane, p)
+	var room: float = float(v.spec.width) / 2.0 + Player.RADIUS + 0.75
+	var right := float(q.lat) + room
+	var left := float(q.lat) - room
+	# À droite s'il reste assez de rue (il est du côté de la voie d'en face), sinon à gauche si personne n'arrive.
+	if right <= 1.0 and _strip_free(d, s, right, vehicles):
+		return right if absf(right) > 0.05 else 0.05
+	if left < -1.6 and not _oncoming_clear(d, s, vehicles):
+		return 0.0
+	return left if left > -5.4 and _strip_free(d, s, left, vehicles) else 0.0
+
+
+## La bande de rue décalée de lat est-elle libre sur une quinzaine de mètres (murs, voitures garées) ?
+func _strip_free(d: Dictionary, s: float, lat: float, vehicles: Array[Vehicle]) -> bool:
+	var v: Vehicle = d.v
+	for k in range(1, 8):
+		var at := lanes.point_at(d.lane, s + k * 2.0)
+		at += TrafficLanes._right(lanes.dir_at(d.lane, s + k * 2.0)) * lat
+		if world.blocked(at, float(v.spec.width) / 2.0):
+			return false
+		for o in vehicles:
+			if o != v and o.pos2.distance_squared_to(at) < pow(float(o.spec.width) / 2.0 + float(v.spec.width) / 2.0 + 0.1, 2.0):
+				return false
+	return true
+
+
+## Des secours travaillent près d'ici.
 func _at_works(p: Vector2) -> bool:
 	for q in works:
 		if q.distance_to(p) < WORKS:
@@ -814,6 +888,7 @@ func _at_works(p: Vector2) -> bool:
 	return false
 
 
+## Personne en face sur la voie d'en face, assez loin pour doubler.
 func _oncoming_clear(d: Dictionary, s: float, vehicles: Array[Vehicle]) -> bool:
 	var v: Vehicle = d.v
 	for o in vehicles:
@@ -821,6 +896,9 @@ func _oncoming_clear(d: Dictionary, s: float, vehicles: Array[Vehicle]) -> bool:
 			continue
 		var q := lanes.project(d.lane, o.pos2)
 		var ds := lanes.ahead(d.lane, s, q.s)
+		# (Garé au bord ou sur le trottoir d'en face : il ne vient pas à notre rencontre.)
+		if o.driver.is_empty() and absf(o.speed) < 0.3 and q.lat < -6.4 - float(o.spec.width) * 0.2:
+			continue
 		if q.lat < -2.7 and q.lat > -8.8 and (ds < 30.0 or ds > lanes.length(d.lane) - 4.0):
 			return false
 	return true

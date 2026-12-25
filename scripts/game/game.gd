@@ -1316,26 +1316,40 @@ func _physics(delta: float) -> void:
 # ————————————————————————— Volant —————————————————————————
 
 var _point := PointDrive.new()
+var _wheel := WheelDrive.new()
 ## Commande d'essai : direction tenue au volant (« push x y »).
 var _debug_push := Vector2.ZERO
 
 
-## Les commandes du véhicule conduit : le stick montre où aller sur l'écran (étape 35), ou fait volant (options).
+## Les commandes du véhicule conduit : le stick fait volant (étape 42), ou montre où aller sur l'écran (options).
 func _pilot(v: Vehicle, stick: Vector2, delta: float) -> Dictionary:
 	var hb := rides.brakes_rear(v) or _debug_hb
 	var lift := rides.lift(v)
-	if Settings.steering == "wheel" or _debug_gas != 0.0 or _debug_steer != 0.0:
+	if _debug_gas != 0.0 or _debug_steer != 0.0:
 		return {"throttle": Controls.throttle() + _debug_gas, "steer": clampf(stick.x + _debug_steer, -1.0, 1.0), "handbrake": hb, "lift": lift}
-	var road := Vector2.ZERO
-	if not (v is Boat) and world.net:
-		var near := world.net.nearest(v.pos2, StreetNet.is_road)
-		if not near.is_empty() and near.d < StreetNet.half_at(world.net.streets[near.street], near.s) + 1.0:
-			road = near.dir
+	# (La commande d'essai « push » montre toujours où aller.)
+	if Settings.steering == "wheel" and _debug_push == Vector2.ZERO:
+		var gas := Controls.throttle() if stick != Vector2.ZERO or Controls.last_device == "gamepad" else Controls.pedals()
+		var turn := _wheel.steer(delta, stick.x, gas, v.heading, v.speed, _road_under(v, v.speed * 0.35), Controls.last_device == "keyboard", hb or absf(v.slip) > 0.2)
+		turn.handbrake = hb
+		turn.lift = lift
+		return turn
+	var road := _road_under(v)
 	_point.held = coups != null and coups.tow.straining() and coups.tow.truck == v
 	var out := _point.steer(delta, camera.to_map(stick) + _debug_push, Controls.pedals(), v.heading, v.speed, road, v.two_wheels or v is Boat)
 	out.handbrake = hb
 	out.lift = lift
 	return out
+
+
+## Direction de la rue sous ce véhicule (ou ahead mètres devant lui) ; Vector2.ZERO hors d'une rue.
+func _road_under(v: Vehicle, ahead := 0.0) -> Vector2:
+	if v is Boat or world.net == null:
+		return Vector2.ZERO
+	var near := world.net.nearest(v.pos2 + v.forward * ahead, StreetNet.is_road)
+	if near.is_empty() or near.d >= StreetNet.half_at(world.net.streets[near.street], near.s) + 1.0:
+		return Vector2.ZERO
+	return near.dir
 
 
 # ————————————————————————— Combat —————————————————————————
@@ -4630,7 +4644,7 @@ func _update_help(delta := 0.0) -> void:
 	# Une ligne courte, une seule fois à pied et une fois au volant ; tout le reste est dans le menu pause.
 	var mode := "car" if player.vehicle else "foot"
 	if not _help_seen.has(mode):
-		_help_seen[mode] = 6.0
+		_help_seen[mode] = 9.0 if mode == "car" and Settings.steering == "wheel" else 6.0
 	_help_seen[mode] = maxf(0.0, _help_seen[mode] - delta)
 	var pad: bool = Controls.last_device == "gamepad"
 	if Controls.last_device == "touch" or _help_seen[mode] <= 0.0:
@@ -4638,7 +4652,11 @@ func _update_help(delta := 0.0) -> void:
 	elif mode == "car":
 		# (À l'arrêt, la pastille d'action dit déjà comment descendre ; en course, on ne descend pas.)
 		var out := "" if absf(player.vehicle.speed) < 1.0 or races.busy() else "%s sortir   ·   " % (Controls.pad("action") if pad else "E")
-		hud.set_help(out + "%s toutes les commandes" % (Controls.pad("menu") if pad else "Échap"))
+		# Le volant est nouveau (étape 42) : la toute première fois, on dit comment ça se conduit.
+		var drive := ""
+		if Settings.steering == "wheel":
+			drive = "%s accélérer   ·   %s freiner, reculer   ·   stick gauche : volant   ·   " % [Controls.pad("rt"), Controls.pad("lt")] if pad else "Z / S accélérer, freiner   ·   Q / D : volant   ·   "
+		hud.set_help(drive + out + "%s toutes les commandes" % (Controls.pad("menu") if pad else "Échap"))
 	else:
 		hud.set_help("%s courir   ·   %s sauter   ·   %s action   ·   %s toutes les commandes" % [Controls.pad("run") if pad else "Maj", Controls.pad("jump") if pad else "Espace", Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
 

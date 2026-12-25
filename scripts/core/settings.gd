@@ -11,8 +11,8 @@ static var volume := {"Musique": 0.7, "Effets": 0.9, "Ambiance": 0.8}
 static var cam_zoom := 1.0
 ## À pied, le cadre glisse vers où l'on va (étape 39) ; sinon il reste centré sur le personnage.
 static var cam_ahead := true
-## Conduite : « point » (le stick montre où aller) ou « wheel » (gauche / droite comme un volant).
-static var steering := "point"
+## Conduite : « wheel » (gauche / droite tournent le volant, étape 42) ou « point » (le stick montre où aller).
+static var steering := "wheel"
 ## Vibrations de la manette.
 static var rumble := true
 ## Taille du texte de l'interface (1 = normal, jusqu'à 1,4).
@@ -43,7 +43,8 @@ static func load_settings() -> void:
 		volume[b] = clampf(float(cf.get_value("audio", b, volume[b])), 0.0, 1.0)
 	cam_zoom = clampf(float(cf.get_value("camera", "zoom", cf.get_value("camera", "far", cam_zoom))), 0.8, 2.4)
 	cam_ahead = bool(cf.get_value("camera", "ahead", cam_ahead))
-	steering = "wheel" if String(cf.get_value("controls", "steering", steering)) == "wheel" else "point"
+	# (L'ancien réglage « steering » gardait « point » même chez qui n'avait rien choisi : on ne le relit pas.)
+	steering = "point" if String(cf.get_value("controls", "drive", steering)) == "point" else "wheel"
 	rumble = bool(cf.get_value("controls", "rumble", rumble))
 	run_mode = "toggle" if String(cf.get_value("controls", "run_mode", run_mode)) == "toggle" else "hold"
 	text_scale = clampf(float(cf.get_value("display", "text_scale", text_scale)), 1.0, 1.4)
@@ -59,7 +60,7 @@ static func save_settings() -> void:
 		cf.set_value("audio", b, volume[b])
 	cf.set_value("camera", "zoom", cam_zoom)
 	cf.set_value("camera", "ahead", cam_ahead)
-	cf.set_value("controls", "steering", steering)
+	cf.set_value("controls", "drive", steering)
 	cf.set_value("controls", "rumble", rumble)
 	cf.set_value("controls", "run_mode", run_mode)
 	cf.set_value("display", "text_scale", text_scale)

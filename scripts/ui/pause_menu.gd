@@ -184,6 +184,8 @@ func _show_keys() -> void:
 		["Changer d'arme (maintenu : roue)", "Tab"], ["Masque", "M"], ["Éloigner, rapprocher la vue", "Molette, + / -"], ["Carte", "V"], ["Téléphone", "T"], ["Tenue", "O"]]
 	var car := [["Accélérer, freiner", "Z / S"], ["Frein à main", "Espace"], ["Klaxon, sirène", "H"], ["Tirer par la fenêtre", "F"], ["Radio", "R"], ["Sortir", "E"],
 		["Moto, jet-ski : cabrer, sauter", "Espace"], ["Moto : bloquer l'arrière", "F"]]
+	if Settings.steering == "wheel":
+		car.push_front(["Tourner", "Q / D"])
 	if Controls.last_device == "gamepad":
 		foot = [["Marcher", "Stick gauche"], ["Courir", "%s (stick gauche enfoncé)" % p.call("run") if p.call("run") == "L3" else p.call("run")], ["Sauter", p.call("jump")], ["Monter en voiture, parler, entrer", p.call("action")], ["Frapper, tirer", p.call("attack")], ["Viser", p.call("lt")],
 			["Roulade", p.call("roll")], ["Changer d'arme (maintenu : roue)", p.call("lb")],
@@ -191,6 +193,7 @@ func _show_keys() -> void:
 		car = [["Accélérer, freiner", "%s / %s" % [p.call("rt"), p.call("lt")]], ["Frein à main", p.call("handbrake")], ["Klaxon, sirène", p.call("horn")],
 			["Tirer par la fenêtre", p.call("driveby")], ["Radio", p.call("radio")], ["Sortir", p.call("action")],
 			["Moto, jet-ski : cabrer, sauter", p.call("jump")], ["Moto : bloquer l'arrière", p.call("handbrake")]]
+		car.push_front(["Tourner", "Stick gauche (gauche / droite)"] if Settings.steering == "wheel" else ["Aller vers", "Stick gauche"])
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	_keys.add_child(box)

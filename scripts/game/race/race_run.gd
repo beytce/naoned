@@ -115,7 +115,8 @@ func _from_here() -> bool:
 
 
 ## En course, les carrosseries encaissent : on se frotte sans finir à pied.
-const TOUGH := 0.38
+## (Les caisses sont déjà deux fois plus solides qu'avant l'étape 42 : data/handling.gd, TOUGH.)
+const TOUGH := 0.76
 var _armor := {}
 func _toughen(v: Vehicle) -> void:
 	_armor[v] = v.armor

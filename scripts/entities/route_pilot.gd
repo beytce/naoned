@@ -24,6 +24,8 @@ var brakes := 5.0
 var aside := 0.0
 ## Double ce qui le gêne (course, urgence) au lieu d'attendre derrière.
 var bold := false
+## Temps (s) bloqué avant de tenter autre chose (la police est moins patiente).
+var patience := 1.4
 var _dodge := 0.0
 var _stuck := 0.0
 var _back := 0.0
@@ -165,9 +167,9 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	elif s > 5.0:
 		_tries = 0
 	# Personne n'avance plus : le plus hardi force le passage.
-	if bold and _yield > 1.4:
+	if bold and _yield > patience:
 		brake = maxf(brake, STROLL if walker else 4.0)
-	_yield = _yield + delta if brake < 1.0 or (bold and _yield > 1.4 and s < 1.5) else maxf(0.0, _yield - delta)
+	_yield = _yield + delta if brake < 1.0 or (bold and _yield > patience and s < 1.5) else maxf(0.0, _yield - delta)
 	var goal := _at(look) + right * (side + _dodge)
 	var turn := angle_difference(v.heading, (goal - v.pos2).angle())
 	var want := cruise
@@ -187,7 +189,7 @@ func think(delta: float, v: Vehicle, others: Array) -> Dictionary:
 	if _back > 0.0:
 		_back -= delta
 		return {"throttle": -0.8 if not walker or v.speed > -STROLL else 0.2, "steer": -signf(turn) if absf(turn) > 0.1 else 0.6, "handbrake": false}
-	if _stuck > 1.4:
+	if _stuck > patience:
 		_stuck = 0.0
 		_tries += 1
 		_back = minf(0.7 + 0.4 * _tries, 2.4)

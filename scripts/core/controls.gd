@@ -204,10 +204,10 @@ static func pedals() -> float:
 	return Input.get_action_strength("accelerate") - Input.get_action_strength("brake")
 
 
-## Accélérateur (-1 frein/arrière … 1) : gâchettes de manette, sinon haut/bas (conduite « volant »).
+## Accélérateur (-1 frein/arrière … 1) de la conduite au volant : les gâchettes à la manette, haut / bas au clavier.
 static func throttle() -> float:
 	var t := pedals()
-	if absf(t) > 0.05:
+	if absf(t) > 0.05 or last_device == "gamepad" and not touch_active:
 		return t
 	return -move().y
 

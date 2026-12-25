@@ -41,8 +41,8 @@ func _ready() -> void:
 		_items.append(MenuKit.volume_picker(b, Settings.volume[b], func(v: float) -> void:
 			Settings.volume[b] = v
 			Settings.apply_audio()))
-	_items.append(MenuKit.picker("Conduite", [["le stick montre où aller", "point"], ["gauche / droite, comme un volant", "wheel"]],
-		0 if Settings.steering == "point" else 1, func(v: String) -> void: Settings.steering = v))
+	_items.append(MenuKit.picker("Conduite", [["gauche / droite : le volant", "wheel"], ["le stick montre où aller", "point"]],
+		0 if Settings.steering == "wheel" else 1, func(v: String) -> void: Settings.steering = v))
 	# (Le même réglage que le stick droit et la molette en jeu : on montre le cran le plus proche.)
 	var steps := [0.85, 1.0, 1.3, 1.7, 2.4]
 	var nearest := 0
