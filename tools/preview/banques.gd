@@ -45,7 +45,7 @@ func shoot(frames: int) -> void:
 				if q.visible and q.alive and g.world.halls.at(p.pos2) >= 0 and g.world.halls.together(q.pos2, p.pos2) and q.pos2.distance_to(p.pos2) < 16.0:
 					var f: Dictionary = g.npcs.fright._of.get(q, {})
 					line.append("%s (%.0f %.0f) %s%s%s" % [q.person_name, q.pos2.x - p.pos2.x, q.pos2.y - p.pos2.y, Npc.State.keys()[q.state], " " + q.model.hands().work if q.model.hands().work != "" else "", " " + f.phase if not f.is_empty() else ""])
-			print("%.1f s  héros %s œuvre %s vu par %s %.2f | %s" % [n / 60.0, p.pos2, g.heists.work.get("what", "") if g.get("heists") else "", site.get("seen_by", ""), site.get("heat", 0.0), " ; ".join(line)])
+			print("%.1f s  santé %d  héros %s œuvre %s vu par %s %.2f | %s" % [n / 60.0, p.health, p.pos2, g.heists.work.get("what", "") if g.get("heists") else "", site.get("seen_by", ""), site.get("heat", 0.0), " ; ".join(line)])
 		n += 1
 
 
