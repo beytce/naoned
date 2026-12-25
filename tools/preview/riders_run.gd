@@ -153,6 +153,11 @@ func _roue() -> void:
 			high = maxf(high, bike.air)
 		ok(high > 0.3 and high < 1.6, "%s : petit saut de %.2f m" % [style, high])
 		await _along(v, 0.6)
+		# (Personne devant : ce pilote-là ne regarde pas la route.)
+		g.traffic.near_count = 0
+		for o: Vehicle in g.vehicles.duplicate():
+			if o != v and not g.traffic.driver_of(o).is_empty() and o.pos2.distance_to(v.pos2) < 220.0:
+				g.traffic.drop(o)
 		g.rides.best = 0.0
 		Input.action_press("jump")
 		await _along(v, 0.35)

@@ -107,8 +107,7 @@ func run_it(run: RaceRun, nerve := 0.5, limit := 100.0) -> void:
 			pilot.brakes = 8.0
 			var c := pilot.think(1.0 / 60.0, car, RoutePilot.around(car, g.vehicles, [], p))
 			car.set_meta("autopilot", c)
-			var d := Vector2.from_angle(car.heading + float(c.steer) * 0.9) * (1.0 if float(c.throttle) > 0.05 else 0.3)
-			push(d.x, d.y)
+			wheel(c.steer, c.throttle)
 			far = maxf(far, car.pos2.distance_to(run.path.at(run.me.k)) - run.path.half_at(run.me.k))
 			if run.lost():
 				asked += 1.0 / 60.0
@@ -299,14 +298,17 @@ func _vasco_2() -> void:
 	while tale.phase == "slide" and tries < 5:
 		tries += 1
 		car.place(open - Vector2(14, 0), 0.0)
-		await ticks(2)
+		# (Posée : elle retombe sur ses roues avant qu'on braque.)
+		wheel(0.0, 0.0)
+		await ticks(24)
 		car.sim.vel = car.forward * 15.5
 		var most := 0.0
 		var held := 0.0
-		while tale.phase == "slide" and held < 2.6:
-			var d := Vector2.from_angle(car.heading + (0.9 if held < 0.9 else 0.5))
-			push(d.x, d.y)
-			if held < 0.45:
+		var gone := false
+		while tale.phase == "slide" and held < 1.7:
+			gone = gone or absf(car.sim.drift) > 0.3
+			wheel(0.55 if gone else 1.0, 1.0)
+			if not gone:
 				Input.action_press("handbrake")
 			else:
 				Input.action_release("handbrake")

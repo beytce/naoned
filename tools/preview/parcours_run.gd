@@ -31,8 +31,34 @@ func _run() -> void:
 
 
 ## Le vrai stick (la course et les arrêts nets le lisent).
+## (Au volant : il tourne vers cet endroit de l'écran, avec le stick et les gâchettes, et lève le pied dans les virages.)
 func push(x: float, y: float) -> void:
+	var car := p.driven
+	if car != null and Settings.steering == "wheel" and (x != 0.0 or y != 0.0):
+		var off := angle_difference(car.heading, Vector2(x, y).angle())
+		var want := lerpf(float(car.spec.max_speed), 5.0, smoothstep(0.2, 1.1, absf(off))) * minf(1.0, Vector2(x, y).length())
+		wheel(clampf(off * 1.8, -1.0, 1.0), clampf((want - car.speed) * 0.5, -1.0, 1.0))
+		return
+	if _wheeling:
+		wheel(0.0, 0.0)
+		_wheeling = false
 	for a: Array in [["move_right", x], ["move_left", -x], ["move_down", y], ["move_up", -y]]:
+		if a[1] > 0.01:
+			Input.action_press(a[0], minf(1.0, a[1]))
+		else:
+			Input.action_release(a[0])
+
+
+var _wheeling := false
+
+
+## Le volant (-1 gauche … 1 droite) et les pédales (-1 frein … 1 gaz), à la manette.
+func wheel(side: float, gas: float) -> void:
+	_wheeling = true
+	Controls.last_device = "gamepad"
+	# (La course du stick est adoucie par WheelDrive : on vise le braquage voulu.)
+	var stick := signf(side) * pow(absf(side), 1.0 / WheelDrive.CURVE)
+	for a: Array in [["move_right", stick], ["move_left", -stick], ["accelerate", gas], ["brake", -gas], ["move_up", 0.0], ["move_down", 0.0]]:
 		if a[1] > 0.01:
 			Input.action_press(a[0], minf(1.0, a[1]))
 		else:

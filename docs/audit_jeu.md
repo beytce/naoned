@@ -36,8 +36,9 @@ Les mesures ci-dessous datent d'avant le lot. Ce qui a été fait : voir l'étap
 
 Proposition : étendre `Fright` (déjà très bon en banque et en villa) à la rue, avec délai tiré au sort, vue et ouïe arrêtées par les murs, mains en l'air, supplication, cachette, attroupement, inquiétude qui dure ; conducteurs qui reculent, s'enfuient ou abandonnent leur voiture ; phrases selon l'heure, le quartier, la météo, la réputation.
 
-## Lot 3 — Conduite et poursuites
-- **Demande du porteur : la direction doit marcher d'une autre manière** que « le stick montre où aller » (`PointDrive`). La façon exacte est à choisir avec lui avant de commencer.
+## Lot 3 — Conduite et poursuites (livré, en attente de validation)
+Mesures d'avant les réparations ; ce qui a été fait est décrit à l'étape 42 de `CLAUDE.md`.
+- **Demande du porteur : la direction doit marcher d'une autre manière** que « le stick montre où aller » (`PointDrive`). Fait : volant et gâchettes par défaut, l'autre dans les options.
 - Dégâts d'un choc de face : 26 % à 30 km/h, 42 à 50, 62 à 70, 82 à 90 ; identiques pour tous les modèles (`Vehicle.damage`). De biais : 11, 18, 27, 37.
 - Trois étoiles : quatre voitures au contact en 2 à 3 s, bloquées 0 à 3 % du temps (bien) ; fuyard arrêté en 7 à 11 s, trois fois sur trois.
 - Circulation : aucun chevauchement ; 47 à 55 % du temps à l'arrêt, feux compris ; aux Quais et à la Plage, une voiture ne contourne pas un joueur immobile en 25 s.

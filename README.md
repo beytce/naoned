@@ -30,7 +30,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | Courir | Maj (maintenu) | clic du stick gauche (reste enclenché tant qu'on avance) | pousser le joystick jusqu'au bord |
 | Action (monter, descendre, voler une voiture, parler, acheter, braquer arme en main, vendre une voiture au garage, demander du boulot aux contacts marqués « ! ») | E | Y (Triangle) | gros bouton rond |
 | Sauter (appui bref : petit saut) | Espace | A (Croix) | — |
-| Conduire : le stick montre où aller (l'ancienne façon, gâchettes et volant, est dans les options) | ZQSD / flèches | stick gauche ; RT accélère à fond, LT freine et recule | joystick |
+| Conduire : gauche / droite tournent le volant (« le stick montre où aller » est dans les options) | ZQSD / flèches | stick gauche ; RT accélère, LT freine et recule | joystick |
 | Frein à main / klaxon | Espace / H | X (Carré) / clic du stick gauche | boutons qui apparaissent en voiture |
 | Frapper / tirer (à pied, visée automatique) | F | RT (R2) | bouton « Frapper / Tirer » |
 | Changer d'arme (maintenu : bandeau des armes, le jeu se fige) | Tab / A en AZERTY (Q en QWERTY) / 1 à 0 | LB (L1) / RB (R1) | pastille de l'arme |
@@ -62,6 +62,7 @@ Pour essayer la version navigateur en local : `cd build/web && python3 -m http.s
 | `data/encounters.gd`, `data/strangers.gd`, `data/races.gd`, `data/rescue.gd`, `data/radio.gd`, `data/coups.gd`, `data/gala.gd`, `data/halls.gd`, `data/grand.gd`, `data/casino.gd`, `data/nightclub.gd`, `data/fuel.gd`, `data/rail.gd`, `data/circuit.gd`, `data/coves.gd` | Étape 41 : tout ce qui se règle dans les imprévus de rue, les inconnus, les courses, les secours, la radio, les nouveaux coups, les grandes salles et les grands lieux. |
 | `scripts/game/encounters/`, `strangers/`, `race/`, `rescue/`, `coups/`, `places/` | Étape 41 : un dossier par sujet, un fichier par scène ; chacun est appelé par son objet dans `scripts/game/` (`street_side.gd`, `strangers_side.gd`, `race_side.gd`, `rescue_side.gd`, `coup_side.gd`, `hall_side.gd`, `places_side.gd`, `ride_side.gd`). `route_pilot.gd` : le conducteur qui suit un trajet ; `infiltration.gd` : le côté discret des banques ; `bike_physics.gd` : la conduite des motos. |
 | `scripts/save/` | Sauvegarde locale versionnée. |
+| `scripts/entities/wheel_drive.gd` | Étape 42 : conduite au volant, celle par défaut. |
 | `scripts/entities/point_drive.gd`, `scripts/game/swim_side.gd`, `scripts/ui/weapon_strip.gd` | Étape 35 : conduite « le stick montre où aller », nage et plongée, bandeau des armes. Mesures et règles de la vue fixe : `docs/camera_fixe.md`. |
 | `scripts/core/` | Commandes (clavier, manette, tactile). |
 | `scripts/game/` | Le chef d'orchestre qui relie tout. |

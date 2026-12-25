@@ -15,6 +15,8 @@ func _run() -> void:
 	root.add_child(g)
 	for i in 30:
 		await process_frame
+	# (Jamais dans la vraie partie : les autres essais partiraient de là.)
+	g.saves = SaveManager.new("user://stick_test_%d.json" % OS.get_process_id())
 	var limit := float(args[2]) if args.size() > 2 else 90.0
 	var net: StreetNet = g.world.net
 	var path: Array = []
