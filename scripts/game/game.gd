@@ -3594,14 +3594,24 @@ func _buy(id: String, ammo: bool) -> void:
 func _nearest_free_vehicle() -> Vehicle:
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
+	# Une voiture conduite, plus proche (et devant soi) : c'est elle que l'on vise, pas le scooter garé à côté.
+	var jack := _nearest_jackable()
+	if jack:
+		bd = minf(bd, _grasp(jack))
 	for v in vehicles:
 		if v.occupied or v.wrecked or not v.driver.is_empty() or v is Boat:
 			continue
-		var d := v.reach(player.pos2)
+		var d := v.reach(player.pos2) if jack == null else _grasp(v)
 		if d < bd:
 			bd = d
 			best = v
 	return best
+
+
+## À quel point un véhicule est à portée de main : sa distance, un peu plus s'il est dans le dos du joueur.
+func _grasp(v: Vehicle) -> float:
+	var to := v.pos2 - player.pos2
+	return v.reach(player.pos2) + 0.5 * (1.0 - cos(angle_difference(player.facing, to.angle())))
 
 
 ## Une voiture conduite par un habitant, assez lente et assez proche pour en sortir le conducteur.
@@ -3849,10 +3859,25 @@ func _door_spot(v: Vehicle) -> Vector2:
 	# Un bus : à hauteur de la portière, tout devant.
 	var door := v.pos2 + v.forward * maxf(0.0, v.spec.length / 2.0 - 2.35) * 1.4
 	var spots := [door + left * side, door - left * side, v.pos2 + v.forward * ends, v.pos2 - v.forward * ends]
+	var others: Array[Vehicle] = []
+	for o in vehicles:
+		if o != v and o.pos2.distance_squared_to(v.pos2) < 196.0:
+			others.append(o)
 	for s: Vector2 in spots:
-		if not world.blocked(s, 0.4):
+		if _can_stand(v, s, others):
 			return s
-	return spots[0]
+	# Coincé de partout : la place libre la plus proche autour de la voiture, du bon côté des murs.
+	for ring: float in [1.6, 2.4, 3.4, 4.6, 6.0]:
+		for i in 24:
+			var s := v.pos2 + Vector2.from_angle(v.heading - PI / 2.0 + i * TAU / 24.0) * ring
+			if not Detour._inside([v] as Array[Vehicle], s) and _can_stand(v, s, others):
+				return s
+	return world.free_spot(v.pos2)
+
+
+## Peut-on poser le pied en q en sortant de v ? Ni dans un mur, ni dans une autre voiture, ni de l'autre côté d'une clôture.
+func _can_stand(v: Vehicle, q: Vector2, others: Array[Vehicle]) -> bool:
+	return not world.blocked(q, 0.4) and not Detour._inside(others, q) and world.clear_path(v.pos2, q, 0.12)
 
 
 ## Garde peu de voitures abandonnées : les plus lointaines, hors de la vue, disparaissent.
@@ -4221,7 +4246,8 @@ func _process(delta: float) -> void:
 		n.glide.show()
 		var ny := n.ground(world) + 0.05
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
-		n.nudge = n.nudge.lerp(_elbow_room(n) + _apart(n), 1.0 - exp(-14.0 * delta))
+		# (Jamais plus vite qu'un pas : quand il s'assoit à côté du joueur, il ne bondit pas de côté.)
+		n.nudge += ((_elbow_room(n) + _apart(n) - n.nudge) * (1.0 - exp(-14.0 * delta))).limit_length(4.0 * delta)
 		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
 		n.model.basis = Basis(Vector3.UP, -n.glide.yaw).scaled(Vector3.ONE * n.model.size)
 		if n.doll and n.model.life and n.model.life.doll():

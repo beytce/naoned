@@ -22,6 +22,8 @@ var _smoke := 0.0
 var _start := Vector2.INF
 var _bought := false
 var _shut := false
+## Le client rentre à pied : il ne sera pas à l'arrivée.
+var _walks := false
 
 
 ## Monte l'affaire et renvoie le boulot ({} : pas d'endroit libre). wish : une sorte imposée (essais).
@@ -116,6 +118,8 @@ func run(delta: float) -> void:
 		ride.step(delta)
 		if ride.done():
 			_boarded()
+		elif ride.phase == "walk" and (ride.late > 9.0 or phase == "unhook"):
+			_stays()
 	_steam(delta)
 	match phase:
 		"fetch": _fetch(delta)
@@ -200,6 +204,20 @@ func _shut_hood(delta: float) -> void:
 		face(client, p.pos2, delta)
 
 
+## Il n'arrive pas à la portière, ou l'on est reparti sans lui : il rentrera à pied. Le travail, lui, continue.
+func _stays() -> void:
+	var n := ride.npc
+	ride = null
+	client = null
+	_walks = true
+	if n and is_instance_valid(n):
+		n.collision_layer = Npc.LAYER
+		n.collision_mask = 1 | Vehicle.LAYER
+		say(n, JOB.say.walks[rng.randi() % JOB.say.walks.size()], 3.4, false)
+		n.model.hands().begin("wave")
+		release(n)
+
+
 func _boarded() -> void:
 	var how := ride.phase
 	var n := ride.npc
@@ -260,7 +278,7 @@ func _unhook(delta: float) -> void:
 	_tell("c'est fait", base)
 	if ride:
 		return
-	if sort == "stuck" and client == null:
+	if sort == "stuck" and client == null and not _walks:
 		# Le client descend, fait le tour et vient remercier.
 		var by: Vehicle = null
 		for v: Vehicle in g.vehicles:

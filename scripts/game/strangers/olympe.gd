@@ -297,19 +297,12 @@ func _stand(delta: float) -> void:
 				say(_thugs[1], "Et toi, tu veux quoi ? Dégage !", 2.6)
 				_brawl()
 		"fight":
-			var left := 0
-			for n in _thugs:
-				if not is_instance_valid(n) or not n.alive:
-					continue
-				if n.state == Npc.State.FIGHT and n.health > 42.0:
-					left += 1
-					goal = n.pos2
-				elif n.state in [Npc.State.FIGHT, Npc.State.WORK, Npc.State.WALK]:
-					g.npcs._flee(n, p.pos2, ["On n'est pas assez payés !", "Je me casse !", "C'est qui, ce type ?!"], 14.0)
-			if left == 0:
+			if _rout(42.0) == 0:
 				go("stop")
 				g.hud.toast("Maintenant, la machine. Coupe le moteur !", 3.0)
 		"stop":
+			# Celui qu'on avait mis à terre se relève : il a compris, il file.
+			_rout(INF)
 			goal = DIGGER + Vector2(-0.2, 1.9)
 			if _climb >= 0.0:
 				_climb += delta
@@ -327,6 +320,7 @@ func _stand(delta: float) -> void:
 					g.sound.play("boat_step", -8.0)
 					go("won")
 		"won":
+			_rout(INF)
 			_engine = 0.0
 			goal = Vector2.INF
 			if pt > 0.3 and not has_meta("joy"):
@@ -337,6 +331,22 @@ func _stand(delta: float) -> void:
 						break
 			if pt > 3.4:
 				win()
+
+
+## Les gros bras qui ont leur compte s'enfuient. Renvoie combien tiennent encore (à terre, celui qui a de la réserve va
+## se relever pour se battre : il compte).
+func _rout(enough: float) -> int:
+	var left := 0
+	for n in _thugs:
+		if not is_instance_valid(n) or not n.alive or n.state == Npc.State.FLEE:
+			continue
+		if n.health > enough and n.state in [Npc.State.FIGHT, Npc.State.KNOCKED]:
+			left += 1
+			goal = n.pos2
+		elif n.state in [Npc.State.FIGHT, Npc.State.WORK, Npc.State.WALK]:
+			n.provoked = false
+			g.npcs._flee(n, p.pos2, ["On n'est pas assez payés !", "Je me casse !", "C'est qui, ce type ?!"], 14.0)
+	return left
 
 
 func _brawl() -> void:

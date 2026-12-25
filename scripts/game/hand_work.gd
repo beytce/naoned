@@ -538,7 +538,9 @@ func _by_the_counter(n: Npc, delta: float) -> void:
 func _on_the_bench(n: Npc, delta: float) -> void:
 	if n.slip_t >= 1.0:
 		return
-	n.slip_t = minf(1.0, n.slip_t + delta / (DATA.SEAT[0] + DATA.SEAT[1] + DATA.SEAT[2]))
+	# De plus loin, il prend le temps de deux vrais pas au lieu de glisser jusqu'au banc.
+	var far := maxf(1.0, Vector2(n.slip.x, n.slip.y).length() / DATA.SEAT_STEP)
+	n.slip_t = minf(1.0, n.slip_t + delta / ((DATA.SEAT[0] + DATA.SEAT[1] + DATA.SEAT[2]) * far))
 	var left := 1.0 - smoothstep(0.0, 0.72, n.slip_t)
 	n.model.position += Vector3(n.slip.x, 0, n.slip.y) * left
 	n.model.rotation.y -= n.slip.z * (1.0 - smoothstep(0.35, 0.8, n.slip_t))

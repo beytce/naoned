@@ -116,6 +116,9 @@ func fill(vehicles: Array[Vehicle], away_from: Vector2, initial := false) -> voi
 			continue
 		if not _room_at(p, vehicles, 12.0) or world.blocked(p, 1.0):
 			continue
+		# Jamais sur quelqu'un qui traverse là.
+		if _on_road.any(func(q: Vector2) -> bool: return q.distance_squared_to(p) < 49.0):
+			continue
 		# Jamais en plein virage : un long véhicule y toucherait le réverbère du coin.
 		var total := lanes.length(lane)
 		if lanes.dir_at(lane, fposmod(s - 3.5, total)).dot(lanes.dir_at(lane, fposmod(s + 3.5, total))) < 0.8:

@@ -119,6 +119,7 @@ const TOW := {
 	"say": {
 		"call": ["Par ici ! Ça fume, et ce n'est pas la cuisine !", "Enfin ! J'allais la pousser moi-même.", "Doucement avec elle, c'est la voiture de ma mère."],
 		"board": ["Je monte avec vous !", "Attendez-moi, je viens !"],
+		"walks": ["Partez devant, je rentre à pied !", "Allez-y sans moi, je prendrai le bus !"],
 		"road": ["J'avais fait la vidange. Enfin, l'année dernière.", "Vous conduisez toujours comme ça ?", "Le voyant était rouge, mais j'aime bien le rouge.", "Et si elle ne redémarre jamais ? Non, ne répondez pas."],
 		"shock": ["Aïe ! Ma voiture !", "Eh ! Elle n'avait rien, cette aile !", "Je paie le dépannage, pas la casse !"],
 		"thanks": ["Pas une égratignure ! Merci, vraiment.", "Bon. Elle avait plus de tôle au départ."],

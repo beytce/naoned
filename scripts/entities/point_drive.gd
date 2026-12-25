@@ -19,6 +19,9 @@ var _back_time := 0.0
 var _stuck := 0.0
 ## Il a roulé depuis le dernier arrêt (s'il ne bouge plus, c'est que quelque chose le bloque, pas qu'il démarre).
 var _rolled := false
+## Marches arrière faites sans avoir pu repartir, et depuis combien de temps il roule librement.
+var _tries := 0
+var _free := 0.0
 ## Retenu par un câble (crochet de dépannage) : il tire, il ne manœuvre pas.
 var held := false
 
@@ -32,6 +35,7 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 		_backing = false
 		_stuck = 0.0
 		_rolled = false
+		_tries = 0
 		return {"throttle": pedals, "steer": 0.0}
 	var want := stick.angle()
 	# Marche arrière demandée à la gâchette : le stick montre où va l'arrière.
@@ -46,20 +50,30 @@ func steer(delta: float, stick: Vector2, pedals: float, heading: float, speed: f
 	# Coincé contre un mur, roues qui poussent dans le vide : un coup de marche arrière.
 	_stuck = _stuck + delta if not _backing and absf(speed) < 0.4 and pedals > -0.1 else 0.0
 	_rolled = _rolled or absf(speed) > 1.0
+	_free = _free + delta if speed > 2.0 else 0.0
+	if _free > 1.2:
+		_tries = 0
+	# Deux manœuvres pour rien : il est au fond d'un coin. Il ressort comme il est entré, en reculant plus loin,
+	# tout droit puis en braquant de l'autre côté.
+	var cornered := _tries > 2
 	if _backing:
 		_back_time += delta
 		# (Assez tourné, ou plus de place derrière : on repart vers l'avant.)
-		if turn < READY * 0.8 and _stuck_free() or _back_time > 2.2 or _back_time > 0.6 and absf(speed) < 0.15:
+		if not cornered and turn < READY * 0.8 and _stuck_free() or _back_time > (4.0 if cornered else 2.2) or _back_time > 0.6 and absf(speed) < 0.15:
 			_backing = false
 			_stuck = 0.0
 			_rolled = false
 	elif not held and turn > 0.15 and _stuck > (0.25 if _rolled and turn > READY * 0.8 else 0.9):
 		_backing = true
 		_back_time = 0.0
+		_tries += 1
 	if _backing:
 		if speed > 0.6:
 			return {"throttle": -1.0, "steer": signf(off)}
-		return {"throttle": -0.75, "steer": -signf(off)}
+		var lock := -signf(off)
+		if cornered:
+			lock = [0.0, -lock, lock][_tries % 3]
+		return {"throttle": -0.75, "steer": lock}
 	var gas := maxf(push, pedals) if pedals > -0.1 else pedals
 	if pedals > -0.1:
 		# Virage serré : on lève le pied, et on freine si l'on arrive bien trop vite.

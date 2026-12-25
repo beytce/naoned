@@ -148,6 +148,7 @@ const GROUPS := [
 	["Combat élargi", "combat_d"],
 	["Barrages, hélicoptère, gangs armés", "police_d"],
 	["Retours du film : pieds, chutes, bagarre, peur", "reactions"],
+	["Réparations de l'audit", "repairs"],
 ]
 
 
@@ -3799,6 +3800,61 @@ func _test_heist_ladder() -> void:
 ## Étape 41 : les salles plus grandes que leur façade, et l'infiltration des banques.
 ## Retours du porteur sur le film de l'étape 41 : à l'arrêt les pieds ne bougent plus, chaque chute est différente, on ne
 ## s'agglutine pas autour du joueur, et une alarme ou une explosion fait vraiment peur.
+## Étape 42 : ce que l'audit a trouvé et qui ne doit pas revenir (le reste se joue dans tools/preview/repairs_run.gd).
+func _test_repairs() -> void:
+	const VEHICLES := preload("res://data/vehicles.gd")
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var world := ZoneWorld.new(ZONE)
+	world.build_physics(scene)
+	var npcs := NpcManager.new(world)
+	scene.add_child(npcs)
+	var player := Player.new()
+	scene.add_child(player)
+	player.pos2 = _nougat() + Vector2(6, 10.5)
+	# Un piéton devant une voiture qui arrive : il la laisse passer, ou presse le pas s'il est déjà devant.
+	var car := Vehicle.new({"id": "essai", "kind": "traffic", "style": "berline", "color": "#ffffff", "x": 0.0, "y": 0.0, "heading": 0.0})
+	scene.add_child(car)
+	car.place(player.pos2 + Vector2(-30, 0), 0.0)
+	car.speed = 9.0
+	npcs._rolling.assign([car])
+	var n: Npc = npcs.npcs.filter(func(q: Npc) -> bool: return q.alive and q.state == Npc.State.WALK)[0]
+	var ahead := car.pos2 + Vector2(9.0 * 1.1, 0)
+	n.pos2 = ahead + Vector2(0, 3.0)
+	check(npcs._mind_traffic(n, Vector2(0, -1.6), player) == 0.0, "un passant laisse passer la voiture avant de traverser")
+	n.pos2 = ahead
+	check(npcs._mind_traffic(n, Vector2(0, -1.6), player) > 1.5, "déjà devant elle, il presse le pas")
+	n.pos2 = car.pos2 + Vector2(-7, 0)
+	check(npcs._mind_traffic(n, Vector2(0, -1.6), player) == 1.0, "derrière elle, il marche comme avant")
+	car.speed = 0.0
+	n.pos2 = car.pos2 + Vector2(9, 3)
+	check(npcs._mind_traffic(n, Vector2(0, -1.6), player) == 1.0, "une voiture arrêtée ne le retient pas")
+	# Frôlé par le flanc : écarté. Pris par l'avant : renversé.
+	for front: bool in [false, true]:
+		car.speed = 8.0
+		n.state = Npc.State.WALK
+		n.stagger = 0.0
+		n.doll = null
+		n.pos2 = car.pos2 + (Vector2(VEHICLES.spec("berline").length / 2.0 + 0.1, 0) if front else Vector2(0, VEHICLES.spec("berline").width / 2.0 + 0.1))
+		npcs._contacts(n, player)
+		check((n.state == Npc.State.KNOCKED) == front, "touché par %s d'une voiture qui passe : %s" % ["l'avant" if front else "le flanc", "renversé" if front else "seulement écarté"])
+	# Au fond d'un coin : après deux manœuvres pour rien, il recule plus longtemps, droit puis de l'autre côté.
+	var point := PointDrive.new()
+	var longest := 0.0
+	var back := 0.0
+	var locks := {}
+	for i in 60 * 30:
+		var c := point.steer(1.0 / 60, Vector2(0, 1), 0.0, 0.0, -0.5 if point._backing else 0.0)
+		if point._backing:
+			back += 1.0 / 60
+			longest = maxf(longest, back)
+			locks[signf(c.steer)] = true
+		else:
+			back = 0.0
+	check(longest > 3.5 and locks.size() == 3, "coincé au fond d'un coin, la voiture recule %.1f s et essaie tout droit, à gauche et à droite" % longest)
+	scene.free()
+
+
 func _test_reactions() -> void:
 	const LOOKS := preload("res://data/looks.gd")
 	var scene := Node3D.new()

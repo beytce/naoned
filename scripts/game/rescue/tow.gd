@@ -33,15 +33,18 @@ func _path_to(where: Vector2) -> Array:
 		return k
 	var left := way.orthogonal() * by
 	var out: Vector2 = left if room.call(left) <= room.call(-left) else -left
-	for d: Array in [[-11.0, 0.35], [-5.5, 1.0], [0.0, 1.0], [2.6, 0.9], [past - 1.4, 0.12], [past + 0.8, 0.0]]:
+	# (Le trajet est arrondi ensuite, ce qui rogne le détour : on le dessine un peu plus large.)
+	for d: Array in [[-13.0, 0.4], [-9.0, 1.05], [-5.0, 1.2], [0.0, 1.2], [2.6, 1.1], [past - 1.4, 0.12], [past + 0.8, 0.0]]:
 		path.append(where + way * float(d[0]) + out * float(d[1]))
 	return path
 
 
-## (L'épave n'est pas un obstacle : il sait qu'il passe à côté.)
+## À l'approche, il ralentit : il doit se glisser entre l'épave et le trottoir d'en face, puis se rabattre.
 func _others() -> Array:
-	pilot.aside = 1.3 if v.pos2.distance_to(target) > 20.0 else 0.0
-	return RoutePilot.around(v, g.vehicles.filter(func(o: Vehicle) -> bool: return o != wreck), g.npcs.npcs, p)
+	var close := phase == "drive" and v.pos2.distance_to(target) < 26.0
+	pilot.aside = 0.0 if close else 1.3
+	pilot.cruise = 4.5 if close else (float(unit.cruise) if phase == "drive" else pilot.cruise)
+	return super()
 
 
 func arrived() -> void:

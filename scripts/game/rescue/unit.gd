@@ -316,13 +316,21 @@ func _set_off() -> void:
 	pilot.aside = 1.6
 	pilot.bold = true
 	_slow = 0.0
+	_least = INF
+	_held = 0.0
 	go("leave")
 
 
 func _leave(delta: float) -> void:
 	v.ai_controls = pilot.think(delta, v, _others())
 	_slow = _slow + delta if absf(v.speed) < 0.6 else 0.0
-	if not ViewFrame.shows(v.pos2) and (v.pos2.distance_to(p.pos2) > 62.0 or pilot.arrived or _slow > 8.0):
+	# Pris dans un bouchon, il avance et recule sans rien gagner : hors de la vue, on ne l'attend pas.
+	if pilot.left() < _least - 3.0:
+		_least = pilot.left()
+		_held = 0.0
+	else:
+		_held += delta
+	if not ViewFrame.shows(v.pos2) and (v.pos2.distance_to(p.pos2) > 62.0 or pilot.arrived or _slow > 8.0 or _held > 9.0):
 		over = true
 
 

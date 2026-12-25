@@ -354,7 +354,8 @@ func _sit(n: Npc, i: int, seconds: float) -> void:
 
 ## Il change de place d'un coup pour le jeu ; à l'écran, il fait les deux pas (HandWork).
 func _slide(n: Npc, to: Vector2, facing: float) -> void:
-	var gap := n.pos2 - to
+	# (Depuis l'endroit où on le voit : le dessin a un ou deux tours de retard sur le jeu.)
+	var gap := (n.glide.pos if n.seen else n.pos2) - to
 	if not n.seen or gap.length() > 1.9:
 		n.slip_t = 1.0
 		return
@@ -1374,6 +1375,10 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		if not t.is_empty():
 			want = (t.pos - n.pos2).normalized()
 			speed = n.walk_speed * (1.0 + 0.25 * rain)
+			speed *= _mind_traffic(n, want * speed, player)
+			if n.slip_t < 0.75:
+				# Il se lève d'abord, il part ensuite.
+				speed = 0.0
 	elif n.state == Npc.State.FLEE:
 		want = (n.pos2 - n.threat).normalized()
 		speed = 5.0
@@ -1404,6 +1409,35 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 		n.threat += Vector2(-h.y, h.x) * 2.0
 
 
+## Regarder avant de traverser : combien de temps un piéton prévoit (s), et l'écart qu'il garde avec la tôle (m).
+const FORESEE := [0.25, 0.5, 0.8, 1.1, 1.5, 1.9]
+const CLEARANCE := 0.55
+
+
+## Une voiture arrive : il la laisse passer (0), presse le pas s'il est déjà devant elle (1,9), ou marche comme avant (1).
+## (La voiture du joueur a sa propre règle : on plonge sur le côté, voir _perceive.)
+func _mind_traffic(n: Npc, vel: Vector2, player: Player) -> float:
+	var go := 1.0
+	for v in _rolling:
+		if v == player.driven or v.pos2.distance_squared_to(n.pos2) > 625.0:
+			continue
+		if not _will_hit(v, n.pos2, vel):
+			continue
+		if not _will_hit(v, n.pos2, Vector2.ZERO):
+			return 0.0
+		go = 1.9
+	return go
+
+
+func _will_hit(v: Vehicle, from: Vector2, vel: Vector2) -> bool:
+	var half := Vector2(float(v.spec.length), float(v.spec.width)) / 2.0 + Vector2(CLEARANCE, CLEARANCE)
+	for t: float in FORESEE:
+		var a := v.to_local2(from + vel * t - v.forward * v.speed * t)
+		if absf(a.x) < half.x and absf(a.y) < half.y:
+			return true
+	return false
+
+
 ## Un passant coincé (entre deux voitures arrêtées, face à quelqu'un) : il se faufile, sur la chaussée ;
 ## sur le trottoir il rebrousse chemin.
 func _untangle(n: Npc, still: bool, delta: float) -> void:
@@ -1429,6 +1463,10 @@ func _untangle(n: Npc, still: bool, delta: float) -> void:
 var _rolling: Array[Vehicle] = []
 
 
+## En dessous de ce cosinus, c'est le flanc de la voiture qui touche, pas l'avant.
+const GLANCE := 0.45
+
+
 func _contacts(n: Npc, player: Player) -> void:
 	# Voitures qui roulent
 	for v in _rolling:
@@ -1443,6 +1481,11 @@ func _contacts(n: Npc, player: Player) -> void:
 			var nrm := d.normalized() if d.length() > 1e-4 else Vector2.RIGHT
 			if n.doll == null or not n.doll.awake:
 				n.pos2 = n.pos2 + nrm * (m - d.length())
+			if v != player.driven and nrm.dot(v.forward) * signf(v.speed) < GLANCE:
+				# Frôlé par le flanc d'une voiture qui passe : il est écarté, pas renversé.
+				if n.state in [Npc.State.WALK, Npc.State.IDLE] and n.stagger <= 0.0 and speed > 3:
+					n.stagger = 0.6
+				continue
 			if n.state != Npc.State.KNOCKED and speed > 3:
 				n.struck = "car"
 				var push := clampf(speed * 0.8, 4, 14)

@@ -21,6 +21,11 @@ var _stuck := 0.0
 var _look := 0.0
 var _turn := Vector2.ZERO
 var _turned := Vector2.INF
+## Un poteau, un arbre, un banc entre lui et la portière : le point par où il le contourne.
+var _by := Vector2.INF
+## Depuis combien de temps il ne se rapproche plus de la portière, voiture arrêtée (s).
+var late := 0.0
+var _least := INF
 
 
 func _init(game: Node) -> void:
@@ -42,6 +47,9 @@ func get_in(n: Npc, v: Vehicle, s := 1) -> void:
 	car = v
 	phase = "walk"
 	t = 0.0
+	late = 0.0
+	_least = INF
+	_by = Vector2.INF
 	_around = _way(n.pos2)
 
 
@@ -103,11 +111,19 @@ func step(delta: float) -> void:
 				_look = 0.2
 				_turn = Detour.next(g.world, g.vehicles, npc.pos2, goal)
 				_turned = goal
-			var go_to := (_turn if _turned == goal else goal) - npc.pos2
+			if _by != Vector2.INF and (npc.pos2.distance_to(_by) < 0.25 or _stuck > 0.6):
+				_by = Vector2.INF
+			elif _by == Vector2.INF and _stuck > 0.35 and to.length() > 0.5:
+				_by = _sidestep(_turn if _turned == goal else goal)
+				_stuck = 0.0
+			var go_to := (_by if _by != Vector2.INF else (_turn if _turned == goal else goal)) - npc.pos2
 			if absf(car.speed) > 2.5:
 				# Il repart sans lui : il attend.
 				npc.vel2 = npc.vel2.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * delta))
 				_around = _way(npc.pos2)
+				_by = Vector2.INF
+				_least = INF
+				late = 0.0
 			else:
 				npc.vel2 = npc.vel2.lerp(go_to.normalized() * 3.4, 1.0 - exp(-8.0 * delta))
 			if npc.vel2.length() > 0.2:
@@ -115,6 +131,17 @@ func step(delta: float) -> void:
 			var was := npc.pos2
 			npc.step_move(delta)
 			_stuck = _stuck + delta if npc.pos2.distance_to(was) < 0.4 * delta else 0.0
+			var far := npc.pos2.distance_to(spot(car, seat)) + 50.0 * _around.size()
+			if far < _least - 0.3:
+				_least = far
+				late = 0.0
+			else:
+				late += delta
+			if late > 6.0 and absf(car.speed) < 1.0 and not npc.seen:
+				# Personne ne regarde : il a trouvé un passage.
+				npc.pos2 = spot(car, seat)
+				_around.assign([npc.pos2])
+				to = Vector2.ZERO
 			if to.length() < 0.35 or _stuck > 1.2 and to.length() < 2.0:
 				if _around.size() > 1:
 					_around.pop_front()
@@ -146,6 +173,27 @@ func step(delta: float) -> void:
 				npc.collision_layer = Npc.LAYER
 				npc.collision_mask = 1 | Vehicle.LAYER
 				_go("on_foot")
+
+
+## De quel côté passer ce qui barre le chemin tout droit : le plus court détour en deux lignes droites. On essaie avec
+## son propre corps, pour tenir compte aussi de ce que la carte ne connaît pas (poubelle, chaise, quelqu'un).
+func _sidestep(goal: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var least := INF
+	for ring: float in [0.8, 1.5, 2.4, 3.4]:
+		for i in 16:
+			var q := npc.pos2 + Vector2.from_angle(i * TAU / 16.0) * ring
+			var way := ring + q.distance_to(goal)
+			if way < least and _walkable(npc.pos2, q) and _walkable(q, goal):
+				least = way
+				best = q
+	return best
+
+
+func _walkable(a: Vector2, b: Vector2) -> bool:
+	var from := npc.global_transform
+	from.origin += Vector3(a.x - npc.pos2.x, 0.0, a.y - npc.pos2.y)
+	return not npc.test_move(from, Vector3(b.x - a.x, 0.0, b.y - a.y))
 
 
 func _shut() -> void:

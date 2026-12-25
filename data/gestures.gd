@@ -236,6 +236,8 @@ const UMBRELLA := [0.1, 0.25]
 const UMBRELLA_SHAKE := 0.45
 ## S'asseoir sur un banc, s'en relever : aller au bord, se tourner, s'asseoir.
 const SEAT := [0.15, 0.35, 0.2]
+## Ce qui se couvre dans ce temps-là (m) ; de plus loin, le geste s'allonge d'autant.
+const SEAT_STEP := 0.7
 ## « Halte ! » : un agent, le bras tendu, pas plus d'une fois toutes les… s.
 const HALT_NEAR := 13.0
 const HALT_EVERY := 14.0

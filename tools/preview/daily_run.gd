@@ -316,18 +316,21 @@ func _passerelle() -> void:
 
 func _banc() -> void:
 	await at(Vector2(104.0, 93.0), PI / 2.0)
+	var free: Array = g.npcs.seats.filter(func(q: Dictionary) -> bool: return (q.pos as Vector2).distance_to(p.pos2) < 60.0) if g.npcs.get("seats") != null else []
+	if free.is_empty():
+		ok(false, "un banc")
+		return
+	free.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.pos as Vector2).distance_to(p.pos2) < (b.pos as Vector2).distance_to(p.pos2))
+	var seat: Dictionary = free[0]
+	await at(g.world.nearest_node(seat.pos).pos)
 	var n: Npc = null
 	for k: Npc in g.npcs.npcs:
 		if k.state == Npc.State.WALK and not k.police and k.get_meta("gang", "") == "":
 			n = k
 			break
-	var free: Array = g.npcs.seats.filter(func(q: Dictionary) -> bool: return (q.pos as Vector2).distance_to(p.pos2) < 60.0) if g.npcs.get("seats") != null else []
-	if n == null or free.is_empty():
-		ok(false, "un passant et un banc")
+	if n == null:
+		ok(false, "un passant")
 		return
-	free.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.pos as Vector2).distance_to(p.pos2) < (b.pos as Vector2).distance_to(p.pos2))
-	var seat: Dictionary = free[0]
-	await at(g.world.nearest_node(seat.pos).pos)
 	n.pos2 = seat.pos + Vector2.from_angle(seat.facing) * 0.9
 	await ticks(20)
 	# On lit la figurine telle qu'elle est dessinée : une fois l'image faite, pas entre deux calculs.
