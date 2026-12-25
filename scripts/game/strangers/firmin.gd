@@ -159,7 +159,7 @@ func _raid(delta: float) -> void:
 					g.npcs._flee(n, p.pos2, ["Laisse tomber, on se tire !", "C'est un fou, ce berger !"], 9.0)
 			continue
 		up += 1
-		var held: Variant = n.get_meta("sheep", null)
+		var held: Variant = n.get_meta("sheep") if n.has_meta("sheep") else null
 		if held == null:
 			var best: Variant = null
 			for a in _flock:

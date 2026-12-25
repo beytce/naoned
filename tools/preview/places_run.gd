@@ -40,6 +40,9 @@ func _run() -> void:
 			print(id)
 			c.reset()
 			g.police.clear()
+			# (Mis K.-O. à la fin de la scène d'avant : on attend le réveil.)
+			while not p.alive:
+				await ticks(10)
 			p.health = 100.0
 			p.weapon = "fists"
 			await call("_" + id)

@@ -460,7 +460,7 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			# Figé, les mains sur les joues ; si l'intrus avance, il recule.
 			_face(n, p.pos2, delta)
 			if n.pos2.distance_to(p.pos2) < float(D.near):
-				_back_off(n, delta)
+				_back_off(q, delta)
 			else:
 				_still(n, delta)
 				n.model.hands().work = "scream"
@@ -503,14 +503,17 @@ func _live(v: Dictionary, q: Dictionary, delta: float) -> void:
 			# Tout petit dans son coin ; si l'intrus s'approche, il recule, les mains devant lui.
 			if n.pos2.distance_to(p.pos2) < float(D.near) and g.world.clear_sight(n.pos2, p.pos2):
 				_face(n, p.pos2, delta)
-				_back_off(n, delta)
+				_back_off(q, delta)
 				q.beg = float(q.get("beg", 0.6)) - delta
 				if q.beg <= 0.0:
 					q.beg = rng.randf_range(2.6, 4.5)
 					n.say(SAY.ward[rng.randi() % SAY.ward.size()], 2.0, true)
 			else:
 				n.vel2 = Vector2.ZERO
+				q.pinned = 0.0
 				n.model.hands().work = "cower"
+				# Pas le nez au mur : il guette par où l'autre peut arriver.
+				_face(n, p.pos2, delta * 0.4)
 				# L'intrus s'est éloigné : il prend son courage à deux mains et file au téléphone.
 				q.dare = float(q.get("dare", 0.0)) + delta if n.pos2.distance_to(p.pos2) > float(D.dare_far) or not g.world.clear_sight(n.pos2, p.pos2) else 0.0
 				if q.dare > float(D.dare):
@@ -536,11 +539,20 @@ func _cry(n: Npc) -> void:
 	g.npcs.fright.cries.append([n.pos2, "cry_high" if n.look.get("fem", false) or n.look.has("lips") else "cry_low"])
 
 
-## Il recule à petits pas sans quitter l'intrus des yeux, jusqu'au mur.
-func _back_off(n: Npc, delta: float) -> void:
-	n.model.hands().work = "ward"
+## Il recule à petits pas sans quitter l'intrus des yeux ; dos au mur, il se ratatine, un bras devant le visage.
+func _back_off(q: Dictionary, delta: float) -> void:
+	var n: Npc = q.n
 	n.model.hands().haste = 0.0
 	n.model.shuffle = true
+	var went := n.pos2.distance_to(q.get("stood", n.pos2))
+	q.stood = n.pos2
+	var pinned := float(q.get("pinned", 0.0))
+	q.pinned = pinned + delta if pinned > float(D.pinned) or n.vel2.length() > 0.5 and went < 0.4 * float(D.back) * delta else maxf(0.0, pinned - delta)
+	if q.pinned > float(D.pinned):
+		n.vel2 = Vector2.ZERO
+		n.model.hands().work = "corner"
+		return
+	n.model.hands().work = "ward"
 	var away := (n.pos2 - p.pos2).normalized()
 	n.vel2 = n.vel2.lerp(away * float(D.back), 1.0 - exp(-8.0 * delta))
 	n.step_move(delta)

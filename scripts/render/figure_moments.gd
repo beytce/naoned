@@ -355,6 +355,21 @@ static func work(f: FigureTasks, id: String, k: float, time: float) -> void:
 			m.head.rotation.y += 0.12 * sin(time * 8.0) * k
 			for side: float in [1.0, -1.0]:
 				a.reach(side > 0.0, Vector3(0.42 + 0.03 * no * side, 0.76 + 0.02 * no, side * 0.2), k, Vector3(-0.3, -0.8, side))
+		"corner":
+			# Dos au mur : ratatiné, de biais, un bras replié devant le visage, l'autre main tendue ; il tremble de tout son
+			# corps et regarde par-dessus son coude.
+			var shake := sin(time * 31.0 + f.phase * 3.0)
+			var peep := smoothstep(0.35, 0.8, sin(time * 1.3 + f.phase))
+			f._squat(0.78 * k)
+			m.body.rotation.z += 0.52 * k
+			m.body.rotation.y += (0.32 + 0.022 * shake) * k
+			m.head.rotation.x += 0.024 * shake * k
+			m.head.rotation.z += lerpf(-0.2, 0.04, peep) * k
+			m.arm_r.scale = Vector3.ONE * lerpf(1.0, 1.2, k)
+			m.arm_l.scale = Vector3.ONE * lerpf(1.0, 1.15, k)
+			a.reach(true, Vector3(0.4, lerpf(1.02, 0.84, peep) + 0.008 * shake, -0.02), k, Vector3(0.5, -0.5, 1.0))
+			a.reach(false, Vector3(0.5, 0.72 + 0.014 * shake, -0.24), k, Vector3(-0.2, -0.8, -1.0))
+			a._punched = true
 		"crank":
 			# Une manivelle à deux mains : tout le buste suit le tour.
 			var ang := f.turn * TAU

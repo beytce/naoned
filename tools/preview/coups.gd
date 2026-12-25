@@ -270,6 +270,8 @@ func _s_reveil() -> void:
 	c.villas._rouse(v, p.pos2)
 	await until(func() -> bool: return v.people[0].state in ["caught", "fight"], 260)
 	await shoot(70)
-	# Il avance : ils reculent, les mains devant eux.
-	await _to(bed.get_center() + Vector2(-0.9, 2.2), 0.4, 50)
-	await shoot(240)
+	# Il avance vers elle, puis vers lui : ils reculent, les mains devant eux, et se recroquevillent dos au mur.
+	await _to(bed.get_center() + Vector2(-3.0, 1.9), 0.4, 50)
+	await shoot(80)
+	await _to(bed.get_center() + Vector2(0.1, 2.7), 0.4, 70)
+	await shoot(100)

@@ -106,27 +106,126 @@ func _bat() -> void:
 	q.timer = 9.0
 
 
-## Trois façons de tomber, jamais la même : à la batte, renversés par une voiture, soufflés par une explosion.
-func _falls() -> void:
-	await _bat()
-	p.weapon = "fists"
-	put(SPOT + Vector2(0, 2.2), 0.0)
-	var two := [_rival(SPOT + Vector2(1.2, -1.2)), walker(1, SPOT + Vector2(3.4, -0.8), PI)]
-	await shoot(20)
-	var v := car("berline", "#c9c4b6", SPOT + Vector2(-13, -1.0), 0.0)
-	for i in 75:
-		if i < 34:
-			v.speed = 9.0
+## DRY=1 en --headless : la scène sans image, avec l'état de chacun (pour la régler en une minute).
+var dry := OS.get_environment("DRY") != ""
+var _told: Array[Npc] = []
+
+
+func shoot(frames: int) -> void:
+	if not dry:
+		await super(frames)
+		return
+	for i in frames:
+		await process_frame
+		if n % 10 == 0:
+			print("%.1f s  héros %s | %s" % [n / 30.0, p.pos2.snappedf(0.1), " ; ".join(_told.map(func(q: Npc) -> String:
+				return "%s %s" % [(q.pos2 - p.pos2).snappedf(0.1), Npc.State.keys()[q.state]]))])
+		n += 1
+
+
+## Un grand espace vide (terre-plein du port, à l'heure de la pause) : rien ne cache ceux qui tombent.
+func _open_ground() -> Vector2:
+	g._debug_command(["time 12.4"])
+	var best := Vector2(700, 200)
+	var most := 0.0
+	for x in range(560, 830, 6):
+		for y in range(60, 300, 6):
+			var q := Vector2(x, y)
+			var free := 4.0
+			while free < 16.0 and not g.world.blocked(q, free):
+				free += 1.0
+			if free > most:
+				most = free
+				best = q
+	print("place libre ", best, " sur ", most, " m")
+	return best
+
+
+func _place(i: int, at: Vector2, facing: float) -> Npc:
+	var q := walker(i, at, facing)
+	q.health = 400.0
+	return q
+
+
+## Entre deux plans : la caméra se pose, sans image.
+func _pause(frames: int) -> void:
+	var was := n
+	await _settle(frames)
+	n = was
+
+
+## Personne ne se sauve avant d'être touché, et personne d'autre ne traverse la scène.
+func _hold(them: Array, frames: int, each := Callable()) -> void:
+	for i in frames:
+		for q: Npc in them:
+			if q.state != Npc.State.KNOCKED:
+				q.state = Npc.State.IDLE
+				q.timer = 9.0
+				q.vel2 = Vector2.ZERO
+		if each.is_valid():
+			each.call(i)
 		await shoot(1)
-	v.pos2 += Vector2(0, -70)
-	for q: Npc in two:
-		q.pos2 += Vector2(0, -70)
-	var three := [_rival(SPOT + Vector2(-2.2, -0.4)), walker(1, SPOT + Vector2(2.4, 0.6), PI), walker(2, SPOT + Vector2(0.4, -2.6), 1.5)]
-	put(SPOT + Vector2(0.5, 5.5), -PI / 2.0)
-	await shoot(24)
-	g.blow_up(SPOT + Vector2(0.2, -0.4), false)
-	await shoot(95)
-	print(three.size())
+
+
+func _clear_all(but: Array) -> void:
+	for q: Npc in g.npcs.npcs:
+		if not q in but and q.pos2.distance_to(p.pos2) < 40.0:
+			q.pos2 += Vector2(0, -80)
+			q.glide.snap(q.pos2, q.facing)
+	for v: Vehicle in g.vehicles:
+		if v.pos2.distance_to(p.pos2) < 26.0:
+			v.pos2 += Vector2(0, -90)
+
+
+## Tomber, jamais deux fois pareil : à la batte, trois personnes renversées par la même voiture, quatre soufflées par la
+## même explosion.
+func _falls() -> void:
+	var c := _open_ground()
+	put(c, 0.1)
+	var near: float = Settings.cam_zoom
+	_clear_all([])
+	await _settle(120)
+	_clear_all([])
+	await _settle(20)
+	# 1. Un coup de batte.
+	p.give_weapon("bat")
+	p.weapon = "bat"
+	var one := _place(0, c + Vector2.from_angle(0.12) * 1.45, PI)
+	_told = [one]
+	p.facing = 0.12
+	await _hold([one], 30)
+	await press("attack", 2)
+	await shoot(62)
+	# 2. Trois personnes, une voiture.
+	p.weapon = "fists"
+	one.pos2 += Vector2(0, -80)
+	Settings.cam_zoom = near * 1.25
+	put(c + Vector2(4.0, 4.4), -PI / 2.0)
+	var row := [_place(1, c + Vector2(0.0, 0.3), 1.9), _place(2, c + Vector2(3.2, -0.4), 0.4), _place(3, c + Vector2(6.6, 0.4), 2.8)]
+	_told.assign(row)
+	await _pause(40)
+	await _hold(row, 20)
+	var v := car("berline", "#c9c4b6", c + Vector2(-15, 0.0), 0.0)
+	await _hold(row, 72, func(_i: int) -> void: v.speed = maxf(v.speed, 10.0))
+	for i in 60:
+		v.speed = move_toward(v.speed, 0.0, 0.4)
+		await shoot(1)
+	v.pos2 += Vector2(0, -90)
+	for q: Npc in row:
+		q.pos2 += Vector2(0, -80)
+	# 3. Quatre personnes et le héros, une explosion.
+	p.health = 900.0
+	Settings.cam_zoom = near * 1.7
+	put(c + Vector2(0.0, 4.6), -PI / 2.0)
+	var ring := []
+	for i in 4:
+		var a := -PI * (0.1 + 0.27 * i)
+		ring.append(_place(4 + i, c + Vector2.from_angle(a) * 2.6, a + PI))
+	_told.assign(ring)
+	await _pause(40)
+	await _hold(ring, 24)
+	g.blow_up(c, false)
+	await shoot(110)
 
 
 ## Un coup de poing reçu, une voiture qui le renverse, il se relève et repart en boitant.

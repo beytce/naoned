@@ -117,8 +117,9 @@ func look(sex := "", age := "", outfits: Array = []) -> Dictionary:
 
 
 ## Encore à son rôle : debout, pas en fuite ni en pleine bagarre.
-func calm(n: Npc) -> bool:
-	return n != null and is_instance_valid(n) and n.alive and not n.busy()
+## (Sans type : quelqu'un qu'on a retiré de la carte n'est plus un personnage, la question doit rester permise.)
+func calm(n: Variant) -> bool:
+	return is_instance_valid(n) and n.alive and not n.busy()
 
 
 ## Bousculé, effrayé puis calmé, il reprend son rôle au lieu de partir se promener.
@@ -160,6 +161,10 @@ func face(n: Npc, to: Vector2, delta: float, rate := 7.0) -> void:
 
 ## Marche vers un point tout proche. Vrai : arrivé.
 func step(n: Npc, to: Vector2, speed: float, delta: float, close := 0.45) -> bool:
+	if not to.is_finite():
+		# Plus de but (l'objet vient d'être ramassé) : il attend sur place.
+		still(n, delta)
+		return false
 	var d := to - n.pos2
 	if d.length() < close:
 		still(n, delta)

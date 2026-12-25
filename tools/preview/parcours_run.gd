@@ -183,7 +183,9 @@ func _casse() -> void:
 	var t := await until(func() -> bool: return g.heists.door_open(site, "gate"), 4.0)
 	ok(t >= 0.0, "la porte cède")
 	await _swings_well("la porte forcée", leaf.bind("gate"), 0.7)
-	g.heists._set_door(site, "staff_door", true)
+	# (Une porte de service se referme toute seule : quelqu'un la tient ouverte.)
+	site.held["staff_door"] = 9.0
+	g.heists._open_staff(site)
 	await _swings_well("la porte du personnel", leaf.bind("staff_door"), 0.9)
 	site.safe_left = ["drill"]
 	g.heists._unlocked(site, [])
@@ -327,7 +329,7 @@ func _adversaire() -> void:
 	var hurt := -1.0
 	for i in 200:
 		await ticks(1)
-		if warned < 0.0 and foe.model.hands()._wind > 0.3:
+		if warned < 0.0 and (foe.model.hands()._wind > 0.3 or foe.model.gestures().fists()._tell > 0.3):
 			warned = i / 60.0
 		if p.health < 99.0:
 			hurt = i / 60.0

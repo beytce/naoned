@@ -395,7 +395,7 @@ func _fill(delta: float) -> void:
 				_go_job("back")
 				job.full = true
 		"fetch":
-			if step(n, pump.down, 2.4, delta, 0.5):
+			if step(n, pump.down if (pump.down as Vector2).is_finite() else n.pos2, 2.4, delta, 0.5):
 				if hands.quiet() and float(job.t) > 0.0 and not job.has("bent"):
 					job.bent = true
 					hands.begin("stoop", Vector3.INF, func() -> void:

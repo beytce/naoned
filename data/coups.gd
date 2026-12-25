@@ -62,7 +62,8 @@ const VILLA := {
 	"thirst": [35.0, 70.0], "safe": [1300, 2300], "dial": 2, "near_dial": 5.0,
 	# La peur, quand on tombe nez à nez avec un intrus : sursaut (s), cri (s, au plus court et au plus long), fuite (m/s) ;
 	# à moins de « near » m il recule, les mains devant lui, à « back » m/s. « leap » : réveillé par un cri, il est debout en… s.
-	"jolt": 0.42, "scream": [0.8, 1.5], "flee": 5.2, "near": 3.2, "back": 1.35, "leap": 1.1,
+	# « pinned » : dos au mur depuis… s, il se ratatine.
+	"jolt": 0.42, "scream": [0.8, 1.5], "flee": 5.2, "near": 3.2, "back": 1.35, "leap": 1.1, "pinned": 0.3,
 	# Caché, il file au téléphone quand l'intrus est à plus de « dare_far » m (ou hors de vue) depuis « dare » s.
 	"dare": 2.2, "dare_far": 6.0,
 }

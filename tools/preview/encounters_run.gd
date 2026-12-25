@@ -21,6 +21,8 @@ func ticks(count: int) -> void:
 func thin() -> void:
 	g.npcs.crowd = 0.08
 	g.traffic.near_count = 0
+	if g.get("strangers"):
+		g.strangers.people.clear()
 	for n: Npc in g.npcs.npcs:
 		if n.state != Npc.State.FIXED:
 			n.process_mode = Node.PROCESS_MODE_DISABLED

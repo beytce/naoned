@@ -446,7 +446,7 @@ func _leaf(parent: Node3D, key: String, model: String, hinge: Vector2, leaf: Vec
 		l.wheel = _put(node, "vault_handwheel_0", Transform3D(Basis(), Vector3(1.4, 1.25, 0.2)))
 	_leaves[key] = l
 	if not _swings.has(key):
-		_swings[key] = {"open": open, "t": 99.0, "times": GESTURES.DOOR, "hard": false, "told": true}
+		_swings[key] = {"open": open, "t": 99.0, "times": GESTURES.DOOR, "hard": false, "told": true, "from": 1.0 if open else 0.0, "k": 1.0 if open else 0.0}
 	else:
 		_turn_to(key, open)
 	_pose_leaf(key)
@@ -457,7 +457,7 @@ func _turn_to(key: String, open: bool) -> void:
 	if _swings[key].open != open:
 		var vault := key.contains("|vault_door|")
 		var hard := loud and open and not vault
-		_swings[key] = {"open": open, "t": 0.0, "times": GESTURES.VAULT if vault else (GESTURES.DOOR_FORCED if hard else GESTURES.DOOR), "hard": hard, "told": false}
+		_swings[key] = {"open": open, "t": 0.0, "times": GESTURES.VAULT if vault else (GESTURES.DOOR_FORCED if hard else GESTURES.DOOR), "hard": hard, "told": false, "from": _swings[key].k, "k": _swings[key].k}
 
 
 ## Les portes à badge s'ouvrent et se referment sans qu'on refasse toute la salle.
@@ -521,7 +521,8 @@ func _pose_leaf(key: String) -> void:
 	var after := (float(s.t) - float(s.times[0]) - float(s.times[1])) / float(s.times[2])
 	if after > 0.0 and after < 1.0:
 		e -= absf(sin(after * PI * (3.0 if s.hard else 1.5))) * (0.2 if s.hard else 0.045) * (1.0 - after) * (1.0 - after)
-	var k := e if s.open else 1.0 - e
+	var k := lerpf(float(s.from), 1.0 if s.open else 0.0, e)
+	s.k = k
 	(l.node as Node3D).transform = Transform3D(Basis(Vector3.UP, lerp_angle(l.shut, l.open, k)).scaled_local(l.scale), l.pos)
 	if l.wheel:
 		# Le volant tourne d'abord : les verrous reculent, puis la porte s'ébranle.
