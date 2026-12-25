@@ -166,9 +166,13 @@ func step(n: Npc, to: Vector2, speed: float, delta: float, close := 0.45) -> boo
 		still(n, delta)
 		return false
 	var d := to - n.pos2
-	if d.length() < close:
+	# La place est prise ou un rien l'en écarte : tout près depuis deux secondes, c'est bon (sinon il tournait autour).
+	var near: float = float(n.get_meta("near_t", 0.0)) + delta if d.length() < 0.95 else 0.0
+	if d.length() < close or near > 2.0:
+		n.set_meta("near_t", 0.0)
 		still(n, delta)
 		return true
+	n.set_meta("near_t", near)
 	n.vel2 = n.vel2.lerp(d.normalized() * minf(speed, d.length() * 4.0 + 0.6), 1.0 - exp(-7.0 * delta))
 	n.facing = rotate_toward(n.facing, n.vel2.angle(), 10.0 * delta)
 	# (D'un tour à l'autre : la foule le repousse aussi entre deux appels.)
