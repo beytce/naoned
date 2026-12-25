@@ -4653,10 +4653,12 @@ func _update_help(delta := 0.0) -> void:
 		# (À l'arrêt, la pastille d'action dit déjà comment descendre ; en course, on ne descend pas.)
 		var out := "" if absf(player.vehicle.speed) < 1.0 or races.busy() else "%s sortir   ·   " % (Controls.pad("action") if pad else "E")
 		# Le volant est nouveau (étape 42) : la toute première fois, on dit comment ça se conduit.
-		var drive := ""
+		# (Courte : elle tient entre le compteur et la mini-carte.)
 		if Settings.steering == "wheel":
-			drive = "%s accélérer   ·   %s freiner, reculer   ·   stick gauche : volant   ·   " % [Controls.pad("rt"), Controls.pad("lt")] if pad else "Z / S accélérer, freiner   ·   Q / D : volant   ·   "
-		hud.set_help(drive + out + "%s toutes les commandes" % (Controls.pad("menu") if pad else "Échap"))
+			out = "%s accélérer   ·   %s freiner   ·   stick : volant   ·   " % [Controls.pad("rt"), Controls.pad("lt")] if pad else "Z / S accélérer, freiner   ·   Q / D : volant   ·   "
+			hud.set_help(out + "%s commandes" % (Controls.pad("menu") if pad else "Échap"))
+		else:
+			hud.set_help(out + "%s toutes les commandes" % (Controls.pad("menu") if pad else "Échap"))
 	else:
 		hud.set_help("%s courir   ·   %s sauter   ·   %s action   ·   %s toutes les commandes" % [Controls.pad("run") if pad else "Maj", Controls.pad("jump") if pad else "Espace", Controls.pad("action") if pad else "E", Controls.pad("menu") if pad else "Échap"])
 
