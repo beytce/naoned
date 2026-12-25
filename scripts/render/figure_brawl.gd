@@ -23,7 +23,8 @@ var _now := {}
 var _from := {}
 var _keys := {}
 var _hand := -1.0
-var _was := ""
+## Le dernier coup de chaque main.
+var _last := {}
 var _beat := randf() * 6.0
 ## Jusqu'où vont le poing (visage, ventre) et la semelle (unités, devant lui) ; de combien il doit reculer la tête.
 var _far := {"face": 0.62, "belly": 0.7}
@@ -51,7 +52,6 @@ func strike(heavy: bool, away: float) -> String:
 		move = _choose(heavy)
 	next = ""
 	_hand = 1.0 if move in DATA.RIGHT or move in DATA.HEAVY else -1.0
-	_was = move
 	_from = _now.duplicate() if not _now.is_empty() else {}
 	ready = maxf(ready, DATA.KEEP)
 	var gap := maxf(away, DATA.SPACE - 0.1) if away < 9.0 else INF
@@ -71,9 +71,12 @@ func announced() -> bool:
 
 func _choose(heavy: bool) -> String:
 	var list: Array = DATA.HEAVY if heavy else DATA.LEFT if _hand > 0.0 else DATA.RIGHT
+	var hand := "heavy" if heavy else "left" if _hand > 0.0 else "right"
 	var pick: String = list[randi() % list.size()]
-	if pick == _was:
+	if pick == _last.get(hand, ""):
+		# (Jamais deux fois de suite le même coup de la même main.)
 		pick = list[(list.find(pick) + 1) % list.size()]
+	_last[hand] = pick
 	return pick
 
 
