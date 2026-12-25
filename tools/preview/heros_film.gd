@@ -40,6 +40,7 @@ func _run() -> void:
 		"boxer": await _box()
 		"batte": await _bat()
 		"encaisser": await _suffer()
+		"chutes": await _falls()
 	print("fini ", n)
 	quit()
 
@@ -103,6 +104,29 @@ func _bat() -> void:
 	await press("attack", 2)
 	await shoot(42)
 	q.timer = 9.0
+
+
+## Trois façons de tomber, jamais la même : à la batte, renversés par une voiture, soufflés par une explosion.
+func _falls() -> void:
+	await _bat()
+	p.weapon = "fists"
+	put(SPOT + Vector2(0, 2.2), 0.0)
+	var two := [_rival(SPOT + Vector2(1.2, -1.2)), walker(1, SPOT + Vector2(3.4, -0.8), PI)]
+	await shoot(20)
+	var v := car("berline", "#c9c4b6", SPOT + Vector2(-13, -1.0), 0.0)
+	for i in 75:
+		if i < 34:
+			v.speed = 9.0
+		await shoot(1)
+	v.pos2 += Vector2(0, -70)
+	for q: Npc in two:
+		q.pos2 += Vector2(0, -70)
+	var three := [_rival(SPOT + Vector2(-2.2, -0.4)), walker(1, SPOT + Vector2(2.4, 0.6), PI), walker(2, SPOT + Vector2(0.4, -2.6), 1.5)]
+	put(SPOT + Vector2(0.5, 5.5), -PI / 2.0)
+	await shoot(24)
+	g.blow_up(SPOT + Vector2(0.2, -0.4), false)
+	await shoot(95)
+	print(three.size())
 
 
 ## Un coup de poing reçu, une voiture qui le renverse, il se relève et repart en boitant.
