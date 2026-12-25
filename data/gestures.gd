@@ -107,7 +107,8 @@ const IDLE_CUT := 0.08
 
 ## Pieds à l'arrêt (FigureFeet) : sous cette vitesse (m/s) les semelles ne bougent plus ; écart (unités de figurine) et
 ## tour (rad) qu'on laisse prendre au corps avant de refaire un pas ; hauteur où un pied est levé exprès.
-const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13, "reel": 4.5}
+## Au repos (rest secondes sans bouger ni tourner), il ne refait un pas que si la pose l'écarte « firm » fois plus.
+const PLANT := {"speed": 0.35, "slack": 0.075, "twist": 0.5, "lifted": 0.13, "reel": 4.5, "rest": 0.5, "firm": 3.0}
 ## Un pas sur place : durée (s) d'un petit ajustement, d'un pas pressé ; hauteur du pied.
 const STEP := {"slow": 0.22, "fast": 0.11, "lift": 0.055}
 

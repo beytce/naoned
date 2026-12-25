@@ -249,7 +249,10 @@ func release(n: Npc) -> void:
 	n.remove_meta("mood")
 	if n.state == Npc.State.WORK:
 		n.state = Npc.State.WALK
-		var node: Dictionary = g.world.nearest_node(n.pos2, true)
+		# (Il repart de son côté : jamais à travers le héros.)
+		var off := n.pos2 - p.pos2
+		var from := n.pos2 + off.normalized() * 6.0 if off.length() < 4.0 and g.world.clear_path(n.pos2, n.pos2 + off.normalized() * 6.0, 0.35) else n.pos2
+		var node: Dictionary = g.world.nearest_node(from, true)
 		if not node.is_empty():
 			n.target = node.id
 			n.prev = node.id

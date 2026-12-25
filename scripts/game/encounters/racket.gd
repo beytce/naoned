@@ -77,7 +77,7 @@ func update(delta: float) -> void:
 			victim.set_meta("mood", "happy")
 			goal = victim.pos2
 			if p.vehicle == null and victim.pos2.distance_to(p.pos2) < 34.0:
-				if travel(victim, p.pos2, 4.6, delta, 1.5) and pt > 0.8:
+				if travel(victim, p.pos2, 4.6, delta, 1.8) and pt > 0.8:
 					reward(victim, DATA.PAY.racket, line("racket", "thanks"))
 					finish(true)
 			else:

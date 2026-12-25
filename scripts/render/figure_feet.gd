@@ -34,6 +34,9 @@ var _time := [0.16, 0.16]
 var _held := [1.0, 1.0]
 var _last := Vector3.INF
 var _scaled := false
+## Depuis combien de temps il ne s'est ni déplacé ni tourné (s) ; son cap d'avant.
+var _rest := 0.0
+var _way := INF
 
 
 func _init(model: CharacterModel) -> void:
@@ -94,6 +97,12 @@ func hold(delta: float, speed: float, free: bool) -> void:
 			for i in 2:
 				_at[i] += went
 				_from[i] += went
+	var turned := atan2(-world.basis.x.z, world.basis.x.x)
+	var steady: bool = _last != Vector3.INF and (carried or flat.distance_to(_last) < 0.002) and _way != INF and absf(angle_difference(_way, turned)) < 0.004
+	_rest = _rest + delta if steady and stance.is_empty() else 0.0
+	_way = turned
+	# Sans rien toucher, le corps respire, se penche, regarde autour : ses pieds, eux, ne bougent plus.
+	var most: float = DATA.PLANT.firm if _rest > DATA.PLANT.rest else 1.0
 	_last = flat
 	var trunk := m.pivot.transform * m.body.transform
 	var legs := [m.leg_l, m.leg_r]
@@ -102,7 +111,6 @@ func hold(delta: float, speed: float, free: bool) -> void:
 	var aim := [0.0, 0.0]
 	var up := [0.0, 0.0]
 	var off := [0.0, 0.0]
-	var turned := atan2(-world.basis.x.z, world.basis.x.x)
 	for i in 2:
 		var foot: Transform3D = trunk * (legs[i] as Node3D).transform * (shins[i] as Node3D).transform
 		var p := foot * SOLE
@@ -132,7 +140,7 @@ func hold(delta: float, speed: float, free: bool) -> void:
 	# Un seul pied à la fois : celui qui est le plus mal posé.
 	if _t[0] < 0.0 and _t[1] < 0.0:
 		var i := 0 if off[0] >= off[1] else 1
-		if off[i] > 1.0:
+		if off[i] > most:
 			_t[i] = 0.0
 			_from[i] = _at[i]
 			_yaw_from[i] = _yaw[i]

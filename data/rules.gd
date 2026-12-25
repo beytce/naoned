@@ -124,6 +124,9 @@ const GANG_ARMS := {
 }
 const GANG_PISTOL := {"range": 14.0, "cooldown": 1.5, "chance": 0.35, "damage": 7.0, "car_damage": 4.0}
 const GANG_TASER := {"range": 6.0, "cooldown": 2.8, "chance": 0.55, "stun": 2.0}
+## Dans une grande salle, ceux qui nous poursuivent : vitesse (m/s), distance où ils renoncent (m).
+const HALL_RUN := 5.6
+const HALL_CHASE := 34.0
 ## Coup avec une arme de corps à corps (batte, couteau) : dégâts du coup de poing × ce facteur.
 const GANG_MELEE := {"bat": 2.2, "knife": 2.6}
 ## Un gang armé poursuit un joueur en voiture tant qu'il est à moins de cette distance.

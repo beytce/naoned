@@ -2,7 +2,7 @@ extends "res://tools/preview/parcours_run.gd"
 ## Les pieds à l'arrêt (retour du porteur), dans le vrai jeu : le joueur marche, s'arrête, se tourne, pousse un mur, parle ;
 ## la foule vit autour. On suit la semelle de chaque figurine à l'écran : arrêtée, elle ne glisse pas et ne marche pas sur
 ## place. Affiche ✓ ou ✗, et les pires glissades par rôle et par état.
-## godot --headless --fixed-fps 60 --path . -s tools/preview/feet_run.gd -- [heros place banque port nuit scene]
+## godot --headless --fixed-fps 60 --path . -s tools/preview/feet_run.gd -- [repos heros place banque port nuit scene]
 
 const SOLE := Vector3(0.0, -0.171, 0.0)
 var tally := {}
@@ -24,7 +24,7 @@ func _run() -> void:
 	await ticks(40)
 	g._debug_command(["weather clear"])
 	g._debug_command(["time 11"])
-	for part: String in ["heros", "place", "banque", "port", "nuit", "scene"]:
+	for part: String in ["repos", "heros", "place", "banque", "port", "nuit", "scene"]:
 		if on(part):
 			tally = {}
 			_seen = {}
@@ -59,7 +59,9 @@ func _look(who: String, m: CharacterModel, at: Vector2, good: bool) -> void:
 		var t: Dictionary = tally.get_or_add(who, {"frames": 0, "slip": 0.0, "worst": 0.0, "lift": 0, "who": {}})
 		t.frames += 1
 		t.who[key] = true
-		var busy: bool = m.get("feet") != null and m.feet.stepping()
+		# (Le dernier centimètre d'un pas, au moment où le pied se pose, en fait encore partie.)
+		var steps_now: bool = m.get("feet") != null and m.feet.stepping()
+		var busy: bool = steps_now or w.get("stepped", false)
 		for i in 2:
 			var d: Vector3 = soles[i] - (w.soles[i] as Vector3)
 			var side := Vector2(d.x, d.z).length()
@@ -72,7 +74,7 @@ func _look(who: String, m: CharacterModel, at: Vector2, good: bool) -> void:
 				t.worst = maxf(t.worst, side)
 			if absf(d.y) > 0.012 and not busy:
 				t.lift += 1
-	_seen[key] = {"at": at, "soles": soles, "calm": calm}
+	_seen[key] = {"at": at, "soles": soles, "calm": calm, "stepped": m.get("feet") != null and m.feet.stepping()}
 
 
 func _report(part: String) -> void:
@@ -89,6 +91,20 @@ func _report(part: String) -> void:
 	for r: Array in rows.slice(0, 9):
 		print(r[1])
 	ok(slip < 0.004 * time + 0.02, "%s : %.0f s de gens arrêtés, semelles qui glissent %.2f m en tout" % [part, time, slip])
+
+
+## Personne ne touche à la manette pendant une minute : aucun pied ne bouge, quel que soit le petit geste d'attente.
+func _repos() -> void:
+	await at(Vector2(104, 93), 0.0)
+	await watch_feet(60, true)
+	var before: int = p.model.feet.steps
+	var acts := {}
+	for i in 60:
+		await watch_feet(60, true)
+		if p.model.life.waiting() != "":
+			acts[p.model.life.waiting()] = p.model.feet.steps - before
+	print("      gestes d'attente et pas faits jusque-là : ", acts)
+	ok(p.model.feet.steps == before, "une minute sans rien toucher : %d pas sur place" % (p.model.feet.steps - before))
 
 
 func _heros() -> void:

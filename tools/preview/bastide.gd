@@ -65,7 +65,7 @@ func shoot(frames: int) -> void:
 			var line := []
 			for d: Dictionary in gala.guards:
 				var off: Vector2 = d.n.pos2 - p.pos2
-				line.append("garde %.1f m cap %.2f vers lui %.2f calme %s arrêt %.1f œil %.2f %s%s%s" % [off.length(), d.n.facing, (-off).angle(), tale.calm(d.n), d.stay, d.eye, "voit " if g.world.clear_sight(d.n.pos2, p.pos2) else "", Npc.State.keys()[d.n.state], " " + d.n.model.hands().work])
+				line.append("garde %s " % d.n.pos2 + "%.1f m cap %.2f vers lui %.2f calme %s arrêt %.1f œil %.2f %s%s%s" % [off.length(), d.n.facing, (-off).angle(), tale.calm(d.n), d.stay, d.eye, "voit " if g.world.clear_sight(d.n.pos2, p.pos2) else "", Npc.State.keys()[d.n.state], " " + d.n.model.hands().work])
 			for q: Npc in [gala.chef] + gala.waiters.map(func(d: Dictionary) -> Npc: return d.n):
 				line.append("%.0f m %s" % [q.pos2.distance_to(p.pos2), q.model.hands().work])
 			print("%.1f s  force %s panique %s | %s" % [n / 60.0, tale.forcing(), gala.get("red"), " ; ".join(line)])

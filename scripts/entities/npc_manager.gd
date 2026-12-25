@@ -760,7 +760,9 @@ func _fight(n: Npc, delta: float, player: Player, events: Array) -> void:
 	var d := n.pos2.distance_to(at)
 	# Armé d'un pistolet, il ne lâche pas un joueur en voiture tant qu'il est proche.
 	var keeps := arm == "pistol" and player.vehicle != null and d < RULES.GANG_CAR_CHASE
-	if (player.vehicle and not keeps) or d > (RULES.GANG_CAR_CHASE if arm == "pistol" else 14.0) or n.timer <= 0 or not player.alive:
+	# (Un garde de la maison ne renonce pas tant que l'intrus est dans la salle.)
+	var far: float = RULES.GANG_CAR_CHASE if arm == "pistol" else (RULES.HALL_CHASE if world.halls.at(n.pos2) >= 0 else 14.0)
+	if (player.vehicle and not keeps) or d > far or n.timer <= 0 or not player.alive:
 		n.say(n.pick_line(LINES.giveup), 2.0, true)
 		n.provoked = false
 		n.model.set_weapon("")
@@ -1310,6 +1312,17 @@ func _start_chat(n: Npc) -> bool:
 	return false
 
 
+## Le prochain pas pour rejoindre quelqu'un derrière une cloison (INF : on y va tout droit) ; cherché quatre fois par seconde.
+func _through_doors(n: Npc, to: Vector2, delta: float) -> Vector2:
+	var w: Dictionary = n.get_meta("doors", {"t": 0.0, "by": Vector2.INF})
+	w.t -= delta
+	if w.t <= 0.0:
+		w.t = 0.25
+		w.by = Vector2.INF if world.clear_path(n.pos2, to, 0.3) else world.halls.toward(n.pos2, to)
+	n.set_meta("doors", w)
+	return w.by
+
+
 func _move(n: Npc, delta: float, player: Player) -> void:
 	n.model.shuffle = false
 	var want := Vector2.ZERO
@@ -1337,6 +1350,14 @@ func _move(n: Npc, delta: float, player: Player) -> void:
 						n.vel2 = n.vel2.lerp((go * 6.0).limit_length(MeleeRing.RING.shuffle), 1.0 - exp(-12.0 * delta))
 						n.step_move(delta)
 						return
+		if world.halls.at(n.pos2) >= 0:
+			# Dans une grande salle, une cloison entre eux : il passe par les portes, en courant.
+			var by := _through_doors(n, player.pos2, delta)
+			if by != Vector2.INF:
+				want = (by - n.pos2).normalized()
+				speed = RULES.HALL_RUN
+			elif speed > 0.0 and to.length() > 5.0:
+				speed = RULES.HALL_RUN
 		n.facing = rotate_toward(n.facing, want.angle(), 12.0 * delta)
 	elif n.state == Npc.State.WALK:
 		var t: Dictionary = world.nodes.get(n.target, {})
