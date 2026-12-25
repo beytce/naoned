@@ -1970,6 +1970,30 @@ func _elbow_room(n: Npc) -> Vector2:
 	return Vector2.ZERO if world.blocked(n.pos2 + by, 0.3) else by
 
 
+## Pareil entre passants : quand la foule se resserre, chacun est dessiné un peu à l'écart de ses voisins (au plus SPREAD m).
+const CALM_ROOM := 1.2
+const SPREAD := 0.45
+const MINGLE := [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.STARTLED, Npc.State.FLEE]
+var _crowd: Array[Npc] = []
+
+
+func _apart(n: Npc) -> Vector2:
+	if not n.state in MINGLE or not n.alive:
+		return Vector2.ZERO
+	var by := Vector2.ZERO
+	for o in _crowd:
+		if o == n or not is_instance_valid(o):
+			continue
+		var off := n.glide.pos - o.glide.pos
+		var d := off.length()
+		if d >= CALM_ROOM:
+			continue
+		# (Pile l'un sur l'autre : chacun part de son côté.)
+		by += (off / d if d > 0.05 else Vector2.RIGHT.rotated(n.id_number() * 2.4)) * (CALM_ROOM - d) * 0.5
+	by = by.limit_length(SPREAD)
+	return Vector2.ZERO if by == Vector2.ZERO or world.blocked(n.pos2 + by, 0.3) else by
+
+
 ## Celui sur qui le joueur vient de frapper à mains nues, et pour combien de temps encore (s).
 var _spar: Npc
 var _spar_t := 0.0
@@ -4174,6 +4198,7 @@ func _process(delta: float) -> void:
 	npcs.fright.cries.clear()
 	_draw_smoke(delta)
 	var police_gun := "pistol" if police.stars >= Police.RULES.POLICE_GUN_FROM else "taser"
+	_crowd.assign(npcs.npcs.filter(func(n: Npc) -> bool: return n.seen and n.alive and n.state in MINGLE))
 	for n in npcs.npcs:
 		var was := n.seen
 		n.seen = camera.sees(n.pos2, n.model.position.y)
@@ -4183,7 +4208,7 @@ func _process(delta: float) -> void:
 		n.glide.show()
 		var ny := n.ground(world) + 0.05
 		n.model.position = Vector3(n.glide.pos.x - n.position.x, (lerpf(n.model.position.y, ny, minf(1.0, delta * 18.0)) if was and n.air <= 0.0 else ny + n.air), n.glide.pos.y - n.position.z)
-		n.nudge = n.nudge.lerp(_elbow_room(n), 1.0 - exp(-14.0 * delta))
+		n.nudge = n.nudge.lerp(_elbow_room(n) + _apart(n), 1.0 - exp(-14.0 * delta))
 		n.model.position += Vector3(n.nudge.x, 0, n.nudge.y)
 		n.model.basis = Basis(Vector3.UP, -n.glide.yaw).scaled(Vector3.ONE * n.model.size)
 		if n.doll and n.model.life and n.model.life.doll():
