@@ -901,8 +901,9 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 
 
 ## À chaque image. at : joueur ; inside : l'intérieur où il est (null dehors) ; back : vers la caméra ;
-## seen(k) : ce qui se voit de la boutique k (0 … 1), moins de 1 quand elle cache le joueur dans la rue.
-func update(at: Vector2, inside: Variant, back: Vector2, seen: Callable, delta: float) -> void:
+## seen(k) : ce qui se voit de la boutique k (0 … 1), moins de 1 quand elle cache le joueur dans la rue ; door : la
+## boutique dont il passe le seuil (−1 : aucune).
+func update(at: Vector2, inside: Variant, back: Vector2, seen: Callable, delta: float, door := -1) -> void:
 	var ease := minf(1.0, delta * EASE)
 	var here := inside != null and not (inside.def as Dictionary).has("hangar")
 	indoors = move_toward(indoors, 1.0 if here else 0.0, delta * 2.5)
@@ -911,7 +912,8 @@ func update(at: Vector2, inside: Variant, back: Vector2, seen: Callable, delta: 
 		if r.node == null:
 			continue
 		var node: Node3D = r.node
-		var mine: bool = here and is_same(r.it, inside)
+		# Dès le seuil, il y est : sinon les murs du fond s'effaceraient avec la façade.
+		var mine: bool = is_same(r.it, inside) if here else (inside == null and int(r.shop) == door)
 		var whole: float = seen.call(int(r.shop)) if not mine and _far(r, at) < NEAR else 1.0
 		var aside := whole < 1.0
 		# Façade fermée, on ne voit la salle que par la porte vitrée : inutile de la dessiner de loin.

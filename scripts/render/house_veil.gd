@@ -37,6 +37,10 @@ var labels := {}
 var pinned := -1
 ## La boutique ou le hangar où est le joueur (indice de boutique) : sa façade s'efface à part (WorldBuilder.dress_shops).
 var home := -1
+## Celle dont il passe le seuil, sous le store ou le linteau : même chose, sa façade seule s'efface.
+var door := -1
+## Les boutiques où l'on entre par une porte au sud (gate : son abscisse).
+var _gates: Array[int] = []
 var _index := {}
 var _cells := {}
 var _want := PackedFloat32Array()
@@ -88,10 +92,31 @@ func _store(i: int) -> void:
 	_image.set_pixel(n % ROW, n / ROW, Color(fade[i], 0.0, 0.0))
 
 
+## La maison qu'on vient d'ajouter a sa porte au sud, à l'abscisse x ; dedans : au nord de front.
+func gate(x: float, front: float) -> void:
+	houses.back().gate = x
+	houses.back().front = front
+	_gates.append(houses.size() - 1)
+
+
+## La boutique dont il passe le seuil, ou y arrive droit devant ; −1 : aucune.
+func _doorway(p: Vector2, vel: Vector2) -> int:
+	for i in _gates:
+		var h: Dictionary = houses[i]
+		if absf(p.x - float(h.gate)) > 1.4 or p.y < float(h.front) - 0.8:
+			continue
+		var out: float = p.y - (h.c as Vector2).y - float(h.hh)
+		# (En ressortant, jusqu'à ce que sa tête ne soit plus sous le store.)
+		if out < 0.0 or (out < 1.0 and (door == int(h.shop) or p.y + vel.y * 0.4 < float(h.front))):
+			return int(h.shop)
+	return -1
+
+
 ## p : le joueur, y : hauteur du sol, vel : sa vitesse, street : dit si un point est sur une rue.
 func update(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: String, street: Callable, height: Callable, delta: float) -> void:
 	# Vue de plus loin (zoom) : on voit plus de rue, on en dégage plus.
 	_wide = clampf(cam.distance_to(Vector3(p.x, y, p.y)) / (41.0 if mode == "car" else 32.0), 1.0, 1.8) if mode in ["foot", "car"] else 1.0
+	door = _doorway(p, vel) if mode in ["foot", "inside"] else -1
 	var t0 := Time.get_ticks_usec()
 	while Time.get_ticks_usec() - t0 < BUDGET:
 		if _todo >= _near.size():
@@ -238,7 +263,8 @@ func _judge(i: int, cam: Vector3) -> void:
 	var h: Dictionary = houses[i]
 	_found[i] = 0.0
 	if h.has("front") and _samples[0].z > float(h.front) and absf(_samples[0].x - (h.c as Vector2).x) < float(h.hw):
-		# La façade d'une grande salle : il en passe la porte, elle reste pleine (il n'y a rien derrière, la salle est ailleurs).
+		# Il en passe la porte : la salle reste pleine, seule sa façade s'efface (derrière celle d'une grande salle, il n'y
+		# a rien : elle reste).
 		return
 	if int(h.shop) >= 0 and int(h.shop) == home:
 		return

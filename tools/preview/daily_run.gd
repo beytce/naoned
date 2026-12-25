@@ -398,6 +398,9 @@ func _halte() -> void:
 	await ticks(20)
 	ok(o.pos2.distance_to(here) > 0.5, "sans s'arrêter de courir")
 	g.police.clear()
+	# (Sinon il reprend la poursuite dans la partie suivante, où l'on arrive encore sonné par son taser.)
+	g.npcs.remove(o)
+	await until(func() -> bool: return p.stun_time <= 0.0, 4.0)
 
 
 func _abri() -> void:

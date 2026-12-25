@@ -252,8 +252,11 @@ func _number_houses() -> void:
 		var d: Dictionary = _world.interiors[i].def
 		var y := _world.base_at(_world.interiors[i].door_outside)
 		veil.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
+		# Au seuil (portes au sud), la salle reste pleine : elle ne s'effacerait que pour revenir à son pas suivant.
 		if d.get("shell", false):
 			veil.houses.back().front = float(d.y) + float(d.h) - 2.0
+		else:
+			veil.gate((_world.interiors[i].door_outside as Vector2).x, float(d.y) + float(d.h) - ZoneWorld.WALL - 0.05)
 	# Les gros objets aussi (étape 38) : conteneurs, silos, hangars agricoles, étals, abribus…
 	for i in _world.zone.props.size():
 		var p: Dictionary = _world.zone.props[i]
@@ -654,7 +657,7 @@ func dress_shops(inside: Variant, delta: float) -> void:
 	veil.home = -1
 	for k in interiors.size():
 		var iv: Dictionary = interiors[k]
-		var mine: bool = inside != null and is_same(iv.interior, inside)
+		var mine: bool = is_same(iv.interior, inside) if inside != null else k == veil.door
 		if mine:
 			veil.home = k
 		var target := 0.0 if mine else veil.opacity_of(iv.house)
@@ -668,14 +671,15 @@ func dress_shops(inside: Variant, delta: float) -> void:
 		iv.fade.visible = iv.opacity > 0.01
 
 
+## Ce qui se voit de la boutique k, sa façade à part : quand il en ressort, la façade revient, le reste n'a pas bougé.
 func shop_opacity(k: int) -> float:
-	return interiors[k].opacity
+	return 1.0 if k == veil.home else veil.opacity_of(interiors[k].house)
 
 
 ## Ce qui se voit de la boutique où est cet intérieur, pour ce qui y est accroché (portes, grilles) : 1 pleine ou dedans.
 func shop_seen(it: Dictionary) -> float:
 	var k: int = _shop_of.get(Vector2(it.def.x, it.def.y), -1)
-	return 1.0 if k < 0 or k == veil.home else float(interiors[k].opacity)
+	return 1.0 if k < 0 else shop_opacity(k)
 
 
 func _veil_tile(key: Vector2i, on: bool) -> void:

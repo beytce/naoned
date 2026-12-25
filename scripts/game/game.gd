@@ -4307,12 +4307,12 @@ func _process(delta: float) -> void:
 	# Boutiques : transparentes quand elles cachent le joueur, façade et toit effacés quand on est dedans.
 	_decor.dress_shops(_interior, delta)
 	# Dans une boutique, rien ne cache le joueur : pas de silhouette à travers les battants et les meubles.
-	var ghost := _interior == null and not gestures.plain()
+	var ghost := _interior == null and _decor.veil.door < 0 and not gestures.plain()
 	if player.model.xray() != ghost and not player.driven:
 		player.model.set_xray(ghost)
 	if _interior != null:
 		_decor.set_room(_interior.inner)
-	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.shop_opacity, delta)
+	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.shop_opacity, delta, _decor.veil.door)
 
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
