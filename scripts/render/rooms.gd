@@ -4,8 +4,8 @@ extends RefCounted
 ## l'allure de chaque lieu est dans data/rooms.gd, les modèles dans tools/blender/rooms.py.
 ##
 ## Chaque pièce est construite quand on s'en approche (compose, qui peut tourner sur l'autre cœur, puis place),
-## et cachée de loin. Vue de dedans : la façade s'efface (WorldBuilder), les murs qui gênent la caméra
-## s'abaissent jusqu'à une plinthe, un toit invisible arrête le soleil et les lampes prennent le relais.
+## et cachée de loin. Vue de dedans : la façade s'efface (WorldBuilder), et avec elle les murs qui gênent la
+## caméra (rien ne se replie), un toit invisible arrête le soleil et les lampes prennent le relais.
 
 const D := preload("res://data/rooms.gd")
 const FLOOR := 0.3
@@ -18,8 +18,8 @@ const PEEK := 14.0
 ## Hauteur des cloisons : lambris ou acier, puis verre ou barreaux jusqu'en haut.
 const LOW := 1.15
 const TOP := 2.05
-## Ce qui reste d'un mur abaissé (part de sa hauteur).
-const STUB := 0.1
+## Vitesse à laquelle façade et murs s'effacent quand on entre, et reviennent quand on sort.
+const EASE := 7.0
 ## Calque des écrans qui n'arrêtent que la lampe principale (elle est plus haut que le toit).
 const BLIND_LAYER := 1 << 14
 const SHELL_LAYER := 1 << 15
@@ -86,20 +86,16 @@ func jump(it: Variant) -> void:
 		r.inside = 1.0 if mine else 0.0
 		(r.node as Node3D).visible = mine
 		for p: Dictionary in r.pans:
-			_lower(p, 0.0 if mine and (p.out as Vector2).y > 0.3 else 1.0)
+			_fade(p, 0.0 if mine and (p.out as Vector2).y > 0.3 else 1.0)
 
 
-## Un mur à cette part de sa hauteur (0 : une plinthe).
-func _lower(p: Dictionary, level: float) -> void:
+## Ce qui se voit d'un mur et de tout ce qu'il porte (0 : rien … 1 : plein). shade : son ombre reste (vu de la rue).
+func _fade(p: Dictionary, level: float, shade := false) -> void:
 	p.level = level
-	var pan: Node3D = p.node
-	pan.scale.y = lerpf(STUB, 1.0, level)
-	if p.wall:
-		(p.wall as Node3D).scale.y = pan.scale.y
-	# Tableaux et moulures ne s'écrasent pas : ils disparaissent quand le mur est bas.
-	(pan.get_child(0) as Node3D).visible = level > 0.35
-	if p.door:
-		pan.visible = level > 0.02
+	for n: Node3D in [p.node, p.wall]:
+		if n:
+			Veil.fade(n, level, shade)
+			n.visible = level > 0.01
 
 
 ## La pièce la plus proche encore à construire ({} : aucune).
@@ -675,7 +671,6 @@ func raise(r: Dictionary, root: Node3D, wall_mat: Material) -> void:
 			continue
 		var o: Vector2 = OUT[side]
 		var c := rect.get_center() + o * (absf((rect.size / 2.0).dot(o)) - WALL / 2.0)
-		# (Un pivot au bas du mur : il s'abaisse sans quitter le sol.)
 		var pivot := Node3D.new()
 		pivot.position = Vector3(c.x, r.y, c.y)
 		var m := MeshInstance3D.new()
@@ -712,7 +707,7 @@ func place(r: Dictionary, root: Node3D) -> void:
 		solid.call(p.mesh, material, pan)
 		for l: Vector3 in p.lamps:
 			r.lamps.append([pan.transform * l, p.out])
-		r.pans.append({"node": pan, "out": p.out, "level": 1.0, "door": p.side == String(d.door.side), "wall": r.walls.get(p.side)})
+		r.pans.append({"node": pan, "out": p.out, "level": 1.0, "wall": r.walls.get(p.side)})
 	if r.parts.has("drawer"):
 		r.till = r.parts.till
 		r.drawer = solid.call(r.parts.drawer, material, node)
@@ -906,9 +901,9 @@ func _lights(r: Dictionary, node: Node3D, inner: Rect2, h: float) -> void:
 
 
 ## À chaque image. at : joueur ; inside : l'intérieur où il est (null dehors) ; back : vers la caméra ;
-## open(k) : la boutique k est-elle ouverte parce qu'elle cache la rue ?
-func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: float) -> void:
-	var ease := minf(1.0, delta * 7.0)
+## seen(k) : ce qui se voit de la boutique k (0 … 1), moins de 1 quand elle cache le joueur dans la rue.
+func update(at: Vector2, inside: Variant, back: Vector2, seen: Callable, delta: float) -> void:
+	var ease := minf(1.0, delta * EASE)
 	var here := inside != null and not (inside.def as Dictionary).has("hangar")
 	indoors = move_toward(indoors, 1.0 if here else 0.0, delta * 2.5)
 	for k in rooms.size():
@@ -917,7 +912,8 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 			continue
 		var node: Node3D = r.node
 		var mine: bool = here and is_same(r.it, inside)
-		var aside: bool = not mine and _far(r, at) < NEAR and open.call(int(r.shop))
+		var whole: float = seen.call(int(r.shop)) if not mine and _far(r, at) < NEAR else 1.0
+		var aside := whole < 1.0
 		# Façade fermée, on ne voit la salle que par la porte vitrée : inutile de la dessiner de loin.
 		node.visible = mine or not r.has("street") and (aside or r.inside > 0.0 or _far(r, at) < PEEK or r.pans.any(func(p): return p.level < 1.0))
 		if not node.visible:
@@ -930,11 +926,12 @@ func update(at: Vector2, inside: Variant, back: Vector2, open: Callable, delta: 
 				_swinging(w, delta)
 		for p: Dictionary in r.pans:
 			var near: float = (p.out as Vector2).dot(back)
-			var want := 0.0 if (mine or aside) and near > 0.3 else 1.0
+			var want := 0.0 if mine and near > 0.3 else whole
 			if p.level == want:
 				continue
+			# (De la rue, elle suit la maison ; dedans, elle s'efface avec la façade.)
 			var next := lerpf(p.level, want, ease)
-			_lower(p, want if absf(next - want) < 0.004 else next)
+			_fade(p, want if absf(next - want) < 0.004 else next, not mine)
 		if r.has("dim_to"):
 			r.dim = move_toward(float(r.get("dim", 1.0)), float(r.dim_to), delta * 1.6)
 		var lights: Node3D = r.lights

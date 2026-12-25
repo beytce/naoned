@@ -92,6 +92,9 @@ var _city: CityBuilder
 var _decor_mat: ShaderMaterial
 var _pool_mat: ShaderMaterial
 var _cut_mat: ShaderMaterial
+## Les maisons en train de s'effacer : deux passes (Veil.twin), sur une copie du maillage de leur carreau.
+var _veil_mat: ShaderMaterial
+var _fixed: MeshInstance3D
 ## Où vont les nœuds créés pendant la construction (carreau en cours, ou la racine).
 var _into: Node3D
 ## L'herbe en touffes est-elle affichée (qualité) ?
@@ -120,6 +123,10 @@ func build() -> Node3D:
 	glow_materials.append(_pool_mat)
 	_city = CityBuilder.new(_world)
 	_number_houses()
+	_veil_mat = Veil.twin(_decor_mat)
+	glow_materials.append(_veil_mat)
+	glow_materials.append(_veil_mat.next_pass)
+	Veil.lit = glow_materials
 	rooms = Rooms.new(_decor_mat)
 	if threaded() and _world.net:
 		_world.net.settle()
@@ -158,7 +165,11 @@ func build() -> Node3D:
 		_style = _style_at(Vector2(dd.x + dd.w / 2.0, dd.y + dd.h / 2.0))
 		var at: Vector2 = it.door_outside
 		_lift(at)
+		_kit.house = veil.number("shop:%d" % interiors.size())
 		var entry := _interior(it)
+		entry.house = _kit.house - 1
+		_shop_of[Vector2(dd.x, dd.y)] = interiors.size()
+		_kit.house = 0
 		(entry.fade as Node3D).position.y = _world.base_at(at)
 		interiors.append(entry)
 		_unlift()
@@ -171,12 +182,12 @@ func build() -> Node3D:
 				ch.position.y += _world.base_at(Vector2(g.x + g.w / 2.0, g.y + 0.5))
 		_unlift()
 	if not _kit.is_empty():
-		var fixed := MeshInstance3D.new()
-		fixed.layers = Rooms.DECOR_LAYER
-		fixed.name = "Boutiques"
-		fixed.mesh = _kit.build()
-		fixed.material_override = _cut_mat
-		root.add_child(fixed)
+		_fixed = MeshInstance3D.new()
+		_fixed.layers = Rooms.DECOR_LAYER
+		_fixed.name = "Boutiques"
+		_fixed.mesh = _kit.build()
+		_fixed.material_override = _cut_mat
+		root.add_child(_fixed)
 	# Cultures et bois de la campagne, par carreau.
 	var rural := RuralKit.sort(z, TILE)
 	for key: Vector2i in rural:
@@ -192,14 +203,21 @@ func build() -> Node3D:
 	return root
 
 
-# ———————————————————————— Maisons qui s'abaissent ————————————————————————
+# ———————————————————————— Maisons qui deviennent transparentes ————————————————————————
 
-## Qui s'abaisse pour laisser voir la rue du joueur (voir HouseSink).
-var sink := HouseSink.new()
+## Qui s'efface pour laisser voir le joueur et sa rue (voir HouseVeil).
+var veil := HouseVeil.new()
+## Carreaux dont une maison est en train de s'effacer.
+var _veiled := {}
+var _primer: Node3D
+## Coin d'une boutique → son rang dans interiors (une banque et sa grande salle portent le même nom).
+var _shop_of := {}
 ## Case de 32 m → arbres (x, z du tronc, hauteur du sol, taille).
 var _tree_cells := {}
 
 
+## Un muret à moins de ça d'une maison est dessous (m).
+const UNDER := 0.05
 ## Objets assez gros pour cacher quelqu'un : largeur, profondeur, hauteur (m).
 const TALL := {"container": [6.1, 2.5, 2.6], "silo": [7.4, 7.4, 13.5], "big_tank": [11.8, 11.8, 6.8], "farm_shed": [9.4, 7.4, 4.4],
 	"barn": [18.4, 11.4, 8.4], "farm_silo": [3.6, 3.6, 7.4], "windmill": [6.8, 6.8, 8.2], "greenhouse": [8.4, 26.4, 3.4], "borie": [4.4, 4.4, 3.7],
@@ -229,13 +247,13 @@ func _number_houses() -> void:
 			# Comme dans _building : faîtage parallèle à la rue.
 			var side := String(b.get("door", ""))
 			ridge = (Vector2.RIGHT if side in ["s", "n"] or (side == "" and b.w >= b.h) else Vector2.DOWN).rotated(rot)
-		sink.add(String(b.id), c, rot, Vector2(b.w, b.h), base, base + float(storeys(b)[1]), roof, -1, ridge)
+		veil.add(String(b.id), c, rot, Vector2(b.w, b.h), base, base + float(storeys(b)[1]), roof, -1, ridge)
 	for i in _world.interiors.size():
 		var d: Dictionary = _world.interiors[i].def
 		var y := _world.base_at(_world.interiors[i].door_outside)
-		sink.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
+		veil.add("shop:%d" % i, Vector2(d.x + d.w / 2.0, d.y + d.h / 2.0), 0.0, Vector2(d.w, d.h), y, y + float(d.height), 2.0, i)
 		if d.get("shell", false):
-			sink.houses.back().front = float(d.y) + float(d.h) - 2.0
+			veil.houses.back().front = float(d.y) + float(d.h) - 2.0
 	# Les gros objets aussi (étape 38) : conteneurs, silos, hangars agricoles, étals, abribus…
 	for i in _world.zone.props.size():
 		var p: Dictionary = _world.zone.props[i]
@@ -248,10 +266,26 @@ func _number_houses() -> void:
 		var h: float = tall[2]
 		if p.type == "container":
 			h = 2.6 * (p.get("levels", [0]) as Array).size()
-		sink.add(_thing(p), c, deg_to_rad(float(p.get("rot", 0.0))), size, y, y + h - 0.1, 0.1, -1, Vector2.INF, true)
-	sink.ready()
-	_decor_mat.set_shader_parameter("houses", sink.texture)
-	_cut_mat.set_shader_parameter("houses", sink.texture)
+		veil.add(_thing(p), c, deg_to_rad(float(p.get("rot", 0.0))), size, y, y + h - 0.1, 0.1, -1, Vector2.INF, true)
+	# Linge et guirlandes tendus vers une maison, parfois depuis le carreau d'à côté : ils s'effacent avec elle.
+	for p: Dictionary in _world.zone.props:
+		if p.type == "overhead":
+			var q := Vector2(p.x, p.y)
+			var n := veil.nearest(q, 4.0)
+			if n > 0:
+				(veil.houses[n - 1].get_or_add("tied", []) as Array).append(_key(q))
+	# Un muret de terrain qui passe sous une maison : il s'efface avec elle (on ne le verrait qu'à travers ses murs).
+	for w: Dictionary in _world.zone.get("walls", []):
+		var a := Vector2(w.ax, w.ay)
+		var b := Vector2(w.bx, w.by)
+		var parts := maxi(1, ceili(a.distance_to(b)))
+		for k in parts:
+			var n := veil.nearest(a.lerp(b, (k + 0.5) / parts), UNDER, true)
+			if n > 0:
+				(veil.houses[n - 1].get_or_add("tied", []) as Array).append(_key((a + b) / 2.0))
+	veil.ready()
+	_decor_mat.set_shader_parameter("houses", veil.texture)
+	_cut_mat.set_shader_parameter("houses", veil.texture)
 	for p: Dictionary in _world.zone.props:
 		var q := Vector2(p.x, p.y)
 		if p.type in ["tree", "palm"]:
@@ -376,10 +410,14 @@ func update_signals(signals: TrafficSignals) -> void:
 		mm.set_instance_color(i, LIGHT_COLORS[l])
 
 
+static func _key(p: Vector2) -> Vector2i:
+	return Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+
+
 func _tile(key: Vector2i) -> Dictionary:
 	if not _tiles.has(key):
 		_tiles[key] = {"key": key, "rect": Rect2(Vector2(key) * TILE, Vector2(TILE, TILE)), "pieces": [], "roads": [],
-			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null, "mesh": null, "multi": {}, "rural": {},
+			"crossings": [], "ground": [], "buildings": [], "props": [], "walls": [], "rentals": [], "far": null, "node": null, "mesh": null, "dress": null, "multi": {}, "rural": {},
 			"steps": [], "step": 0, "kit": null, "grass_kit": null, "roof_kit": null, "pools": [], "lamps": []}
 	return _tiles[key]
 
@@ -397,7 +435,7 @@ static func _rect_distance(r: Rect2, p: Vector2) -> float:
 
 # Le décor se construit sur un autre cœur que le jeu, un carreau à la fois (étape 34) : les sommets et le
 # maillage là-bas, la pose dans la scène ici. Le constructeur ne lit que des données qui ne changent plus ;
-# ce qui est partagé avec le jeu (sink, waters, étiquettes) passe par _late.
+# ce qui est partagé avec le jeu (veil, waters, étiquettes) passe par _late.
 
 ## Un seul cœur disponible, ou navigateur sans fils : tout se fait ici, un peu à chaque image.
 static func threaded() -> bool:
@@ -556,10 +594,12 @@ var _hidden := false
 var _room_rect := Rect2()
 
 
-## Ce qui cache le joueur à la caméra : les maisons s'abaissent (sink), le feuillage s'efface autour de
+## Ce qui cache le joueur à la caméra : les maisons deviennent transparentes (veil), le feuillage s'efface autour de
 ## lui. p : joueur, y : hauteur du sol, vel : sa vitesse au sol.
 func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: String, delta: float) -> void:
-	sink.update(p, y, vel, cam, mode, _in_room if mode == "inside" else _in_street, _world.base_at, delta)
+	veil.update(p, y, vel, cam, mode, _in_room if mode == "inside" else _in_street, _world.base_at, delta)
+	_spread_veils()
+	RenderingServer.global_shader_parameter_set("veil_focus", Vector3(p.x, y + 0.9, p.y))
 	_cut_check -= 1
 	if _cut_check <= 0:
 		_cut_check = 6
@@ -584,7 +624,106 @@ func update_cutaway(p: Vector2, y: float, vel: Vector2, cam: Vector3, mode: Stri
 						one.material_override = want
 
 
-## La salle où est le joueur (ses voisines s'abaissent pour qu'on la voie toute).
+## Montre la copie transparente des carreaux où une maison s'efface, et la range quand elles sont toutes revenues.
+func _spread_veils() -> void:
+	if _primer:
+		_primer.queue_free()
+		_primer = null
+	var now := {}
+	var shops := false
+	for i: int in veil.faded():
+		var h: Dictionary = veil.houses[i]
+		shops = shops or h.has("fixed")
+		if int(h.shop) >= 0:
+			shops = true
+		else:
+			now[_key(h.c)] = true
+		for k: Vector2i in h.get("tied", []):
+			now[k] = true
+	for key: Vector2i in _veiled:
+		if not now.has(key):
+			_veil_tile(key, false)
+	for key: Vector2i in now:
+		_veil_tile(key, true)
+	_veiled = now
+	_ghost(_fixed, shops)
+
+
+## Les boutiques où l'on entre : transparentes quand elles cachent le joueur, façade effacée quand on est dedans.
+func dress_shops(inside: Variant, delta: float) -> void:
+	veil.home = -1
+	for k in interiors.size():
+		var iv: Dictionary = interiors[k]
+		var mine: bool = inside != null and is_same(iv.interior, inside)
+		if mine:
+			veil.home = k
+		var target := 0.0 if mine else veil.opacity_of(iv.house)
+		# Pleine, comme presque toutes : rien à changer.
+		if target == 1.0 and iv.opacity == 1.0:
+			continue
+		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * Rooms.EASE))
+		if absf(iv.opacity - target) < 0.003:
+			iv.opacity = target
+		Veil.fade(iv.fade, iv.opacity, not mine)
+		iv.fade.visible = iv.opacity > 0.01
+
+
+func shop_opacity(k: int) -> float:
+	return interiors[k].opacity
+
+
+## Ce qui se voit de la boutique où est cet intérieur, pour ce qui y est accroché (portes, grilles) : 1 pleine ou dedans.
+func shop_seen(it: Dictionary) -> float:
+	var k: int = _shop_of.get(Vector2(it.def.x, it.def.y), -1)
+	return 1.0 if k < 0 or k == veil.home else float(interiors[k].opacity)
+
+
+func _veil_tile(key: Vector2i, on: bool) -> void:
+	if not _tiles.has(key):
+		return
+	var t: Dictionary = _tiles[key]
+	for one: String in ["far", "mesh", "dress"]:
+		_ghost(t[one], on)
+
+
+func _ghost(of: Variant, on: bool) -> void:
+	if not is_instance_valid(of) or not of is MeshInstance3D:
+		return
+	var g: MeshInstance3D = of.get_node_or_null("Voile")
+	if g == null:
+		if not on:
+			return
+		g = MeshInstance3D.new()
+		g.name = "Voile"
+		g.mesh = of.mesh
+		g.layers = Rooms.DECOR_LAYER
+		g.material_override = _veil_mat
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		of.add_child(g)
+	g.visible = on
+
+
+## Au chargement : le dessin des maisons transparentes est préparé d'avance (sinon la première maison qui s'efface
+## ferait hésiter l'image). Rien ne se voit : aucune n'est encore effacée ; tout est rangé dès la première image de jeu.
+func warm(at: Vector2) -> void:
+	_ghost(_fixed, true)
+	for key: Vector2i in _built:
+		_veil_tile(key, true)
+		_veiled[key] = true
+	_primer = Node3D.new()
+	_primer.position = Vector3(at.x, _world.base_at(at) - 3.0, at.y)
+	for m: Material in [MeshKit.mat(Color.WHITE), _decor_mat]:
+		var one := MeshInstance3D.new()
+		var kit := MeshKit.new()
+		kit.box(0, 0, 0, 0.1, 0.1, 0.1, Color.WHITE)
+		one.mesh = kit.build()
+		one.material_override = m
+		_primer.add_child(one)
+	root.add_child(_primer)
+	Veil.fade(_primer, 0.5, true)
+
+
+## La salle où est le joueur (ses voisines s'effacent pour qu'on la voie toute).
 func set_room(inner: Rect2) -> void:
 	_room_rect = inner.grow(-0.2)
 
@@ -674,7 +813,13 @@ func set_fine_detail(on: bool) -> void:
 	grass_visible = on
 	for g: MeshInstance3D in grass_meshes + dress_meshes:
 		g.visible = on
-	_decor_mat.set_shader_parameter("bare_roofs", 0.0 if on else 1.0)
+	for m: ShaderMaterial in [_decor_mat, _cut_mat, _veil_mat.next_pass]:
+		m.set_shader_parameter("bare_roofs", 0.0 if on else 1.0)
+
+
+## Matières dont l'herbe et les feuilles s'écartent sous les pas (GroundTouch).
+func trodden_materials() -> Array[ShaderMaterial]:
+	return [_decor_mat, _cut_mat, _veil_mat, _veil_mat.next_pass]
 
 
 ## Taches peintes sous les réverbères : pleines sans vraies lumières, à peine visibles avec.
@@ -773,22 +918,23 @@ func _plan(t: Dictionary) -> Array:
 	for bd: Dictionary in t.buildings:
 		jobs.append(["building", func() -> void:
 			_style = _style_at(Vector2(bd.cx, bd.cy) if bd.has("cx") else Vector2(bd.x + bd.w / 2.0, bd.y + bd.h / 2.0))
-			_kit.house = sink.number(String(bd.id))
+			_kit.house = veil.number(String(bd.id))
 			_place_building(bd)
 			_kit.house = 0])
 	for k in range(0, t.walls.size(), 12):
 		var row: Array = t.walls.slice(k, k + 12)
 		jobs.append(["walls", func() -> void:
 			for w: Dictionary in row:
-				YardKit.fence(_kit, _world, w, _style_at(Vector2(w.ax, w.ay)))])
+				YardKit.fence(_kit, _world, w, _style_at(Vector2(w.ax, w.ay)), func(p: Vector2) -> int: return veil.nearest(p, UNDER, true))
+				_kit.house = 0])
 	for k in range(0, t.props.size(), 8):
 		var batch: Array = t.props.slice(k, k + 8)
 		jobs.append(["props", func() -> void:
 			for p: Dictionary in batch:
 				_style = _style_at(Vector2(p.x, p.y))
 				_lift(Vector2(p.x, p.y), _float_height(p))
-				# Linge et guirlandes tendus d'un mur à l'autre : repliés avec la maison.
-				_kit.house = -sink.nearest(Vector2(p.x, p.y), 4.0) if p.type == "overhead" else (sink.number(_thing(p)) if TALL.has(p.type) else 0)
+				# Linge et guirlandes tendus d'un mur à l'autre : transparents avec la maison.
+				_kit.house = veil.nearest(Vector2(p.x, p.y), 4.0) if p.type == "overhead" else (veil.number(_thing(p)) if TALL.has(p.type) else 0)
 				_prop(p)
 				_kit.house = 0
 				_unlift()])
@@ -1022,6 +1168,7 @@ func _finish(t: Dictionary) -> void:
 			mi.visible = grass_visible
 			(part[1] as Array).append(mi)
 	t.mesh = node.get_node_or_null("Decor")
+	t.dress = node.get_node_or_null("Habillage")
 	root.add_child(node)
 	if t.far:
 		(t.far as Node3D).visible = false
@@ -1043,6 +1190,7 @@ func _free(t: Dictionary) -> void:
 	node.queue_free()
 	t.node = null
 	t.mesh = null
+	t.dress = null
 	_built.erase(t.key)
 	if t.far:
 		(t.far as Node3D).visible = true
@@ -1124,7 +1272,7 @@ func _model_far(t: Dictionary) -> void:
 				lo = minf(lo, _world.base_at(q))
 		var top: float = storeys(b)[1]
 		var wall := Color(b.color)
-		_kit.house = sink.number(String(b.id))
+		_kit.house = veil.number(String(b.id))
 		_kit.frame = Transform3D(Basis(Vector3.UP, -rot), Vector3(c.x, 0, c.y))
 		_kit.ground = lo
 		if b.has("model"):
@@ -1149,7 +1297,9 @@ func _model_far(t: Dictionary) -> void:
 	for p: Dictionary in t.props:
 		if p.type in ["container", "silo", "big_tank", "trawler", "tug", "truck"]:
 			_lift(Vector2(p.x, p.y), _float_height(p))
+			_kit.house = veil.number(_thing(p))
 			PortKit.far(_kit, p, -deg_to_rad(float(p.get("rot", 0.0))))
+			_kit.house = 0
 			_unlift()
 	if _kit.is_empty():
 		t.far = Node3D.new()
@@ -1371,6 +1521,10 @@ func _chop_shop(g: Dictionary) -> void:
 	for b in _world.zone.buildings:
 		if Rect2(b.x, b.y, b.w, b.h).has_point(Vector2(g.door.x + 0.5, g.keeper.y - 1.0)):
 			face = b.y + b.h
+	# Le rideau et l'enseigne s'effacent avec la maison qui les porte.
+	_kit.house = veil.nearest(Vector2(g.door.x + 0.5, face - 1.0), 1.0)
+	if _kit.house > 0:
+		veil.houses[_kit.house - 1].fixed = true
 	var dx: float = g.door.x + g.door.w / 2.0
 	_kit.box(dx, CURB, face + 0.06, g.door.w, 3.0, 0.14, Color("#9a9a96"), 0.04)
 	var y := CURB + 0.3
@@ -1389,6 +1543,8 @@ func _chop_shop(g: Dictionary) -> void:
 	if Refit.covers(Vector2(cx, cz)):
 		PlantKit.place(_kit, "emblem_wrench_0", Vector3(dx + g.door.w * 0.33, CURB + 4.0, face + 0.3), 0.0, Vector3.ONE * 1.8, 1.0, {"paint": Color("#a63a2c")})
 	_into.add_child(label)
+	veil.add_label(_kit.house, label)
+	_kit.house = 0
 
 
 func _ground(g: Dictionary) -> void:
@@ -1706,7 +1862,7 @@ func _shop_ground(b: Dictionary, side: String, length: float, t_door: float, loo
 		label.outline_size = 0
 		label.transform = xf
 		into.add_child(label)
-		sink.add_label(house, label))
+		veil.add_label(house, label))
 
 
 ## Pose une maison : tournée le long de sa rue s'il le faut, sur le relief, avec un soubassement
@@ -2504,7 +2660,6 @@ func _hangar(it: Dictionary) -> Dictionary:
 	var fade := Node3D.new()
 	fade.name = "Facade_" + d.id
 	_into.add_child(fade)
-	var mats: Array[StandardMaterial3D] = []
 	var see := func() -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
@@ -2522,7 +2677,6 @@ func _hangar(it: Dictionary) -> Dictionary:
 	fm.layers = Rooms.DECOR_LAYER
 	fm.mesh = front.build()
 	var vm: StandardMaterial3D = see.call()
-	mats.append(vm)
 	fm.material_override = vm
 	fade.add_child(fm)
 	var label := Label3D.new()
@@ -2559,7 +2713,7 @@ func _hangar(it: Dictionary) -> Dictionary:
 				_furnish(f, "rm_desk_0", Vector2(cx, cz))
 			"lockers":
 				_furnish(f, "rm_lockers_0", Vector2(cx, cz))
-	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
+	return {"interior": it, "fade": fade, "opacity": 1.0}
 
 
 func _interior(it: Dictionary) -> Dictionary:
@@ -2571,13 +2725,11 @@ func _interior(it: Dictionary) -> Dictionary:
 	var fade := Node3D.new()
 	fade.name = "Facade_" + d.id
 	_into.add_child(fade)
-	var mats: Array[StandardMaterial3D] = []
 	var fade_mat := func(color: Color) -> StandardMaterial3D:
 		var m := StandardMaterial3D.new()
 		m.albedo_color = color
 		m.roughness = 0.9
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		mats.append(m)
 		return m
 	# Quartier refait (étape 33) : murs et enseigne de la palette, objet géant sur le store.
 	var fit := Refit.place(d)
@@ -2619,7 +2771,6 @@ func _interior(it: Dictionary) -> Dictionary:
 	vm.roughness = 0.5 if fit.is_empty() else 0.85
 	vm.metallic_specular = 0.5 if fit.is_empty() else 0.25
 	vm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-	mats.append(vm)
 	front.material_override = vm
 	fade.add_child(front)
 	if not panes.is_empty():
@@ -2634,7 +2785,6 @@ func _interior(it: Dictionary) -> Dictionary:
 		gm.emission = Color(1.0, 0.68, 0.3)
 		gm.emission_energy_multiplier = 0.55
 		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
-		mats.append(gm)
 		lit_glass.material_override = gm
 		fade.add_child(lit_glass)
 	if d.has("sign"):
@@ -2666,11 +2816,11 @@ func _interior(it: Dictionary) -> Dictionary:
 		_neon(fade, d)
 	if d.get("shell", false):
 		_shell_walls(it, fade, fade_mat.call(wall_color))
-		return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
+		return {"interior": it, "fade": fade, "opacity": 1.0}
 	var room := rooms.add(it, _world.base_at(it.door_outside))
 	rooms.raise(room, root, MeshKit.mat(wall_color))
 	room.shop = interiors.size()
-	return {"interior": it, "fade": fade, "mats": mats, "opacity": 1.0, "walls": []}
+	return {"interior": it, "fade": fade, "opacity": 1.0}
 
 
 ## Une salle plus grande que sa façade (étape 41) : la pièce seule (Rooms), posée loin de la ville ; rien à voir dehors.
@@ -2681,7 +2831,7 @@ func _great_room(it: Dictionary) -> Dictionary:
 	room.shop = interiors.size()
 	var fade := Node3D.new()
 	root.add_child(fade)
-	return {"interior": it, "fade": fade, "mats": [], "opacity": 1.0, "walls": []}
+	return {"interior": it, "fade": fade, "opacity": 1.0}
 
 
 ## Les trois murs aveugles de la façade d'une grande salle, et l'ombre du porche derrière la porte.

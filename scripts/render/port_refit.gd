@@ -147,6 +147,9 @@ static func hangar(low: MeshKit, high: MeshKit, d: Dictionary, light: Callable) 
 	var dw: float = float(d.door.width) / 2.0
 	var terra := Color("#c98a6a")
 	# Sol : plancher ou terre cuite, allée claire bordée de couleur, de la porte au fond.
+	# (Il reste plein quand le hangar devient transparent : on marche dessus.)
+	var house := low.house
+	low.house = 0
 	low.pattern = P[look.floor_pattern]
 	low.box(cx, 0.0, cz, w, CURB + 0.006, h, Color(String(look.floor)))
 	low.pattern = P.dock
@@ -154,6 +157,7 @@ static func hangar(low: MeshKit, high: MeshKit, d: Dictionary, light: Callable) 
 	_patch(low, Vector2(door_x, cz + 0.6), Vector2(dw - 0.32, h / 2.0 - 1.92), 1.0, CURB + 0.018, Color(String(look.aisle)))
 	_mark(low, 2 if look.emblem == "hook" else 0, Vector2(door_x, cz + 1.0), 1.9, CURB + 0.024, Color(String(look.edge)))
 	low.pattern = P.plain
+	low.house = house
 	# Murs du fond et des côtés : muret de brique, planches peintes, main courante crème ; au-dessus, ce qui s'efface.
 	var skin := func(kit: MeshKit, along_x: bool, c: Vector2, length: float, y0: float, y1: float, a: Color, b: Color) -> void:
 		var n := maxi(1, roundi(length / 0.62))

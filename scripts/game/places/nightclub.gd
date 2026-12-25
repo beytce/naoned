@@ -676,11 +676,8 @@ func _roof(delta: float) -> void:
 		return
 	var party: bool = open_now()
 	var base := Vector3(c.x, float(h.roof_y), c.y)
-	# La maison s'efface quand elle cache la rue : les bras avec elle.
-	var shown := true
-	for iv: Dictionary in g._decor.interiors:
-		if is_same(iv.interior, h.shell):
-			shown = float(iv.opacity) > 0.55
+	# La maison devient transparente quand elle cache le joueur : les bras avec elle.
+	var seen: float = g._decor.shop_seen(h.shell)
 	var k := 0
 	for a: Dictionary in _arms:
 		k += 1
@@ -690,10 +687,10 @@ func _roof(delta: float) -> void:
 		var b := Basis(Vector3.UP, float(a.a) + sway) * Basis(Vector3.RIGHT, lift)
 		var from := base + Vector3(sin(float(a.a)) * 1.2, 0.0, cos(float(a.a)) * 1.2)
 		var node: MeshInstance3D = a.node
-		node.visible = shown
+		Veil.fade(node, seen)
 		node.transform = Transform3D(b.scaled_local(Vector3(float(a.flip), 1, 1)), from)
 		if a.kind == "pl_arm_1":
-			_roof_ball.visible = shown
+			Veil.fade(_roof_ball, seen)
 			_roof_ball.transform = Transform3D(Basis(Vector3.UP, t * 1.1).scaled(Vector3.ONE * 1.15), from + b * Vector3(0.15, 4.65, 1.35))
 
 

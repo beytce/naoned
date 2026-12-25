@@ -705,7 +705,7 @@ func _climb_up() -> void:
 	p.collision_layer = 0
 	p.collision_mask = 0
 	var c := _v(C.STANDS[0])
-	g._decor.sink.pinned = view._sinks[0]
+	g._decor.veil.pinned = view._stands[0]
 	stand = {"phase": "up", "y": 0.0, "path": [c + _v(C.SEAT.foot), c + _v(C.SEAT.steps), c + _v(C.SEAT.aisle), c + _v(C.SEAT.at) + Vector2(0, 0.36), c + _v(C.SEAT.at)]}
 
 
@@ -764,7 +764,7 @@ func _down_now() -> void:
 	if stand.is_empty():
 		return
 	stand = {}
-	g._decor.sink.pinned = -1
+	g._decor.veil.pinned = -1
 	pose = ""
 	p.acting = false
 	p.model.sit = 0.0
@@ -798,7 +798,7 @@ func draw(delta: float) -> void:
 		return
 	super(delta)
 	view.cheer(delta, _want, t)
-	view.hide_sunk()
+	view.fade_stands()
 	# La voiture fantôme du meilleur tour.
 	view.ghost(best_style, clock.ghost_at(clock.time) if clock.running and not g.races.busy() else [])
 	var c := racing()

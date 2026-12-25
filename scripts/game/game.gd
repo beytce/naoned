@@ -214,7 +214,7 @@ func _ready() -> void:
 	_skids = SkidMarks.new(world)
 	add_child(_skids)
 	prints = GroundTouch.new(world)
-	prints.materials.assign(_decor.glow_materials.slice(0, 2))
+	prints.materials = _decor.trodden_materials()
 	add_child(prints)
 	props = PhysicsProps.new(world)
 	add_child(props)
@@ -232,6 +232,7 @@ func _ready() -> void:
 	add_child(port)
 	jobs.port = port
 	_port_view = PortView.new(port, _decor.decor_material())
+	_port_view.shop_seen = _decor.shop_seen
 	add_child(_port_view)
 	VehicleModel.boat_material = _decor.decor_material()
 	harbor_side = PortGame.new(self)
@@ -271,8 +272,10 @@ func _ready() -> void:
 	_police_view = PoliceView.new(heli_mat)
 	add_child(_police_view)
 	_heist_view = HeistView.new(heists, _decor.decor_material())
+	_heist_view.shop_seen = _decor.shop_seen
 	add_child(_heist_view)
 	_shop_doors = ShopDoors.new(world, heists.order)
+	_shop_doors.shop_seen = _decor.shop_seen
 	add_child(_shop_doors)
 	gestures = Gestures.new(self)
 	hands = HandWork.new(self)
@@ -441,6 +444,7 @@ func _ready() -> void:
 	harbor_side.loaded()
 	# Le décor détaillé autour du joueur, tout de suite ; le reste se construit en jouant.
 	_decor.build_around(player.pos2)
+	_decor.warm(player.pos2)
 	npcs.gather(player.pos2)
 	traffic.reserve_ids(vehicles.map(func(v): return v.id))
 	_set_district_life()
@@ -4300,39 +4304,15 @@ func _process(delta: float) -> void:
 	gestures.draw()
 	rides.draw(delta)
 
-	# Intérieurs : le toit et la façade s'effacent quand on est dedans.
-	# Ils s'effacent aussi quand la boutique cache la rue du joueur (les maisons, elles, s'abaissent).
-	for k in _decor.interiors.size():
-		var iv: Dictionary = _decor.interiors[k]
-		var aside: bool = _interior != iv.interior and _decor.sink.shop_hides(k)
-		var target := 0.0 if aside or (_interior != null and _interior == iv.interior) else 1.0
-		# Fermée et opaque, comme presque toutes : rien à changer.
-		if target == 1.0 and iv.get("shut", false):
-			continue
-		iv.opacity = lerpf(iv.opacity, target, minf(1.0, delta * 8))
-		for m: StandardMaterial3D in iv.mats:
-			m.albedo_color.a = iv.opacity
-		var label: Label3D = iv.fade.get_meta("label") if iv.fade.has_meta("label") else null
-		if label:
-			label.modulate.a = iv.opacity
-		iv.fade.visible = iv.opacity > 0.03
-		if iv.fade.has_meta("neon"):
-			(iv.fade.get_meta("neon") as Node3D).visible = iv.opacity > 0.55
-		# Murs qui cachent la salle à la caméra : presque transparents quand on est dedans.
-		var back := -camera.forward2()
-		for w: Dictionary in iv.walls:
-			var wt := 0.12 if target == 0.0 and (aside or (w.out as Vector2).dot(back) > 0.3) else 1.0
-			w.opacity = lerpf(w.opacity, wt, minf(1.0, delta * 8))
-			(w.mat as StandardMaterial3D).albedo_color.a = w.opacity
-		iv.shut = target == 1.0 and iv.opacity > 0.998 and iv.walls.all(func(w): return w.opacity > 0.998)
-
+	# Boutiques : transparentes quand elles cachent le joueur, façade et toit effacés quand on est dedans.
+	_decor.dress_shops(_interior, delta)
 	# Dans une boutique, rien ne cache le joueur : pas de silhouette à travers les battants et les meubles.
 	var ghost := _interior == null and not gestures.plain()
 	if player.model.xray() != ghost and not player.driven:
 		player.model.set_xray(ghost)
 	if _interior != null:
 		_decor.set_room(_interior.inner)
-	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.sink.shop_hides, delta)
+	_decor.rooms.update(player.glide.pos, _interior, -camera.forward2(), _decor.shop_opacity, delta)
 
 	_sky.apply(clock.darkness(), clock.hour)
 	var flash := _weather_view.update(delta, camera.focus, world.relief_at(camera.focus), weather, _interior != null)
@@ -4701,7 +4681,7 @@ func _hold(on: bool) -> void:
 	camera.showcase = on
 	# Dans les vues de menu, les maisons abaissées autour du joueur se relèvent toutes.
 	if on:
-		_decor.sink.raise_all()
+		_decor.veil.raise_all()
 		_decor.clear_cutaway()
 
 

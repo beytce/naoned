@@ -15,7 +15,8 @@ const WALL_COLORS := {
 
 
 ## Une clôture de a à b : elle suit la pente par petits pans.
-static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) -> void:
+## under : f(point) → numéro de la maison posée dessus (0 : aucune), avec qui ce bout de mur s'efface.
+static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String, under := Callable()) -> void:
 	var a := Vector2(w.ax, w.ay)
 	var b := Vector2(w.bx, w.by)
 	var length := a.distance_to(b)
@@ -35,6 +36,8 @@ static func fence(kit: MeshKit, world: ZoneWorld, w: Dictionary, style: String) 
 		var lo := minf(p0, p1)
 		var hi := maxf(p0, p1)
 		kit.ground = lo
+		if under.is_valid():
+			kit.house = under.call(p)
 		match kind:
 			"drystone", "stone":
 				# Muret de pierres claires et rondes (étape 35).

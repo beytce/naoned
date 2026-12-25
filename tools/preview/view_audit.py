@@ -1,6 +1,6 @@
 """Ce que la caméra fixe ne montre pas (étape 38) : lit le relevé de view_dump.gd et cherche les endroits où l'on
 marche mais où quelque chose, au sud, cache le personnage (vue à 45°, nord en haut).
-Les maisons s'abaissent et les feuillages s'effacent pendant le jeu : on ne compte ici que ce qui reste debout.
+Les maisons et les feuillages s'effacent pendant le jeu : on ne compte ici que ce qui reste debout.
 python3 tools/preview/view_audit.py dossier [image.png]"""
 import json
 import struct

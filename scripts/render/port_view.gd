@@ -29,7 +29,9 @@ var on_splash: Callable
 var _t := 0.0
 ## Portes coulissantes des hangars : deux battants par hangar.
 var _doors: Array = []
-var _low := PackedFloat32Array()
+## Ce qui se voit des battants de chaque hangar (0 … 1), et f(intérieur) : ce qui se voit du hangar, vu de la rue.
+var _seen := PackedFloat32Array()
+var shop_seen := Callable()
 ## Barrières de l'entrée (étape 40) : {pos, arm, k (0 baissée … 1 levée), t}. vehicles : ceux du voisinage.
 var _booms: Array[Dictionary] = []
 var vehicles: Array[Vehicle] = []
@@ -72,7 +74,7 @@ func _init(p: PortLife, mat: Material) -> void:
 		_gantries.append(_gantry(c))
 	for h in port.hangars:
 		_doors.append(_sliding_doors(h))
-		_low.append(1.0)
+		_seen.append(1.0)
 	var d: Dictionary = port.jib.def
 	var root := Node3D.new()
 	root.position = Vector3(d.x, CURB, d.y)
@@ -152,14 +154,18 @@ func _sync_doors(delta: float, focus: Vector2) -> void:
 			_bumps[i] = -1.0
 		elif _bumps.has(i):
 			_bumps[i] = 0.0 if _bumps[i] < 0.0 else _bumps[i] + delta
-		# Dedans, les battants se tassent comme la façade : ils ne cachent plus la salle.
-		_low[i] = move_toward(_low[i], 0.12 if Rect2(d.x, d.y, d.w, d.h).has_point(focus) else 1.0, delta * 3.5)
+		# Dedans, les battants s'effacent comme la façade : ils ne cachent plus la salle.
+		var want := 0.0 if Rect2(d.x, d.y, d.w, d.h).has_point(focus) else (float(shop_seen.call(h.it)) if shop_seen.is_valid() else 1.0)
+		_seen[i] = lerpf(_seen[i], want, minf(1.0, delta * Rooms.EASE))
+		if absf(_seen[i] - want) < 0.003:
+			_seen[i] = want
 		for k in 2:
 			var s := -1.0 if k == 0 else 1.0
 			# En bout de course, le battant tape sa butée et revient d'un doigt.
 			var over: float = _bumps.get(i, 9.0)
 			var bump := 0.05 * absf(sin(over * 16.0)) * exp(-over * 9.0) if over < 0.8 else 0.0
-			(_doors[i][k] as Node3D).scale.y = _low[i]
+			Veil.fade(_doors[i][k], _seen[i], want > 0.0)
+			(_doors[i][k] as Node3D).visible = _seen[i] > 0.01
 			(_doors[i][k] as Node3D).position = Vector3(x + s * (half / 2.0 + (half + 0.1) * smoothstep(0.0, 1.0, float(h.slide)) + bump * (1.0 if h.slide <= 0.0 else -1.0)), CURB, d.y + d.h + 0.16)
 
 

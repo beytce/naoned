@@ -14,6 +14,8 @@ func _init(world: ZoneWorld) -> void:
 	_glass = StandardMaterial3D.new()
 	_glass.albedo_color = Color(0.74, 0.88, 0.9, 0.3)
 	_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# (Après les abris et les maisons transparents : la vitre reste devant son abri.)
+	_glass.render_priority = Veil.LAST
 	_glass.roughness = 0.08
 	_glass.metallic_specular = 0.9
 	for p: Dictionary in world.zone.props:

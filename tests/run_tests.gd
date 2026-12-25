@@ -142,7 +142,7 @@ const GROUPS := [
 	["La campagne", "country"],
 	["La ferme", "farm"],
 	["Truffes", "truffles"],
-	["Maisons qui s'abaissent", "house_sink"],
+	["Bâtiments transparents", "house_veil"],
 	["Argent, commerces et voitures à soi", "economy"],
 	["Missions, GPS et réputation", "missions"],
 	["Combat élargi", "combat_d"],
@@ -3278,7 +3278,7 @@ func _test_decor_thread() -> void:
 
 
 ## Intérieurs en maison de poupée : chaque lieu a son ambiance, ses modèles existent, rien d'affiché ne gêne le
-## passage, et les murs s'abaissent du côté de la caméra seulement.
+## passage, et les murs s'effacent du côté de la caméra seulement, sans jamais se replier.
 func _test_rooms() -> void:
 	const D := preload("res://data/rooms.gd")
 	PlantKit._load()
@@ -3300,7 +3300,7 @@ func _test_rooms() -> void:
 	# (La façade d'une grande salle n'a pas de pièce derrière elle : la salle est ailleurs, étape 41.)
 	var shops := w.interiors.filter(func(it): return not it.def.has("hangar") and not it.def.get("shell", false))
 	check(b.rooms.rooms.size() == shops.size() and shops.size() >= 19, "toutes les boutiques ont leur intérieur (%d)" % shops.size())
-	var never := func(_k: int) -> bool: return false
+	var never := func(_k: int) -> float: return 1.0
 	for r: Dictionary in b.rooms.rooms:
 		var id := String(r.it.def.id)
 		check(D.PLACES.has(id) or r.it.def.has("heist"), "%s : une ambiance choisie" % id)
@@ -3316,18 +3316,24 @@ func _test_rooms() -> void:
 		check(rect.encloses(Rect2(box.position.x, box.position.z, box.size.x, box.size.z)), "%s : rien ne dépasse des murs" % id)
 		b.rooms.place(r, b.root)
 		check(r.pans.size() == 4 and r.walls.size() == 3, "%s : quatre côtés, façade à part (%.0f ms)" % [id, spent])
-	# Vue de dedans, caméra au sud : le mur du sud s'abaisse, celui du nord reste ; dehors, tout se relève.
+	# Vue de dedans, caméra au sud : le mur du sud s'efface, celui du nord reste ; dehors, tout revient.
 	var bank: Dictionary = b.rooms.rooms.filter(func(r): return r.it.def.id == "mairie")[0]
 	var c: Vector2 = bank.it.inner.get_center()
 	for i in 90:
 		b.rooms.update(c, bank.it, Vector2(0, 1), never, 1.0 / 60)
 	var pan := func(o: Vector2) -> Dictionary: return bank.pans.filter(func(p): return p.out == o)[0]
-	check(pan.call(Vector2(0, 1)).level == 0.0 and pan.call(Vector2(0, -1)).level == 1.0, "dedans : le mur côté caméra s'abaisse, celui du fond reste")
+	check(pan.call(Vector2(0, 1)).level == 0.0 and pan.call(Vector2(0, -1)).level == 1.0, "dedans : le mur côté caméra s'efface, celui du fond reste")
+	check(bank.pans.all(func(p): return (p.node as Node3D).scale == Vector3.ONE and (p.wall == null or (p.wall as Node3D).scale == Vector3.ONE)), "aucun mur ne se replie")
 	check(bank.lights.visible and b.rooms.indoors == 1.0, "dedans : les lampes de la pièce sont allumées")
 	for i in 90:
 		b.rooms.update(c + Vector2(0, 30), null, Vector2(0, 1), never, 1.0 / 60)
-	check(bank.pans.all(func(p): return p.level == 1.0) and not bank.lights.visible and b.rooms.indoors == 0.0, "dehors : murs relevés, lampes éteintes")
-	b.rooms.update(c + Vector2(0, 400), null, Vector2(0, 1), never, 1.0 / 60)
+	check(bank.pans.all(func(p): return p.level == 1.0) and not bank.lights.visible and b.rooms.indoors == 0.0, "dehors : murs revenus, lampes éteintes")
+	# De la rue, une boutique qui cache le joueur : ses murs deviennent transparents avec elle, tous ensemble.
+	for i in 90:
+		b.rooms.update(c + Vector2(0, -12), null, Vector2(0, 1), func(k: int) -> float: return 0.2 if k == int(bank.shop) else 1.0, 1.0 / 60)
+	check(bank.pans.all(func(p): return is_equal_approx(p.level, 0.2)), "elle cache le joueur : ses quatre côtés sont transparents")
+	for i in 90:
+		b.rooms.update(c + Vector2(0, 400), null, Vector2(0, 1), never, 1.0 / 60)
 	check(not bank.node.visible and bank.walls.values().all(func(n): return n.visible), "de loin : la pièce est cachée, ses murs restent")
 	b.root.queue_free()
 
@@ -4101,9 +4107,9 @@ func _test_south_view() -> void:
 		if p.type == "bus_shelter" and Vector2.from_angle(deg_to_rad(float(p.rot)) + PI / 2.0).y < -0.5:
 			backs += 1
 	check(backs == 0, "aucun abribus ne tourne le dos à la caméra (%d)" % backs)
-	# Les gros objets s'abaissent comme les maisons.
+	# Les gros objets deviennent transparents comme les maisons.
 	for type in ["container", "silo", "big_tank", "barn", "farm_shed", "stall", "bus_shelter"]:
-		check(WorldBuilder.TALL.has(type), "« %s » s'abaisse devant le joueur" % type)
+		check(WorldBuilder.TALL.has(type), "« %s » devient transparent devant le joueur" % type)
 	# Le cadre à pied : 15 m au nord, 9 au sud.
 	var was := ViewFrame.seen
 	ViewFrame.seen = Callable()
@@ -5432,33 +5438,72 @@ func _test_truffles() -> void:
 	player.free()
 
 
-## Les maisons qui cachent la rue du joueur s'abaissent, et remontent derrière lui.
-func _test_house_sink() -> void:
+## Les maisons qui cachent le joueur ou sa rue deviennent peu à peu transparentes, et reviennent derrière lui.
+## Aucune ne se replie (demande du porteur).
+func _test_house_veil() -> void:
 	var w := ZoneWorld.new(ZONE)
-	var sink := HouseSink.new()
+	var veil := HouseVeil.new()
 	# Une maison de trois niveaux au sud du joueur (la caméra est au sud, en hauteur).
-	sink.add("m", Vector2(0, 8), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
-	sink.add("loin", Vector2(0, -12), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
-	sink.add("shop:0", Vector2(40, 8), 0.0, Vector2(10, 9), 0.0, 6.0, 2.0, 0)
-	sink.ready()
+	veil.add("m", Vector2(0, 8), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
+	veil.add("loin", Vector2(0, -12), 0.0, Vector2(10, 9), 0.0, 9.85, 2.4)
+	veil.add("shop:0", Vector2(40, 8), 0.0, Vector2(10, 9), 0.0, 6.0, 2.0, 0)
+	veil.add("cote", Vector2(-7.7, 8), 0.0, Vector2(5, 9), 0.0, 9.85, 2.4)
+	veil.add("abri", Vector2(80, 0), 0.0, Vector2(3.2, 1.6), 0.0, 2.5, 0.1, -1, Vector2.INF, true)
+	veil.ready()
 	var cam := func(p: Vector2) -> Vector3: return Vector3(p.x, 32.4, p.y + 23.5)
 	var street := func(_p: Vector2) -> bool: return true
 	var flat := func(_p: Vector2) -> float: return 0.0
 	var at := func(p: Vector2, seconds: float) -> void:
 		for i in int(seconds * 60):
-			sink.update(p, 0.0, Vector2.ZERO, cam.call(p), "foot", street, flat, 1.0 / 60)
+			veil.update(p, 0.0, Vector2.ZERO, cam.call(p), "foot", street, flat, 1.0 / 60)
+	var steps := []
+	for i in 40:
+		at.call(Vector2(0, 0), 1.01 / 60)
+		steps.append(veil.fade[0])
+	var jump := 0.0
+	for i in range(1, steps.size()):
+		jump = maxf(jump, steps[i] - steps[i - 1])
+	check(steps[0] < 0.06 and jump < 0.09, "elle s'efface peu à peu (au plus %.0f %% par image)" % (jump * 100.0))
 	at.call(Vector2(0, 0), 1.0)
-	check(is_equal_approx(sink.level[0], 1.0), "elle cache le joueur : la maison descend au rez-de-chaussée (%.2f)" % sink.level[0])
-	check(sink.level[1] == 0.0, "la maison d'en face ne bouge pas")
-	at.call(Vector2(0, 3.2), 1.0)
-	check(is_equal_approx(sink.level[0], 2.0), "collé derrière son mur : elle descend au soubassement (%.2f)" % sink.level[0])
+	check(is_equal_approx(veil.opacity_of(0), HouseVeil.GHOST), "elle cache le joueur : la maison devient transparente (%.2f)" % veil.opacity_of(0))
+	check(veil.fade[1] == 0.0, "la maison d'en face reste pleine")
+	check(veil.opacity_of(3) < 1.0 and veil.opacity_of(3) > HouseVeil.GHOST, "celle qui ne cache que la rue s'efface moins (%.2f)" % veil.opacity_of(3))
 	at.call(Vector2(0, 12.9), 0.4)
-	check(sink.level[0] > 0.9, "elle attend un peu avant de remonter")
-	at.call(Vector2(-200, 0), 3.0)
-	check(sink.level[0] == 0.0, "on est loin : elle est remontée")
+	check(veil.fade[0] > 0.7, "elle attend un peu avant de revenir")
+	at.call(Vector2(-200, 0), 4.0)
+	check(veil.fade[0] == 0.0 and veil.faded().is_empty(), "on est loin : elle est de nouveau pleine")
 	at.call(Vector2(40, 0), 1.0)
-	check(sink.shop_hides(0) and not sink.shop_hides(1), "une boutique qui cache le joueur s'ouvre")
-	check(sink.number("m") == 1 and sink.number("inconnue") == 0, "chaque maison a son numéro")
+	check(veil.opacity_of(2) < 0.3, "une boutique qui cache le joueur devient transparente aussi")
+	veil.home = 0
+	at.call(Vector2(40, 0), 3.0)
+	check(veil.opacity_of(2) == 1.0, "celle où il est entré s'efface à part (façade seule)")
+	veil.home = -1
+	at.call(Vector2(80, 0), 1.0)
+	check(is_equal_approx(veil.opacity_of(4), HouseVeil.GHOST), "sous un auvent, on le voit aussi (%.2f)" % veil.opacity_of(4))
+	at.call(Vector2(78.1, -0.9), 1.0)
+	check(is_equal_approx(veil.opacity_of(4), HouseVeil.GHOST), "l'auvent ne lui coupe pas la moitié de la tête (%.2f)" % veil.opacity_of(4))
+	check(veil.number("m") == 1 and veil.number("inconnue") == 0, "chaque maison a son numéro")
+	# Le dessin : une maison qui s'efface n'est ni déplacée ni écrasée, elle passe dans les deux passes transparentes.
+	var code := FileAccess.get_file_as_string("res://scripts/render/decor.gdshader")
+	check(not code.contains("VERTEX.y = e") and code.contains("#ifdef VEIL"), "aucun étage ne se replie dans le dessin")
+	var stuff := ShaderMaterial.new()
+	stuff.shader = load("res://scripts/render/decor.gdshader")
+	var pair := Veil.twin(stuff)
+	check(pair.render_priority < (pair.next_pass as ShaderMaterial).render_priority and pair.shader.code.contains("depth_draw_always"), "la profondeur d'abord, la couleur ensuite : on ne voit que la peau")
+	# Une pièce à part (façade, porte) : elle s'efface, garde son ombre, puis retrouve sa matière.
+	var part := Node3D.new()
+	root.add_child(part)
+	var wall := MeshInstance3D.new()
+	wall.mesh = BoxMesh.new()
+	wall.material_override = MeshKit.mat(Color("#d9a060"))
+	part.add_child(wall)
+	var name_ := Label3D.new()
+	part.add_child(name_)
+	Veil.fade(part, 0.3, true)
+	check(wall.material_override is ShaderMaterial and wall.get_child_count() == 1 and wall.get_child(0).visible and is_equal_approx(name_.modulate.a, 0.3), "une façade s'efface avec son enseigne et garde son ombre")
+	Veil.fade(part, 1.0, true)
+	check(wall.material_override == MeshKit.mat(Color("#d9a060")) and not wall.get_child(0).visible and name_.modulate.a == 1.0, "puis retrouve sa matière")
+	part.queue_free()
 	var kit := MeshKit.new()
 	kit.box(0, 0, 0, 1, 1, 1, Color.WHITE)
 	kit.house = 7
@@ -5480,7 +5525,7 @@ func _test_house_sink() -> void:
 	for view: Array in walks:
 		var pitch: float = view[0]
 		var dist: float = view[1]
-		b.sink.raise_all()
+		b.veil.raise_all()
 		var before := 0
 		var after := 0
 		var total := 0
@@ -5499,15 +5544,15 @@ func _test_house_sink() -> void:
 					p += Vector2(-d.y, d.x) * signf(d.x) * (StreetNet.half_at(w.net.streets[i], s) + 1.5)
 				var y := w.base_at(p)
 				var c := Vector3(p.x, y + sin(pitch) * dist, p.y + cos(pitch) * dist)
-				b.sink.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
+				b.veil.update(p, y, w.net.dir_at(i, s) * 4.5, c, "foot", b._in_street, w.base_at, 1.0 / 30)
 				if s > 6.0:
 					total += 1
 					var body := Vector3(p.x, y + 1.0, p.y)
-					before += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c)) else 0
-					after += 1 if b.sink._near.any(func(k): return HouseSink.hides(b.sink.houses[k], body, c, roundi(b.sink.level[k]))) else 0
+					before += 1 if b.veil._near.any(func(k): return HouseVeil.hides(b.veil.houses[k], body, c)) else 0
+					after += 1 if b.veil._near.any(func(k): return b.veil.fade[k] < 0.5 and HouseVeil.hides(b.veil.houses[k], body, c)) else 0
 				s += 0.15
-		# (Trottoir sud : on longe le mur des maisons, seul cas où elles doivent encore s'écarter.)
-		check((view[3] or before < total * 0.3) and after < total * 0.03, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles s'abaissent" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
+		# (Trottoir sud : on longe le mur des maisons, seul cas où elles doivent encore s'effacer.)
+		check((view[3] or before < total * 0.3) and after < total * 0.03, "vue à %d° : joueur caché par une maison %d %% du chemin, plus que %.1f %% quand elles deviennent transparentes" % [roundi(rad_to_deg(pitch)), 100 * before / total, 100.0 * after / total])
 		print("    %s, vue %d° : caché %.1f %% → %.1f %%" % ["trottoir sud des Quais" if view[3] else "rues étroites", roundi(rad_to_deg(pitch)), 100.0 * before / total, 100.0 * after / total])
 	# Des rues à taille humaine : trois niveaux au plus pour les maisons générées.
 	var tall: Array = ZONE.buildings.filter(func(x): return x.get("generated", false) and not x.has("use") and int(WorldBuilder.storeys(x)[0]) > 2)

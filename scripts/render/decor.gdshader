@@ -26,7 +26,7 @@ uniform vec3 sky_tint : source_color = vec3(0.6, 0.7, 0.8);
 uniform float water_level = -0.55;
 
 #ifdef CUTAWAY
-// Trouée vers le joueur : le feuillage entre la caméra et lui s'efface en pointillé (les maisons s'abaissent).
+// Trouée vers le joueur : le feuillage entre la caméra et lui s'efface en pointillé (les maisons deviennent transparentes).
 uniform vec3 cut_focus = vec3(0.0);
 uniform vec3 cut_cam = vec3(0.0, 50.0, 0.0);
 uniform float cut_radius = 0.0;
@@ -34,10 +34,16 @@ uniform float cut_radius = 0.0;
 // Trame des sols (tools/make_ground_noise.gd) : r, g = taches douces, b = fissures, a = grain.
 uniform sampler2D ground_tex : repeat_enable, filter_linear_mipmap;
 
-// Maisons qui s'abaissent (HouseSink) : deux cases par maison — (sol, haut des murs, niveau), (centre x, z).
+// Part effacée de chaque maison (HouseVeil), une case par maison : 0 pleine … 1 invisible. Une maison qui s'efface
+// quitte le décor plein ; elle est redessinée à part, transparente (VEIL), après être passée dans la profondeur
+// (VEIL_DEPTH) : on n'en voit que la peau, jamais les cloisons ni les murs du fond.
 uniform sampler2D houses : filter_nearest, repeat_disable, hint_default_black;
-const float LOW = 3.5;
-const float FLAT = 0.5;
+#ifdef VEIL
+// Ce qui se voit d'un objet seul (Veil) ; négatif : le maillage d'un carreau, chaque maison a sa part.
+uniform float veil = -1.0;
+varying flat float shown;
+#include "res://scripts/render/veil_near.gdshaderinc"
+#endif
 
 varying vec3 wpos;
 varying vec3 wnrm;
@@ -51,27 +57,14 @@ varying flat int numbered;
 void vertex() {
 	int house = int(round(abs(CUSTOM0.x)));
 	numbered = house;
-	if (house > 0) {
-		ivec2 cell = ivec2((house % 64) * 2, house / 64);
-		vec4 hs = texelFetch(houses, cell, 0);
-		if (CUSTOM0.x < 0.0) {
-			// Linge et guirlandes tendus vers cette maison : décrochés dès qu'elle bouge.
-			if (hs.z > 0.03) { VERTEX.y = hs.x - 6.0; }
-		} else if (hs.z > 0.001) {
-			// t0 : début du toit ; e : où il se pose. Entre les deux, les étages sont repliés.
-			float t0 = hs.y - 0.4;
-			float e1 = min(t0, hs.x + LOW);
-			float e = hs.z <= 1.0 ? mix(t0, e1, hs.z) : mix(e1, hs.x + FLAT, hs.z - 1.0);
-			if (VERTEX.y >= t0) {
-				VERTEX.y = e + (VERTEX.y - t0) * (hs.z <= 1.0 ? 1.0 : mix(1.0, 0.25, hs.z - 1.0));
-			} else if (VERTEX.y > e) {
-				// Balcons, volets, corniches repliés : rentrés dans la maison, sous le toit.
-				vec2 c = texelFetch(houses, cell + ivec2(1, 0), 0).xy;
-				VERTEX.y = e - 0.02;
-				VERTEX.xz = mix(VERTEX.xz, c, 0.25);
-			}
-		}
-	}
+	float faded = house > 0 ? texelFetch(houses, ivec2(house % 64, house / 64), 0).r : 0.0;
+#ifdef VEIL
+	shown = veil >= 0.0 ? veil : 1.0 - faded;
+	if (veil < 0.0 && faded < 0.001) { VERTEX = vec3(0.0); }
+#else
+	// (Son ombre reste : la rue ne s'éclaire pas d'un coup.)
+	if (faded > 0.001 && !IN_SHADOW_PASS) { VERTEX = vec3(0.0); }
+#endif
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	pat = UV.x;
@@ -813,10 +806,16 @@ vec3 bump(vec3 n, vec3 v, float h) {
 // Ce qui se perce : feuillage, troncs, et tout objet qui n'est pas une maison (parasol, linge, mât, portique…).
 // Jamais les sols ni les talus.
 bool see_through(int p) {
-	return p == 8 || p == 7 || (numbered == 0 && (p == 0 || p == 5 || p == 6 || p == 27 || p == 29 || p == 30));
+	return numbered == 0 && (p == 8 || p == 7 || p == 0 || p == 5 || p == 6 || p == 27 || p == 29 || p == 30);
 }
 #endif
 
+#ifdef VEIL_DEPTH
+void fragment() {
+	ALBEDO = vec3(0.0);
+	ALPHA = 0.0;
+}
+#else
 void fragment() {
 #ifdef CUTAWAY
 	if (!IN_SHADOW_PASS && cut_radius > 0.05 && wpos.y > cut_focus.y + 1.3 && see_through(int(pat + 0.5))) {
@@ -1064,6 +1063,9 @@ void fragment() {
 		float fres = 0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 		EMISSION += sky_tint * fres * (puddle * 0.55 + wetness * 0.06) * (1.0 - night * 0.7);
 	}
+#ifdef VEIL
+	ALPHA = clear_near(shown, wpos, CAMERA_POSITION_WORLD);
+#endif
 }
 
 // Lumière de jouet : elle enveloppe les formes (pas de bord dur entre ombre et lumière) et laisse
@@ -1079,3 +1081,4 @@ void light() {
 	float sp = pow(clamp(dot(NORMAL, h), 0.0, 1.0), gloss) * shine * smoothstep(-0.1, 0.3, ndl);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * sp / PI;
 }
+#endif

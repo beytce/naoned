@@ -511,8 +511,8 @@ static func garland(kit: MeshKit, r: Rect2, posts: Array[Vector2], base: Callabl
 			_string(kit, Vector3(a.x, base.call(a) + 3.75, a.y), Vector3(b.x, base.call(b) + 3.75, b.y), light, false)
 
 
-## Câble qui pend entre deux mâts posés contre les façades (ils tiennent debout quand une maison
-## s'abaisse), ampoules de verre miel.
+## Câble qui pend entre deux mâts posés contre les façades (ils restent pleins quand une maison
+## devient transparente), ampoules de verre miel.
 static func _string(kit: MeshKit, a: Vector3, b: Vector3, light: Callable, masts := true) -> void:
 	for e: Vector3 in ([a, b] if masts else []):
 		kit.cylinder(e.x, e.y - 5.7, e.z, 0.045, 0.07, 5.85, Color("#3a2f33"), 6)

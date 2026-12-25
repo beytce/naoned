@@ -19,6 +19,8 @@ var _glass_mat: StandardMaterial3D
 ## Portes fermées à clé (id de la boutique → vrai) : elles ne s'ouvrent pas (le studio pas encore acheté).
 var locked := {}
 var _wood_mat: StandardMaterial3D
+## f(intérieur) : ce qui se voit de la boutique (0 … 1) ; ses battants s'effacent avec elle (WorldBuilder.shop_seen).
+var shop_seen := Callable()
 ## Le joueur vient de pousser une porte : son à jouer ("door_bell" ou "door_swing").
 var sound := ""
 
@@ -158,6 +160,8 @@ func update(delta: float, player_pos: Vector2, people: Array[Dictionary]) -> voi
 			continue
 		if d.group == null:
 			_build(d)
+		if shop_seen.is_valid():
+			Veil.fade(d.group, shop_seen.call(d.it))
 		var shut: bool = locked.get(d.it.def.id, false)
 		var inward: Vector2 = -d.out
 		var leaf: float = float(d.width) if d.home else float(d.width) / 2.0

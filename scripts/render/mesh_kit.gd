@@ -29,8 +29,8 @@ var frame := Transform3D.IDENTITY
 ## Hauteur du sol sous ce qui est ajouté ensuite (l'ombre au pied des murs part de là).
 var ground := 0.0
 var _uv2s := PackedVector2Array()
-## Maison à laquelle appartient ce qui est ajouté ensuite (HouseSink.number ; 0 : aucune) : elle s'abaisse
-## d'un bloc quand elle cache la rue. Négatif : tendu vers cette maison, caché dès qu'elle bouge.
+## Maison à laquelle appartient ce qui est ajouté ensuite (HouseVeil.number ; 0 : aucune) : elle devient
+## transparente d'un bloc quand elle cache le joueur ou sa rue.
 var house := 0
 var _houses := PackedFloat32Array()
 

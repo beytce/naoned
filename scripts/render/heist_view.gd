@@ -88,6 +88,8 @@ static func _along(dir: Vector2) -> float:
 
 
 const SHUTTER_TOP := 2.2
+## f(intérieur) : ce qui se voit de la boutique (0 … 1) ; grille, boîtier et portes s'effacent avec elle.
+var shop_seen := Callable()
 
 
 func update(focus: Vector2, delta: float) -> void:
@@ -115,6 +117,8 @@ func update(focus: Vector2, delta: float) -> void:
 				(_groups[id] as Node3D).queue_free()
 			_groups[id] = _build(site)
 			add_child(_groups[id])
+		if shop_seen.is_valid():
+			Veil.fade(_groups[id], shop_seen.call(heists.world.halls.behind(id).get("shell", site.it)))
 		_lamps(site)
 		_doors(site)
 		_live(site, _groups[id], focus.distance_to(site.center) < 26.0 or Infiltration.grand(site) and heists.world.halls.together(focus, site.center))

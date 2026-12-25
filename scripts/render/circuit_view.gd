@@ -19,8 +19,9 @@ var _board: Array[Label3D] = []
 var fans: Array[Dictionary] = []
 var _sit: Array[MultiMesh] = []
 var _stand: Array[MultiMesh] = []
-var _rows: Array[MultiMeshInstance3D] = []
-var _sinks: Array[int] = []
+## Par tribune : son public, et son numéro chez HouseVeil.
+var _rows: Array[Node3D] = []
+var _stands: Array[int] = []
 var _ghost: VehicleModel
 var _ghost_style := ""
 var _ghost_mat: StandardMaterial3D
@@ -203,21 +204,24 @@ func board(texts: Array) -> void:
 
 func _public() -> void:
 	for s: Array in C.STANDS:
-		_sinks.append(g._decor.sink.number("objet:ck_stand:%.2f:%.2f" % [s[0], s[1]]) - 1)
-	for v in VARIANTS:
-		for up in 2:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = side.mesh(("ck_fanup_%d" if up else "ck_fan_%d") % v)
-			(_stand if up else _sit).append(mm)
-			_rows.append(_multi(mm))
+		_stands.append(g._decor.veil.number("objet:ck_stand:%.2f:%.2f" % [s[0], s[1]]) - 1)
+		var row := Node3D.new()
+		add_child(row)
+		_rows.append(row)
+		for v in VARIANTS:
+			for up in 2:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = side.mesh(("ck_fanup_%d" if up else "ck_fan_%d") % v)
+				(_stand if up else _sit).append(mm)
+				_multi(mm, row)
 
 
 ## Qui est venu aujourd'hui : part des places prises. À appeler hors de la vue ou dans le noir.
 func fill(share: float, rng: RandomNumberGenerator, keep_free: Array) -> void:
 	fans.clear()
 	var count := []
-	count.resize(VARIANTS)
+	count.resize(VARIANTS * C.STANDS.size())
 	count.fill(0)
 	for s in C.STANDS.size():
 		var c := Vector2(C.STANDS[s][0], C.STANDS[s][1])
@@ -228,11 +232,11 @@ func fill(share: float, rng: RandomNumberGenerator, keep_free: Array) -> void:
 					var x := -10.5 + bench * 5.4 + 0.36 + seat * 0.65
 					if rng.randf() > share or s == 0 and r == int(keep_free[0]) and absf(x - float(keep_free[1])) < 0.9:
 						continue
-					var v := rng.randi() % VARIANTS
+					var v := rng.randi() % VARIANTS + s * VARIANTS
 					fans.append({"stand": s, "x": c.x + x + rng.randf_range(-0.05, 0.05), "z": c.y + float(C.ROW.y) - r * float(C.ROW.deep), "y": base + float(C.ROW.up) + r * float(C.ROW.rise) + float(C.ROW.seat),
 						"v": v, "i": count[v], "up": 0.0, "k": rng.randf_range(0.9, 1.06), "phase": rng.randf() * TAU, "turn": rng.randf_range(-0.22, 0.22), "shown": -1.0})
 					count[v] += 1
-	for v in VARIANTS:
+	for v in _sit.size():
 		_sit[v].instance_count = 0
 		_stand[v].instance_count = 0
 		_sit[v].instance_count = count[v]
@@ -265,13 +269,10 @@ func cheer(delta: float, want: Callable, time: float) -> void:
 			_pose(f, f.up, maxf(0.0, sin(time * 9.0 + float(f.phase))) * 0.12 * float(f.up))
 
 
-## Une tribune qui s'abaisse pour laisser voir le joueur emmène son public.
-func hide_sunk() -> void:
-	var sunk := false
-	for i in _sinks:
-		sunk = sunk or i >= 0 and g._decor.sink.level[i] > 0.05
-	for mi in _rows:
-		mi.visible = not sunk
+## Une tribune qui devient transparente pour laisser voir le joueur emmène son public.
+func fade_stands() -> void:
+	for k in _stands.size():
+		Veil.fade(_rows[k], g._decor.veil.opacity_of(_stands[k]))
 
 
 # ————————————————————————— La voiture fantôme —————————————————————————
