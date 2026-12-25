@@ -11,6 +11,8 @@ const ARMS := ["fists", "knife", "bat", "wrench"]
 var world: ZoneWorld
 ## Npc → {a : cap vu du joueur, front : au contact}
 var _of := {}
+## Où l'on se bat (INF : nulle part) : les passants s'en écartent.
+var spot := Vector2.INF
 
 
 func _init(w: ZoneWorld) -> void:
@@ -31,6 +33,8 @@ func update(delta: float, npcs: Array, player: Player) -> void:
 	for n: Variant in _of.keys():
 		if not is_instance_valid(n) or not n in all:
 			_of.erase(n)
+	# (Un adversaire qui accourt encore de loin ne fait pas une bagarre.)
+	spot = player.pos2 if all.any(func(n: Npc) -> bool: return n.pos2.distance_squared_to(player.pos2) < 16.0) else Vector2.INF
 	if all.is_empty():
 		return
 	for n in all:

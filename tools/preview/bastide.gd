@@ -54,6 +54,24 @@ func at(q: Array) -> Vector2:
 	return gala.at(q)
 
 
+## DRY=1 en --headless : la scène sans image, avec ce que voit et fait chacun (pour la régler en une minute).
+func shoot(frames: int) -> void:
+	if not dry:
+		await super(frames)
+		return
+	for i in frames:
+		await process_frame
+		if n % 30 == 0 and gala:
+			var line := []
+			for d: Dictionary in gala.guards:
+				var off: Vector2 = d.n.pos2 - p.pos2
+				line.append("garde %.1f m cap %.2f vers lui %.2f calme %s arrêt %.1f œil %.2f %s%s%s" % [off.length(), d.n.facing, (-off).angle(), tale.calm(d.n), d.stay, d.eye, "voit " if g.world.clear_sight(d.n.pos2, p.pos2) else "", Npc.State.keys()[d.n.state], " " + d.n.model.hands().work])
+			for q: Npc in [gala.chef] + gala.waiters.map(func(d: Dictionary) -> Npc: return d.n):
+				line.append("%.0f m %s" % [q.pos2.distance_to(p.pos2), q.model.hands().work])
+			print("%.1f s  force %s panique %s | %s" % [n / 60.0, tale.forcing(), gala.get("red"), " ; ".join(line)])
+		n += 1
+
+
 ## Marche dans la salle en contournant les meubles, en filmant.
 func roam(q: Vector2, near := 0.4, limit := 160) -> void:
 	for i in limit:
@@ -149,6 +167,26 @@ func _b_cave() -> void:
 	await roam(at([28.0, 12.6]), 0.6)
 	await roam(gala.h.back.landing + Vector2(0, -2.0), 0.5, 200)
 	await shoot(10)
+
+
+## Le vigile est à trois mètres : il entend la serrure, se retourne, et toute la maison le sait.
+func _b_prise() -> void:
+	tale.study_open = true
+	tale.code = true
+	await hop(at([27.3, 11.4]))
+	await roam(at(gala.s.cellar_door), 0.5)
+	await press("action")
+	for i in 200:
+		if not tale.forcing() and i > 8:
+			break
+		await shoot(1)
+	push(0, 0)
+	await shoot(44)
+	# Il file par les cuisines.
+	p.health = 300.0
+	await roam(at([28.0, 12.6]), 0.7, 90)
+	await roam(gala.h.back.landing + Vector2(0, -2.0), 0.5, 160)
+	await shoot(20)
 
 
 func _b_panique() -> void:

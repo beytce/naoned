@@ -81,6 +81,7 @@ var world_rng := RandomNumberGenerator.new()
 var npcs: Array[Npc] = []
 ## Qui se tient où autour du joueur, dans une bagarre.
 var ring: MeleeRing
+const CROWD := preload("res://data/brawl.gd").CROWD
 var fright: Fright
 ## Crimes du joueur ce tour-ci (lus et vidés par le jeu) : [{kind, pos, npc}].
 var crimes: Array = []
@@ -386,15 +387,26 @@ const STAGE_ROOM := 3.4
 var barred := {}
 
 
-func _give_room(n: Npc) -> void:
-	var off := n.pos2 - stage
-	if off.length_squared() > STAGE_ROOM * STAGE_ROOM or not world.nodes.has(n.target) or not world.nodes.has(n.prev):
+func _give_room(n: Npc, around: Vector2, room: float) -> void:
+	var off := n.pos2 - around
+	if off.length_squared() > room * room or not world.nodes.has(n.target) or not world.nodes.has(n.prev):
 		return
 	var way: Vector2 = world.nodes[n.target].pos - n.pos2
 	if way.dot(off) < 0.0 and way.length() > 0.5:
 		var back := n.prev
 		n.prev = n.target
 		n.target = back
+
+
+## On se bat à côté de lui : il sursaute et s'écarte ; plus loin, il fait demi-tour.
+func _shy_away(n: Npc) -> void:
+	var d := n.pos2.distance_to(ring.spot)
+	if d > CROWD.near:
+		if n.state == Npc.State.WALK:
+			_give_room(n, ring.spot, CROWD.room)
+		return
+	n.model.hands().begin("startle")
+	_flee(n, ring.spot, LINES.brawl if n.rng.randf() < 0.5 else [], CROWD.run)
 
 
 func _idler(n: Npc) -> bool:
@@ -602,6 +614,8 @@ func update(frame_delta: float, player: Player, vehicles: Array[Vehicle], horn: 
 		# Les gardes des casses (Heists) sont menés à part, sauf quand ils sont à terre.
 		if n.state != Npc.State.CHASE and (not n.has_meta("heist_guard") or n.state == Npc.State.KNOCKED):
 			_perceive(n, car, horn)
+			if ring.spot != Vector2.INF and n.state in [Npc.State.WALK, Npc.State.IDLE, Npc.State.CHAT, Npc.State.SEEK] and _idler(n) and not n.provoked and not n.has_meta("calling"):
+				_shy_away(n)
 			_think(n, delta, player)
 			if n.state in [Npc.State.SHOP, Npc.State.WORK, Npc.State.BUS]:
 				pass
@@ -1237,7 +1251,7 @@ func _think(n: Npc, delta: float, player: Player) -> void:
 				n.prev = ""
 		Npc.State.WALK:
 			if stage != Vector2.INF and _idler(n):
-				_give_room(n)
+				_give_room(n, stage, STAGE_ROOM)
 			var t: Dictionary = world.nodes.get(n.target, {})
 			if not t.is_empty() and n.pos2.distance_to(t.pos) < 0.4:
 				var options: Array = t.links.filter(func(l): return l != n.prev)

@@ -6238,7 +6238,7 @@ func _test_coups() -> void:
 						g.way = (goal - (g.at as Vector2)).angle()
 						g.at = (g.at as Vector2).move_toward(goal, 1.9 / 30.0)
 				var rel: Vector2 = here - (g.at as Vector2)
-				seen = seen or rel.length() < GALA.SIGHT and (absf(angle_difference(g.way, rel.angle())) < StrangerTale.HALF or rel.length() < 1.7)
+				seen = seen or (rel.length() < GALA.HEAR or rel.length() < GALA.SIGHT and absf(angle_difference(g.way, rel.angle())) < StrangerTale.HALF)
 			free = 0.0 if seen else free + 1.0 / 30.0
 			best = maxf(best, free)
 		check(best > 6.0, "bastide, %s : %.0f s sans regard" % [spot, best])

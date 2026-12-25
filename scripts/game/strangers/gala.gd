@@ -530,6 +530,16 @@ func _guards(delta: float) -> void:
 		var need := lerpf(DATA.NOTICE[1], DATA.NOTICE[0], clampf(off / DATA.SIGHT, 0.0, 1.0)) * (0.55 if red else 1.0)
 		var was: float = d.eye
 		d.eye = clampf(was + (delta / need if see and wrong else -delta * 0.7), 0.0, 1.0)
+		# Il tourne le dos à la porte qu'on force ? Il entend la serrure et se retourne.
+		var hears: bool = not see and tale.forcing() and off < DATA.HEAR and g.world.clear_sight(n.pos2, p.pos2)
+		d.ear = float(d.get("ear", 0.0)) + delta if hears or see and red and float(d.get("ear", 0.0)) > 0.0 else 0.0
+		if hears and float(d.ear) > DATA.HEAR_TIME and float(d.ear) - delta <= DATA.HEAR_TIME:
+			n.say(SAY.hear[g.npcs.fright.rng.randi() % SAY.hear.size()], 1.4, true)
+		if float(d.ear) > DATA.HEAR_TIME:
+			tale.still(n, delta)
+			tale.face(n, p.pos2, delta, 5.0)
+			if hears:
+				continue
 		if was < 0.35 and float(d.eye) >= 0.35:
 			g.sound.play("phone_click", -12.0)
 			n.model.vital().feel("angry")

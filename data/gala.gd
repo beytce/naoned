@@ -12,6 +12,9 @@ const TIP := [6, 18]
 ## Regard des vigiles (m), et ce qu'il faut (s) pour qu'ils réagissent de loin, puis de tout près.
 const SIGHT := 9.0
 const NOTICE := [1.5, 0.45]
+## Une serrure qu'on force s'entend à… m : au bout de… s, le vigile se retourne pour voir.
+const HEAR := 5.0
+const HEAR_TIME := 0.35
 ## Pris une première fois dans le couloir : il a tant de secondes pour retourner servir.
 const SHOO := 6.0
 ## Le maître de maison : temps de dos (s), signe avant de se retourner, et ce qu'il faut pour décrocher le trousseau.
@@ -48,6 +51,7 @@ const SAY := {
 	"spill": ["Oh !", "Mes chaussures !", "Bravo…"],
 	"shoo": ["Hé, le serveur ! Le salon, c'est par là.", "Ici, c'est privé. Retourne à ton plateau."],
 	"last": "Encore un pas dans ce couloir et je te sors.",
+	"hear": ["Hein ? C'est quoi, ce bruit ?", "Qui est là ?"],
 	"red": ["Hé ! Écarte-toi de cette porte !", "Il force la serrure ! Alerte !"],
 	"staff": ["Mais… qu'est-ce que vous faites ?! Gardes !", "Il crochète la cave ! À l'aide !"],
 	"halt": ["Halte ! Qu'est-ce que tu fais là ?", "Au voleur ! Fermez les portes !"],

@@ -89,5 +89,8 @@ const NEAR := 4.5
 const RING := {"hit": 1.68, "wait": 2.1, "back": 3.5, "front": 2, "step_in": 0.42, "reach": 1.85,
 	"apart": 1.9, "apart_back": 0.8, "off_side": 0.45, "drift": 0.85, "spread": 1.6, "shuffle": 1.9, "run_from": 1.3}
 const SPACE := 1.85
+## Autour d'une bagarre : à moins de « near » m un passant sursaute et s'écarte en courant ; à moins de « room » m il fait
+## demi-tour au lieu de traverser.
+const CROWD := {"near": 3.8, "room": 7.0, "run": 1.5}
 ## Un bras s'étire au plus d'autant : bras courts, grosse tête.
 const STRETCH := 1.55

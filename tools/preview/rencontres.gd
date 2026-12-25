@@ -144,9 +144,10 @@ func _g_racket(s: StreetScene) -> void:
 	await shoot(70)
 	await to(func() -> Vector2: return s.at, 3.4)
 	await press("action")
-	for i in 9:
+	for i in 24:
 		if s.phase != "fight":
 			break
+		p.health = maxf(p.health, 60.0)
 		var near: Npc = null
 		for n_: Npc in s.thugs:
 			if is_instance_valid(n_) and n_.alive and n_.state == Npc.State.FIGHT and (near == null or n_.pos2.distance_to(p.pos2) < near.pos2.distance_to(p.pos2)):
@@ -156,7 +157,8 @@ func _g_racket(s: StreetScene) -> void:
 		await to(func() -> Vector2: return near.pos2 if is_instance_valid(near) else p.pos2, 1.8, 30)
 		p.facing = (near.pos2 - p.pos2).angle()
 		await press("attack")
-		await shoot(9)
+		# Deux coups qui s'enchaînent, puis un temps.
+		await shoot(9 if i % 3 != 2 else 26)
 	await till(func() -> bool: return s.over, 200)
 	await shoot(70)
 
