@@ -3,6 +3,15 @@ extends "res://tools/trailer/film_lieux.gd"
 ## … -s tools/trailer/film_action.gd -- dossier scène[,scène…] 1 [zoom] [qualité]
 
 
+var hud := false
+
+
+## L'interface du jeu reste à l'écran quand la scène le demande.
+func _hold_traffic() -> void:
+	super()
+	g.hud.visible = hud
+
+
 func _route(names: Array) -> Array:
 	var net: StreetNet = g.world.net
 	var path: Array = []
@@ -56,7 +65,7 @@ func _pursuit(hour: float, style: String, color: String, names: Array, skip_m: i
 	g._enter(v, false)
 	v.speed = 12.0
 	p.health = 900.0
-	g.hud.visible = true
+	hud = true
 	for i in 6:
 		await process_frame
 	g._debug_command(["wanted %d" % stars])
@@ -64,7 +73,7 @@ func _pursuit(hour: float, style: String, color: String, names: Array, skip_m: i
 	if heli:
 		g._debug_command(["heli"])
 	n = 0
-	await _drive(pilot, frames, 0.6, func(i: int) -> void:
+	await _drive(pilot, frames, 0.5, func(i: int) -> void:
 		g.police.points = maxf(g.police.points, float(g.RULES.WANTED_STEPS[stars - 1]))
 		g.police.last_known = v.pos2
 		v.health = maxf(v.health, 60.0))
@@ -84,6 +93,7 @@ func _s_helico() -> void:
 
 ## Il s'éloigne sans se retourner ; la voiture brûle, puis saute.
 func _s_boum() -> void:
+	hud = false
 	g._debug_command(["time 18.4"])
 	await _there(Vector2(96.0, 86.5), 0.0, 60)
 	var v := car("berline", "#5f7d8c", Vector2(92.0, 85.6), 8.0)
