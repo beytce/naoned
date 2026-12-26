@@ -100,16 +100,30 @@ func _s_boum() -> void:
 	hud = false
 	g._debug_command(["time 18.4"])
 	await _there(Vector2(96.0, 86.5), 0.0, 60)
-	var v := car("berline", "#5f7d8c", Vector2(92.0, 85.6), 8.0)
-	put(Vector2(94.6, 87.6), 0.3)
+	for q: Vehicle in g.vehicles.duplicate():
+		if q.pos2.distance_to(p.pos2) < 26.0:
+			g._remove_vehicle(q)
+	var v := car("berline", "#5f7d8c", Vector2(92.6, 86.2), 8.0)
+	put(Vector2(95.4, 88.6), 0.2)
+	# La caméra ne bouge presque pas : lui vient vers nous, la voiture reste derrière.
+	var rail: Node = preload("res://tools/trailer/rail.gd").new(g)
+	root.add_child(rail)
+	rail.pitch = 40.0
+	rail.at = Vector2(95.6, 88.6)
+	rail.dist = 25.0
+	rail.on = true
 	v.health = 0.0
 	v._check_fire()
-	for i in 90:
+	for i in 130:
 		await process_frame
 	n = 0
-	push(0.42, 0.1)
-	await shoot(215)
+	push(0.24, 0.3)
+	for i in 215:
+		rail.at = Vector2(95.6 + i * 0.006, 88.6)
+		await shoot(1)
 	push(0, 0)
+	rail.on = false
+	rail.queue_free()
 
 
 ## Il fait descendre une conductrice, prend sa place et file.
