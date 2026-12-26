@@ -12,6 +12,8 @@ const ROW := 64
 const FAINT := 0.42
 const GHOST := 0.16
 const INSIDE := 0.1
+## Au-delà, une pile de voiles ne s'allège plus (à trois l'une devant l'autre, chacune ne garde que le tiers).
+const PILE := 4
 ## Vitesse du fondu, à pied et en voiture ; retour ; temps d'attente avant de revenir (s).
 const SPEED := 9.5
 const SPEED_CAR := 15.0
@@ -56,6 +58,8 @@ var _ahead := Vector2.ZERO
 var _ahead_y := 0.0
 var _todo := 0
 var _found := {}
+## Ce que cache chaque maison qui s'efface : indices des points (_samples ; 0 : le joueur).
+var _hides := {}
 
 
 ## Numéro d'une maison pour MeshKit.house (0 : aucune).
@@ -158,6 +162,7 @@ func _begin(p: Vector2, y: float, vel: Vector2, mode: String, street: Callable, 
 	_todo = 0
 	_indoor = mode == "inside"
 	_found.clear()
+	_hides.clear()
 	_near.clear()
 	var view: Array = (VIEW.get(mode, VIEW.foot) as Array).duplicate()
 	view[0] *= _wide
@@ -273,17 +278,38 @@ func _judge(i: int, cam: Vector3) -> void:
 	var shift := Vector3(_ahead.x - _samples[0].x, 0.0, _ahead.y - _samples[0].z)
 	if hides(h, _samples[0], cam) or hides(h, next, cam + shift) or _covers_half(h, cam):
 		_found[i] = 1.0 - (INSIDE if _indoor else GHOST)
+		_hides[i] = [0]
 		return
 	# Une boutique ne s'efface que si elle cache le joueur.
 	if int(h.shop) >= 0 and not _indoor:
 		return
+	var hidden := []
 	for k in range(1, _samples.size()):
 		if hides(h, _samples[k], cam):
-			_found[i] = 1.0 - (INSIDE if _indoor else FAINT)
-			return
+			hidden.append(k)
+	if not hidden.is_empty():
+		_found[i] = 1.0 - (INSIDE if _indoor else FAINT)
+		_hides[i] = hidden
+
+
+## Des maisons effacées l'une devant l'autre se partagent le voile (étape 42) : ensemble, elles ne cachent pas plus
+## qu'une seule ; empilées telles quelles, trois toits à 42 % redevenaient un mur illisible.
+func _share() -> void:
+	var piles := {}
+	for i: int in _hides:
+		for k: int in _hides[i]:
+			piles[k] = int(piles.get(k, 0)) + 1
+	for i: int in _hides:
+		var n := 1
+		for k: int in _hides[i]:
+			n = maxi(n, piles[k])
+		if n > 1 and _found[i] > 0.0:
+			_found[i] = pow(float(_found[i]), 1.0 / mini(n, PILE))
 
 
 func _conclude() -> void:
+	_share()
+	_hides.clear()
 	if pinned >= 0:
 		_found[pinned] = 0.0
 	for i: int in _found:

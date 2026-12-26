@@ -128,8 +128,9 @@ func to_bed(night: Callable, bed := Rect2()) -> void:
 	scene = "bed"
 	_stage = 0.0
 	_way = 1
-	_from = p.pos2
-	_walk = maxf(DATA.BED.walk, _edge().distance_to(p.pos2) / 4.2)
+	# (De là où on le voit : devant l'armoire ou le coffre, il est dessiné un pas à côté.)
+	_from = p.pos2 + g.hands.stand
+	_walk = maxf(DATA.BED.walk, _edge().distance_to(_from) / 4.2)
 	_then = night
 	_next = 0.0
 
@@ -140,6 +141,7 @@ func wake() -> void:
 		return
 	_stage = 3.0
 	_way = -1
+	_from = p.pos2
 
 
 func _edge() -> Vector2:

@@ -26,8 +26,8 @@ const CONCRETE := Color("#b9b1a2")
 const QUAY_STONE := Color("#c8b696")
 const DECK := Color("#a8774a")
 const BEACH := Color("#e8d6ae")
-const LAWN := Color("#2f9552")
-const DRY_LAWN := Color("#56a050")
+const LAWN := Color("#6f9e4f")
+const DRY_LAWN := Color("#8ea655")
 const ROCKS := [Color("#a9a094"), Color("#9a9286"), Color("#b4ab9e"), Color("#8f8a82")]
 
 var kit: MeshKit
@@ -59,10 +59,12 @@ func _init(w: ZoneWorld) -> void:
 
 # ———————————————————————— Le sol ————————————————————————
 
-## Où faire pousser l'herbe dans r : [position 3D, sorte], sorte = "green", "dry" (herbes hautes) ou "flower".
+## Où faire pousser l'herbe dans r : [position 3D, sorte, taille], sorte = "green", "dry" (herbes hautes),
+## "flower" ou "weed" ; taille des herbes hautes : 0 (cœur du bouquet), 1, 2 (brins du bord).
 ## Jamais sur une rue, un mur ou dans une boutique.
-## Étape 35 : tout est rangé sur une grille, comme planté à la main. L'herbe haute pousse par carrés
-## (« tall », « dry » : plusieurs cases voisines), le reste du sol est nu, avec une fleur de temps en temps.
+## Étape 42 : l'herbe haute pousse en îlots aux contours libres (deux bruits, un large et un fin), chaque
+## touffe un peu à côté de sa voisine ; elle s'éclaircit vers le bord de l'îlot. Le reste du sol est ras,
+## avec une fleur ou un brin isolé de temps en temps.
 func grass_spots(r: Rect2, step := 1.2) -> Array:
 	var out := []
 	var y := ceilf(r.position.y / step) * step
@@ -71,11 +73,14 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 		while x < r.end.x:
 			var p := Vector2(x, y)
 			x += step
-			# Blocs de deux ou trois cases tirés ensemble : des carrés nets, pas des touffes éparpillées.
-			var block := Vector2(floorf(p.x / (step * 3.0)), floorf(p.y / (step * 2.0)))
-			var clump := _patches(block * 5.0) * 0.6 + float(absi(hash(block)) % 100) / 100.0 * 0.4
-			var tall := clump > 0.56
-			var roll := absi(hash(p)) % 100
+			var luck := absi(hash(p))
+			var roll := luck % 100
+			# Un pas de côté tiré au hasard : on ne voit plus la grille.
+			p += Vector2(float((luck / 100) % 100) - 49.5, float((luck / 10000) % 100) - 49.5) * 0.0085 * step
+			var clump := _meadow(p)
+			# Le bord de l'îlot est clairsemé, son cœur est plein.
+			var tall := clump > 0.6 or clump > 0.53 and float(roll) < (clump - 0.53) * 1000.0
+			var size := 0 if clump > 0.66 and roll % 5 > 0 else (1 if clump > 0.59 else 2)
 			# (Au bord d'une piste, on tond : cinq mètres d'herbe rase, sans une fleur sur les vibreurs.)
 			if world.net.on_kind(p, "circuit", 5.0):
 				tall = false
@@ -87,7 +92,7 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 			if hv < Terrain.WET + 0.3:
 				# Au fond de l'eau : des algues, par bouquets, là où l'on voit encore le fond.
 				if hv < Terrain.WATER - 0.8 and hv > Terrain.WATER - 3.4 and clump > 0.5 and roll < 38:
-					out.append([Vector3(p.x, hv, p.y), "weed"])
+					out.append([Vector3(p.x, hv, p.y), "weed", 0])
 				continue
 			var sh := layer_at(p)
 			var top := hv + world.curb_at(p)
@@ -97,7 +102,7 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 				if not sh.is_empty() or terrain.slope(p).length() > 0.5 or clump < 0.6 and roll >= 4 or net_near(p, 0.7):
 					continue
 				if not world.blocked(p, 0.5):
-					out.append([Vector3(p.x, top, p.y), "flower" if clump < 0.6 else "dry" if _dryness(block * 3.0) > 0.4 else "green"])
+					out.append([Vector3(p.x, top, p.y), "flower" if clump < 0.6 else "dry" if _dryness(p) > 0.45 else "green", size])
 				continue
 			if sh.is_empty():
 				# Sol nu : rien en ville (pierre, gravier…) ni sur les talus de roche.
@@ -108,10 +113,13 @@ func grass_spots(r: Rect2, step := 1.2) -> Array:
 			elif sh.layer == "crop_stubble" or sh.layer == "verge":
 				kind = "dry" if tall and roll < 40 else ""
 			if kind != "" and not tall:
-				kind = "flower"
+				# Un tiers de brins isolés parmi les fleurs : la pelouse n'est jamais nette.
+				size = 2
+				if roll >= 3:
+					kind = "flower"
 			if kind == "" or world.blocked(p, 0.55 if tall else 0.35) or world.interior_at(p) != null:
 				continue
-			out.append([Vector3(p.x, top, p.y), kind])
+			out.append([Vector3(p.x, top, p.y), kind, size])
 		y += step
 	return out
 
@@ -368,7 +376,7 @@ func layer_at(p: Vector2) -> Dictionary:
 
 ## Sol nu de la ville selon le style des rues autour (BlockFill.GROUND) : [couleur, motif].
 const BARE := [
-	[Color("#3f9a52"), P.grass],
+	[Color("#76a054"), P.grass],
 	[Color("#d2ab82"), P.paving],
 	[Color("#d8b888"), P.gravel],
 	[Color("#c2bcb0"), P.slab],
@@ -405,9 +413,9 @@ func _ground_look(p: Vector2, hv: float, slope := -1.0, curb := CURB) -> Array:
 			# Les calanques : calcaire à fleur de sol, herbe rase et dorée dans les creux.
 			var bare := clampf(_patches(p * 1.7) * 1.5 - 0.42 + slope_at(p, slope) * 0.9, 0.0, 1.0)
 			var edge := smoothstep(0.0, 26.0, _chalk.end.x - p.x)
-			var turf := Color("#6fa54e").lerp(Color("#b9b36a"), dry)
-			return [hv + curb, Color("#349850").lerp(Color("#79a54c"), dry).lerp(turf.lerp(Color("#e6d9b4"), bare * 0.92), edge), P.grass if bare < 0.62 else P.gravel]
-		return [hv + curb, Color("#349850").lerp(Color("#79a54c"), dry).lerp(Color("#b5ac6c"), clampf((hv - 16.0) / 30.0, 0.0, 0.5)), P.grass]
+			var turf := Color("#83a653").lerp(Color("#b9b36a"), dry)
+			return [hv + curb, Color("#719f50").lerp(Color("#98a853"), dry).lerp(turf.lerp(Color("#e6d9b4"), bare * 0.92), edge), P.grass if bare < 0.62 else P.gravel]
+		return [hv + curb, Color("#719f50").lerp(Color("#98a853"), dry).lerp(Color("#b5ac6c"), clampf((hv - 16.0) / 30.0, 0.0, 0.5)), P.grass]
 	return [hv + curb, LAWN.lerp(DRY_LAWN, clampf(hv / 18.0, 0.0, 1.0) * 0.6), P.grass]
 
 
@@ -435,6 +443,11 @@ func _patches(p: Vector2) -> float:
 		_patch_noise.seed = 21
 		_patch_noise.frequency = 1.0 / 26.0
 	return clampf(_patch_noise.get_noise_2dv(p) * 1.1 + 0.5, 0.0, 1.0)
+
+
+## Îlots d'herbes hautes (0…1, haut = dru) : une grande forme, un contour rongé par un bruit fin.
+func _meadow(p: Vector2) -> float:
+	return _patches(p * 2.6) * 0.72 + _patches(p * 9.0 + Vector2(310, 77)) * 0.28
 
 
 ## Sécheresse du sol de la garrigue (0 vert → 1 doré), par grandes taches.
@@ -485,7 +498,7 @@ func _layer_look(sh: Dictionary) -> Array:
 		"shoulder": return [Color("#cdbb93"), P.gravel, 1.0]
 		"track": return [Color("#cfae7c"), P.gravel, 1.0]
 		"ballast": return [Color("#b7a894"), P.gravel, 1.0]
-		"verge": return [Color("#4a9c50"), P.grass, 1.0]
+		"verge": return [Color("#7da052"), P.grass, 1.0]
 		"farmyard": return [Color("#d9c198"), P.gravel, 1.0]
 		"forecourt": return [Color("#b9a99a"), P.yard, 1.0]
 		"burnt": return [Color("#a5895c"), P.soil, 1.0]
@@ -495,9 +508,9 @@ func _layer_look(sh: Dictionary) -> Array:
 		"crop_sunflower": return [Color("#a37b4c"), P.soil, 1.0]
 		"crop_plough": return [Color("#84593a"), P.soil, 1.0]
 		"crop_stubble": return [Color("#cdb684"), P.grass, 1.0]
-		"crop_meadow": return [Color("#339a4e"), P.grass, 1.0]
-		"crop_olive": return [Color("#6a9f50"), P.grass, 1.0]
-		"crop_fruit": return [Color("#469c50"), P.grass, 1.0]
+		"crop_meadow": return [Color("#739f4e"), P.grass, 1.0]
+		"crop_olive": return [Color("#8da45a"), P.grass, 1.0]
+		"crop_fruit": return [Color("#7a9f52"), P.grass, 1.0]
 		"crop_salad", "crop_veg": return [Color("#94693f"), P.soil, 1.0]
 		"court": return [sh.color if sh.color.a > 0.0 else C.COURT, P.court, 1.0]
 	return [QUAY_STONE, P.quay, 1.0]

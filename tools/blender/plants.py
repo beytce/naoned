@@ -154,9 +154,10 @@ def bark_color(a, b):
 	return fn
 
 
-# Vert franc et profond des feuillages (étape 35) : creux, dessus.
-GREEN = ("#0c5a26", "#3fb03c")
-PINE = ("#0a4c30", "#2f9a4a")
+# Verts du Midi (étape 42, lot 5) : la feuille au soleil tire sur l'olive et le tilleul, le creux reste
+# un vert profond, jamais le vert acide d'un gazon en plastique.
+GREEN = ("#2b5a34", "#7ba550")
+PINE = ("#24513a", "#5f9654")
 
 
 def solid(c):
@@ -187,25 +188,33 @@ def branch(b, start, end, r0, r1, col):
 
 
 def tier(radius, height, lobes, xf, rng, lobe=0.12, sink=0.3):
-	"""Étage de feuillage façon jouet (étape 35) : dôme lisse et brillant dont le bord retombe en feuilles
-	pointues, comme une jupe ; dessous rentré, dans l'ombre."""
+	"""Coussin de feuillage modelé à la main (étape 42) : une masse ronde de pâte aux gros bourrelets inégaux,
+	poussés au pouce, jamais deux pareils ; le dessous est rentré, dans l'ombre."""
 	bm = bmesh.new()
-	n = max(8, lobes)
-	bmesh.ops.create_uvsphere(bm, u_segments=n * 2, v_segments=9, radius=1.0)
+	bmesh.ops.create_uvsphere(bm, u_segments=22, v_segments=11, radius=1.0)
+	# Les bourrelets : quelques rondeurs réparties autour, d'une taille et d'une hauteur tirées au hasard.
+	n = max(5, min(9, lobes // 2))
+	puffs = []
+	for k in range(n):
+		a = (k + rng.uniform(-0.25, 0.25)) * math.tau / n
+		up = rng.uniform(-0.12, 0.3)
+		puffs.append((Vector((math.cos(a), math.sin(a), up)).normalized(), rng.uniform(0.38, 0.6), rng.uniform(0.7, 1.25)))
+	for k in range(3):
+		a = rng.uniform(0, math.tau)
+		puffs.append((Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, 1.0)).normalized(), rng.uniform(0.4, 0.55), rng.uniform(0.6, 1.0)))
 	off = Vector((rng.uniform(-50, 50), rng.uniform(-50, 50), rng.uniform(-50, 50)))
 	for v in bm.verts:
 		d = v.co.normalized()
-		th = math.atan2(d.y, d.x)
-		# Une feuille sur deux points : la pointe sort et descend, le creux rentre.
-		tip = 0.5 + 0.5 * math.cos(n * th)
-		belt = max(0.0, 1.0 - abs(d.z + 0.12) * 2.6)
-		m = 1.0 + 0.05 * noise.noise(d * 1.7 + off) + belt * (lobe * tip - 0.02)
+		out = 0.0
+		for c, wide, force in puffs:
+			t = max(0.0, 1.0 - (d - c).length / wide)
+			out = max(out, force * math.sqrt(t * (2.0 - t)))
+		m = 0.93 + 0.05 * noise.noise(d * 1.7 + off) + lobe * 1.25 * out
 		z = d.z * (height / radius)
 		if d.z < -0.3:
 			z *= sink
-			m *= 0.9
-		z -= belt * 0.16 * tip
-		v.co = Vector((d.x * m, d.y * m, z)) * radius
+			m *= 0.88
+		v.co = Vector((d.x * m, d.y * m, z * (0.9 + 0.14 * out))) * radius
 	bm.transform(xf)
 	return bm
 
@@ -241,7 +250,7 @@ def plane_tree(name, seed):
 	"""Platane : tronc clair tacheté, gros houppier rond en trois étages bombés."""
 	b = Builder(name, seed)
 	r = b.rng
-	# Étape 35 : tronc court et trapu, racines rouges, trois jupes de feuilles jusqu'à deux fois la taille du héros.
+	# Étape 35 : tronc court et trapu, racines rouges, trois coussins de feuilles jusqu'à deux fois la taille du héros.
 	h = r.uniform(1.25, 1.4)
 	col = bark_color(lin(ROOT[0]), lin(ROOT[1]))
 	top = trunk(b, h, 0.3, 0.24, Vector((0, 0)), 9, col)
@@ -272,7 +281,7 @@ def olive(name, seed):
 	r = b.rng
 	col = bark_color(lin("#5e5446"), lin("#8f8574"))
 	top = trunk(b, r.uniform(1.2, 1.5), 0.24, 0.15, Vector((r.uniform(-0.2, 0.2), r.uniform(-0.2, 0.2))), 7, col)
-	base, light = lin("#2f6a44"), lin("#9ccf8a")
+	base, light = lin("#4a6a50"), lin("#a9bd90")
 	roots(b, 0.24, 0.4, 5, col)
 	crown(top + Vector((0, 0, 0.6)), 1.9)
 	for k in range(3):
@@ -290,7 +299,7 @@ def cypress(name, seed):
 	r = b.rng
 	h = r.uniform(4.4, 5.2)
 	b.add(cone(0.14, 0.1, 0.6, 6, Matrix()), "bark", solid(lin("#5a4636")))
-	base, light = lin("#0a4a2a"), lin("#2c9440")
+	base, light = lin("#1f4a33"), lin("#4f8350")
 	n = 5
 	crown(Vector((0, 0, h * 0.45)), h * 0.6)
 	for k in range(n):
@@ -386,7 +395,7 @@ def hedge(name, seed):
 	return b.finish()
 
 
-def tuft(name, seed, tall=0.45, blades=7, color=("#127034", "#6ed048")):
+def tuft(name, seed, tall=0.45, blades=7, color=("#3b6a34", "#9cba5a")):
 	"""Touffe d'herbe : lames effilées qui s'écartent et retombent un peu."""
 	b = Builder(name, seed)
 	r = b.rng
@@ -411,27 +420,41 @@ def tuft(name, seed, tall=0.45, blades=7, color=("#127034", "#6ed048")):
 	return b.finish()
 
 
-def tall_grass(name, seed, color=("#06482a", "#1f8f3c", "#5cc452")):
-	"""Carré d'herbes hautes (étape 35), 1,2 m de côté, en rangs serrés : lames larges et pointues tournées
-	vers la caméra (elle ne tourne plus : une seule face suffit)."""
+def tall_grass(name, seed, reach, count, color=("#3c5f36", "#73954f", "#b6c07c")):
+	"""Touffe d'herbes hautes (étape 42) : un bouquet rond, dru et haut au milieu, qui s'éclaircit et se
+	couche vers le bord, lames courbées vers l'extérieur. Tournées vers la caméra, qui ne tourne pas : une
+	seule face suffit. Des épis dorés dépassent par endroits. reach : rayon de la touffe en mètres."""
 	b = Builder(name, seed)
 	r = b.rng
 	base, mid, tip = lin(color[0]), lin(color[1]), lin(color[2])
-	n = 6
-	for j in range(n):
-		for i in range(n):
-			x = (i + 0.5 + (0.25 if j % 2 else -0.25) + r.uniform(-0.2, 0.2)) / n * 1.2 - 0.6
-			y = (j + 0.5 + r.uniform(-0.25, 0.25)) / n * 1.2 - 0.6
-			h = r.uniform(0.5, 0.72)
-			w = r.uniform(0.07, 0.095)
-			lean = r.uniform(-0.2, 0.2)
+	for k in range(count):
+		# Répartition en tournesol : régulière mais sans rangs.
+		t = (k + 0.5) / count
+		a = k * 2.39996 + r.uniform(-0.35, 0.35)
+		d = reach * math.sqrt(t) * r.uniform(0.86, 1.1)
+		x, y = math.cos(a) * d, math.sin(a) * d * 0.86
+		h = (0.74 - 0.4 * t ** 1.4) * r.uniform(0.82, 1.14)
+		w = r.uniform(0.045, 0.075)
+		# Elle s'ouvre : la pointe part du côté où elle pousse.
+		lean = math.cos(a) * (0.08 + 0.26 * t) + r.uniform(-0.1, 0.1)
+		back = math.sin(a) * (0.04 + 0.16 * t)
+		bm = bmesh.new()
+		v = [bm.verts.new(q) for q in ((-w, 0, 0), (w, 0, 0), (w * 0.9 + lean * 0.38, back * 0.3 - 0.02, h * 0.55), (-w * 0.9 + lean * 0.38, back * 0.3 - 0.02, h * 0.55), (lean, back, h))]
+		bm.faces.new((v[0], v[1], v[2], v[3]))
+		bm.faces.new((v[3], v[2], v[4]))
+		bm.transform(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(r.uniform(-0.45, 0.45), 4, "Z"))
+		tone = r.uniform(0.86, 1.12)
+		b.add(bm, "blade", lambda co, no, h=h, tone=tone: scale_col(mix(base, mid, co.z / h * 1.6) if co.z < h * 0.6 else mix(mid, tip, (co.z / h - 0.6) * 2.5), tone))
+		if k % 9 == 4 and t < 0.75:
+			# Un épi : deux losanges dorés au bout d'une tige.
+			ear = lin("#dcc27a")
 			bm = bmesh.new()
-			v = [bm.verts.new(q) for q in ((-w, 0, 0), (w, 0, 0), (w * 0.95 + lean * 0.35, -0.02, h * 0.55), (-w * 0.95 + lean * 0.35, -0.02, h * 0.55), (lean, 0.03, h))]
+			e = h * 1.12
+			v = [bm.verts.new(q) for q in ((lean * 0.9, 0, e), (lean * 0.9 + 0.035, -0.01, e + 0.09), (lean, 0, e + 0.2), (lean * 0.9 - 0.035, -0.01, e + 0.09), (lean * 0.6 - 0.008, 0, h * 0.5), (lean * 0.6 + 0.008, 0, h * 0.5))]
 			bm.faces.new((v[0], v[1], v[2], v[3]))
-			bm.faces.new((v[3], v[2], v[4]))
-			bm.transform(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "Z"))
-			t = r.uniform(0.85, 1.12)
-			b.add(bm, "blade", lambda co, no, h=h, t=t: scale_col(mix(base, mid, co.z / h * 1.6) if co.z < h * 0.6 else mix(mid, tip, (co.z / h - 0.6) * 2.5), t))
+			bm.faces.new((v[4], v[5], v[0]))
+			bm.transform(Matrix.Translation((x, y, 0)))
+			b.add(bm, "blade", lambda co, no, ear=ear: scale_col(ear, 0.8 + 0.25 * min(1.0, co.z)))
 	return b.finish()
 
 
@@ -570,8 +593,10 @@ def main():
 		tuft("tuft_%d" % i, 800 + i, 0.5 + i * 0.09, 11 + i * 2)
 	tuft("tuft_dry_0", 850, 0.42, 9, ("#8c8a3e", "#e6d27a"))
 	for i in range(3):
-		tall_grass("tallgrass_%d" % i, 1000 + i)
-		tall_grass("drygrass_%d" % i, 1010 + i, ("#6b6a28", "#b39a3c", "#e0c868"))
+		# Trois tailles : la grande touffe, la moyenne, la petite du bord.
+		reach, count = ((0.74, 42), (0.56, 28), (0.36, 14))[i]
+		tall_grass("tallgrass_%d" % i, 1000 + i, reach, count)
+		tall_grass("drygrass_%d" % i, 1010 + i, reach, count, ("#6f6a34", "#b8a050", "#e4d08a"))
 	for i in range(3):
 		pebble_wall("pebblewall_%d" % i, 1020 + i)
 	seaweed("seaweed_0", 1030, ("#1b4f7a", "#3f9ec0"))

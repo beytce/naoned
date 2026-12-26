@@ -108,7 +108,9 @@ static func wild(kit: MeshKit, r: Rect2) -> void:
 			var kind: String = ["tallgrass", "tallgrass", "bush_flower", "flowers", "bush", "tallgrass", "flowers"][seed_k / 7 % 7]
 			var all := PlantKit.variants(kind)
 			var size := {"tallgrass": 0.8, "bush_flower": 0.62, "bush": 0.6, "flowers": 1.0}[kind] as float
-			PlantKit.place(kit, all[seed_k / 50 % all.size()], Vector3(q.x, CURB - 0.02, q.y), float(seed_k % 60) * 0.1, Vector3.ONE * size * (0.85 + 0.05 * (seed_k % 6)))
+			PlantKit.place(kit, all[seed_k / 50 % all.size()], Vector3(q.x, CURB - 0.02, q.y),
+				# (Les herbes hautes n'ont qu'une face, tournée vers la caméra.)
+				float(seed_k % 60) * (0.1 if kind != "tallgrass" else 0.01) - (0.3 if kind == "tallgrass" else 0.0), Vector3.ONE * size * (0.85 + 0.05 * (seed_k % 6)))
 
 
 # ———————————————————————— Conteneurs ————————————————————————

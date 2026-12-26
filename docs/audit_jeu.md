@@ -43,12 +43,13 @@ Mesures d'avant les réparations ; ce qui a été fait est décrit à l'étape 4
 - Trois étoiles : quatre voitures au contact en 2 à 3 s, bloquées 0 à 3 % du temps (bien) ; fuyard arrêté en 7 à 11 s, trois fois sur trois.
 - Circulation : aucun chevauchement ; 47 à 55 % du temps à l'arrêt, feux compris ; aux Quais et à la Plage, une voiture ne contourne pas un joueur immobile en 25 s.
 
-## Lot 4 — Pieds et démarrages (livré, en attente de validation)
+## Lot 4 — Pieds et démarrages ✅ validé et fusionné
 Mesures d'avant les réparations ; ce qui a été fait est décrit à l'étape 42 de `CLAUDE.md`.
 - Le pied posé glisse à 45 % de l'allure en marchant et 69 % en courant (héros), 51 et 63 % pour un passant. Cause : la phase de marche (`CharacterModel._lively`, `animate`) dépend du temps, pas de la distance. À l'arrêt (`FigureFeet`) : parfait. Garder vitesse et dandinement validés.
 - 27 sauts de pose de plus de 35° en une image sur environ 700 images filmées, surtout au démarrage.
 
-## Lot 5 — Image et fluidité
+## Lot 5 — Image et fluidité (image livrée, en attente de validation)
+Ce qui a été fait est décrit à l’étape 42 de `CLAUDE.md` ; il reste la « suite 4 » et les réglages de fluidité, qui attendent les mesures du porteur.
 - Tirets noirs dans les places pavées en cercle : `decor.gdshader`, `bump` (`dFdx`/`dFdy`) sur les ruptures de `ground_plaza`.
 - Fenêtres de toit recouvertes par les tuiles (Biscuit, Plage) ; façade de la mairie : mur nu et vitrines de magasin.
 - Voiles empilés illisibles quand trois maisons s'effacent ; feuillages trop verts et brillants ; terrasses trop serrées.

@@ -128,6 +128,7 @@ const GROUPS := [
 	["Parcours témoin : mains, objets, chutes", "hand_work"],
 	["Gestes du quotidien : bateaux, meubles, grues, traces", "daily"],
 	["Marche : un pied posé ne bouge plus", "walking_feet"],
+	["Image : herbes libres, toits, mairie, voiles", "painting"],
 	["Imprévus de la rue et inconnus", "strangers"],
 	["Coups : dépanneuse, fourgon, villas, bastide", "coups"],
 	["Secours, caméras de rue, radio", "rescue"],
@@ -6995,3 +6996,61 @@ func _feet_check(who: String, out: Array) -> void:
 	check(out[0] < 0.27, "%s : son pied posé glisse de %d %% de l'allure" % [who, roundi(out[0] * 100)])
 	check(out[1] < 40.0, "%s : jambes sans à-coup (%d° par image au plus)" % [who, roundi(out[1])])
 	check(out[2] > 0 and absf(out[2] - out[3]) <= 1.6, "%s : un pas posé par demi-foulée (%d pour %.1f)" % [who, out[2], out[3]])
+
+
+## Étape 42, lot 5 : ce qui trahissait la grille ou le collage dans l'image.
+func _test_painting() -> void:
+	# L'herbe haute du parc des Pralines : jamais alignée, en îlots, trois tailles.
+	var world := ZoneWorld.new(ZONE)
+	var city := CityBuilder.new(world)
+	var spots := city.grass_spots(Rect2(-232, -46, 34, 36), 1.2)
+	var tall := spots.filter(func(sp): return sp[1] in ["green", "dry"])
+	var lines := {}
+	var sizes := {}
+	for sp: Array in tall:
+		var off := fposmod((sp[0] as Vector3).x, 1.2)
+		lines[snappedf(off, 0.05)] = true
+		sizes[sp[2]] = int(sizes.get(sp[2], 0)) + 1
+	check(tall.size() > 120 and tall.size() < spots.size(), "le parc a ses herbes hautes et du sol ras (%d touffes sur %d plantes)" % [tall.size(), spots.size()])
+	check(lines.size() > 12, "elles ne suivent plus une grille (%d décalages différents)" % lines.size())
+	check(sizes.size() == 3, "trois tailles de touffes (%s)" % [sizes])
+	check(spots == city.grass_spots(Rect2(-232, -46, 34, 36), 1.2), "l'herbe repousse toujours au même endroit")
+	# Une fenêtre de toit dépasse des tuiles rondes (22 cm).
+	var kit := MeshKit.new()
+	PlantKit.place(kit, "skylight_0", Vector3.ZERO)
+	check(kit.build().get_aabb().end.y > 0.3, "les fenêtres de toit dépassent des tuiles")
+	# La mairie : une façade de bâtiment public, qui n'avance pas sur le passage.
+	var hall: Dictionary = {}
+	for it: Dictionary in world.interiors:
+		if it.def.id == "mairie":
+			hall = it.def
+	check(Refit.place(hall).get("civic", false), "la mairie n'a pas une devanture de boutique")
+	var fk := MeshKit.new()
+	var edge: float = hall.y + hall.h
+	var at := func(t: float, o: float) -> Vector2: return Vector2(hall.x + t, edge + o)
+	var slab := func(t: float, o: float, y0: float, w: float, h: float, depth: float, color: Color, r := 0.03) -> void:
+		var q: Vector2 = at.call(t, o)
+		fk.box(q.x, y0, q.y, w, h, depth, color, r)
+	CivicFront.ground(fk, hall, slab, at, hall.w, hall.w * float(hall.door.at))
+	var low := 0.0
+	for v: Vector3 in fk.build().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if v.y < 2.6:
+			low = maxf(low, v.z - edge)
+	check(low < 0.35, "rien de sa façade ne gêne la marche (%.2f m au plus)" % low)
+	# Trois maisons l'une devant l'autre : ensemble, elles ne cachent pas plus qu'une seule.
+	var veil := HouseVeil.new()
+	for k in 3:
+		veil.add("m%d" % k, Vector2(0, 7 + k * 6), 0.0, Vector2(10, 5), 0.0, 12.0 + k * 6.0, 2.0)
+	veil.ready()
+	veil.settle(Vector2.ZERO, 0.0, Vector3(0, 32.4, 23.5), "foot", func(_p: Vector2) -> bool: return true, func(_p: Vector2) -> float: return 0.0)
+	var through := 1.0
+	for k in 3:
+		through *= 1.0 - veil.opacity_of(k)
+	check(through > 1.0 - HouseVeil.GHOST - 0.02, "trois maisons empilées laissent voir le joueur (%.0f %% de vue)" % (through * 100.0))
+	# Les terrasses : on passe entre les tables.
+	var tables: Array = ZONE.props.filter(func(q): return q.type == "cafe_table" and q.get("generated", false))
+	var near := INF
+	for a in tables.size():
+		for b in range(a + 1, tables.size()):
+			near = minf(near, Vector2(tables[a].x, tables[a].y).distance_to(Vector2(tables[b].x, tables[b].y)))
+	check(tables.size() >= 15 and near > 2.0, "%d tables de terrasse, jamais collées (%.1f m au plus près)" % [tables.size(), near])

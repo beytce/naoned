@@ -365,7 +365,8 @@ static func shop_dress(kit: MeshKit, d: Dictionary, fit: Dictionary, light: Call
 		var wide: float = d.door.width
 		kit.shape(MeshKit.rounded_box(wide + 0.9, 0.1, 0.95, 0.05, 2), Vector3(door.x, CURB_H + 0.05, door.y), Color("#dcc8a0"), Vector3(0, ry, 0))
 		kit.shape(MeshKit.rounded_box(wide - 0.1, 0.03, 0.5, 0.015, 1), Vector3(door.x, CURB_H + 0.115, door.y), Color("#8d5c36"), Vector3(0, ry, 0))
-	if String(fit.emblem) != "":
+	var civic: bool = fit.get("civic", false)
+	if String(fit.emblem) != "" and not civic:
 		# Au bout du store, côté opposé à la porte : on ne cache ni l'enseigne ni l'entrée.
 		var end := 1.0 if float(d.door.at) <= 0.55 else -1.0
 		put.call("emblem_%s_0" % fit.emblem, end * (length / 2.0 - 1.5), d.height - 0.1, 0.5 if side in ["s", "n"] else 1.0, paint, 2.1)
@@ -378,6 +379,8 @@ static func shop_dress(kit: MeshKit, d: Dictionary, fit: Dictionary, light: Call
 	var n := maxi(1, floori((length - 1.0) / 2.5))
 	for k in n:
 		var t := -length / 2.0 + 0.5 + (length - 1.0) * (k + 0.5) / n
+		if civic:
+			continue
 		if String(fit.emblem) != "" and absf(t - (1.0 if float(d.door.at) <= 0.55 else -1.0) * (length / 2.0 - 1.5)) < 1.3:
 			continue
 		if (k + h) % 2 == 0:

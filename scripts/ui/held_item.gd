@@ -67,8 +67,8 @@ func _tag(c: Vector2, label: String) -> Rect2:
 
 
 func _disc(c: Vector2, r: float, id: String, px: float) -> void:
-	draw_circle(c, r, Color(0.16, 0.13, 0.1, 0.42))
-	draw_arc(c, r - 1.0, 0, TAU, 48, Color(CREAM, 0.28), 2.0, true)
+	# (Noir des pastilles du bas : un seul style pour toute l'interface.)
+	draw_circle(c, r, Color(Pills.DARK, 0.86), true, -1.0, true)
 	var tex: Texture2D = WeaponIcons.textures.get(id)
 	if tex:
 		draw_texture_rect(tex, Rect2(c - Vector2(px, px) / 2.0, Vector2(px, px)), false)

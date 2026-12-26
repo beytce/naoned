@@ -69,7 +69,7 @@ func bottom() -> float:
 	var y := 26.0 if _hearts_a > 0.0 else 0.0
 	if not gauge.is_empty():
 		y += 28.0
-	return y + 84.0 if _cross_a > 0.0 else y
+	return y + 104.0 if _cross_a > 0.0 else y
 
 
 static func heart(c: Vector2, r: float) -> PackedVector2Array:
@@ -103,7 +103,7 @@ func _draw() -> void:
 		_gauge(Rect2(2, y, 262, 19))
 		y += 28.0
 	if _cross_a > 0.0:
-		_cross(Vector2(46, y + 40.0))
+		_cross(Vector2(56, y + 48.0))
 
 
 ## Jauge en flèche : son nom à gauche, la mesure à droite.
@@ -127,29 +127,28 @@ func _cross(c: Vector2) -> void:
 			draw_circle(p, 5.4, Color(CREAM, _cross_a))
 			var s := Vector2(-d.y, d.x)
 			draw_colored_polygon(PackedVector2Array([p + d * 3.0, p - d * 1.4 + s * 2.6, p - d * 1.4 - s * 2.6]), Color(Color("#3a3230"), _cross_a))
-	_phone(c + Vector2(0, -28))
-	_shirt(c + Vector2(-32, 0))
-	_gun(c + Vector2(33, 0))
-	_mask(c + Vector2(0, 29))
-	if not pad:
-		for k in [["T", Vector2(15, -28)], ["O", Vector2(-17, 9)], ["Tab", Vector2(12, 9)], ["M", Vector2(15, 32)]]:
-			draw_string_outline(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color(0, 0, 0, 0.6 * _cross_a))
-			draw_string(_font, c + k[1], k[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(CREAM, _cross_a))
+	# Chaque objet dans une pastille noire, comme les aides du bas ; au clavier, sa touche dans un rond crème.
+	for k: Array in [[Vector2(0, -32), _phone, "T"], [Vector2(-35, 0), _shirt, "O"], [Vector2(35, 0), _gun, "Tab"], [Vector2(0, 32), _mask, "M"]]:
+		var at: Vector2 = c + k[0]
+		draw_circle(at, 17.0, Color(Pills.DARK, 0.92 * _cross_a), true, -1.0, true)
+		(k[1] as Callable).call(at + (Vector2(0, 0.5) if k[2] != "Tab" else Vector2(0.5, 0)))
+		if not pad:
+			var w := maxf(15.0, _font.get_string_size(k[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8.0)
+			var tag := Rect2(at + Vector2(9.0, 4.0), Vector2(w, 15.0))
+			Pills.bar(self, tag, 7.5, Color(CREAM, _cross_a))
+			draw_string(_font, tag.position + Vector2(0, 11.2), k[2], HORIZONTAL_ALIGNMENT_CENTER, w, 10, Color(Pills.DARK, _cross_a))
 
 
-func _shape(pts: Array, at: Vector2, k := 1.0) -> void:
+func _shape(pts: Array, at: Vector2, k := 0.86) -> void:
 	var p := PackedVector2Array()
-	var q := PackedVector2Array()
 	for v: Vector2 in pts:
 		p.append(at + v * k)
-		q.append(at + v * k * 1.14 + Vector2(0, 1))
-	draw_colored_polygon(q, Color(0, 0, 0, 0.4 * _cross_a))
 	draw_colored_polygon(p, Color(CREAM, _cross_a))
 
 
 func _phone(at: Vector2) -> void:
 	_shape([Vector2(-6, -10), Vector2(6, -10), Vector2(6, 10), Vector2(-6, 10)], at)
-	draw_rect(Rect2(at + Vector2(-4, -7), Vector2(8, 12)), Color(Color("#3a3230"), _cross_a))
+	draw_rect(Rect2(at + Vector2(-3.4, -6.2), Vector2(6.8, 10.6)), Color(Color("#3a3230"), _cross_a))
 
 
 func _shirt(at: Vector2) -> void:
@@ -162,5 +161,5 @@ func _gun(at: Vector2) -> void:
 
 func _mask(at: Vector2) -> void:
 	_shape([Vector2(-11, -6), Vector2(-4, -5), Vector2(0, -3), Vector2(4, -5), Vector2(11, -6), Vector2(10, 2), Vector2(5, 6), Vector2(0, 2), Vector2(-5, 6), Vector2(-10, 2)], at)
-	draw_circle(at + Vector2(-5, -0.5), 2.2, Color(Color("#3a3230"), _cross_a))
-	draw_circle(at + Vector2(5, -0.5), 2.2, Color(Color("#3a3230"), _cross_a))
+	draw_circle(at + Vector2(-4.3, -0.4), 1.9, Color(Color("#3a3230"), _cross_a))
+	draw_circle(at + Vector2(4.3, -0.4), 1.9, Color(Color("#3a3230"), _cross_a))

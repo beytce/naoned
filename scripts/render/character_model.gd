@@ -710,6 +710,7 @@ func _material() -> ShaderMaterial:
 		_mat_xray.next_pass = ghost
 		for m: ShaderMaterial in [_mat_plain, _mat_xray]:
 			m.set_shader_parameter("deep", 0.0 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else 1.0)
+		_mat_xray.set_shader_parameter("edge", 1.0)
 		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 			var still := Shader.new()
 			still.code = marked.code.replace("#include", "#define STILL\n#include")
@@ -1585,7 +1586,8 @@ static func icon(id: String) -> Node3D:
 	var names: Array = weapon_parts(id)
 	if id == "fists":
 		names = ["fore_rib_r"]
-		tint = {"skin": Color("#e9b48b"), "rib": Color("#23796f"), "cloth": Color("#2fae9f"), "cloth2": Color("#2fae9f")}
+		# La manche de son blouson de départ.
+		tint = {"skin": Color("#d9a077"), "rib": Color("#17424d"), "cloth": Color("#235c69"), "cloth2": Color("#235c69")}
 	maker._mesh(root, names, tint, {"grip": 3})
 	maker.free()
 	return root

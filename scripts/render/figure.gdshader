@@ -11,6 +11,8 @@ uniform vec3 sky : source_color = vec3(0.72, 0.84, 0.95);
 // Étape 40 : pâte mate — couleurs profondes, un seul reflet large et faible, jamais de brillant.
 // Couleurs profondes : 1 en rendu moderne ; dans le navigateur, l'image est déjà plus contrastée.
 uniform float deep = 1.0;
+// Le joueur (1) : un filet de lumière plus franc sur les bords, pour le suivre des yeux même de dos (étape 42).
+uniform float edge = 0.0;
 
 #include "res://scripts/render/figure_move.gdshaderinc"
 
@@ -133,6 +135,7 @@ void fragment() {
 	EMISSION = sky * fres * above * 0.07 * o;
 	// Une figurine se lit toujours, même dans l'ombre du soir : un fond chaud et un contour de lumière.
 	EMISSION += c * vec3(0.05, 0.04, 0.05) + mix(c, vec3(1.0, 0.76, 0.52), 0.22) * fres * 0.14;
+	EMISSION += vec3(1.0, 0.86, 0.66) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.2) * above * edge * 0.2 * max(0.35, max(sky.r, sky.b));
 	if (is(SKIN)) {
 		// La peau garde un fond chaud, même à l'ombre.
 		EMISSION += c * vec3(0.07, 0.03, 0.02) * max(sky.r, sky.b);

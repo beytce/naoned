@@ -133,28 +133,6 @@ float scales(vec2 t) {
 	return best;
 }
 
-// Écailles en rangs qui se recouvrent, comme des tuiles rondes, réparties autour d'une forme bombée
-// (la normale donne la place : haut-bas = le rang, tour = la feuille). x : relief, y : tirage par feuille.
-vec2 leaf_rows(vec3 n) {
-	float phi = acos(clamp(n.y, -1.0, 1.0)) / PI * 13.0;
-	float turn = atan(n.z, n.x) / TAU;
-	vec2 best = vec2(0.0);
-	// La feuille du rang du dessus recouvre celle du dessous : on regarde deux rangs.
-	for (int i = 0; i < 2; i++) {
-		float row = floor(phi) - float(i);
-		float cols = max(5.0, floor(26.0 * sin(clamp((row + 0.8) / 13.0, 0.03, 0.97) * PI)));
-		float u = turn * cols + 0.5 * mod(row, 2.0);
-		float k = hash(vec2(mod(floor(u), cols), row));
-		vec2 f = vec2(fract(u) - 0.5, phi - row);
-		// Bout arrondi, un peu pointu.
-		float tip = 1.28 + 0.24 * (k - 0.5) - 2.3 * f.x * f.x - 0.35 * abs(f.x);
-		if (f.y < tip) {
-			best = vec2(0.25 + 0.75 * smoothstep(0.0, 1.2, f.y) - 0.5 * f.x * f.x - 0.5 * smoothstep(tip - 0.12, tip, f.y), k);
-		}
-	}
-	return best;
-}
-
 // ———————————————————————— Les sols ————————————————————————
 
 // Trame lue au bon niveau de détail (px : taille d'un pixel au sol, en mètres), sans dépendre des
@@ -464,7 +442,10 @@ void ground_plaza(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout
 		float k2 = hash(vec2(idx + 19.3, ring));
 		float d = stone(f + (vec2(k, k2) - 0.5) * 0.03, vec2(size, w), band ? 0.08 : 0.14, 0.018 + 0.014 * k2);
 		float on = smoothstep(-px * 0.4, 0.025 + px * 0.6, d);
-		h += 0.06 * smoothstep(0.0, 0.14, d) + 0.03 * (k2 - 0.5) * on;
+		// La hauteur retombe à zéro au bord de chaque pavé, et là où un rayon le coupe : une marche entre
+		// deux pavés donnait des tirets noirs (la pente se lit d'un pixel à l'autre).
+		float cut = band || r < 4.2 ? 1.0 : smoothstep(0.0, 0.12, ray - 0.42);
+		h += (0.06 + 0.03 * (k2 - 0.5)) * smoothstep(0.0, 0.14, d) * cut;
 		float sector = floor((ang + PI) / sect) + floor(ring / 10.0);
 		vec3 tone = band ? vec3(1.22, 1.22, 1.24) : (mod(sector, 2.0) < 0.5 ? vec3(0.98, 0.92, 0.9) : vec3(1.0, 1.02, 1.03));
 		c = mix(grout(base, moss), base * tone * stone_tint(k) * (0.8 + 0.32 * k2), on);
@@ -649,11 +630,13 @@ void ground_rock(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout 
 
 // Herbe : grandes nappes de verts, touffes bombées, brins, trèfles, terre battue par endroits.
 void ground_grass(vec2 g, float px, vec4 big, inout vec3 c, inout float h, inout float rough) {
-	// Étape 35 : un vert franc presque uni, taché de clair et de vert d'eau comme une peinture à l'éponge.
+	// Étape 35 : un vert tendre presque uni, taché de clair et d'olive comme une peinture à l'éponge.
 	vec4 mid = tex(g.yx, 0.13, px);
 	vec4 fine = tex(g, 0.6, px);
 	float m = 0.55 * big.r + 0.3 * mid.g + 0.15 * fine.r;
-	c *= mix(vec3(0.6, 0.84, 1.0), vec3(1.2, 1.12, 0.95), smoothstep(0.34, 0.68, m));
+	// (L'étalonnage pousse les verts : on les calme ici, sinon la pelouse vire au gazon synthétique.)
+	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.72) * vec3(1.03, 0.97, 1.0);
+	c *= mix(vec3(0.8, 0.9, 0.92), vec3(1.14, 1.08, 0.94), smoothstep(0.34, 0.68, m));
 	float dab = blot(0.6 * mid.r + 0.4 * fine.g, 0.56, 0.1);
 	c *= mix(vec3(1.0), vec3(1.12, 1.08, 1.04), dab);
 	// Terre nue, seulement au pied des murs.
@@ -931,18 +914,19 @@ void fragment() {
 		float f = fract(wpos.y / 0.18);
 		c *= mix(1.08, 0.86, smoothstep(0.0, 0.25, f)) * (0.96 + 0.06 * n);
 	} else if (p == 8) {
-		// Feuillage sculpté (étape 35) : rangs d'écailles vernies sur les dômes, écailles libres sur les haies.
-		float curve = length(fwidth(wnrm)) / max(length(fwidth(wpos)), 1e-4);
-		float dome = smoothstep(0.1, 0.25, curve);
-		vec2 t = vec2(wpos.x + wpos.z * 0.6, wpos.y * 1.3 - wpos.z * 0.4) * 3.2;
-		vec2 leaf = mix(vec2(1.0 - smoothstep(0.1, 0.65, scales(t)), 0.5), leaf_rows(normalize(wnrm)), dome);
-		c *= mix(0.6, 1.18, leaf.x) * (0.9 + 0.2 * leaf.y);
-		c *= mix(0.7, 1.08, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
-		hh = 0.05 * leaf.x;
-		rough = 0.36;
+		// Feuillage en pâte (étape 42) : de petites touches de pouce, larges et peu profondes, un voile
+		// plus clair par endroits ; mat comme la pâte des personnages, jamais verni. (La caméra ne tourne
+		// pas : la trame est vue de face partout, même au dos d'un houppier.)
+		vec2 t = vec2(wpos.x, (wpos.y - wpos.z) * 0.8);
+		float dab = 0.75 * (1.0 - smoothstep(0.08, 0.74, scales(t * 2.7))) + 0.25 * (1.0 - smoothstep(0.1, 0.7, scales(t * 5.6 + 3.0)));
+		float blob = noise(t * 1.5 + 7.0);
+		c *= mix(0.66, 1.2, dab) * (0.86 + 0.26 * blob) * mix(vec3(0.94, 1.0, 1.06), vec3(1.05, 1.0, 0.9), dab);
+		c *= mix(0.74, 1.08, clamp(wnrm.y * 0.5 + 0.5, 0.0, 1.0));
+		hh = 0.04 * dab;
+		rough = 0.78;
 	} else if (p == 39) {
-		// Herbes hautes : lames satinées, nervure claire.
-		rough = 0.45;
+		// Herbes hautes : lames mates.
+		rough = 0.7;
 	} else if (p == 40) {
 		// Pierres claires roulées : taches douces, presque lisses.
 		float s = noise(vec2(wpos.x + wpos.z, wpos.y * 1.6 + wpos.z * 0.4) * 3.0);

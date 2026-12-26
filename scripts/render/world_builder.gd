@@ -1006,9 +1006,10 @@ func _grass(r: Rect2) -> void:
 		var roll := absi(hash(Vector2(at.x, at.z)))
 		match String(spot[1]):
 			"green", "dry":
-				# Droit sur la grille : les carrés se touchent et forment des nappes.
-				PlantKit.place(_kit, "%s_%d" % ["tallgrass" if spot[1] == "green" else "drygrass", roll % 3], at, 0.0,
-					Vector3(1.0, 0.92 + float(roll % 17) / 100.0, 1.0), 0.94 + float((roll / 7) % 13) / 100.0)
+				# (Peu tournées : les lames regardent la caméra..)
+				var grown := 0.86 + float(roll % 29) / 100.0
+				PlantKit.place(_kit, "%s_%d" % ["tallgrass" if spot[1] == "green" else "drygrass", int(spot[2])], at,
+					float((roll / 31) % 60 - 30) / 100.0, Vector3(grown, grown * (0.9 + float((roll / 11) % 23) / 100.0), grown), 0.9 + float((roll / 7) % 21) / 100.0)
 			"weed":
 				_plant("seaweed", at.x, at.y, at.z, 1.5)
 			_:
@@ -2435,6 +2436,12 @@ func _shopfront(fk: MeshKit, d: Dictionary, wall_color: Color, shop_color: Color
 		slab.call(t_door, 0.05, CURB + 2.3, dw + 0.32, 0.18, 0.16, Color("#d8cdb8"), 0.03)
 		_upper_floor(fk, d, wall_color)
 		return
+	if Refit.place(d).get("civic", false):
+		# Un bâtiment public n'a ni vitrine ni store (étape 42).
+		CivicFront.ground(fk, d, slab, at, length, t_door)
+		_upper_floor(fk, d, wall_color)
+		CivicFront.pediment(fk, at, t_door, d.height + 3.0, {"paint": shop_color})
+		return
 	# Bandeau de l'enseigne sur toute la largeur.
 	slab.call(length / 2.0, 0.08, d.height - 1.05, length - 0.2, 0.9, 0.16, shop_color, 0.06)
 	slab.call(length / 2.0, 0.12, d.height - 1.12, length - 0.1, 0.1, 0.2, frame, 0.03)
@@ -2797,7 +2804,7 @@ func _interior(it: Dictionary) -> Dictionary:
 		label.text = d.sign
 		label.font_size = 96
 		label.pixel_size = 0.0055
-		label.modulate = C.WHITE
+		label.modulate = C.WHITE if not fit.get("civic", false) else Color("#4a3a2a")
 		label.outline_size = 0
 		var face := {"s": Vector2(door_out.x, d.y + d.h), "n": Vector2(door_out.x, d.y), "e": Vector2(d.x + d.w, door_out.y), "w": Vector2(d.x, door_out.y)}
 		var lp: Vector2 = face[door_side] + out_dir * 0.2

@@ -394,10 +394,13 @@ def dormer():
 
 
 def skylight():
-	"""Fenêtre de toit (posée à plat, le jeu l'incline)."""
+	"""Fenêtre de toit (posée à plat, le jeu l'incline) : un vrai caisson, plus haut que les tuiles rondes
+	(vingt-cinq centimètres), solin de zinc, cadre de bois et ciel dans la vitre à deux carreaux."""
 	b = Builder("skylight_0", 91, flat=True)
-	b.add(bx(-0.42, 0.42, -0.6, 0.6, 0, 0.08), "metal", solid(IRON))
-	b.add(bx(-0.34, 0.34, -0.52, 0.52, 0.07, 0.1), "glass", solid(lin("#7fa3bc")))
+	b.add(bx(-0.62, 0.62, -0.8, 0.8, 0, 0.27), "metal", solid(lin("#8f979c")))
+	b.add(bx(-0.5, 0.5, -0.68, 0.68, 0.27, 0.36), "joinery", solid(lin("#efe6d4")))
+	for z0, z1, tone in ((-0.58, -0.03, "#a9cfe0"), (0.03, 0.58, "#7fb0c9")):
+		b.add(bx(-0.4, 0.4, z0, z1, 0.35, 0.375), "glass", solid(lin(tone)))
 	return b.finish()
 
 

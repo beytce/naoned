@@ -12,7 +12,7 @@ extends RefCounted
 
 ## À changer quand la génération change (rues, relief, maisons…) : la ville préparée à l'avance
 ## (data/generated/city.bin) est alors refaite par tools/bake_city.gd.
-const VERSION := 25
+const VERSION := 26
 const COMPOSITIONS := preload("res://data/compositions.gd")
 const ECONOMY := preload("res://data/economy.gd")
 ## Les passants marchent à cette distance du bord de la chaussée (milieu du trottoir).
@@ -652,14 +652,16 @@ func _maybe_shop(b: Dictionary, style: String, front: Vector2, n: Vector2, dir: 
 		return
 	var toward := -n
 	var rot := snappedf(rad_to_deg(atan2(-toward.x, toward.y)), 0.1)
-	var count := mini(3, floori((w - 1.2) / 1.9))
+	# De la place entre les tables (étape 42) : on y passe, et l'on voit qui est assis.
+	var count := clampi(floori((w - 0.6) / TABLE_GAP), 1, 3)
 	for k in count:
-		var t := (k - (count - 1) / 2.0) * 1.9
+		var t := (k - (count - 1) / 2.0) * TABLE_GAP
 		var p := front - n * (StreetNet.SIDEWALK - 0.8) + dir * t
 		_terrace_spots.append({"type": "cafe_table", "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "rot": rot,
 			"color": def.color, "parasol": k % 2 == 0, "generated": true})
 
 
+const TABLE_GAP := 2.7
 ## Tables de terrasse prévues avec les maisons, posées une fois les chemins des passants tracés.
 var _terrace_spots := []
 
