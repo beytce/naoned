@@ -108,6 +108,38 @@ func _s_boum() -> void:
 	push(0, 0)
 
 
+## Il fait descendre une conductrice, prend sa place et file.
+func _s_vol() -> void:
+	hud = true
+	g._debug_command(["time 11"])
+	var here := Vector2(96.0, 86.5)
+	await _there(here, PI, 60)
+	for q: Vehicle in g.vehicles.duplicate():
+		if q.pos2.distance_to(here) < 24.0:
+			g._remove_vehicle(q)
+	var v := car("citadine", "#e8b53a", here + Vector2(-3.0, 0.0), 180.0)
+	v.driver = Npc.random_look(RandomNumberGenerator.new())
+	put(here + Vector2(1.4, 3.0), PI)
+	for i in 30:
+		await process_frame
+	n = 0
+	for i in 18:
+		var to := v.pos2 + Vector2(0.9, 1.6) - p.pos2
+		if to.length() < 0.5:
+			break
+		push(to.normalized().x, to.normalized().y)
+		await shoot(1)
+	push(0, 0)
+	await press("action")
+	for i in 70:
+		if p.vehicle == v and not p.get("acting"):
+			break
+		await shoot(1)
+	push(-1.0, 0.0)
+	await shoot(70)
+	push(0, 0)
+
+
 func _s_boite() -> void:
 	g._debug_command(["time 23.5"])
 	g._debug_command(["place poulpe floor"])

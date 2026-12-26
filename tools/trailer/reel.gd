@@ -27,6 +27,29 @@ static func _open(tree: SceneTree, out: String) -> void:
 	tree.root.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	tree.root.scaling_3d_scale = 1.0
 	tree.root.msaa_3d = Viewport.MSAA_2X
+	# La musique du film se pose au montage : ici, seulement les bruits du jeu.
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(Settings.bus("Musique")), true)
+	_bare(g.hud)
+
+
+## De l'interface, on ne garde que ce qui raconte la scène : paroles, étoiles, gestes des casses, tables et danse.
+static func _bare(hud: Hud) -> void:
+	if hud.has_node("Film"):
+		return
+	var film := Control.new()
+	film.name = "Film"
+	film.set_anchors_preset(Control.PRESET_FULL_RECT)
+	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(film)
+	for c: Control in [hud._bubbles, hud._wanted, hud.hands, hud.table, hud.dance]:
+		c.reparent(film, false)
+	var attic := Control.new()
+	attic.name = "Rangé"
+	attic.visible = false
+	hud.add_child(attic)
+	for c in hud.get_children():
+		if c is Control and c != film and c != attic:
+			c.reparent(attic, false)
 
 
 ## La scène entière est dans la boîte : le reste peut défiler sans attendre.
