@@ -55,6 +55,26 @@ const STYLES := {
 		"reverse_accel": 6.0, "turn_rate": 2.0, "length": 4.65, "width": 2.0},
 	"fleche": {"label": "la Flèche", "max_speed": 32.0, "max_reverse": 6.0, "accel": 15.0, "brake": 25.0,
 		"reverse_accel": 7.0, "turn_rate": 2.5, "length": 4.5, "width": 1.94},
+	# Voitures d'aujourd'hui (étape 43, tools/blender/moderns.py) : cotes et traits de vraies voitures, marques inventées.
+	"koa": {"label": "la Koa", "max_speed": 22.5, "max_reverse": 5.0, "accel": 9.8, "brake": 21.0,
+		"reverse_accel": 6.0, "turn_rate": 2.2, "length": 4.32, "width": 1.86},
+	"k3": {"label": "la K3", "max_speed": 26.0, "max_reverse": 5.5, "accel": 12.0, "brake": 23.0,
+		"reverse_accel": 6.5, "turn_rate": 2.3, "length": 4.48, "width": 1.88},
+	"thalie": {"label": "la Thalie", "max_speed": 21.5, "max_reverse": 5.0, "accel": 9.6, "brake": 21.0,
+		"reverse_accel": 6.0, "turn_rate": 2.4, "length": 4.2, "width": 1.86},
+	"b802": {"label": "la 802", "max_speed": 22.5, "max_reverse": 5.0, "accel": 10.2, "brake": 21.5,
+		"reverse_accel": 6.0, "turn_rate": 2.5, "length": 4.2, "width": 1.84},
+	"baroud": {"label": "le Baroud", "max_speed": 20.5, "max_reverse": 5.0, "accel": 8.8, "brake": 19.5,
+		"reverse_accel": 6.0, "turn_rate": 2.1, "length": 4.45, "width": 1.87},
+	"valsette": {"label": "la Valsette", "max_speed": 18.0, "max_reverse": 5.0, "accel": 8.0, "brake": 19.0,
+		"reverse_accel": 5.5, "turn_rate": 2.5, "length": 3.8, "width": 1.78},
+	"granit": {"label": "le Granit", "max_speed": 25.0, "max_reverse": 5.0, "accel": 11.5, "brake": 21.0,
+		"reverse_accel": 6.5, "turn_rate": 1.9, "length": 4.9, "width": 2.06},
+	"burrasca": {"label": "la Burrasca", "max_speed": 34.0, "max_reverse": 6.0, "accel": 17.0, "brake": 26.0,
+		"reverse_accel": 7.0, "turn_rate": 2.5, "length": 4.62, "width": 2.02},
+	# Sans permis : 45 km/h, pas un de plus.
+	"copine": {"label": "la Copine", "max_speed": 12.5, "max_reverse": 4.0, "accel": 6.5, "brake": 17.0,
+		"reverse_accel": 4.5, "turn_rate": 2.9, "length": 2.85, "width": 1.64, "electric": true},
 	"bus": {"label": "le bus", "max_speed": 16.0, "max_reverse": 3.5, "accel": 5.0, "brake": 14.0,
 		"reverse_accel": 3.5, "turn_rate": 1.35, "length": 9.2, "width": 2.4, "color": "#2f8f8c"},
 	# Véhicules de service (étape 41). « rescue » : les voitures s'écartent devant leur sirène.
@@ -85,7 +105,7 @@ const STYLES := {
 const BIKES := ["libellule", "rascasse", "chevrette"]
 
 ## Mélange de la circulation (poids), si le quartier n'en donne pas.
-const TRAFFIC_MIX := {"libellule": 3, "rascasse": 1, "chevrette": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
+const TRAFFIC_MIX := {"thalie": 4, "b802": 4, "koa": 3, "baroud": 3, "k3": 2, "valsette": 2, "copine": 1, "granit": 1, "libellule": 3, "rascasse": 1, "chevrette": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "citadine": 2, "puce": 2, "cigale": 1, "garrigue": 1, "berline": 1, "comtesse": 1, "taxi": 1, "camionnette": 1, "pickup": 1}
 
 ## Libre-service : prix d'une location (€) et couleur de la flotte.
 const RENTAL := {

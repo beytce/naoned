@@ -9,6 +9,8 @@ const RIG_DATA := preload("res://assets/models/vehicles_rig.gd")
 const RIG_SERVICE := preload("res://assets/models/service_rig.gd")
 ## Deux-roues à moteur et jet-ski (tools/blender/riders.py).
 const RIG_RIDERS := preload("res://assets/models/riders_rig.gd")
+## Voitures d'aujourd'hui (étape 43, tools/blender/moderns.py).
+const RIG_MODERNS := preload("res://assets/models/moderns_rig.gd")
 const VEHICLES := preload("res://data/vehicles.gd")
 const CAR_SHADER := preload("res://scripts/render/car.gdshader")
 const GLASS_SHADER := preload("res://scripts/render/car_glass.gdshader")
@@ -18,10 +20,14 @@ const CABINS := preload("res://assets/models/cabins.gd").CABINS
 ## Rayon du crâne, visage compris (unités de figurine).
 const SKULL := 0.35
 const KIND := {"paint": 1, "paint2": 1, "ribbed": 9, "trim": 2, "line": 2, "chrome": 3, "rubber": 4, "interior": 5, "seat": 5, "canvas": 5, "wood": 5,
-	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "tyre": 4, "hub": 11, "metal": 3, "plain": 2, "straw": 13, "gloss": 1, "paint3": 1, "sun": 3}
+	"light_front": 6, "light_rear": 7, "light_turn": 12, "plate": 8, "checker": 10, "rim": 11, "alloy": 3, "livery_a": 1, "livery_b": 1, "tyre": 4, "hub": 11, "metal": 3, "plain": 2, "straw": 13, "gloss": 1, "paint3": 1, "sun": 3,
+	"clad": 2, "gunmetal": 3, "silver": 11, "honeycomb": 14, "mesh": 14, "slats": 14, "bars": 14, "studs": 14, "tail_dark": 7}
+## Motif des calandres (kind 14) : alvéoles, maille fine, lames, barreaux, pointes.
+const GRILLE := {"honeycomb": 0, "mesh": 1, "slats": 2, "bars": 3, "studs": 4}
 const PART_COLORS := {"trim": "#2a2b30", "line": "#17171a", "chrome": "#e4e4e0", "rubber": "#232429", "interior": "#3c3734", "seat": "#a9845c", "canvas": "#3b3532",
 	"wood": "#a5753f", "light_front": "#f6f1da", "light_rear": "#c22a26", "light_turn": "#e88a2a", "plate": "#f4f1e8", "checker": "#f4f1e8", "rim": "#e9e4d8",
-	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "siren_left": "#3f6fe0", "siren_amber": "#f0932b", "sign": "#fffaf0", "tyre": "#26272b", "hub": "#f1efe9", "metal": "#9aa0a4", "plain": "#2f3136", "straw": "#c99a5b", "gloss": "#1b1c21", "paint3": "#f0ebdf", "sun": "#e2b23a"}
+	"alloy": "#b9bcc0", "livery_a": "#2b4f9e", "livery_b": "#c23a34", "siren_red": "#e0424f", "siren_blue": "#3f6fe0", "siren_left": "#3f6fe0", "siren_amber": "#f0932b", "sign": "#fffaf0", "tyre": "#26272b", "hub": "#f1efe9", "metal": "#9aa0a4", "plain": "#2f3136", "straw": "#c99a5b", "gloss": "#1b1c21", "paint3": "#f0ebdf", "sun": "#e2b23a",
+	"clad": "#43464c", "silver": "#a9adb1", "gunmetal": "#575b61", "honeycomb": "#141518", "mesh": "#141518", "slats": "#1a1b1f", "bars": "#17181b", "studs": "#141518", "tail_dark": "#5e1518"}
 
 ## Ce qui se dessine à part : la tôle, les vitres, les lampes des gyrophares, l'enseigne du taxi.
 const GROUPS := ["solid", "glass", "siren_red", "siren_left", "siren_blue", "siren_amber", "sign"]
@@ -436,7 +442,7 @@ static func is_car(style: String) -> bool:
 
 ## Nom du modèle Blender d'un style (data/vehicles.gd).
 static func rig_of(model: String) -> Dictionary:
-	return RIG_DATA.RIG.get(model, RIG_SERVICE.RIG.get(model, RIG_RIDERS.RIG.get(model, {})))
+	return RIG_DATA.RIG.get(model, RIG_SERVICE.RIG.get(model, RIG_RIDERS.RIG.get(model, RIG_MODERNS.RIG.get(model, {}))))
 
 
 static func model_of(style: String) -> String:
@@ -564,7 +570,7 @@ static func _assemble(name: String, group: String) -> Dictionary:
 		runs.append([mname, v.size()])
 		var k := PackedVector2Array()
 		k.resize(v.size())
-		k.fill(Vector2(KIND.get(mname, 2), 0))
+		k.fill(Vector2(KIND.get(mname, 2), GRILLE.get(mname, 0)))
 		uv2s.append_array(k)
 		for i: int in a[Mesh.ARRAY_INDEX]:
 			idx.append(base + i)

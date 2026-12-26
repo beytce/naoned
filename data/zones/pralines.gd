@@ -184,9 +184,9 @@ const ZONE := {
 	# Les beaux quartiers : berlines et cabriolets.
 	"traffic": {"loops": [
 		{"nodes": ["h_s", "r_e", "r_s"], "cars": 2,
-			"mix": {"rascasse": 2, "libellule": 1, "foudre": 3, "eclair": 2, "tramontane": 2, "fleche": 2, "maquis": 1, "berline": 1, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
+			"mix": {"k3": 4, "granit": 4, "burrasca": 2, "koa": 3, "copine": 2, "b802": 1, "rascasse": 2, "libellule": 1, "foudre": 3, "eclair": 2, "tramontane": 2, "fleche": 2, "maquis": 1, "berline": 1, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
 		{"nodes": ["h_s", "r_s", "r_w", "h_sw"], "cars": 2,
-			"mix": {"rascasse": 2, "libellule": 1, "foudre": 3, "eclair": 2, "tramontane": 2, "fleche": 2, "maquis": 1, "berline": 1, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
+			"mix": {"k3": 4, "granit": 4, "burrasca": 2, "koa": 3, "copine": 2, "b802": 1, "rascasse": 2, "libellule": 1, "foudre": 3, "eclair": 2, "tramontane": 2, "fleche": 2, "maquis": 1, "berline": 1, "comtesse": 3, "taxi": 1, "cabriolet": 3}},
 	]},
 
 	"rentals": [

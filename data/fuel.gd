@@ -32,7 +32,7 @@ const PASS := 3.6
 const BOOM := {"fuse": 2.4, "chain": 5.5, "burn": 34.0, "ram": 5.5}
 
 ## Clients : un de temps en temps, trois au plus.
-const CLIENTS := {"near": 130.0, "every": [9.0, 20.0], "max": 3, "styles": {"mesange": 2, "citadine": 3, "garrigue": 2, "cigale": 2, "berline": 2, "tramontane": 2, "comtesse": 1, "camionnette": 1, "pickup": 1, "puce": 1},
+const CLIENTS := {"near": 130.0, "every": [9.0, 20.0], "max": 3, "styles": {"thalie": 3, "b802": 3, "koa": 2, "baroud": 2, "valsette": 1, "k3": 1, "granit": 1, "mesange": 2, "citadine": 3, "garrigue": 2, "cigale": 2, "berline": 2, "tramontane": 2, "comtesse": 1, "camionnette": 1, "pickup": 1, "puce": 1},
 	"colors": ["#e9e2d2", "#7d8a94", "#2f4a6b", "#b8433a", "#3f6a4a", "#d9c08a", "#8fa7b5", "#c98b4a"]}
 ## La route : par où l'on arrive, le tour de la piste, par où l'on repart (chaque ligne, d'ouest en est).
 const STREET := "nat10"

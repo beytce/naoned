@@ -8,6 +8,7 @@ uniform vec3 sky : source_color = vec3(0.72, 0.84, 0.95);
 uniform float night = 0.0;
 
 varying flat float kind;
+varying flat float weave;
 varying vec3 local;
 varying vec3 lnormal;
 varying float ao;
@@ -26,6 +27,8 @@ const float CHECKER = 10.0;
 const float WHEEL_RIM = 11.0;
 const float TURN = 12.0;
 const float STRAW = 13.0;
+// Calandre : le motif est dessiné ici (UV2.y : 0 alvéoles, 1 maille fine, 2 lames, 3 barreaux, 4 pointes chromées).
+const float GRILLE = 14.0;
 
 bool is(float k) {
 	return abs(kind - k) < 0.5;
@@ -33,6 +36,7 @@ bool is(float k) {
 
 void vertex() {
 	kind = UV2.x;
+	weave = UV2.y;
 	local = VERTEX;
 	lnormal = NORMAL;
 	mask = UV.x;
@@ -49,6 +53,34 @@ float digit(vec2 p, float seed) {
 	on = max(on, step(abs(p.y), 0.12) * step(abs(p.x), 0.36) * step(0.4, b));
 	on = max(on, step(abs(p.y + 0.34), 0.13) * step(abs(p.x), 0.36) * step(0.35, a));
 	return on * step(abs(p.x), 0.4) * step(abs(p.y), 0.48);
+}
+
+// Calandre vue de face (p en mètres) : 1 sur la nervure, 0 dans le trou ; se fond en gris au loin.
+float grille(vec2 p) {
+	float rib;
+	float cell = weave < 0.5 ? 0.052 : 0.03;
+	if (weave < 1.5) {
+		vec2 q = p / cell;
+		vec2 s = vec2(1.0, 1.7320508);
+		vec2 a = mod(q, s) - s * 0.5;
+		vec2 b = mod(q - s * 0.5, s) - s * 0.5;
+		vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+		rib = smoothstep(0.36, 0.44, max(dot(g, vec2(0.5, 0.8660254)), g.x));
+	} else if (weave < 2.5) {
+		cell = 0.036;
+		rib = smoothstep(0.55, 0.8, abs(fract(p.y / cell) * 2.0 - 1.0));
+	} else if (weave < 3.5) {
+		cell = 0.06;
+		rib = smoothstep(0.62, 0.8, abs(fract(p.x / cell) * 2.0 - 1.0));
+	} else {
+		cell = 0.05;
+		vec2 q = p / vec2(cell, cell * 0.62);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		q = abs(fract(q) - 0.5);
+		rib = 1.0 - smoothstep(0.24, 0.34, q.x + q.y);
+	}
+	float far = clamp(fwidth(p.x + p.y) / cell * 1.6, 0.0, 1.0);
+	return mix(rib, weave > 3.5 ? 0.22 : 0.4, far);
 }
 
 void fragment() {
@@ -107,6 +139,11 @@ void fragment() {
 		c = mix(c, vec3(0.012), step(0.5, mod(q.x + q.y, 2.0)));
 		rough = 0.25;
 		gloss = 0.7;
+	} else if (is(GRILLE)) {
+		float rib = grille(vec2(abs(local.z), local.y));
+		c = mix(vec3(0.006, 0.006, 0.007), weave > 3.5 ? vec3(0.5, 0.51, 0.53) : vec3(0.1, 0.102, 0.11), rib);
+		rough = 0.35;
+		gloss = 0.7 * rib;
 	} else if (is(STRAW)) {
 		float w = sin(local.y * 190.0) * sin((local.x + local.z) * 150.0);
 		c *= 0.82 + 0.22 * w * clamp(1.5 - fwidth(local.y) * 150.0, 0.0, 1.0);

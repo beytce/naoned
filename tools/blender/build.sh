@@ -9,6 +9,7 @@ mkdir -p assets/models
 "$PY" tools/blender/plants.py assets/models/plants.glb
 "$PY" tools/blender/buildings.py assets/models/building_kit.glb
 "$PY" tools/blender/vehicles.py assets/models/vehicles.glb
+"$PY" tools/blender/moderns.py assets/models/moderns.glb
 "$PY" tools/blender/service.py assets/models/service.glb
 "$PY" tools/blender/riders.py assets/models/riders.glb
 "$PY" tools/blender/watch.py assets/models/watch_kit.glb

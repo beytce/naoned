@@ -234,7 +234,7 @@ static func engine_of(style: String) -> String:
 	if VEHICLES.spec(style).get("electric", false):
 		return "engine_whine"
 	match style:
-		"camionnette", "pickup", "garrigue", "cigale", "maquis", "bus":
+		"camionnette", "pickup", "garrigue", "cigale", "maquis", "baroud", "bus":
 			return "engine_diesel"
 		"vedette", "douane":
 			return "engine_boat"
@@ -242,7 +242,7 @@ static func engine_of(style: String) -> String:
 			return "engine_diesel"
 		"tracteur":
 			return "engine_tractor"
-		"cabriolet", "police", "fleche":
+		"cabriolet", "police", "fleche", "burrasca", "k3":
 			return "engine_sport"
 		"libellule":
 			return "engine_scooter"

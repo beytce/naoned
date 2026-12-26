@@ -177,7 +177,7 @@ const ZONE := {
 		"x": 59.5, "y": 54, "w": 9, "h": 7,
 		"price": 320, "price_police": 700, "price_min": 40, "wait": 120,
 		# Prix de certains modèles (voiture intacte).
-		"price_styles": {"libellule": 90, "chevrette": 240, "rascasse": 380, "cabriolet": 600, "comtesse": 480, "cigale": 360, "fleche": 900, "foudre": 520, "eclair": 480, "maquis": 460, "tramontane": 400, "bus": 250},
+		"price_styles": {"libellule": 90, "chevrette": 240, "rascasse": 380, "cabriolet": 600, "comtesse": 480, "cigale": 360, "k3": 520, "koa": 420, "baroud": 400, "granit": 820, "burrasca": 1400, "copine": 200, "valsette": 260, "fleche": 900, "foudre": 520, "eclair": 480, "maquis": 460, "tramontane": 400, "bus": 250},
 		"door": {"x": 61.5, "w": 6},
 		# contact : Gégé propose aussi des commandes (voir data/jobs.gd).
 		"keeper": {"x": 69.4, "y": 61.4, "facing": 180, "name": "Gégé", "contact": "gege",

@@ -342,24 +342,39 @@ def thin_border(m, tol=0.0022, longest=0.16):
 	return _pack(v, m.n, [t for i, t in enumerate(f) if i not in dead])
 
 
-def lighten(m, tris, sdf):
+def crisp(m, sdf):
+	"""Normales franches de part et d'autre d'un pli : chacune est lue un peu à l'intérieur de son morceau de tôle."""
+	c = m.v[m.f].mean(1)
+	s, k = np.zeros_like(m.v), np.zeros(len(m.v))
+	for i in range(3):
+		np.add.at(s, m.f[:, i], c)
+		np.add.at(k, m.f[:, i], 1)
+	d = s / np.maximum(k, 1)[:, None] - m.v
+	l = length(d)
+	m.n = gradient(sdf, m.v + d * (np.minimum(l * 0.4, 0.016) / np.maximum(l, 1e-9))[:, None], 0.005)
+	return m
+
+
+def lighten(m, tris, sdf, sharp=False):
 	"""Allège une tôle découpée sans toucher à ses bords."""
 	m = thin_border(m)
 	if len(m.f) <= tris:
-		return m
+		return crisp(m, sdf) if sharp else m
 	s = pyfqmr.Simplify()
 	s.setMesh(m.v, m.f)
 	s.simplify_mesh(target_count=int(tris), aggressiveness=5, preserve_border=True, verbose=False)
 	v, f, _ = s.getMesh()
 	q = _pack(v, np.zeros_like(v), f)
 	q.n = gradient(sdf, q.v, 0.007)
-	return q
+	return crisp(q, sdf) if sharp else q
 
 
 def thick(m, t, lining=None, inner=220):
 	"""Donne son épaisseur à une tôle : tranche le long des bords, et doublure là où lining(p) < 0."""
 	e = np.concatenate([m.f[:, [0, 1]], m.f[:, [1, 2]], m.f[:, [2, 0]]])
-	key = np.sort(e, 1)
+	# Deux morceaux qui se touchent le long d'un pli ne font pas un bord.
+	same = np.unique(np.round(m.v, 5), axis=0, return_inverse=True)[1].reshape(-1)
+	key = np.sort(same[e], 1)
 	_, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
 	edge = e[cnt[inv.reshape(-1)] == 1]
 	out = [m]
@@ -438,6 +453,11 @@ class Car:
 		self.hood_mat = "paint"
 		# Autres teintes ou matières de la caisse : [(matériau, champ)] ; cabin : longueur de l'habitacle (doublée).
 		self.tones = []
+		# Plis de carrosserie (voitures récentes, moderns.py) : la tôle est coupée le long de chaque champ, l'arête reste nette.
+		self.creases = []
+		self.sharp = False
+		self.door_tones = False
+		self.door_budget, self.lid_budget = 260, 420
 		self.cabin = (-L / 2 + 0.2, 0.8)
 		self.bits = {"": [], "door_0": [], "door_1": [], "hood": [], "boot": [], "bumper_0": [], "bumper_1": [], "leaf_0": [], "leaf_1": []}
 		self.rig = {"doors": [], "bumpers": [], "hood": None, "boot": None, "length": L, "width": W}
@@ -487,6 +507,8 @@ class Car:
 		self.holes.append(both(flat, where))
 		if trim:
 			pts = _dense(np.concatenate([flat.poly, flat.poly[:1]]), 0.13)[:-1]
+			if self.sharp:
+				pts = sparse(pts)
 			if flat.axes == (0, 2):
 				p = self.out(self.at_side(pts[:, 0], pts[:, 1]), 0.001)
 				m = tube(p, r, 4, True)
@@ -716,6 +738,7 @@ class Car:
 			lines.append(both(self.hood["f"], lambda p: self.hood["z"] - p[..., 2]))
 		if self.boot:
 			lines.append(both(self.boot["f"], self.boot["where"]))
+		lines += self.creases
 		for ax, rr in zip(self.axles, self.arch if isinstance(self.arch, (tuple, list)) else (self.arch,) * 2):
 			lines.append(lambda p, ax=ax, rr=rr: both(lambda q: np.hypot(q[..., 0] - ax, np.maximum(q[..., 2] - self.r, 0)) - self.r - rr, lambda q: min(self.tracks) - 0.19 - np.abs(q[..., 1]))(p))
 		near = lambda p: np.min(np.abs(np.stack([l(p) for l in lines])), 0)
@@ -723,6 +746,8 @@ class Car:
 			skin = refine(skin, B, lim, nr)
 			skin.v = skin.v - gradient(B, skin.v) * np.clip(B(skin.v), -0.02, 0.02)[:, None]
 		skin.n = gradient(B, skin.v, 0.007)
+		for f in self.creases:
+			skin = join(*split(skin, f, B))
 		# Doublure : l'habitacle, et le coffre quand il s'ouvre (on voit dedans).
 		tail = self.boot["hinge"][0] + 0.35 if self.boot else -99.0
 		cab = lambda p: np.where(((p[..., 0] > self.cabin[0]) & (p[..., 0] < self.cabin[1]) | (p[..., 0] < tail)) & (p[..., 2] > self.sill + 0.05), -1.0, 1.0)
@@ -758,7 +783,11 @@ class Car:
 			d = split(a, grow(dz, -0.003), B)[0]
 			d = split(d, lambda p: p[..., 1])[1]
 			skin = skin2
-			self.pair(self.door_mat, thick(lighten(d, 260, B), T, all_), "door")
+			for mat, field in self.tones if self.door_tones else []:
+				q, d = split(d, field, B)
+				if len(q.f):
+					self.pair(mat, thick(lighten(q, 120, B, self.sharp), T, all_, 60), "door")
+			self.pair(self.door_mat, thick(lighten(d, self.door_budget, B, self.sharp), T, all_), "door")
 		for i, f in enumerate(self.leaves):
 			dz = both(f, lambda p: 0.22 + p[..., 1])
 			a, skin2 = split(skin, grow(dz, 0.005), B)
@@ -768,7 +797,7 @@ class Car:
 			hz = both(self.hood["f"], lambda p: self.hood["z"] - p[..., 2])
 			a, skin2 = split(skin, grow(hz, 0.005), B)
 			skin = skin2
-			self.bits["hood"].insert(0, (self.hood_mat, thick(lighten(split(a, grow(hz, -0.003), B)[0], 420, B), T, all_)))
+			self.bits["hood"].insert(0, (self.hood_mat, thick(lighten(split(a, grow(hz, -0.003), B)[0], self.lid_budget, B, self.sharp), T, all_)))
 			xs = self.hood["f"].poly
 			# Moteur, visible capot ouvert.
 			x0, x1 = xs[:, 0].min(), min(xs[:, 0].max(), self.L / 2 - 0.1)
@@ -783,17 +812,17 @@ class Car:
 			for mat, field in self.tones:
 				q, lid = split(lid, field, B)
 				if len(q.f):
-					self.bits["boot"].insert(0, (mat, thick(lighten(q, 260, B), T, all_)))
-			self.bits["boot"].insert(0, (self.hood_mat, thick(lighten(lid, 420, B), T, all_)))
+					self.bits["boot"].insert(0, (mat, thick(lighten(q, 260, B, self.sharp), T, all_)))
+			self.bits["boot"].insert(0, (self.hood_mat, thick(lighten(lid, self.lid_budget, B, self.sharp), T, all_)))
 			# Plancher du coffre, sombre.
-			x0, x1 = -self.L / 2 + 0.1, max(self.boot["hinge"][0], -self.L / 2 + 0.7) + 0.05
+			x0, x1 = -self.L / 2 + (0.26 if self.sharp else 0.1), max(self.boot["hinge"][0], -self.L / 2 + 0.7) + 0.05
 			w, z = max(0.3, float(self.at_side(x0 + 0.25, self.sill + 0.3)[1]) - 0.07), self.sill + (0.2 if self.boot["top"] else 0.28)
 			self.add("interior", slim(((x0 + x1) / 2, 0, z), ((x1 - x0) / 2, w, 0.02), 0.012, 60, 0.03))
 			self.rig["boot"] = {"hinge": g(self.boot["hinge"][0], 0, self.boot["hinge"][1]), "top": self.boot["top"], "floor": round(z + 0.02, 3), "x": round((x0 + x1) / 2, 3)}
 		for mat, field in self.tones:
 			a, skin = split(skin, field, B)
-			self.bits[""].insert(0, (mat, thick(lighten(a, max(200, self.budget * len(a.f) / max(1, len(a.f) + len(skin.f))), B), T, cab)))
-		self.bits[""].insert(0, (self.main_mat, thick(lighten(skin, self.budget, B), T, cab, 500)))
+			self.bits[""].insert(0, (mat, thick(lighten(a, max(200, self.budget * len(a.f) / max(1, len(a.f) + len(skin.f))), B, self.sharp), T, cab)))
+		self.bits[""].insert(0, (self.main_mat, thick(lighten(skin, self.budget, B, self.sharp), T, cab, 500)))
 		# Vitres : pellicule un peu en retrait de la tôle.
 		for w, door, glass, part in self.windows:
 			if glass:
@@ -886,6 +915,15 @@ class Car:
 				k = mat + (" fin" if getattr(m, "thin", False) else "")
 				tally[k] = tally.get(k, 0) + len(m.f)
 		print("   ", n, tally)
+
+
+def sparse(c, least=0.028):
+	"""Retire les points trop serrés d'un contour fermé (arrondis minuscules)."""
+	out = [c[0]]
+	for p in c[1:]:
+		if np.linalg.norm(p - out[-1]) > least:
+			out.append(p)
+	return np.array(out)
 
 
 def _dense(c, step):

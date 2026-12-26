@@ -592,6 +592,9 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 			target_v = minf(target_v, 3.2)
 			if d.backup > 0.0 and room >= AROUND_ROOM:
 				d.backup = 0.0
+			elif _alongside(v, player.pos2, d.around_to < float(lanes.project(lane, player.pos2).lat)):
+				# Son nez l'a déjà passé et elle s'écarte de lui : elle continue au pas (une voiture derrière l'empêcherait de reculer).
+				target_v = minf(target_v, 1.2)
 			elif _in_the_way(v, player.pos2):
 				# Pas encore assez déportée : elle avance au pas, et recommence plutôt que de le frôler.
 				target_v = minf(target_v, clampf(room * 0.8, 1.2, 3.2)) if room > 0.7 else 0.0
@@ -608,6 +611,12 @@ func _drive(d: Dictionary, delta: float, player: Player, vehicles: Array[Vehicle
 	var aim := lanes.point_at(lane, s + look)
 	aim += TrafficLanes._right(lanes.dir_at(lane, s + look)) * d.offset
 	var diff := angle_difference(v.heading, (aim - v.pos2).angle())
+	if d.around != Vector2.INF and player.vehicle == null:
+		# Tant qu'il est contre l'aile, on ne se redresse pas vers lui.
+		var by := v.to_local2(player.pos2)
+		var close := float(v.spec.width) / 2.0 + Player.RADIUS + 0.35
+		if by.x > -0.5 and by.x < float(v.spec.length) / 2.0 + 1.2 and absf(by.y) < close and absf(by.y) > float(v.spec.width) / 2.0 and signf(diff) == signf(by.y):
+			diff = 0.0
 	var steer := clampf(diff * 2.2, -1.0, 1.0)
 
 	# On ne recule jamais dans quelqu'un.
@@ -849,6 +858,12 @@ func _nose_gap(v: Vehicle, p: Vector2) -> float:
 func _in_the_way(v: Vehicle, p: Vector2) -> bool:
 	var l := v.to_local2(p)
 	return l.x > 0.0 and absf(l.y) < float(v.spec.width) / 2.0 + Player.RADIUS + 0.2
+
+
+## Est-il déjà à hauteur du flanc, sans le toucher, du côté opposé à celui où elle va (to_left : elle va à gauche) ?
+func _alongside(v: Vehicle, p: Vector2, to_left: bool) -> bool:
+	var l := v.to_local2(p)
+	return l.x > 0.0 and l.x < float(v.spec.length) / 2.0 and (l.y > 0.0) == to_left and absf(l.y) > float(v.spec.width) / 2.0 + Player.RADIUS + 0.02
 
 
 ## De combien se décaler (m, + à droite) pour passer à côté de quelqu'un à pied en p ; 0 : pas de place pour l'instant.

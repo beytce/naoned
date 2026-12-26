@@ -259,7 +259,7 @@ const ZONE := {
 		{"nodes": ["j_e", "b_1", "b_2", "q_n", "q_nw"], "cars": 4},
 		# Le grand tour des docks (beaucoup d'utilitaires).
 		{"nodes": ["b_2", "d_ne", "d_e", "d_se", "q_se", "q_e", "q_ne", "q_n"], "cars": 6,
-			"mix": {"libellule": 2, "chevrette": 1, "maquis": 2, "tramontane": 1, "mesange": 1, "citadine": 1, "garrigue": 2, "cigale": 1, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 3}},
+			"mix": {"thalie": 3, "b802": 2, "koa": 2, "baroud": 3, "valsette": 2, "k3": 1, "libellule": 2, "chevrette": 1, "maquis": 2, "tramontane": 1, "mesange": 1, "citadine": 1, "garrigue": 2, "cigale": 1, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 3}},
 	]},
 
 	"rentals": [

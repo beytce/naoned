@@ -16,7 +16,7 @@ const FILL := 0.68
 ## Teintes courantes (blanc, gris, noir, bleus, rouge, beige, vert).
 const COLORS := ["#f2f2ee", "#f2f2ee", "#b8bcc0", "#8a8f94", "#2a2c30", "#2a2c30", "#2f3f5f", "#9a2a2a",
 	"#d8cdb4", "#4f6f8f", "#3f5f4a", "#6a6f78"]
-const MIX := {"mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "fleche": 1, "citadine": 4, "puce": 3, "garrigue": 3, "cigale": 2, "berline": 3, "comtesse": 1, "camionnette": 1, "pickup": 1}
+const MIX := {"thalie": 5, "b802": 5, "koa": 4, "baroud": 3, "k3": 3, "valsette": 3, "copine": 2, "granit": 1, "mesange": 3, "foudre": 2, "eclair": 2, "tramontane": 3, "maquis": 1, "fleche": 1, "citadine": 4, "puce": 3, "garrigue": 3, "cigale": 2, "berline": 3, "comtesse": 1, "camionnette": 1, "pickup": 1}
 ## Le long des bordures : scooters surtout, quelques motos (étape 41).
 const BIKES := {"libellule": 6, "rascasse": 2, "chevrette": 2}
 const BIKE_COLORS := ["#c4473a", "#6f9a8a", "#e2c777", "#4f6f96", "#efe6d4", "#33404f", "#d9853b", "#7d9a55"]

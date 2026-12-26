@@ -1,6 +1,6 @@
 extends SceneTree
 ## Mesure l'habitacle des véhicules fermés (parois autour de la tête : toit, vitres, pare-brise, lunette) et l'écrit dans
-## assets/models/cabins.gd. À relancer après tout changement de tools/blender/vehicles.py ou service.py (un test le vérifie).
+## assets/models/cabins.gd. À relancer après tout changement de tools/blender/vehicles.py, moderns.py ou service.py (un test le vérifie).
 ## godot --headless --path . -s tools/make_cabins.gd
 
 const RIG := VehicleModel.RIG_DATA.RIG

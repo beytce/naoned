@@ -153,6 +153,7 @@ const GROUPS := [
 	["Réparations de l'audit", "repairs"],
 	["La rue réagit", "street"],
 	["Volant, solidité et poursuites", "chase"],
+	["Voitures d'aujourd'hui : modèles, pièces, ville", "moderns"],
 ]
 
 
@@ -7054,3 +7055,44 @@ func _test_painting() -> void:
 		for b in range(a + 1, tables.size()):
 			near = minf(near, Vector2(tables[a].x, tables[a].y).distance_to(Vector2(tables[b].x, tables[b].y)))
 	check(tables.size() >= 15 and near > 2.0, "%d tables de terrasse, jamais collées (%.1f m au plus près)" % [tables.size(), near])
+
+
+## Voitures d'aujourd'hui (étape 43) : chacune a ses pièces, sa conduite, son prix et sa place en ville ; aucun vrai nom.
+func _test_moderns() -> void:
+	var cars_ = preload("res://data/vehicles.gd")
+	const H := preload("res://data/handling.gd")
+	const G := preload("res://data/garage.gd")
+	const RIG := preload("res://assets/models/moderns_rig.gd").RIG
+	# Ce qui fait reconnaître chacune : sa calandre, ses optiques, ses protections.
+	const SIGNS := {"koa": ["honeycomb", "silver", "clad", "light_front"], "k3": ["honeycomb", "tail_dark", "light_front"], "thalie": ["studs", "light_front", "chrome"],
+		"b802": ["studs", "gloss", "light_rear"], "baroud": ["clad", "slats", "light_rear"], "valsette": ["clad", "canvas", "light_turn"], "granit": ["chrome", "light_turn", "mesh"],
+		"burrasca": ["honeycomb", "gloss", "light_rear"], "copine": ["clad", "light_front", "light_rear"]}
+	var mixes: Array = [cars_.TRAFFIC_MIX]
+	for id in ["carillon", "quais", "biscuit", "plage", "pralines"]:
+		for loop: Dictionary in load("res://data/zones/%s.gd" % id).ZONE.traffic.get("loops", []):
+			if loop.has("mix"):
+				mixes.append(loop.mix)
+	check(RIG.size() == SIGNS.size(), "%d voitures d'aujourd'hui" % RIG.size())
+	for style: String in SIGNS:
+		var one := "car_" + style
+		var rig: Dictionary = RIG.get(one, {})
+		check(cars_.STYLES.has(style) and rig.get("doors", []).size() == 2 and rig.get("bumpers", []).size() == 2 and (rig.get("hood") != null or style == "copine"), "%s : portières, capot, pare-chocs" % style)
+		var mats := {}
+		var tris := 0
+		for part in [one, one + "_door_0", one + "_door_1", one + "_hood", one + "_boot", one + "_bumper_0", one + "_bumper_1"]:
+			if PlantKit.has(part):
+				for p: Dictionary in PlantKit.parts(part):
+					mats[p.material] = true
+					tris += (p.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		check((SIGNS[style] as Array).all(func(m): return mats.has(m)), "%s : ses traits y sont" % style)
+		check(tris > 6000 and tris < 26000, "%s : %d triangles" % [style, tris])
+		check(mats.keys().all(func(m): return VehicleModel.KIND.has(m) or m == "glass"), "%s : toutes ses matières sont connues" % style)
+		check(H.CARS.has(style) and H.CARS[style].tag != "" and H.TOUGH.has(style) and not G.entry(style).is_empty(), "%s : conduite, solidité, prix" % style)
+		check(mixes.any(func(m: Dictionary) -> bool: return m.has(style)), "%s : on la croise en ville" % style)
+		var said := (String(cars_.STYLES[style].label) + " " + String(G.entry(style)[1])).to_lower()
+		for real in ["audi", "hyundai", "kona", "renault", "clio", "twingo", "peugeot", "dacia", "duster", "mercedes", "lamborghini", "citro", "ami "]:
+			check(not real in said, "%s : pas de vraie marque (%s)" % [style, real])
+	check(cars_.STYLES.keys().all(func(s): return not VehicleModel.is_car(s) or cars_.spec(s).max_speed <= cars_.spec("burrasca").max_speed), "rien ne double la Burrasca")
+	check(float(cars_.spec("copine").max_speed) * 3.6 <= 45.1, "la Copine : 45 km/h, pas un de plus")
+	for i in range(1, G.CATALOG.size()):
+		check(int(G.CATALOG[i][2]) >= int(G.CATALOG[i - 1][2]), "concession : du moins cher au plus cher (%s)" % G.CATALOG[i][1])

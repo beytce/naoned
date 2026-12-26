@@ -157,9 +157,9 @@ const ZONE := {
 	# Des utilitaires et des pick-up : c'est un quartier qui travaille.
 	"traffic": {"loops": [
 		{"nodes": ["s1", "s2", "e1", "m", "w1"], "cars": 3,
-			"mix": {"libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+			"mix": {"thalie": 4, "b802": 4, "valsette": 3, "koa": 2, "baroud": 2, "k3": 2, "copine": 1, "libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
 		{"nodes": ["w1", "m", "e1", "n_e", "n_c", "n_w"], "cars": 3,
-			"mix": {"libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
+			"mix": {"thalie": 4, "b802": 4, "valsette": 3, "koa": 2, "baroud": 2, "k3": 2, "copine": 1, "libellule": 3, "chevrette": 1, "mesange": 2, "tramontane": 2, "foudre": 1, "citadine": 1, "puce": 2, "garrigue": 2, "berline": 1, "taxi": 1, "camionnette": 3, "pickup": 2}},
 	]},
 
 	"rentals": [

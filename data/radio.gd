@@ -10,7 +10,7 @@ const STATIONS := [
 	{"id": "nocturne", "name": "Nocturne 88", "freq": "88.0", "show": "La Dernière Avenue", "color": "#c85a86"},
 ]
 ## Station déjà réglée dans la voiture qu'on prend, selon son genre (sinon tirée au sort par voiture).
-const TUNED := {"tracteur": "reglisse", "pickup": "reglisse", "garrigue": "reglisse", "cigale": "mirabelle", "comtesse": "mirabelle", "fleche": "nocturne", "foudre": "nocturne", "eclair": "nocturne", "taxi": "mirabelle", "cabriolet": "marine", "puce": "biscuit"}
+const TUNED := {"tracteur": "reglisse", "pickup": "reglisse", "garrigue": "reglisse", "cigale": "mirabelle", "comtesse": "mirabelle", "fleche": "nocturne", "foudre": "nocturne", "eclair": "nocturne", "taxi": "mirabelle", "cabriolet": "marine", "puce": "biscuit", "copine": "biscuit", "valsette": "marine", "k3": "nocturne", "burrasca": "nocturne", "baroud": "reglisse"}
 ## Pas de musique à bord de ceux-là.
 const NONE := ["police", "velo", "trottinette", "tracteur_ferme", "chariot", "bus"]
 

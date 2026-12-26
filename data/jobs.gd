@@ -114,7 +114,7 @@ const TOW := {
 	"pay": {"stuck": 90, "blocked": 75}, "bonus": 40, "bribe": 120, "time": 480.0,
 	## À quelle distance on va la chercher (m), et jusqu'où il faut la ramener (de l'atelier).
 	"near": 130.0, "far": 420.0, "reach": 15.0,
-	"styles": {"stuck": ["berline", "citadine", "garrigue", "puce", "cigale"], "blocked": ["tramontane", "eclair", "berline", "mesange", "maquis"]},
+	"styles": {"stuck": ["berline", "citadine", "garrigue", "puce", "cigale", "valsette", "thalie"], "blocked": ["k3", "granit", "koa", "tramontane", "eclair", "berline", "mesange", "maquis"]},
 	"colors": ["#c9c4b4", "#7c8a96", "#8a4a3c", "#4e6a58", "#2f4060", "#e8e6e1"],
 	"say": {
 		"call": ["Par ici ! Ça fume, et ce n'est pas la cuisine !", "Enfin ! J'allais la pousser moi-même.", "Doucement avec elle, c'est la voiture de ma mère."],

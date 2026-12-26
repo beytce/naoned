@@ -4614,7 +4614,7 @@ func _process(delta: float) -> void:
 	if city_audio.car_event == "shift_up":
 		sound.play("gear_shift", -17.0)
 		# Une sportive menée fort pétarade au passage de rapport.
-		if car and car.style in ["fleche", "cabriolet"] and car.sim and car.sim._gas > 0.8 and randf() < 0.6:
+		if car and car.style in ["fleche", "cabriolet", "burrasca"] and car.sim and car.sim._gas > 0.8 and randf() < 0.6:
 			sound.play("backfire", -12.0, 0.1)
 			effects.pop_flame(car.pos2 - car.forward * float(car.spec.length) * 0.5, _ground_at(car.pos2) + 0.35)
 	city_audio.car_event = ""
