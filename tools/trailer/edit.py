@@ -1,6 +1,7 @@
 """Monte une bande-annonce : coupes franches calées sur la musique, son du jeu resynchronisé image par image, titres.
 python3 tools/trailer/edit.py montage.json sortie.mp4   (voir cuts/*.json)
 
+Avec "beat" (images par temps de la musique), un plan se donne en temps : "b": 4 ; les coupes ne dérivent pas.
 Un plan : {"take": dossier, "from": image, "n": images, "gain": dB du son du jeu, "text": titre, "zoom": [de, à], "pan": [x, y]}
 """
 import json
@@ -47,7 +48,7 @@ def track_of(take):
 		d = os.path.dirname(d)
 		if len(d) < 2:
 			return None, {}
-	marks = dict(tuple(map(int, l.split())) for l in open(os.path.join(take, "son.txt")))
+	marks = {int(k): float(v) for k, v in (l.split() for l in open(os.path.join(take, "son.txt")) if len(l.split()) == 2)}
 	return os.path.join(d, "son.wav"), marks
 
 
@@ -230,6 +231,15 @@ def build(path, dest):
 	for c in cut["clips"]:
 		if "take" in c and not c["take"].startswith("/"):
 			c["take"] = os.path.join(base, c["take"])
+	if cut.get("beat"):
+		pos, beats = 0, 0.0
+		for c in cut["clips"]:
+			if "b" in c:
+				beats += c["b"]
+				c["n"] = round(beats * cut["beat"]) - pos
+			else:
+				beats += c["n"] / cut["beat"]
+			pos += c["n"]
 	total = sum(c["n"] for c in cut["clips"])
 	x = mix(cut, total)
 	peak = np.abs(x).max()
