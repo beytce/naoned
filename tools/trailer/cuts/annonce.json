@@ -1,0 +1,197 @@
+{
+ "takes": "/tmp/claude-0/s/844917009451/scratchpad/takes",
+ "beat": 13.845,
+ "clips": [
+  {
+   "take": "decor3/dore",
+   "from": 0,
+   "b": 8,
+   "fade_in": 14,
+   "text": {
+    "t": "Il est l'heure de ne rien faire,\net c'est notre spécialité.",
+    "label": "Radio Mirabelle  92.4",
+    "color": "#e08a4a",
+    "in": 14,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor3/marche",
+   "from": 20,
+   "b": 5
+  },
+  {
+   "take": "lieux1/passage",
+   "from": 110,
+   "b": 5
+  },
+  {
+   "take": "action/vol",
+   "from": 4,
+   "b": 8,
+   "text": {
+    "t": "Encore une voiture volée.\nConducteurs, fermez vos portières.",
+    "label": "Radio Mirabelle  92.4",
+    "color": "#e08a4a",
+    "in": 40,
+    "out": 0
+   }
+  },
+  {
+   "take": "action/poursuite",
+   "from": 88,
+   "b": 7
+  },
+  {
+   "take": "courses/depart",
+   "from": 150,
+   "b": 6,
+   "text": {
+    "t": "Des fous du volant sur nos avenues.\nTraversez vite.",
+    "label": "Radio Mirabelle  92.4",
+    "color": "#e08a4a",
+    "in": 5,
+    "out": 0
+   }
+  },
+  {
+   "take": "courses/rallye",
+   "from": 250,
+   "b": 5
+  },
+  {
+   "take": "motos/roue",
+   "from": 100,
+   "b": 4
+  },
+  {
+   "take": "accroc",
+   "from": 150,
+   "b": 2.9,
+   "zoom": [
+    1.4,
+    1.4
+   ],
+   "pan": [
+    0.5,
+    0.05
+   ]
+  },
+  {
+   "take": "motos/jet",
+   "from": 120,
+   "b": 5,
+   "text": {
+    "t": "Mer calme, moral bon.\nRestez comme ça.",
+    "label": "Onde Marine  101.3",
+    "color": "#5cc0b8",
+    "in": 5,
+    "out": 0
+   }
+  },
+  {
+   "take": "saut/plongeoir",
+   "from": 206,
+   "b": 5.5
+  },
+  {
+   "take": "saut/epave",
+   "from": 70,
+   "b": 4
+  },
+  {
+   "take": "nuit/boite",
+   "from": 70,
+   "b": 5,
+   "text": {
+    "t": "La nuit est longue\net l'essence est chère.",
+    "label": "Nocturne 88  88.0",
+    "color": "#e07aa2",
+    "in": 5,
+    "out": 0
+   }
+  },
+  {
+   "take": "jeu/roulette",
+   "from": 60,
+   "b": 4
+  },
+  {
+   "take": "banques/charge",
+   "from": 180,
+   "b": 5.5,
+   "zoom": [
+    1.45,
+    1.5
+   ],
+   "pan": [
+    0.35,
+    0.0
+   ],
+   "text": {
+    "t": "Braquage au Crédit Mirabellois.\nLe directeur « cherche ses mots ».",
+    "label": "Radio Mirabelle  92.4",
+    "color": "#e08a4a",
+    "in": 24,
+    "out": 0
+   }
+  },
+  {
+   "take": "coups/atm",
+   "from": 340,
+   "b": 4,
+   "zoom": [
+    1.2,
+    1.2
+   ],
+   "pan": [
+    0.4,
+    0.3
+   ]
+  },
+  {
+   "take": "helico2/helico",
+   "from": 50,
+   "b": 6.5,
+   "text": {
+    "t": "La police cherche quelqu'un de pressé.",
+    "label": "Radio Mirabelle  92.4",
+    "color": "#e08a4a",
+    "in": 5,
+    "out": 0
+   }
+  },
+  {
+   "take": "helico2/boum",
+   "from": 28,
+   "b": 8.5,
+   "text": {
+    "t": "Grosse explosion tout à l'heure.\nNon, ce n'était pas la basse.",
+    "label": "Fréquence Biscuit  97.1",
+    "color": "#a78be0",
+    "in": 72,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor4/phare",
+   "from": 10,
+   "b": 8,
+   "sign": 12,
+   "fade_out": 16
+  }
+ ],
+ "music": [
+  {
+   "file": "/home/user/naoned/assets/sounds/radio_biscuit.ogg",
+   "start": 0.593,
+   "level": [
+    [
+     0,
+     -9
+    ]
+   ]
+  }
+ ],
+ "fx_gain": 3
+}

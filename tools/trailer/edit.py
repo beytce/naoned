@@ -73,6 +73,13 @@ def lay_text(im, spec, i, n):
 	al = int(255 * a)
 	if spec.get("shade", True):
 		im = shade(im, a, y)
+	if spec.get("label"):
+		# Le nom de la station, sur sa petite plaque, comme sur l'autoradio du jeu.
+		lf = font(30)
+		w = d.textlength(spec["label"], font=lf)
+		c = tuple(int(spec.get("color", "#e08a4a")[j:j + 2], 16) for j in (1, 3, 5))
+		d.rounded_rectangle((x, y - 62, x + w + 40, y - 14), 24, fill=c + (al,))
+		d.text((x + 20, y - 57), spec["label"], font=lf, fill=(36, 20, 44, al))
 	for k, line in enumerate(lines):
 		xx = x if x != "c" else (W - d.textlength(line, font=f)) / 2
 		yy = y + k * int(size * 1.18)

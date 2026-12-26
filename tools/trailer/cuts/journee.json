@@ -1,0 +1,170 @@
+{
+ "takes": "/tmp/claude-0/s/844917009451/scratchpad/takes",
+ "beat": 19.565,
+ "clips": [
+  {
+   "take": "decor1/aube",
+   "from": 0,
+   "b": 4.5,
+   "fade_in": 20,
+   "text": {
+    "t": "6 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor3/marche",
+   "from": 6,
+   "b": 4,
+   "text": {
+    "t": "9 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor1/lavande",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "10 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor1/port",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "10 h 30",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "lieux1/passage",
+   "from": 100,
+   "b": 4,
+   "text": {
+    "t": "11 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor3/village",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "Midi",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor2/crique",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "14 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor1/calanque",
+   "from": 30,
+   "b": 4,
+   "text": {
+    "t": "15 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor4/orage",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "16 h 30",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor3/dore",
+   "from": 20,
+   "b": 4,
+   "text": {
+    "t": "18 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor4/phare",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "20 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor4/quais",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "21 h 30",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor4/hotel",
+   "from": 10,
+   "b": 4,
+   "text": {
+    "t": "22 h",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "nuit/boite",
+   "from": 60,
+   "b": 4,
+   "text": {
+    "t": "Minuit",
+    "size": 96,
+    "out": 0
+   }
+  },
+  {
+   "take": "decor1/aube",
+   "from": 20,
+   "b": 4.5,
+   "sign": 30,
+   "fade_out": 18,
+   "text": {
+    "t": "6 h",
+    "size": 96,
+    "out": 0
+   }
+  }
+ ],
+ "music": {
+  "file": "/home/user/naoned/assets/sounds/music_calm.wav",
+  "start": 2.64,
+  "level": [
+   [
+    0,
+    -6
+   ]
+  ]
+ },
+ "fx_gain": 3
+}
