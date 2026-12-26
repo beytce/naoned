@@ -1,0 +1,16 @@
+{"takes": "/tmp/claude-0/s/844917009451/scratchpad/takes",
+ "beat": 13.042,
+ "clips": [
+  {"take": "banques2/porte", "from": 2, "b": 7, "text": {"t": "Crédit Mirabellois.\nOuvert de 9 h à 17 h.", "out": 48}},
+  {"take": "banques2/pris", "from": 30, "b": 9, "text": {"t": "Plan A : la porte du personnel.", "out": 72}},
+  {"take": "banques2/pris", "from": 200, "b": 3, "text": "Bon."},
+  {"take": "banques/egouts", "from": 84, "b": 8, "zoom": [1.12, 1.12], "pan": [0.55, 0.2], "text": {"t": "Plan B : les égouts.", "out": 50}},
+  {"take": "banques/charge", "from": 110, "b": 5, "zoom": [1.3, 1.34], "pan": [0.55, 0.35], "text": "Plan C : l'explosif."},
+  {"take": "banques/charge", "from": 184, "b": 6, "zoom": [1.45, 1.5], "pan": [0.35, 0.0], "gain": 3},
+  {"take": "fuite", "from": 36, "b": 8, "text": {"t": "Et là, on court.", "out": 60}},
+  {"take": "action/poursuite", "from": 90, "b": 8, "zoom": [1.1, 1.16], "pan": [0.5, 0.4]},
+  {"take": "helico2/helico", "from": 48, "b": 7, "zoom": [1.0, 1.05]},
+  {"take": "decor2/quais", "from": 0, "b": 8.5, "sign": 13, "fade_out": 14}],
+ "music": [{"file": "/home/user/naoned/assets/sounds/music_chase.wav", "start": 0.464, "at": 0, "level": [[0, -9]]},
+  {"file": "/home/user/naoned/assets/sounds/music_chase.wav", "start": 0.464, "at": 834.7, "level": [[0, -9]]}],
+ "fx_gain": 4}
