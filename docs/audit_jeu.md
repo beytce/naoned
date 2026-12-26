@@ -48,7 +48,7 @@ Mesures d'avant les réparations ; ce qui a été fait est décrit à l'étape 4
 - Le pied posé glisse à 45 % de l'allure en marchant et 69 % en courant (héros), 51 et 63 % pour un passant. Cause : la phase de marche (`CharacterModel._lively`, `animate`) dépend du temps, pas de la distance. À l'arrêt (`FigureFeet`) : parfait. Garder vitesse et dandinement validés.
 - 27 sauts de pose de plus de 35° en une image sur environ 700 images filmées, surtout au démarrage.
 
-## Lot 5 — Image et fluidité (image livrée, en attente de validation)
+## Lot 5 — Image et fluidité (image ✅ validée et fusionnée)
 Ce qui a été fait est décrit à l’étape 42 de `CLAUDE.md` ; il reste la « suite 4 » et les réglages de fluidité, qui attendent les mesures du porteur.
 - Tirets noirs dans les places pavées en cercle : `decor.gdshader`, `bump` (`dFdx`/`dFdy`) sur les ruptures de `ground_plaza`.
 - Fenêtres de toit recouvertes par les tuiles (Biscuit, Plage) ; façade de la mairie : mur nu et vitrines de magasin.
