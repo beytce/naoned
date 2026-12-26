@@ -45,6 +45,7 @@ static func _bare(hud: Hud) -> void:
 		c.reparent(film, false)
 	var attic := Control.new()
 	attic.name = "Rangé"
+	attic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	attic.visible = false
 	hud.add_child(attic)
 	for c in hud.get_children():

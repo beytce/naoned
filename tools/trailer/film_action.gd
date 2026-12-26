@@ -76,7 +76,11 @@ func _pursuit(hour: float, style: String, color: String, names: Array, skip_m: i
 	await _drive(pilot, frames, 0.5, func(i: int) -> void:
 		g.police.points = maxf(g.police.points, float(g.RULES.WANTED_STEPS[stars - 1]))
 		g.police.last_known = v.pos2
-		v.health = maxf(v.health, 60.0))
+		v.health = maxf(v.health, 60.0)
+		if heli and not g.police.heli.is_empty():
+			# Il serre la voiture de près : on le garde dans l'image.
+			g.police.heli.pos = v.pos2 + Vector2(-1.0 + 2.5 * sin(i * 0.05), 1.5) - v.forward * 1.5
+			g.police.heli.vel = v.vel2 if "vel2" in v else v.forward * v.speed)
 	push(0, 0)
 
 
