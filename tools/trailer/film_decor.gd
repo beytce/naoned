@@ -28,6 +28,33 @@ const VIEWS := {
 }
 
 
+## Les habitants vivent autour du joueur ; ici il est hors champ : on met dans l'image la foule qu'il y verrait.
+func _people(at: Vector2, share := 0.34) -> void:
+	var m: NpcManager = g.npcs
+	var there := PackedVector2Array()
+	var all: Array = m._regulars()
+	var want := int(all.size() * share)
+	for n: Npc in all:
+		if want <= 0:
+			break
+		for k in 12:
+			var node: Dictionary = m._node_near(at, 0.0, 34.0)
+			if node.is_empty():
+				return
+			var next: String = node.links[randi() % node.links.size()]
+			var q: Vector2 = (node.pos as Vector2).lerp(g.world.nodes[next].pos, randf()) + Vector2(randf() - 0.5, randf() - 0.5)
+			if g.world.blocked(q, 0.3) or Array(there).any(func(o: Vector2) -> bool: return o.distance_squared_to(q) < 9.0):
+				continue
+			m._move_to(n, node)
+			n.pos2 = q
+			n.target = next
+			m._seat_somewhere(n, at, 0.0, 34.0)
+			n.glide.snap(n.pos2, n.facing)
+			there.append(n.pos2)
+			want -= 1
+			break
+
+
 func _all(ids: PackedStringArray, dir: String, zoom: float) -> void:
 	g.streets.asleep = true
 	var rail := Rail.new(g)
@@ -50,6 +77,9 @@ func _all(ids: PackedStringArray, dir: String, zoom: float) -> void:
 		for x: float in [-60.0, 60.0, 0.0]:
 			for y: float in [-70.0, 40.0, 0.0]:
 				g._decor.build_around(a + Vector2(x, y))
+		for i in 12:
+			await process_frame
+		_people(a.lerp(b, 0.5))
 		if v.has("w"):
 			g._debug_command(["weather " + String(v.w)])
 		rail.pitch = v.p
