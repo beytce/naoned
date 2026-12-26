@@ -101,15 +101,12 @@ def shade(im, a, y):
 	return Image.fromarray((x * k + np.array([24, 14, 34], np.float32) * (1 - k)).clip(0, 255).astype(np.uint8))
 
 
-_sign = []
+_sign = [Image.open(os.path.join(HERE, "sign_%s.png" % k)).convert("RGBA") for k in ("bandeau", "store")]  # lues avant les fils
 BAR = 192  # bas du bandeau dans l'image de l'enseigne : le store se déroule à partir de là
 
 
 def lay_sign(im, i, y=300):
 	"""L'enseigne : le bandeau se pose, puis le store se déroule et rebondit un peu."""
-	if not _sign:
-		for k in ("bandeau", "store"):
-			_sign.append(Image.open(os.path.join(HERE, "sign_%s.png" % k)))
 	band, store = _sign
 	if i < 0:
 		return im
